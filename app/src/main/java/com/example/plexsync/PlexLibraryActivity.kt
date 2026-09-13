@@ -435,6 +435,16 @@ class PlexLibraryActivity : AppCompatActivity() {
     // ------------------- WS CORE (FIXED + OPTIMISED) -------------------
     private var wsConnecting = false
 
+    // Auto-reconnect (webui/js/ws.js): back off 1s -> 30s. A client rejoins its room key; a host
+    // gets a new room, since the server closes a host's room with its socket.
+    private val RECONNECT_BASE_MS = 1000L
+    private val RECONNECT_MAX_MS = 30_000L
+    private var reconnectJob: Job? = null
+    private var reconnectAttempts = 0
+    // Between losing the socket and the retry: nothing may open a socket or queue messages, or the
+    // server would see traffic before our hello and answer NOT_JOINED.
+    private var awaitingReconnect = false
+
     // Buffered channel to avoid hammering main thread
     private val wsMsgChannel = kotlinx.coroutines.channels.Channel<String>(
         capacity = kotlinx.coroutines.channels.Channel.BUFFERED
@@ -485,6 +495,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private fun ensureWsConnected() {
         startWsConsumerIfNeeded()
 
+        if (awaitingReconnect) return
         if (okWs != null) return
         if (wsConnecting) return
         wsConnecting = true
@@ -510,28 +521,17 @@ class PlexLibraryActivity : AppCompatActivity() {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 runOnUiThread {
                     if (webSocket !== okWs) return@runOnUiThread
-                    wsConnecting = false
                     Log.e(TAG_SYNC, "WS failure", t)
-
-                    okWs = null
-                    syncConnected = false
-
-                    stopPlaybackBecauseWsDisconnected(t.message ?: "ws failure")
-                    disconnectSync()
+                    onSocketLost(t.message ?: "connection failed", terminal = false)
                 }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 runOnUiThread {
                     if (webSocket !== okWs) return@runOnUiThread
-                    wsConnecting = false
                     Log.d(TAG_SYNC, "WS closed $code $reason")
-
-                    okWs = null
-                    syncConnected = false
-
-                    stopPlaybackBecauseWsDisconnected("ws closed $code")
-                    disconnectSync()
+                    // 4001-4003: the server closed our room or refused the connection; retrying can't help.
+                    onSocketLost("closed $code", terminal = code in 4001..4003)
                 }
             }
 
@@ -543,8 +543,73 @@ class PlexLibraryActivity : AppCompatActivity() {
         })
     }
 
+    /** The current socket failed or closed. Terminal losses end the session; anything else retries. */
+    private fun onSocketLost(reason: String, terminal: Boolean) {
+        okWs = null
+        wsConnecting = false
+        syncConnected = false
+        stopClockLoop()
+        pendingWsSends.clear() // stale by the time we're back, and must not precede the hello
+
+        val canResume = !terminal &&
+                (syncMode == SyncMode.HOST || (syncMode == SyncMode.CLIENT && syncRoomKey != null))
+        if (!canResume) {
+            // A client whose room is gone has nothing left to follow.
+            if (syncMode == SyncMode.CLIENT) stopPlaybackBecauseWsDisconnected(reason)
+            disconnectSync()
+            status.text = "Sync: Disconnected ($reason)"
+            return
+        }
+
+        // ✅ Keep playing; retry in the background.
+        scheduleReconnect()
+        Log.i(TAG_SYNC, "socket lost ($reason); reconnect attempt $reconnectAttempts")
+        updateSyncUi()
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) return
+        val delayMs = minOf(RECONNECT_MAX_MS, RECONNECT_BASE_MS shl minOf(5, reconnectAttempts))
+        reconnectAttempts++
+        awaitingReconnect = true
+        reconnectJob = lifecycleScope.launch {
+            delay(delayMs)
+            reconnectNow()
+        }
+    }
+
+    private fun reconnectNow() {
+        awaitingReconnect = false
+        pendingWsSends.clear()
+        when (syncMode) {
+            SyncMode.NONE -> return
+            SyncMode.HOST -> {
+                syncRoomKey = null
+                syncClientCount = 0
+                sendJson(JSONObject().apply {
+                    put("t", "hello")
+                    put("role", "host")
+                    put("name", Build.MODEL ?: "AndroidTV")
+                })
+            }
+            SyncMode.CLIENT -> {
+                val key = syncRoomKey ?: return
+                sendJson(JSONObject().apply {
+                    put("t", "hello")
+                    put("role", "client")
+                    put("key", key)
+                    put("name", Build.MODEL ?: "AndroidTV")
+                })
+            }
+        }
+        updateSyncUi()
+    }
+
     private fun sendJson(o: JSONObject) {
         val payload = o.toString()
+
+        // Between a lost socket and the retry, drop rather than queue (see awaitingReconnect).
+        if (awaitingReconnect) return
 
         // If not connected/open yet, queue and ensure we connect.
         val ws = okWs
@@ -555,16 +620,12 @@ class PlexLibraryActivity : AppCompatActivity() {
             return
         }
 
-        try {
-            ws.send(payload)
-        } catch (_: Throwable) {
-            // If send fails mid-flight, re-queue once and let reconnect handle it.
-            if (pendingWsSends.size >= PENDING_WS_MAX) pendingWsSends.removeFirst()
-            pendingWsSends.addLast(payload)
-            try { okWs?.close(1001, "send failed") } catch (_: Throwable) {}
-            okWs = null
-            syncConnected = false
-            ensureWsConnected()
+        val sent = try { ws.send(payload) } catch (_: Throwable) { false }
+        if (!sent) {
+            // The socket is closing or broken. Reconnecting also re-sends our hello, which a bare
+            // new socket (the old behaviour) never did, leaving it connected but not in the room.
+            try { ws.cancel() } catch (_: Throwable) {}
+            onSocketLost("send failed", terminal = false)
         }
     }
 
@@ -1023,18 +1084,26 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun syncStatusLine(): String {
+        val reconnecting = reconnectJob?.isActive == true
         return when (syncMode) {
             SyncMode.NONE -> "Sync: Disconnected"
-            SyncMode.HOST -> {
-                val key = syncRoomKey ?: "(creating...)"
-                val c = syncClientCount
-                if (syncConnected) "Sync: HOST • $key • $c client${if (c == 1) "" else "s"}"
-                else "Sync: HOST • Connecting..."
+            SyncMode.HOST -> when {
+                syncConnected -> {
+                    val key = syncRoomKey ?: "(creating...)"
+                    val c = syncClientCount
+                    "Sync: HOST • $key • $c client${if (c == 1) "" else "s"}"
+                }
+                reconnecting -> "Sync: HOST • Reconnecting..."
+                else -> "Sync: HOST • Connecting..."
             }
-            SyncMode.CLIENT -> {
-                val key = syncRoomKey ?: "(joining...)"
-                if (syncConnected) "Sync: CLIENT • $key"
-                else "Sync: CLIENT • Connecting..."
+            SyncMode.CLIENT -> when {
+                syncConnected -> {
+                    val key = syncRoomKey ?: "(joining...)"
+                    val hostHasMedia = lastHostState?.let { extractRatingKeyFromState(it) } != null
+                    if (hostHasMedia) "Sync: CLIENT • $key" else "Sync: CLIENT • $key • Waiting for host..."
+                }
+                reconnecting -> "Sync: CLIENT • ${syncRoomKey ?: ""} • Reconnecting..."
+                else -> "Sync: CLIENT • Connecting..."
             }
         }
     }
@@ -1378,7 +1447,8 @@ class PlexLibraryActivity : AppCompatActivity() {
 
 
         btnStartHost.setOnClickListener {
-            if (syncConnected && (syncMode == SyncMode.HOST || syncMode == SyncMode.CLIENT)) {
+            // In any sync state (including connecting or reconnecting) this button is DISCONNECT.
+            if (syncMode != SyncMode.NONE) {
                 disconnectSync()
                 return@setOnClickListener
             }
@@ -1440,6 +1510,9 @@ class PlexLibraryActivity : AppCompatActivity() {
         lastClientBackAtUptime = 0L
         // The closed socket's callbacks are ignored, so nothing else would clear this.
         wsConnecting = false
+        reconnectJob?.cancel(); reconnectJob = null
+        reconnectAttempts = 0
+        awaitingReconnect = false
 
         try { okWs?.close(1000, "disconnect") } catch (_: Throwable) {}
         okWs = null
@@ -1468,14 +1541,24 @@ class PlexLibraryActivity : AppCompatActivity() {
                     if (role == null) return
                     lastSyncStateV = -1
 
+                    val wasReconnect = reconnectAttempts > 0
+                    reconnectAttempts = 0
+
                     if (role == "host") {
                         syncMode = SyncMode.HOST
                         syncRoomKey = key.takeIf { it.isNotBlank() }
                         updateSyncUi()
 
+                        // A fresh room: the first state must go out even if nothing changed locally.
+                        lastHostSentRatingKey = null
+                        lastHostSentPlaying = null
+                        lastHostSentPosBucket = -1L
+
                         startHostStateLoop()
                         startCatchupLoopIfNeeded()
                         if (playerContainer.visibility == View.VISIBLE) sendHostStateNow()
+                        // The server can't hand a host its old room back, so this is a new key.
+                        if (wasReconnect) showMessageAlert("Reconnected • new room ${syncRoomKey ?: ""}")
                         return
                     }
 
@@ -1484,6 +1567,7 @@ class PlexLibraryActivity : AppCompatActivity() {
                         syncRoomKey = key.takeIf { it.isNotBlank() }
                         updateSyncUi()
                         startClientStateLoop()
+                        if (wasReconnect) showMessageAlert("Reconnected to room ${syncRoomKey ?: ""}")
                         return
                     }
                 }
@@ -1862,7 +1946,7 @@ class PlexLibraryActivity : AppCompatActivity() {
             drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
         }
 
-        val showDisconnectOnly = isClientConnected || (syncMode == SyncMode.HOST && syncConnected)
+        val showDisconnectOnly = syncMode != SyncMode.NONE
 
         btnStartHost.visibility = View.VISIBLE
         btnStartHost.text = if (showDisconnectOnly) "DISCONNECT" else "START SYNC HOSTING"
@@ -1963,6 +2047,7 @@ class PlexLibraryActivity : AppCompatActivity() {
                 currentPlayingTitle = null
                 currentPlayingType = null
             }
+            if (playerContainer.visibility != View.VISIBLE) status.text = syncStatusLine()
             return
         }
 
@@ -2629,23 +2714,9 @@ class PlexLibraryActivity : AppCompatActivity() {
             try {
                 status.text = "Loading libraries for ${server.name}..."
 
-                val tryUrls = buildList {
-                    add(server.baseUrl)
-                    addAll(server.candidates)
-                }.distinct()
-
-                val (workingBaseUrl, sections) = withContext(Dispatchers.IO) {
-                    var lastErr: Throwable? = null
-                    for (base in tryUrls) {
-                        try {
-                            val secs = api.fetchSections(base, server.accessToken)
-                            return@withContext Pair(base, secs)
-                        } catch (t: Throwable) {
-                            lastErr = t
-                            continue
-                        }
-                    }
-                    throw lastErr ?: RuntimeException("No connection worked for /library/sections")
+                // ✅ Race every connection at once instead of waiting out each dead one in turn.
+                val (updatedServer, sections) = withContext(Dispatchers.IO) {
+                    api.fetchSectionsWithFallback(server)
                 }
 
                 if (sections.isEmpty()) {
@@ -2653,8 +2724,9 @@ class PlexLibraryActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                val updatedServer = server.copy(baseUrl = workingBaseUrl)
                 selectedServer = updatedServer
+                // Keep the working URL for sync lookups by server id as well.
+                allServers = allServers.map { if (it.clientIdentifier == updatedServer.clientIdentifier) updatedServer else it }
                 mediaAdapter.setThumbContext(updatedServer.baseUrl, updatedServer.accessToken)
 
                 sectionsAdapter.submit(sections)

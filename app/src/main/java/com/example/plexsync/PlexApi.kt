@@ -21,15 +21,32 @@ class PlexApi(
         // Shared small pool for parallel probes (identity/sections fallback).
         // Keep it small to avoid hammering the network / Plex.
         private val PROBE_EXEC = Executors.newFixedThreadPool(6)
+
+        // Outer per-server tasks in fetchServers. Separate from PROBE_EXEC: those tasks wait on
+        // probes, and sharing one pool could starve it of threads to run the probes on.
+        private val SERVER_EXEC = Executors.newFixedThreadPool(4)
+
+        // ✅ One client for every PlexApi instance: each OkHttpClient owns its own pools and threads.
+        private val HTTP: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
+                .build()
+        }
+
+        // Short timeouts for /identity probes; shares HTTP's connection pool.
+        private val PROBE_HTTP: OkHttpClient by lazy {
+            HTTP.newBuilder()
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(3, TimeUnit.SECONDS)
+                .callTimeout(4, TimeUnit.SECONDS)
+                .build()
+        }
     }
 
-    // Tune OkHttp a bit (default is fine, but making intent explicit helps).
-    private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .callTimeout(20, TimeUnit.SECONDS)
-        .build()
+    private val http: OkHttpClient get() = HTTP
 
     data class PlexPage<T>(
         val totalSize: Int,
@@ -102,14 +119,7 @@ class PlexApi(
                 .header("X-Plex-Token", serverToken)
                 .build()
 
-            // Short probe client
-            val client = http.newBuilder()
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(3, TimeUnit.SECONDS)
-                .callTimeout(4, TimeUnit.SECONDS)
-                .build()
-
-            client.newCall(req).execute().use { resp -> resp.isSuccessful }
+            PROBE_HTTP.newCall(req).execute().use { resp -> resp.isSuccessful }
         } catch (_: Exception) {
             false
         }
@@ -167,7 +177,8 @@ class PlexApi(
      */
     fun fetchSectionsWithFallback(server: PlexServer): Pair<PlexServer, List<PlexSection>> {
         var lastErr: Throwable? = null
-        val candidates = server.candidates.distinct()
+        // Current baseUrl first: it's the connection most recently proven to work.
+        val candidates = (listOf(server.baseUrl) + server.candidates).distinct()
         if (candidates.isEmpty()) throw RuntimeException("No candidates on server ${server.name}")
 
         val ecs = ExecutorCompletionService<Pair<String, List<PlexSection>>>(PROBE_EXEC)
@@ -217,7 +228,8 @@ class PlexApi(
         val root = getXml("https://plex.tv/api/resources?includeHttps=1&includeRelay=1")
         val devices = root.getElementsByTagName("Device")
 
-        val servers = mutableListOf<PlexServer>()
+        data class Found(val name: String, val cid: String, val token: String, val candidates: List<String>)
+        val found = mutableListOf<Found>()
 
         for (i in 0 until devices.length) {
             val d = devices.item(i) as? Element ?: continue
@@ -256,21 +268,30 @@ class PlexApi(
                 }
             }
 
-            val candidates = ordered.distinct()
+            found.add(Found(name, cid, accessToken, ordered.distinct()))
+        }
 
-            // ✅ parallel probe instead of sequential
-            val selectedUrl = selectBestCandidateParallel(candidates, accessToken)
-
-            if (selectedUrl != null) {
-                servers.add(
+        // ✅ Probe every server at once (each probe already races its own candidates), so one slow
+        // or dead server no longer delays the rest by its whole probe budget.
+        val futures = found.map { f ->
+            SERVER_EXEC.submit(Callable {
+                selectBestCandidateParallel(f.candidates, f.token)?.let { url ->
                     PlexServer(
-                        name = name,
-                        clientIdentifier = cid,
-                        baseUrl = selectedUrl,
-                        candidates = candidates,
-                        accessToken = accessToken
+                        name = f.name,
+                        clientIdentifier = f.cid,
+                        baseUrl = url,
+                        candidates = f.candidates,
+                        accessToken = f.token
                     )
-                )
+                }
+            })
+        }
+        val servers = futures.mapNotNull { fut ->
+            try {
+                fut.get(8, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+                fut.cancel(true)
+                null
             }
         }
 

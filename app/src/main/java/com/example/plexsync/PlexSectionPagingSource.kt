@@ -5,8 +5,12 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.max
 
+/**
+ * Keys are absolute container offsets (X-Plex-Container-Start).
+ * A page loaded with key K covers [K, K + items.size); a PREPEND with key K covers the items just
+ * before K. Keeping that contract exact is what lets placeholders line up with real positions.
+ */
 class PlexSectionPagingSource(
     private val api: PlexApi,
     private val serverBaseUrl: String,
@@ -14,18 +18,31 @@ class PlexSectionPagingSource(
     private val sectionKey: String
 ) : PagingSource<Int, PlexMediaItem>() {
 
+    override val jumpingSupported: Boolean = true
+
     override fun getRefreshKey(state: PagingState<Int, PlexMediaItem>): Int? {
-        // Keep it simple: refresh from the closest loaded page to the anchor
+        // ✅ Centre the reload on where the user is (an A–Z jump lands far from any loaded page).
         val anchor = state.anchorPosition ?: return null
-        val page = state.closestPageToPosition(anchor) ?: return null
-        return page.prevKey?.let { it + state.config.pageSize }
-            ?: page.nextKey?.let { max(it - state.config.pageSize, 0) }
+        return (anchor - state.config.initialLoadSize / 2).coerceAtLeast(0)
     }
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, PlexMediaItem> {
         return try {
-            val start = params.key ?: 0
-            val size = params.loadSize.coerceIn(30, 120)
+            val loadSize = params.loadSize.coerceIn(30, 120)
+
+            // ✅ A prepend loads the items *before* its key. It used to load starting at
+            // key - loadSize regardless of how many items that was, leaving gaps and shifted rows.
+            val (start, size) = when (params) {
+                is LoadParams.Prepend -> {
+                    val s = (params.key - loadSize).coerceAtLeast(0)
+                    s to (params.key - s)
+                }
+                else -> (params.key ?: 0).coerceAtLeast(0) to loadSize
+            }
+
+            if (size <= 0) {
+                return LoadResult.Page(emptyList(), prevKey = null, nextKey = null)
+            }
 
             val page = withContext(Dispatchers.IO) {
                 api.fetchSectionItemsPaged(
@@ -41,20 +58,17 @@ class PlexSectionPagingSource(
             val items = page.items
             val total = page.totalSize
 
-            val nextKey = if (total > 0 && (start + items.size) < total) start + items.size else null
-            val prevKey = if (start > 0) max(start - size, 0) else null
-
-            val itemsBefore = start.coerceAtLeast(0)
-            val itemsAfter =
-                if (total > 0) (total - (start + items.size)).coerceAtLeast(0)
-                else 0
+            // Advance by what the server actually returned; it may send fewer than asked.
+            val end = start + items.size
+            val nextKey = if (total > 0 && items.isNotEmpty() && end < total) end else null
+            val prevKey = if (start > 0) start else null
 
             LoadResult.Page(
                 data = items,
                 prevKey = prevKey,
                 nextKey = nextKey,
-                itemsBefore = itemsBefore,
-                itemsAfter = itemsAfter
+                itemsBefore = start,
+                itemsAfter = if (total > 0) (total - end).coerceAtLeast(0) else 0
             )
         } catch (t: Throwable) {
             LoadResult.Error(t)
