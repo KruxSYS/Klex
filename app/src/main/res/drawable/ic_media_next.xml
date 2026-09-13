@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Right vertical bar -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M18,6 L20,6 L20,18 L18,18 Z"/>
+
+    <!-- First triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,6 L12,12 L4,18 Z"/>
+
+    <!-- Second triangle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M10,6 L18,12 L10,18 Z"/>
+
+</vector>

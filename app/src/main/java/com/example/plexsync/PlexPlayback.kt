@@ -1,0 +1,252 @@
+package com.example.plexsync
+
+import android.net.Uri
+import android.os.Build
+import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.net.HttpURLConnection
+import java.net.URL
+
+object PlexPlayback {
+
+    // ✅ sessionId MUST be stable per media (ratingKey) or you'll restart buffering constantly
+    private val sessionByRatingKey = ConcurrentHashMap<String, String>()
+    private const val TIMELINE_MIN_INTERVAL_MS = 1200L
+    @Volatile private var lastTimelineAtMs: Long = 0L
+    private const val MAX_SESSIONS = 256
+
+    private fun getStableSessionId(ratingKey: String): String {
+        // simple cap to avoid unbounded growth
+        if (sessionByRatingKey.size > MAX_SESSIONS) {
+            sessionByRatingKey.clear()
+        }
+
+        return sessionByRatingKey.getOrPut(ratingKey) {
+            "androidtv_${ratingKey}_${System.currentTimeMillis()}"
+        }
+    }
+
+    // Call this when you switch media (optional helper)
+    fun clearSession(ratingKey: String) {
+        sessionByRatingKey.remove(ratingKey)
+    }
+
+    private fun canDirectPlay(meta: PlexPlaybackMeta): Boolean {
+        val container = meta.mediaContainer?.lowercase(Locale.US)
+        val v = meta.videoCodec?.lowercase(Locale.US)
+        val a = meta.audioCodec?.lowercase(Locale.US)
+
+        // Safe-ish: MP4 + H264/HEVC + AAC/AC3/EAC3
+        return (container == "mp4" &&
+                (v == "h264" || v == "hevc") &&
+                (a == "aac" || a == "ac3" || a == "eac3"))
+    }
+
+    private fun buildDirectPlayUrl(serverBaseUrl: String, partKey: String, token: String): Uri {
+        val base = serverBaseUrl.trimEnd('/')
+        val key = if (partKey.startsWith("/")) partKey else "/$partKey"
+        return Uri.parse("$base$key?download=1&X-Plex-Token=$token")
+    }
+
+    private fun guessLocation(serverBaseUrl: String): String {
+        val host = try {
+            Uri.parse(serverBaseUrl).host ?: return "wan"
+        } catch (_: Exception) {
+            return "wan"
+        }
+
+        val parts = host.split(".")
+        if (parts.size != 4) return "wan"
+
+        val p0 = parts[0].toIntOrNull() ?: return "wan"
+        val p1 = parts[1].toIntOrNull() ?: return "wan"
+
+        val isPrivate =
+            p0 == 10 ||
+                    (p0 == 192 && p1 == 168) ||
+                    (p0 == 172 && p1 in 16..31)
+
+        return if (isPrivate) "lan" else "wan"
+    }
+
+    /**
+     * Build a Plex universal transcode HLS URL (start.m3u8).
+     */
+    private fun buildHlsTranscodeUrl(
+        serverBaseUrl: String,
+        ratingKey: String,
+        token: String,
+        sessionId: String,
+        clientId: String,
+        maxVideoBitrateKbps: Int = 4000
+    ): Uri {
+        val base = serverBaseUrl.trimEnd('/')
+        val loc = guessLocation(serverBaseUrl)
+
+        val platformVersion = Build.VERSION.RELEASE ?: "0"
+        val model = (Build.MODEL ?: "AndroidTV").replace(" ", "%20")
+
+        val mediaPath = "/library/metadata/$ratingKey"
+        val encodedPath = URLEncoder.encode(mediaPath, "UTF-8")
+
+        // ✅ Transcode defaults: directPlay=0, directStream=1
+        val url =
+            "$base/video/:/transcode/universal/start.m3u8" +
+                    "?hasMDE=1" +
+                    "&protocol=hls" +
+                    "&path=$encodedPath" +
+                    "&mediaIndex=0" +
+                    "&partIndex=0" +
+                    "&offset=0" +
+                    "&fastSeek=1" +
+                    "&copyts=1" +
+                    "&directPlay=0" +
+                    "&directStream=1" +
+                    "&location=$loc" +
+                    "&autoAdjustQuality=0" +                 // ✅ avoid quality flapping while testing
+                    //"&maxVideoBitrate=$maxVideoBitrateKbps" +
+                    "&mediaBufferSize=102400" +              // ✅ helps some setups
+                    "&subtitleSize=75" +
+                    "&audioBoost=100" +
+                    "&session=$sessionId" +
+                    "&X-Plex-Client-Identifier=$clientId" +
+                    "&X-Plex-Product=PlexSync" +
+                    "&X-Plex-Version=1.0" +
+                    "&X-Plex-Platform=Android" +
+                    "&X-Plex-Platform-Version=$platformVersion" +
+                    "&X-Plex-Device=AndroidTV" +
+                    "&X-Plex-Model=$model" +
+                    "&X-Plex-Token=$token"
+
+        return Uri.parse(url)
+    }
+
+    fun sessionIdForRatingKey(ratingKey: String): String = getStableSessionId(ratingKey)
+
+    fun sendTimeline(
+        serverBaseUrl: String,
+        token: String,
+        clientId: String,
+        sessionId: String,
+        ratingKey: String,
+        keyPath: String = "/library/metadata/$ratingKey",
+        state: String,                 // "playing" | "paused" | "buffering" (Plex typically wants playing/paused)
+        timeMs: Long,
+        durationMs: Long? = null,
+        playbackRate: Float = 1.0f,
+        volume: Int = 100,
+        isMuted: Boolean = false,
+        debugTag: String = "PlexTimeline"
+    ): Boolean {
+        val base = serverBaseUrl.trimEnd('/')
+
+        // Plex timeline endpoint
+        // Common params Plex likes: ratingKey, key, state, time, duration, playQueueItemID (optional), machineIdentifier (optional)
+        // We keep it minimal + consistent.
+        val qs = StringBuilder().apply {
+            append("ratingKey=").append(URLEncoder.encode(ratingKey, "UTF-8"))
+            append("&key=").append(URLEncoder.encode(keyPath, "UTF-8"))
+            append("&state=").append(URLEncoder.encode(state, "UTF-8"))
+            append("&time=").append(timeMs.coerceAtLeast(0))
+            durationMs?.let { append("&duration=").append(it.coerceAtLeast(0)) }
+
+            // Player-ish info (helps Plex treat you like a real client)
+            append("&playbackTime=").append(timeMs.coerceAtLeast(0))
+            append("&playbackRate=").append(playbackRate)
+            append("&volume=").append(volume.coerceIn(0, 100))
+            append("&mute=").append(if (isMuted) "1" else "0")
+
+            // Identity in query (optional). We also set headers below.
+            append("&X-Plex-Client-Identifier=").append(URLEncoder.encode(clientId, "UTF-8"))
+            append("&X-Plex-Session-Identifier=").append(URLEncoder.encode(sessionId, "UTF-8"))
+            append("&X-Plex-Token=").append(URLEncoder.encode(token, "UTF-8"))
+        }.toString()
+
+        val urlStr = "$base/:/timeline?$qs"
+
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTimelineAtMs < TIMELINE_MIN_INTERVAL_MS) return true
+        lastTimelineAtMs = now
+
+        // Fire-and-forget; returns true if 2xx
+        return try {
+            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2500
+                readTimeout = 2500
+                instanceFollowRedirects = true
+
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("User-Agent", "PlexSync/1.0 (Android)")
+                setRequestProperty("X-Plex-Token", token)
+
+                setRequestProperty("X-Plex-Client-Identifier", clientId)
+                setRequestProperty("X-Plex-Session-Identifier", sessionId)
+                setRequestProperty("X-Plex-Product", "PlexSync")
+                setRequestProperty("X-Plex-Version", "1.0")
+                setRequestProperty("X-Plex-Platform", "Android")
+                setRequestProperty("X-Plex-Platform-Version", Build.VERSION.RELEASE ?: "0")
+                setRequestProperty("X-Plex-Device", "AndroidTV")
+                setRequestProperty("X-Plex-Device-Name", Build.MODEL ?: "AndroidTV")
+                setRequestProperty("X-Plex-Model", Build.MODEL ?: "AndroidTV")
+            }
+
+            try {
+                val code = conn.responseCode
+
+                // IMPORTANT: fully close the stream (and read a tiny bit) so connections don’t pile up
+                val s = if (code in 200..299) conn.inputStream else conn.errorStream
+                s?.use { stream ->
+                    // drain a small amount (don’t allocate big buffers)
+                    val buf = ByteArray(256)
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n <= 0) break
+                    }
+                }
+
+                code in 200..299
+            } finally {
+                // CRITICAL
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun fmtClock(ms: Long): String {
+        var s = (ms / 1000L).coerceAtLeast(0L)
+        val h = s / 3600
+        s %= 3600
+        val m = s / 60
+        val sec = s % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+
+    fun chooseBestUri(
+        serverBaseUrl: String,
+        token: String,
+        meta: PlexPlaybackMeta,
+        clientId: String
+    ): Pair<Uri, String> {
+
+        //val partKey = meta.partKey
+        //if (!partKey.isNullOrBlank() && canDirectPlay(meta)) {
+        //    return buildDirectPlayUrl(serverBaseUrl, partKey, token) to "Direct Play"
+        //}
+
+        // ✅ Stable session per ratingKey
+        val sessionId = getStableSessionId(meta.ratingKey)
+
+        return buildHlsTranscodeUrl(
+            serverBaseUrl = serverBaseUrl,
+            ratingKey = meta.ratingKey,
+            token = token,
+            sessionId = sessionId,
+            clientId = clientId,
+            maxVideoBitrateKbps = 4000
+        ) to "Transcode (HLS)"
+    }
+}

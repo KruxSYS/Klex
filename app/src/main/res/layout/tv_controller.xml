@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@id/exo_controller"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layout_gravity="bottom"
+    android:background="@android:color/transparent"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
+    <LinearLayout
+        android:id="@+id/controller_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:background="#CC000000"
+        android:focusable="true"
+        android:focusableInTouchMode="true">
+    <!-- NOW PLAYING (SYNC) -->
+    <TextView
+        android:id="@+id/exo_now_playing"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone"
+        android:focusable="false"
+        android:focusableInTouchMode="false" />
+
+    <!-- CLIENTS -->
+    <TextView
+        android:id="@+id/exo_clients"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
+        android:maxLines="6"
+        android:ellipsize="end"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone"
+        android:focusable="false"
+        android:focusableInTouchMode="false" />
+
+    <!-- TIME ROW -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="10dp">
+
+        <TextView
+            android:id="@id/exo_position"
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"
+            android:text="0:00"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:gravity="start"
+            android:paddingEnd="10dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false" />
+
+        <androidx.media3.ui.DefaultTimeBar
+            android:id="@id/exo_progress"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:padding="8dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:nextFocusDown="@id/exo_play_pause"
+            android:nextFocusUp="@id/exo_play_pause"
+            app:bar_height="4dp"
+            app:touch_target_height="40dp" />
+
+        <TextView
+            android:id="@id/exo_duration"
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"
+            android:text="0:00"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:gravity="end"
+            android:paddingStart="10dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false" />
+    </LinearLayout>
+
+    <!-- BUTTON ROW -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <!-- REW -->
+        <ImageButton
+            android:id="@id/exo_rew"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Rewind"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_stop"
+            android:nextFocusRight="@id/exo_play_pause" />
+
+        <!-- PLAY / PAUSE -->
+        <ImageButton
+            android:id="@id/exo_play_pause"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
+            android:layout_marginHorizontal="18dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Play/Pause"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_rew"
+            android:nextFocusRight="@id/exo_ffwd" />
+
+        <!-- FFWD -->
+        <ImageButton
+            android:id="@id/exo_ffwd"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Fast forward"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_play_pause"
+            android:nextFocusRight="@id/exo_nextep" />
+
+        <ImageButton
+            android:id="@+id/exo_nextep"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:src="@drawable/ic_media_next"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Next Video"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_ffwd"
+            android:nextFocusRight="@id/exo_sub" />
+
+        <ImageButton
+            android:id="@+id/exo_sub"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:src="@drawable/ic_subtitles"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Subtitles"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_nextep"
+            android:nextFocusRight="@id/exo_ping" />
+
+
+        <!-- PING (NEW) -->
+        <ImageButton
+            android:id="@+id/exo_ping"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:src="@drawable/ic_alert_24"
+            android:tint="#FFFFFF"
+            android:layout_marginStart="18dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Stop"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_sub"
+            android:nextFocusRight="@id/exo_sleep" />
+
+        <ImageButton
+            android:id="@+id/exo_sleep"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:src="@drawable/ic_zzz_24"
+            android:tint="#FFFFFF"
+            android:layout_marginStart="18dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Stop"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_ping"
+            android:nextFocusRight="@id/exo_stop" />
+
+
+        <!-- STOP (NEW) -->
+        <ImageButton
+            android:id="@+id/exo_stop"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:src="@drawable/ic_stop_24"
+            android:tint="#FFFFFF"
+            android:layout_marginStart="18dp"
+            android:background="@drawable/tv_focus_bg"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:contentDescription="Stop"
+            android:nextFocusUp="@id/exo_progress"
+            android:nextFocusDown="@id/exo_progress"
+            android:nextFocusLeft="@id/exo_sleep"
+            android:nextFocusRight="@id/exo_rew" />
+
+    </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/keyboard_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="#99000000"
+        android:elevation="100dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:orientation="horizontal"
+            android:padding="16dp"
+            android:background="#CC000000">
+
+            <com.example.plexsync.BackAwareEditText
+                android:id="@+id/keyboard_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="Type message..."
+                android:textColor="#FFFFFF"
+                android:textColorHint="#88FFFFFF"
+                android:imeOptions="actionSend"
+                android:inputType="text"
+                android:maxLines="1"
+                android:singleLine="true"
+                android:focusable="true"
+                android:focusableInTouchMode="true" />
+
+            <Button
+                android:id="@+id/keyboard_send"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Send"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+    </FrameLayout>
+
+</FrameLayout>

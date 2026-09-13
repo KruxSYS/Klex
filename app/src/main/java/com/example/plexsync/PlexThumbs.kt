@@ -1,0 +1,37 @@
+package com.example.plexsync
+
+
+import java.net.URLEncoder
+
+object PlexThumbs {
+
+    /**
+     * Plex thumb paths are usually like "/library/metadata/11920/thumb/1700000000"
+     *
+     * We should NOT download that raw; use /photo/:/transcode to resize.
+     *
+     * This endpoint accepts:
+     *   /photo/:/transcode?width=..&height=..&minSize=1&upscale=1&url=<ENCODED_PATH>&X-Plex-Token=...
+     *
+     * url can be a *path* like "/library/metadata/.../thumb/.."
+     */
+    fun buildPosterUrl(
+        serverBaseUrl: String,
+        token: String,
+        thumbPath: String,
+        width: Int = 240,
+        height: Int = 360
+    ): String {
+        val base = serverBaseUrl.trimEnd('/')
+        val path = if (thumbPath.startsWith("/")) thumbPath else "/$thumbPath"
+        val enc = URLEncoder.encode(path, "UTF-8")
+
+        return "$base/photo/:/transcode" +
+                "?width=$width" +
+                "&height=$height" +
+                "&minSize=1" +
+                "&upscale=1" +
+                "&url=$enc" +
+                "&X-Plex-Token=$token"
+    }
+}
