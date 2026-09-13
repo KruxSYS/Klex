@@ -66,6 +66,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         private const val TAG = "PlexLibrary"
         private const val SEEK_STEP_MS = 30_000L
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
+        private const val MESSAGE_VISIBLE_MS = 2500L
     }
 
     // ------------------- views -------------------
@@ -132,7 +133,6 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
 
     private var prevControllerTimeoutMs: Int? = null
     private var prevControllerHideOnTouch: Boolean? = null
-    private var msgHideJob: Job? = null
     private var closeKeyboardOverlay: (() -> Unit)? = null
 
     override val isPlayerVisible: Boolean
@@ -224,8 +224,6 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         hostSync.pauseLoops()
         clientSync.pauseLoops()
         playback.pauseTimeline()
-        msgHideJob?.cancel()
-        msgHideJob = null
 
         // ✅ Leave sync while backgrounded (but not when opening our own show picker).
         if (!launchingChildActivity && !isChangingConfigurations) {
@@ -248,8 +246,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
 
     override fun onDestroy() {
         if (::playback.isInitialized) {
-            msgHideJob?.cancel()
-            msgHideJob = null
+            msgOverlayTv?.removeCallbacks(hideMessageAlert)
             disconnectSync()
             // Report "stopped" if we're being destroyed mid-playback, so the resume point is saved.
             playback.stopTimeline(sendStop = isPlayerVisible)
@@ -1386,24 +1383,30 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         ensureMessageOverlay()
         val tv = msgOverlayTv ?: return
 
-        msgHideJob?.cancel()
+        // ✅ The hide is posted on the view itself, not a lifecycle-cancelled job: onStop (e.g. the show
+        // picker reopening right after a stop) used to cancel it and leave the message up for good.
+        tv.removeCallbacks(hideMessageAlert)
+        // A fade still running from the previous message would otherwise hide this one early.
+        tv.animate().cancel()
+
         tv.text = if (!fromName.isNullOrBlank()) "$fromName: $text" else text
         tv.alpha = 1f
         tv.visibility = View.VISIBLE
         tv.bringToFront()
 
-        // auto-hide + fade
-        msgHideJob = lifecycleScope.launch(Dispatchers.Main.immediate) {
-            delay(2500)
-            tv.animate()
-                .alpha(0f)
-                .setDuration(450)
-                .withEndAction {
-                    tv.visibility = View.GONE
-                    tv.alpha = 1f
-                }
-                .start()
-        }
+        tv.postDelayed(hideMessageAlert, MESSAGE_VISIBLE_MS)
+    }
+
+    private val hideMessageAlert = Runnable {
+        val tv = msgOverlayTv ?: return@Runnable
+        tv.animate()
+            .alpha(0f)
+            .setDuration(450)
+            .withEndAction {
+                tv.visibility = View.GONE
+                tv.alpha = 1f
+            }
+            .start()
     }
 
     private fun openKeyboardOverlay(onSend: (String) -> Unit) {
