@@ -133,6 +133,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
     private var prevControllerTimeoutMs: Int? = null
     private var prevControllerHideOnTouch: Boolean? = null
     private var msgHideJob: Job? = null
+    private var closeKeyboardOverlay: (() -> Unit)? = null
 
     override val isPlayerVisible: Boolean
         get() = playerContainer.visibility == View.VISIBLE
@@ -329,6 +330,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         })
     }
 
+    /** ✅ The only BACK handler: predictive back (targetSdk 36) doesn't deliver KEYCODE_BACK to key listeners. */
     private fun setupBackHandling() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -940,6 +942,12 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
     private fun handlePlayerBack() {
+        // The chat keyboard sits inside the controller: close it properly (restores focus and timeouts).
+        closeKeyboardOverlay?.let {
+            it()
+            return
+        }
+
         if (isControllerVisible()) {
             hideControllerNow()
             playerView.requestFocus()
@@ -1268,15 +1276,6 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
         if (drawer.isDrawerOpen(GravityCompat.START)) drawer.closeDrawer(GravityCompat.START)
 
-        pickOverlay.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_BACK) {
-                hidePickOverlay()
-                true
-            } else {
-                false
-            }
-        }
-
         pickOverlay.requestFocus()
         pickList.post {
             pickList.requestFocus()
@@ -1416,6 +1415,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
 
         fun close() {
+            closeKeyboardOverlay = null
             restoreControllerBehavior()
             overlay.visibility = View.GONE
             imm.hideSoftInputFromWindow(input.windowToken, 0)
@@ -1430,6 +1430,8 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
             if (text.isNotEmpty()) onSend(text)
             close()
         }
+
+        closeKeyboardOverlay = { close() }
 
         overlay.visibility = View.VISIBLE
         overlay.bringToFront()
@@ -1490,13 +1492,9 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
     // =====================================================================================
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (isOverlayVisible()) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_BACK) {
-                hidePickOverlay()
-                return true
-            }
-            return super.dispatchKeyEvent(event)
-        }
+        // ✅ BACK is never handled here, only by the OnBackPressedCallback in setupBackHandling():
+        // with predictive back (targetSdk 36) the system doesn't deliver KEYCODE_BACK as a key event.
+        if (isOverlayVisible()) return super.dispatchKeyEvent(event)
 
         if (shouldSwallowDpad(event)) return true
         if (!isPlayerVisible) return super.dispatchKeyEvent(event)
@@ -1506,11 +1504,6 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
 
         if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
             if (isDown) stopEverythingFromUi()
-            return true
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (isDown) handlePlayerBack()
             return true
         }
 

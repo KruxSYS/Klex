@@ -93,7 +93,7 @@ class ShowPickerActivity : AppCompatActivity() {
 
         loadSeasons()
 
-        // Default back cancels (we still consume BACK in dispatchKeyEvent below)
+        // ✅ BACK cancels. Only via this callback: predictive back (targetSdk 36) doesn't deliver KEYCODE_BACK as a key event.
         onBackPressedDispatcher.addCallback(this) {
             setResult(Activity.RESULT_CANCELED)
             finish()
@@ -256,14 +256,6 @@ class ShowPickerActivity : AppCompatActivity() {
             }
         }
     }
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            setResult(Activity.RESULT_CANCELED)
-            finish()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
-    }
     private fun showEpisodesList(
         season: PlexSeason,
         episodes: List<PlexEpisode>,
@@ -301,18 +293,6 @@ class ShowPickerActivity : AppCompatActivity() {
         focusAt(episodesList, idx)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-            // Consume BACK fully here.
-            if (event.action == KeyEvent.ACTION_UP) {
-                setResult(Activity.RESULT_CANCELED)
-                finish()
-                overridePendingTransition(0, 0) // optional: avoids "pop" animations on TV
-            }
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
 
     private data class RestoreHit(
         val season: PlexSeason,

@@ -61,11 +61,14 @@ class SidebarAdapter<T>(
         holder.itemView.isActivated = (position == selectedIndex)
 
         holder.itemView.setOnClickListener {
+            // ✅ Resolve the row at click time: the bind-time position/item go stale when the list changes.
+            val p = holder.bindingAdapterPosition
+            val clicked = items.getOrNull(p) ?: return@setOnClickListener
             val old = selectedIndex
-            selectedIndex = position
+            selectedIndex = p
             if (old != -1) notifyItemChanged(old)
-            notifyItemChanged(position)
-            onClick(item)
+            notifyItemChanged(p)
+            onClick(clicked)
         }
 
         // ✅ DPAD_CENTER / ENTER triggers click reliably
