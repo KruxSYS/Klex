@@ -7,6 +7,10 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object PlexPlayback {
 
@@ -30,6 +34,49 @@ object PlexPlayback {
     // Call this when you switch media (optional helper)
     fun clearSession(ratingKey: String) {
         sessionByRatingKey.remove(ratingKey)
+    }
+
+    /** For requests that must outlive the screen that started them (stop on exit, keepalive). */
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Stop the transcode session for [ratingKey] so the server stops burning CPU on it
+     * (webui transcode.js stopTranscodeSession). The next play of that item gets a new session.
+     */
+    fun stopTranscode(serverBaseUrl: String, token: String, clientId: String, ratingKey: String) {
+        val sessionId = sessionByRatingKey.remove(ratingKey) ?: return
+        bgScope.launch { transcodeRequest(serverBaseUrl, "stop", token, clientId, sessionId) }
+    }
+
+    /** Plex reaps idle transcode sessions; a paused viewer needs this (webui startTranscodeKeepalive). */
+    fun pingTranscode(serverBaseUrl: String, token: String, clientId: String, ratingKey: String) {
+        val sessionId = sessionByRatingKey[ratingKey] ?: return
+        bgScope.launch { transcodeRequest(serverBaseUrl, "ping", token, clientId, sessionId) }
+    }
+
+    private fun transcodeRequest(serverBaseUrl: String, action: String, token: String, clientId: String, sessionId: String) {
+        val url = serverBaseUrl.trimEnd('/') + "/video/:/transcode/universal/$action" +
+                "?session=" + URLEncoder.encode(sessionId, "UTF-8") +
+                "&X-Plex-Client-Identifier=" + URLEncoder.encode(clientId, "UTF-8") +
+                "&X-Plex-Token=" + URLEncoder.encode(token, "UTF-8")
+        try {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 2500
+                readTimeout = 2500
+                setRequestProperty("X-Plex-Token", token)
+                setRequestProperty("X-Plex-Client-Identifier", clientId)
+            }
+            try {
+                val code = conn.responseCode
+                // Drain and close so connections don't pile up.
+                (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            // Best effort: if the server is unreachable the session dies with it anyway.
+        }
     }
 
     private fun canDirectPlay(meta: PlexPlaybackMeta): Boolean {
@@ -145,7 +192,10 @@ object PlexPlayback {
         // Common params Plex likes: ratingKey, key, state, time, duration, playQueueItemID (optional), machineIdentifier (optional)
         // We keep it minimal + consistent.
         val qs = StringBuilder().apply {
-            append("ratingKey=").append(URLEncoder.encode(ratingKey, "UTF-8"))
+            // Some PMS versions silently ignore timeline updates without the provider identifier.
+            append("identifier=com.plexapp.plugins.library")
+            append("&ratingKey=").append(URLEncoder.encode(ratingKey, "UTF-8"))
+            if (state == "stopped") append("&continuing=0")
             append("&key=").append(URLEncoder.encode(keyPath, "UTF-8"))
             append("&state=").append(URLEncoder.encode(state, "UTF-8"))
             append("&time=").append(timeMs.coerceAtLeast(0))
@@ -166,7 +216,8 @@ object PlexPlayback {
         val urlStr = "$base/:/timeline?$qs"
 
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastTimelineAtMs < TIMELINE_MIN_INTERVAL_MS) return true
+        // ✅ Never throttle the final "stopped" report: it is what saves the resume point.
+        if (state != "stopped" && now - lastTimelineAtMs < TIMELINE_MIN_INTERVAL_MS) return true
         lastTimelineAtMs = now
 
         // Fire-and-forget; returns true if 2xx

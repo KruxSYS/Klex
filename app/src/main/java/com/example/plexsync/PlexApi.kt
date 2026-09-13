@@ -525,7 +525,10 @@ class PlexApi(
             ratingKey, type, title, durationMs,
             container, videoCodec, audioCodec,
             partKey, partId,
-            viewOffsetMs, isWatched, parentRatingKey, grandparentRatingKey, grandparentTitle, parentIndex, index
+            viewOffsetMs, isWatched, parentRatingKey, grandparentRatingKey, grandparentTitle, parentIndex, index,
+            parentTitle = item.getAttribute("parentTitle").takeIf { it.isNotBlank() },
+            year = item.getAttribute("year").toIntOrNull(),
+            guid = item.getAttribute("guid").takeIf { it.isNotBlank() }
         )
     }
 }

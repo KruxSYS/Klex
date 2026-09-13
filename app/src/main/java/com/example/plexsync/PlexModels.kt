@@ -46,5 +46,10 @@ data class PlexPlaybackMeta(
     val grandparentTitle: String? = null,  // series title
     val parentIndex: Int? = null,          // season number
     val index: Int? = null,                // episode number
-    val seriesTitle: String? = null        // optional fallback
+    val seriesTitle: String? = null,       // optional fallback
+
+    // Sent in the host media payload so web viewers can resolve the item (webui resolveRatingKey)
+    val parentTitle: String? = null,       // season title
+    val year: Int? = null,
+    val guid: String? = null               // e.g. plex://episode/...
 )

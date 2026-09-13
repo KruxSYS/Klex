@@ -91,6 +91,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var selectedSection: PlexSection? = null
 
     private var nextEpisodeRatingKey: String? = null
+    private var nextEpisodeForRatingKey: String? = null // which item nextEpisodeRatingKey was resolved for
     private var nextEpisodeJob: Job? = null
     private var autoAdvancing = false
 
@@ -124,14 +125,24 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var libraryChangedOnThisClose: Boolean = false
     private var clientStateJob: Job? = null
 
-    private val NUDGE_TARGET_MS = 1000L
-    private val NUDGE_HYSTERESIS_MS = 600L
-    private val NUDGE_MAX_MS = 8000L
-    private val NUDGE_MIN_DRIFT_MS = 1200L
-    private val NUDGE_MAX_SPEED = 1.12f
-    private val NUDGE_MIN_SPEED = 0.94f
-    private val NUDGE_COOLDOWN_MS = 400L
+    // Client drift correction, tuned to match the web player (webui/js/config.js)
+    private val DRIFT_NUDGE_MS = 300L
+    private val NUDGE_MAX = 0.08f
+    private val SEEK_COOLDOWN_MS = 1500L
+    private val IGNORE_DRIFT_AFTER_LOAD_MS = 1200L
+    private val IGNORE_DRIFT_AFTER_SEEK_MS = 1000L
     private var lastSyncStateV: Int = -1
+    private var lastHardSeekAtUptime = 0L
+    private var ignoreDriftUntilUptime = 0L
+
+    // Server clock estimate from ping/pong (webui/js/sync.js)
+    private val CLOCK_PING_MS = 5000L
+    private val CLOCK_SAMPLES_MAX = 9
+    private val clockSamples = ArrayDeque<LongArray>() // [offsetMs, rttMs]
+    private var clockOffsetMs = 0L
+    private var clockRttMs = 0L
+    private var clockJob: Job? = null
+    private var lastSyncHostClock = 0L
 
     private var timelineJob: Job? = null
 
@@ -142,11 +153,12 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var timelineRatingKey: String? = null
     private var timelineDurationMs: Long? = null
 
-    private var lastNudgeSetAt: Long = 0L
     private var currentClientSpeed: Float = 1.0f
 
     private var timelineSendJob: Job? = null
     private var lastTimelineSentAtUptime: Long = 0L
+    private var lastTranscodePingAtUptime: Long = 0L
+    private val TRANSCODE_KEEPALIVE_MS = 20_000L
     private val TIMELINE_MIN_INTERVAL_MS = 1200L // don’t spam plex
 
     // client play/pause spam protection
@@ -160,7 +172,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun setClientSpeed(speed: Float) {
-        val s = speed.coerceIn(NUDGE_MIN_SPEED, NUDGE_MAX_SPEED)
+        val s = speed.coerceIn(1f - NUDGE_MAX, 1f + NUDGE_MAX)
         if (kotlin.math.abs(currentClientSpeed - s) < 0.01f) return
         currentClientSpeed = s
         try {
@@ -174,45 +186,75 @@ class PlexLibraryActivity : AppCompatActivity() {
         setClientSpeed(1.0f)
     }
 
-    private fun applyClientSpeedNudge(driftMs: Long, hostPlaying: Boolean) {
-        if (syncMode != SyncMode.CLIENT) return
-        if (!hostPlaying) { resetClientSpeed(); return }
-        if (playerContainer.visibility != View.VISIBLE) { resetClientSpeed(); return }
-        if (isApplyingRemote()) { resetClientSpeed(); return }
+    // ------------------- SERVER CLOCK -------------------
+    // The server stamps each sync with hostClock; posMs is correct as of that instant, so a viewer
+    // that plays it verbatim runs late by the delivery delay. Estimate the clock offset from
+    // ping/pong (rolling median of the low-RTT half) and aim at where the host is *now*.
 
-        if (!player.isPlaying || player.playbackState == Player.STATE_BUFFERING) {
-            resetClientSpeed()
-            return
+    private fun addClockSample(sentTs: Long, serverTime: Long) {
+        val rtt = (System.currentTimeMillis() - sentTs).coerceAtLeast(0L)
+        val offset = serverTime - (sentTs + rtt / 2)
+        clockSamples.addLast(longArrayOf(offset, rtt))
+        while (clockSamples.size > CLOCK_SAMPLES_MAX) clockSamples.removeFirst()
+
+        val best = clockSamples.sortedBy { it[1] }.take(maxOf(1, (clockSamples.size + 1) / 2))
+        clockOffsetMs = median(best.map { it[0] })
+        clockRttMs = median(best.map { it[1] })
+    }
+
+    private fun median(xs: List<Long>): Long {
+        if (xs.isEmpty()) return 0L
+        val s = xs.sorted()
+        val mid = s.size / 2
+        return if (s.size % 2 == 1) s[mid] else (s[mid - 1] + s[mid]) / 2
+    }
+
+    private fun resetClock() {
+        clockSamples.clear()
+        clockOffsetMs = 0L
+        clockRttMs = 0L
+        lastSyncHostClock = 0L
+    }
+
+    private fun startClockLoop() {
+        clockJob?.cancel()
+        clockJob = lifecycleScope.launch {
+            // A few quick samples first so the first sync is already compensated.
+            repeat(3) { sendClockPing(); delay(400) }
+            while (isActive) {
+                sendClockPing()
+                delay(CLOCK_PING_MS)
+            }
         }
+    }
 
-        val absDrift = kotlin.math.abs(driftMs)
+    private fun stopClockLoop() {
+        clockJob?.cancel()
+        clockJob = null
+    }
 
-        if (absDrift <= NUDGE_HYSTERESIS_MS) {
-            resetClientSpeed()
-            return
-        }
+    private fun sendClockPing() {
+        // Sent directly, never queued: a ping delivered late would poison the estimate.
+        val ws = okWs ?: return
+        if (!syncConnected) return
+        try {
+            ws.send(JSONObject().apply {
+                put("t", "ping")
+                put("ts", System.currentTimeMillis())
+            }.toString())
+        } catch (_: Throwable) {}
+    }
 
-        if (absDrift >= NUDGE_MAX_MS) {
-            resetClientSpeed()
-            return
-        }
-
-        if (absDrift < NUDGE_MIN_DRIFT_MS) {
-            resetClientSpeed()
-            return
-        }
-
-        val nowUptime = android.os.SystemClock.uptimeMillis()
-        if (nowUptime - lastNudgeSetAt < NUDGE_COOLDOWN_MS) return
-        lastNudgeSetAt = nowUptime
-
-        if (driftMs > 0) {
-            val extra = (driftMs.coerceAtMost(NUDGE_MAX_MS).toFloat() / NUDGE_MAX_MS.toFloat()) * (NUDGE_MAX_SPEED - 1.0f)
-            setClientSpeed(1.0f + extra)
+    /** Where the host is right now, as opposed to when the server built the sync (webui projectedHostPos). */
+    private fun projectedHostPos(posMs: Long, playing: Boolean): Long {
+        if (!playing) return posMs
+        val age = if (lastSyncHostClock > 0L) {
+            System.currentTimeMillis() - (lastSyncHostClock - clockOffsetMs)
         } else {
-            val extra = (absDrift.coerceAtMost(NUDGE_MAX_MS).toFloat() / NUDGE_MAX_MS.toFloat()) * (1.0f - NUDGE_MIN_SPEED)
-            setClientSpeed(1.0f - extra)
+            clockRttMs / 2
         }
+        // Guard against a bad clock estimate producing an absurd projection.
+        return posMs + age.coerceIn(0L, 5000L)
     }
 
     // swallow DPAD after drawer close
@@ -240,6 +282,11 @@ class PlexLibraryActivity : AppCompatActivity() {
     private val TAG_SYNC = "PlexSyncWS"
     private val wsUrl: String = "wss://sync.example.com"
 
+    // Server error codes (plex_sync_websocket README "Wire contract"). The server closes these
+    // sockets itself, so they end the session rather than being retried.
+    private val CLIENT_ROOM_END_CODES = setOf("ROOM_CLOSED", "HOST_DISCONNECTED", "ROOM_GONE", "NO_ROOM", "ROOM_FULL", "NOT_JOINED")
+    private val SESSION_REFUSED_CODES = setOf("TOO_MANY_ROOMS", "TOO_MANY_CONNECTIONS")
+
     private enum class SyncMode { NONE, HOST, CLIENT }
     private var syncMode: SyncMode = SyncMode.NONE
     private var syncRoomKey: String? = null
@@ -258,6 +305,9 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var pendingClientRatingKey: String? = null
     private var lastHostState: JSONObject? = null
 
+    // Full Plex metadata of the item playing, for the host's media payload
+    private var currentPlayingMeta: PlexPlaybackMeta? = null
+
     // used by CLIENT to avoid feedback loop when applying sync
     private var applyingRemoteUntilUptime: Long = 0L
     private fun applyingRemoteFor(ms: Long) {
@@ -274,7 +324,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var catchupJob: Job? = null
     private var pausedForCatchup = false
 
-    private val DRIFT_SEEK_MS = 1500L
+    private val DRIFT_SEEK_MS = 1200L // hard-seek threshold (web: DRIFT_SEEK_MS)
 
     private var hostStateJob: Job? = null
     private var nowPlayingOverlayTv: TextView? = null
@@ -346,7 +396,7 @@ class PlexLibraryActivity : AppCompatActivity() {
         sendJson(JSONObject().apply {
             put("t", "notify")
             put("level", "info")
-            put("ttlMs", "6000")
+            put("ttlMs", 6000) // must be a number: the server clamps a string to its 1500ms minimum
             put("text", text)
         })
     }
@@ -447,6 +497,8 @@ class PlexLibraryActivity : AppCompatActivity() {
                     Log.d(TAG_SYNC, "WS open")
                     updateSyncUi()
                     flushPendingWsSends()
+                    resetClock()
+                    startClockLoop()
                 }
             }
 
@@ -535,39 +587,38 @@ class PlexLibraryActivity : AppCompatActivity() {
         prevControllerHideOnTouch = null
     }
 
-    private suspend fun resolveNextEpisodeRatingKey(
-        server: PlexServer,
-        meta: PlexPlaybackMeta
-    ): String? {
-        // Only episodes have a "next"
+    /**
+     * The episode after this one: next in its season, otherwise the first episode of the next
+     * season that has any. Never rolls into specials (season 0). Mirrors webui findNextEpisode.
+     * Blocking; call on Dispatchers.IO.
+     */
+    private fun resolveNextEpisodeRatingKey(server: PlexServer, meta: PlexPlaybackMeta): String? {
         if (meta.type.lowercase() != "episode") return null
-
         val seasonKey = meta.parentRatingKey ?: return null
-        val showKey = meta.grandparentRatingKey ?: return null
-        val currentKey = meta.ratingKey
 
-        // 1) Try next episode in same season
         val eps = api.fetchEpisodes(server.baseUrl, server.accessToken, seasonKey)
-        val idx = eps.indexOfFirst { it.ratingKey == currentKey }
+        val idx = eps.indexOfFirst { it.ratingKey == meta.ratingKey }
         if (idx >= 0 && idx + 1 < eps.size) return eps[idx + 1].ratingKey
-
-        // 2) Otherwise find next season and take its first episode
-        val seasons = api.fetchSeasons(server.baseUrl, server.accessToken, showKey)
-            .sortedBy { it.index ?: Int.MAX_VALUE }
-
-        val seasonIdx = seasons.indexOfFirst { it.ratingKey == seasonKey }
-        if (seasonIdx >= 0 && seasonIdx + 1 < seasons.size) {
-            val nextSeason = seasons[seasonIdx + 1]
-            val nextSeasonEps = api.fetchEpisodes(server.baseUrl, server.accessToken, nextSeason.ratingKey)
-            return nextSeasonEps.firstOrNull()?.ratingKey
+        val curIndex = meta.index
+        if (idx < 0 && curIndex != null) {
+            eps.firstOrNull { (it.episodeIndex ?: -1) > curIndex }?.let { return it.ratingKey }
         }
 
+        val showKey = meta.grandparentRatingKey ?: return null
+        val curSeason = meta.parentIndex ?: 0
+        val laterSeasons = api.fetchSeasons(server.baseUrl, server.accessToken, showKey)
+            .filter { s -> (s.index ?: 0) > 0 && (s.index ?: 0) > curSeason }
+            .sortedBy { it.index }
+        for (s in laterSeasons) {
+            api.fetchEpisodes(server.baseUrl, server.accessToken, s.ratingKey).firstOrNull()?.let { return it.ratingKey }
+        }
         return null
     }
 
     private fun prefetchNextEpisode(server: PlexServer, meta: PlexPlaybackMeta) {
         nextEpisodeJob?.cancel()
         nextEpisodeRatingKey = null
+        nextEpisodeForRatingKey = null
 
         if (meta.type.lowercase() != "episode") return
 
@@ -575,6 +626,9 @@ class PlexLibraryActivity : AppCompatActivity() {
             try {
                 val rk = withContext(Dispatchers.IO) { resolveNextEpisodeRatingKey(server, meta) }
                 nextEpisodeRatingKey = rk
+                nextEpisodeForRatingKey = meta.ratingKey
+            } catch (c: CancellationException) {
+                throw c
             } catch (_: Throwable) {
                 nextEpisodeRatingKey = null
             }
@@ -583,34 +637,10 @@ class PlexLibraryActivity : AppCompatActivity() {
 
     private var nextInProgress = false
 
-    private suspend fun findNextEpisodeRatingKey(
-        server: PlexServer,
-        currentEpisodeRatingKey: String
-    ): String? {
-        // We need metadata to know season/show
+    /** Blocking; call on Dispatchers.IO. */
+    private fun findNextEpisodeRatingKey(server: PlexServer, currentEpisodeRatingKey: String): String? {
         val meta = api.fetchPlaybackMeta(server.baseUrl, server.accessToken, currentEpisodeRatingKey)
-        if (meta.type != "episode") return null
-
-        val seasonKey = meta.parentRatingKey ?: return null
-        val showKey = meta.grandparentRatingKey ?: return null
-
-        // 1) try next episode in same season
-        val episodes = api.fetchEpisodes(server.baseUrl, server.accessToken, seasonKey)
-        val idx = episodes.indexOfFirst { it.ratingKey == currentEpisodeRatingKey }
-        if (idx >= 0 && idx + 1 < episodes.size) {
-            return episodes[idx + 1].ratingKey
-        }
-
-        // 2) otherwise, go to next season, first episode
-        val seasons = api.fetchSeasons(server.baseUrl, server.accessToken, showKey)
-        val sIdx = seasons.indexOfFirst { it.ratingKey == seasonKey }
-        if (sIdx >= 0 && sIdx + 1 < seasons.size) {
-            val nextSeason = seasons[sIdx + 1]
-            val nextSeasonEpisodes = api.fetchEpisodes(server.baseUrl, server.accessToken, nextSeason.ratingKey)
-            return nextSeasonEpisodes.firstOrNull()?.ratingKey
-        }
-
-        return null
+        return resolveNextEpisodeRatingKey(server, meta)
     }
 
     private fun playNextEpisodeIfAvailable(server: PlexServer) {
@@ -625,8 +655,10 @@ class PlexLibraryActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
+                // Use the prefetched answer when it belongs to the item playing now.
+                val prefetched = nextEpisodeRatingKey.takeIf { nextEpisodeForRatingKey == cur }
                 val nextKey = withContext(Dispatchers.IO) {
-                    findNextEpisodeRatingKey(server, cur)
+                    prefetched ?: findNextEpisodeRatingKey(server, cur)
                 }
 
                 if (nextKey.isNullOrBlank()) {
@@ -674,12 +706,12 @@ class PlexLibraryActivity : AppCompatActivity() {
                         put("posMs", player.currentPosition)
                         put("bufferedMs", player.bufferedPosition)
                         put("playing", player.isPlaying)
+                        // Same vocabulary as the web viewer; host pacing keys off "buffering".
                         put("playbackState", when (player.playbackState) {
                             Player.STATE_BUFFERING -> "buffering"
-                            Player.STATE_READY -> "ready"
                             Player.STATE_ENDED -> "ended"
-                            Player.STATE_IDLE -> "idle"
-                            else -> "unknown"
+                            Player.STATE_READY -> if (player.isPlaying) "playing" else "paused"
+                            else -> "paused"
                         })
                     })
                 }
@@ -695,6 +727,14 @@ class PlexLibraryActivity : AppCompatActivity() {
         ratingKey: String,
         durationMs: Long?
     ) {
+        // Switching items: release the previous item's transcoder on the server.
+        val prevKey = timelineRatingKey
+        val prevBase = timelineServerBaseUrl
+        val prevToken = timelineToken
+        if (prevKey != null && prevKey != ratingKey && prevBase != null && prevToken != null) {
+            PlexPlayback.stopTranscode(prevBase, prevToken, clientId, prevKey)
+        }
+
         val sessionId = PlexPlayback.sessionIdForRatingKey(ratingKey)
 
         timelineServerBaseUrl = serverBaseUrl
@@ -709,10 +749,25 @@ class PlexLibraryActivity : AppCompatActivity() {
             while (isActive) {
                 if (playerContainer.visibility == View.VISIBLE) {
                     sendTimelineNow()
+                    keepTranscodeAliveIfPaused()
                 }
                 delay(5000)
             }
         }
+    }
+
+    /** Plex reaps idle transcode sessions, which would kill playback for a paused viewer. */
+    private fun keepTranscodeAliveIfPaused() {
+        if (!::player.isInitialized || player.playWhenReady) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastTranscodePingAtUptime < TRANSCODE_KEEPALIVE_MS) return
+        lastTranscodePingAtUptime = now
+
+        val base = timelineServerBaseUrl ?: return
+        val token = timelineToken ?: return
+        val clientId = timelineClientId ?: return
+        val ratingKey = timelineRatingKey ?: return
+        PlexPlayback.pingTranscode(base, token, clientId, ratingKey)
     }
 
     private fun stopEverythingFromUi() {
@@ -733,6 +788,15 @@ class PlexLibraryActivity : AppCompatActivity() {
         timelineSendJob?.cancel()
         timelineSendJob = null
         lastTimelineSentAtUptime = 0L
+
+        // Release the transcoder; otherwise it runs on the server until Plex times it out.
+        val base = timelineServerBaseUrl
+        val token = timelineToken
+        val clientId = timelineClientId
+        val ratingKey = timelineRatingKey
+        if (base != null && token != null && clientId != null && ratingKey != null) {
+            PlexPlayback.stopTranscode(base, token, clientId, ratingKey)
+        }
 
         timelineServerBaseUrl = null
         timelineToken = null
@@ -1106,6 +1170,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private fun applyMetaToNowPlaying(meta: PlexPlaybackMeta, typeOverride: String?) {
         val t = (typeOverride ?: meta.type).lowercase()
 
+        currentPlayingMeta = meta
         currentPlayingTitle = meta.title
         currentPlayingType = t
 
@@ -1228,9 +1293,10 @@ class PlexLibraryActivity : AppCompatActivity() {
             stopPlayerOverlay(sendStop = false)
         }
 
-        status.text = "Sync: Disconnected ($reason)"
         stopPlaybackBecauseWsDisconnected(reason)
         disconnectSync()
+        // After disconnectSync(), which resets the status line.
+        status.text = "Sync: Disconnected ($reason)"
     }
 
     // ------------------- SYNC BUTTONS -------------------
@@ -1295,6 +1361,8 @@ class PlexLibraryActivity : AppCompatActivity() {
         clientSwitchJob?.cancel(); clientSwitchJob = null
         pendingClientRatingKey = null
         lastHostState = null
+        stopClockLoop()
+        resetClock()
 
         try { okWs?.close(1000, "disconnect") } catch (_: Throwable) {}
         okWs = null
@@ -1316,9 +1384,11 @@ class PlexLibraryActivity : AppCompatActivity() {
             val msg = JSONObject(text)
             when (msg.optString("t")) {
                 "welcome" -> {
-                    val role = msg.optString("role")
+                    val role = msg.str("role")
                     val key = msg.optString("key")
                     syncSelfId = msg.optString("id").takeIf { it.isNotBlank() }
+                    // The server's first welcome (role null) only carries our peer id.
+                    if (role == null) return
                     lastSyncStateV = -1
 
                     if (role == "host") {
@@ -1339,6 +1409,13 @@ class PlexLibraryActivity : AppCompatActivity() {
                         startClientStateLoop()
                         return
                     }
+                }
+
+                "pong" -> {
+                    if (msg.has("ts") && msg.has("serverTime")) {
+                        addClockSample(msg.optLong("ts"), msg.optLong("serverTime"))
+                    }
+                    return
                 }
 
                 "notify" -> {
@@ -1380,16 +1457,17 @@ class PlexLibraryActivity : AppCompatActivity() {
                     val hosts = ArrayList<HostRow>()
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
-                        val key = o.optString("key")
-                        val hostName = o.optString("hostName", "Host")
+                        // key is null when the server hides room keys; such a room can't be joined.
+                        val key = o.str("key") ?: continue
+                        val hostName = o.str("hostName") ?: "Host"
                         val clientCount = o.optInt("clientCount", 0)
 
                         val source = o.optJSONObject("source")
-                        val serverName = source?.optString("serverName")?.takeIf { it.isNotBlank() }
+                        val serverName = source?.str("serverName")
 
                         val media = o.optJSONObject("media")
-                        val mediaTitle = media?.optString("title")?.takeIf { it.isNotBlank() }
-                        val mediaType = media?.optString("type")?.takeIf { it.isNotBlank() }
+                        val mediaTitle = media?.str("title")
+                        val mediaType = media?.str("type")
 
                         val playing = o.optBoolean("playing", false)
 
@@ -1427,6 +1505,8 @@ class PlexLibraryActivity : AppCompatActivity() {
 
                     val state = msg.optJSONObject("state") ?: return
                     lastHostState = state
+                    // posMs is correct as of hostClock (server wall clock).
+                    lastSyncHostClock = msg.optLong("hostClock", msg.optLong("serverTime", 0L))
                     applyRemoteSync(state)
                 }
 
@@ -1434,6 +1514,7 @@ class PlexLibraryActivity : AppCompatActivity() {
                     // ✅ Web host may broadcast "state" directly.
                     if (syncMode != SyncMode.CLIENT) return
                     lastHostState = msg
+                    lastSyncHostClock = 0L
                     applyRemoteSync(msg)
                     return
                 }
@@ -1511,8 +1592,14 @@ class PlexLibraryActivity : AppCompatActivity() {
 
                     if (code == "STALE_CONTROL") return
 
-                    if (syncMode == SyncMode.CLIENT && (code == "ROOM_CLOSED" || code == "HOST_DISCONNECTED")) {
+                    if (syncMode == SyncMode.CLIENT && code in CLIENT_ROOM_END_CODES) {
                         clientForceDisconnect(code)
+                        return
+                    }
+
+                    if (code in SESSION_REFUSED_CODES) {
+                        disconnectSync()
+                        status.text = "Sync error: $code • $message"
                         return
                     }
                 }
@@ -1590,37 +1677,22 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun extractRatingKeyFromState(state: JSONObject): String? {
-        // Common shapes:
-        // 1) state.media.plex.ratingKey
-        // 2) state.media.ratingKey
-        // 3) state.ratingKey (some senders)
+        // Shapes seen on the wire:
+        // 1) media.plex.ratingKey  (older Android hosts)
+        // 2) media.ratingKey       (web host, current Android host)
+        // 3) state.ratingKey       (some senders)
+        // 4) media.id as a bare number (web) or "plex:<ratingKey>" (older Android hosts)
         val media = state.optJSONObject("media")
+        media?.optJSONObject("plex")?.str("ratingKey")?.let { return it }
+        media?.str("ratingKey")?.let { return it }
+        state.str("ratingKey")?.let { return it }
 
-        val rk1 = media?.optJSONObject("plex")?.optString("ratingKey")?.takeIf { it.isNotBlank() }
-        if (rk1 != null) return rk1
-
-        val rk2 = media?.optString("ratingKey")?.takeIf { it.isNotBlank() }
-        if (rk2 != null) return rk2
-
-        val rk3 = state.optString("ratingKey")?.takeIf { it.isNotBlank() }
-        if (rk3 != null) return rk3
-
-        // Sometimes "id" is "plex:<ratingKey>"
-        val id = media?.optString("id")?.takeIf { it.isNotBlank() }
-        if (id != null && id.startsWith("plex:")) {
-            val rk = id.removePrefix("plex:").trim()
-            if (rk.isNotBlank()) return rk
-        }
-
-        return null
+        val id = media?.str("id")?.removePrefix("plex:")?.trim() ?: return null
+        return id.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
     }
 
-    private fun extractTypeFromState(state: JSONObject): String? {
-        val media = state.optJSONObject("media")
-        val t1 = media?.optString("type")?.takeIf { it.isNotBlank() }
-        if (t1 != null) return t1
-        return state.optString("type")?.takeIf { it.isNotBlank() }
-    }
+    private fun extractTypeFromState(state: JSONObject): String? =
+        state.optJSONObject("media")?.str("type") ?: state.str("type")
 
     /**
      * ✅ Load the host's media, or switch to it when the host changed item (e.g. next episode).
@@ -1631,10 +1703,19 @@ class PlexLibraryActivity : AppCompatActivity() {
         if (syncMode != SyncMode.CLIENT) return
         if (ratingKey == pendingClientRatingKey && clientSwitchJob?.isActive == true) return
 
-        val hostServerId = state.optJSONObject("source")?.optString("serverId")?.takeIf { it.isNotBlank() }
-        val server = findServerById(hostServerId) ?: selectedServer ?: allServers.firstOrNull()
+        val hostServerId = state.optJSONObject("source")?.str("serverId")
+        // ✅ No fallback when the host named a server: the same ratingKey on another server is a different item.
+        val server = if (hostServerId != null) {
+            findServerById(hostServerId)
+        } else {
+            selectedServer ?: allServers.firstOrNull()
+        }
         if (server == null) {
-            status.text = "Sync: Can't find Plex server for host"
+            status.text = if (hostServerId != null) {
+                "Sync: You don't have access to the host's Plex server"
+            } else {
+                "Sync: Can't find Plex server for host"
+            }
             return
         }
 
@@ -1669,7 +1750,10 @@ class PlexLibraryActivity : AppCompatActivity() {
                     meta = meta,
                     ratingKeyForSync = ratingKey,
                     typeForSync = extractTypeFromState(latest) ?: meta.type,
-                    startPosMs = latest.optLong("posMs", 0L).coerceAtLeast(0L),
+                    startPosMs = projectedHostPos(
+                        latest.optLong("posMs", 0L).coerceAtLeast(0L),
+                        latest.optBoolean("playing", false)
+                    ),
                     startPlaying = latest.optBoolean("playing", false)
                 )
             } catch (c: CancellationException) {
@@ -1754,6 +1838,7 @@ class PlexLibraryActivity : AppCompatActivity() {
         returnToEpisodePickerOnExit = false
         lastClientPlaying = null
         resetClientSpeed()
+        ignoreDriftUntilUptime = android.os.SystemClock.uptimeMillis() + IGNORE_DRIFT_AFTER_LOAD_MS
 
         // Start position goes with the item, so no separate seek (and no seek discontinuity to echo).
         player.setMediaItem(MediaItem.fromUri(uri), startPosMs)
@@ -1815,12 +1900,10 @@ class PlexLibraryActivity : AppCompatActivity() {
         val playing = state.optBoolean("playing", false)
         val posMs = state.optLong("posMs", -1L)
 
-        if (playing && !player.isPlaying) {
+        // Compare intent, not isPlaying: a buffering player is not "playing" but must not be re-played.
+        if (playing != player.playWhenReady) {
             applyingRemoteFor(600)
-            player.play()
-        } else if (!playing && player.isPlaying) {
-            applyingRemoteFor(600)
-            player.pause()
+            player.playWhenReady = playing
         }
 
         if (posMs < 0) {
@@ -1828,27 +1911,42 @@ class PlexLibraryActivity : AppCompatActivity() {
             return
         }
 
-        val driftMs = posMs - player.currentPosition
-
-        if (!playing) {
+        // The position is meaningless while the stream is (re)loading; correcting now would
+        // just stack seeks on top of the rebuffer.
+        if (player.playbackState != Player.STATE_READY) {
             resetClientSpeed()
-            if (kotlin.math.abs(driftMs) > DRIFT_SEEK_MS) {
-                applyingRemoteFor(600)
-                player.seekTo(posMs)
-            }
             return
         }
 
-        val absDrift = kotlin.math.abs(driftMs)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < ignoreDriftUntilUptime) {
+            resetClientSpeed()
+            return
+        }
 
-        if (absDrift > DRIFT_SEEK_MS) {
+        // Aim at where the host is now, not where it was when the server stamped this sync.
+        val target = projectedHostPos(posMs, playing)
+        val driftMs = target - player.currentPosition
+        val absDrift = abs(driftMs)
+
+        // Only a large gap justifies a seek, and seeks are rate-limited (webui applyDrift).
+        if (absDrift >= DRIFT_SEEK_MS && now - lastHardSeekAtUptime > SEEK_COOLDOWN_MS) {
+            lastHardSeekAtUptime = now
+            ignoreDriftUntilUptime = now + IGNORE_DRIFT_AFTER_SEEK_MS
             resetClientSpeed()
             applyingRemoteFor(600)
-            player.seekTo(posMs)
+            player.seekTo(target)
             return
         }
 
-        applyClientSpeedNudge(driftMs, playing)
+        // Small drift: a slight rate change, ramping to full strength at the seek threshold.
+        if (playing && absDrift >= DRIFT_NUDGE_MS) {
+            val mag = (absDrift.toFloat() / DRIFT_SEEK_MS).coerceIn(0f, 1f) * NUDGE_MAX
+            setClientSpeed(if (driftMs > 0) 1f + mag else 1f - mag)
+            return
+        }
+
+        resetClientSpeed()
     }
 
     // ------------------- HOST STATE SEND -------------------
@@ -1888,18 +1986,24 @@ class PlexLibraryActivity : AppCompatActivity() {
             put("serverName", srv.name)
         }
 
-        val media = JSONObject().apply {
-            val rrk = currentPlayingRatingKey
-            if (!rrk.isNullOrBlank()) {
-                put("id", "plex:$rrk")
-                put("type", currentPlayingType ?: JSONObject.NULL)
-                put("title", currentPlayingTitle ?: JSONObject.NULL)
-                put("plex", JSONObject().apply { put("ratingKey", rrk) })
-            } else {
-                put("id", JSONObject.NULL)
-                put("type", JSONObject.NULL)
-                put("title", currentPlayingTitle ?: JSONObject.NULL)
-            }
+        // ✅ Same shape as the web host (webui/js/ws.js buildHostMediaPayload). A bare numeric id lets
+        // web viewers resolve the item directly; "plex:<rk>" sent them into a title search.
+        val meta = currentPlayingMeta?.takeIf { it.ratingKey == rk }
+        val media: Any = if (rk.isNullOrBlank()) JSONObject.NULL else JSONObject().apply {
+            put("id", rk)
+            put("ratingKey", rk)
+            put("key", rk)
+            put("type", currentPlayingType ?: meta?.type ?: JSONObject.NULL)
+            put("title", currentPlayingTitle ?: JSONObject.NULL)
+            put("grandparentTitle", meta?.grandparentTitle ?: JSONObject.NULL)
+            put("parentTitle", meta?.parentTitle ?: JSONObject.NULL)
+            put("parentIndex", meta?.parentIndex ?: JSONObject.NULL)
+            put("index", meta?.index ?: JSONObject.NULL)
+            put("year", meta?.year ?: JSONObject.NULL)
+            put("guid", meta?.guid ?: JSONObject.NULL)
+            put("durationMs", meta?.durationMs ?: JSONObject.NULL)
+            // Kept for older Android clients, which look here first.
+            put("plex", JSONObject().apply { put("ratingKey", rk) })
         }
 
         val msg = JSONObject().apply {
@@ -2790,6 +2894,24 @@ class PlexLibraryActivity : AppCompatActivity() {
                 put("t", "control")
                 put("action", "stop")
             })
+            // ✅ Also report "nothing playing", as the web host does; otherwise the server keeps
+            // dead-reckoning the old item for the room.
+            sendJson(JSONObject().apply {
+                put("t", "state")
+                val srv = selectedServer
+                put("source", if (srv == null) JSONObject.NULL else JSONObject().apply {
+                    put("serverId", srv.clientIdentifier)
+                    put("serverName", srv.name)
+                })
+                put("media", JSONObject.NULL)
+                put("playing", false)
+                put("posMs", 0)
+                put("rate", 1.0)
+                put("durMs", JSONObject.NULL)
+            })
+            lastHostSentRatingKey = null
+            lastHostSentPlaying = null
+            lastHostSentPosBucket = -1L
         }
 
         player.stop()
@@ -2806,6 +2928,7 @@ class PlexLibraryActivity : AppCompatActivity() {
         alphaBar.isFocusableInTouchMode = true
 
         currentPlayingRatingKey = null
+        currentPlayingMeta = null
         currentPlayingTitle = null
         currentPlayingType = null
         currentSeriesTitle = null
@@ -2975,3 +3098,7 @@ class PlexLibraryActivity : AppCompatActivity() {
         }
     }
 }
+
+/** org.json's optString turns JSON null into the string "null"; treat null, missing and blank as absent. */
+private fun JSONObject.str(name: String): String? =
+    if (isNull(name)) null else optString(name).takeIf { it.isNotBlank() }
