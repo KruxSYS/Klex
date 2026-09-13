@@ -1,0 +1,196 @@
+package com.example.plexsync.sync
+
+import android.util.Log
+import androidx.media3.common.util.UnstableApi
+import com.example.plexsync.PlexServer
+import com.example.plexsync.playback.NowPlaying
+import com.example.plexsync.playback.PlaybackController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * HOST side of a room: broadcast what's playing every second, apply viewers' controls, and pace
+ * the host so the slowest viewer can keep up.
+ */
+@UnstableApi
+class HostSyncController(
+    private val scope: CoroutineScope,
+    private val session: SyncSession,
+    private val socket: SyncSocket,
+    private val playback: PlaybackController,
+    private val nowPlaying: NowPlaying,
+    private val currentServer: () -> PlexServer?,
+    private val isPlayerVisible: () -> Boolean,
+    /** A viewer stopped the room: close the player without broadcasting. */
+    private val onRemoteStop: () -> Unit
+) {
+    private val player get() = playback.player
+    private val isHosting get() = session.mode == SyncMode.HOST && socket.isOpen
+
+    private var stateJob: Job? = null
+    private var pacingJob: Job? = null
+    private var pausedForCatchup = false
+
+    // Dedupe: skip a state identical to the last one sent (same item, play state, 1s bucket).
+    private var lastSentRatingKey: String? = null
+    private var lastSentPlaying: Boolean? = null
+    private var lastSentPosBucket = -1L
+
+    /** Welcomed as host. A fresh room: the first state must go out even if nothing changed locally. */
+    fun onJoined() {
+        resetDedupe()
+        startStateLoop()
+        startPacingLoop()
+        if (isPlayerVisible()) sendStateNow()
+    }
+
+    /** Local playback started: announce it right away. */
+    fun onPlaybackStarted() {
+        if (session.mode != SyncMode.HOST) return
+        startStateLoop()
+        sendStateNow()
+    }
+
+    fun onPlaybackStopped() {
+        pausedForCatchup = false
+    }
+
+    fun startStateLoop() {
+        stateJob?.cancel()
+        stateJob = scope.launch {
+            while (isActive) {
+                if (isHosting && isPlayerVisible()) sendStateNow()
+                delay(1000)
+            }
+        }
+    }
+
+    /** ✅ onStop cancels the loops; bring back the ones a host still needs. */
+    fun resumeLoopsIfNeeded() {
+        if (!isHosting) return
+        if (stateJob?.isActive != true) startStateLoop()
+        if (pacingJob?.isActive != true) startPacingLoop()
+    }
+
+    /** Backgrounded: stop sending. */
+    fun pauseLoops() {
+        stateJob?.cancel()
+        stateJob = null
+        pacingJob?.cancel()
+        pacingJob = null
+    }
+
+    /** No longer hosting. */
+    fun stop() {
+        pauseLoops()
+        pausedForCatchup = false
+    }
+
+    fun sendStateNow() {
+        val rk = nowPlaying.ratingKey
+        val playing = player.isPlaying
+        val posBucket = player.currentPosition / 1000L // 1s buckets
+
+        if (rk == lastSentRatingKey && playing == lastSentPlaying && posBucket == lastSentPosBucket) return
+        lastSentRatingKey = rk
+        lastSentPlaying = playing
+        lastSentPosBucket = posBucket
+
+        val server = currentServer() ?: return
+        val media = SyncProtocol.hostMedia(rk, nowPlaying.type, nowPlaying.title, nowPlaying.meta)
+        socket.send(
+            SyncProtocol.hostState(
+                server = server,
+                media = media,
+                playing = player.isPlaying,
+                posMs = player.currentPosition,
+                durMs = player.duration
+            )
+        )
+    }
+
+    /** The host stopped playback on purpose: stop the room and report that nothing is playing. */
+    fun broadcastStop() {
+        if (!isHosting) return
+        socket.send(SyncProtocol.control("stop"))
+        socket.send(SyncProtocol.hostStopped(currentServer()))
+        resetDedupe()
+    }
+
+    /** A viewer's play / pause / seek / stop, relayed by the server. */
+    fun onControl(action: String, posMs: Long) {
+        when (action) {
+            "pause" -> if (player.isPlaying) player.pause()
+            "play" -> if (!player.isPlaying) player.play()
+            "seek" -> if (posMs >= 0) player.seekTo(posMs)
+            "stop" -> onRemoteStop()
+        }
+        if (isPlayerVisible()) sendStateNow()
+    }
+
+    private fun resetDedupe() {
+        lastSentRatingKey = null
+        lastSentPlaying = null
+        lastSentPosBucket = -1L
+    }
+
+    private fun startPacingLoop() {
+        pacingJob?.cancel()
+        pacingJob = scope.launch {
+            while (isActive) {
+                if (isHosting && isPlayerVisible()) applyPacing()
+                delay(1000)
+            }
+        }
+    }
+
+    /**
+     * Pause the host when the worst-lagging viewer is more than MAX_HOST_LEAD_MS behind *and*
+     * struggling (buffering or under-buffered); resume once the lead drops under RESUME_LEAD_MS.
+     */
+    private fun applyPacing() {
+        if (!player.isPlaying && !pausedForCatchup) return
+        if (session.peers.isEmpty()) return
+
+        val hostPos = player.currentPosition
+        val clients = session.peers.values.filter { it.role == "client" }
+        if (clients.isEmpty()) {
+            if (pausedForCatchup && !player.isPlaying) {
+                pausedForCatchup = false
+                player.play()
+            }
+            return
+        }
+
+        val worst = clients.maxByOrNull { hostPos - it.posMs } ?: return
+        val worstLead = hostPos - worst.posMs
+
+        val bufferAhead = (worst.bufferedMs - worst.posMs).coerceAtLeast(0L)
+        val struggling = worst.playbackState == "buffering" || bufferAhead < MIN_CLIENT_BUFFER_MS
+
+        if (!pausedForCatchup && player.isPlaying && worstLead > MAX_HOST_LEAD_MS && struggling) {
+            pausedForCatchup = true
+            player.pause()
+            Log.i(SyncProtocol.TAG, "PACING: pausing host (lead=${worstLead}ms, client=${worst.name}, bufAhead=${bufferAhead}ms, state=${worst.playbackState})")
+            return
+        }
+
+        if (pausedForCatchup && !player.isPlaying) {
+            val anyBuffering = clients.any { it.playbackState == "buffering" }
+            if (!anyBuffering && worstLead < RESUME_LEAD_MS) {
+                pausedForCatchup = false
+                player.play()
+                Log.i(SyncProtocol.TAG, "PACING: resuming host (lead=${worstLead}ms)")
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_HOST_LEAD_MS = 8_000L
+        const val RESUME_LEAD_MS = 3_000L
+        const val MIN_CLIENT_BUFFER_MS = 4_000L
+    }
+}

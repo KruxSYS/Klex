@@ -1,6 +1,5 @@
 package com.example.plexsync
 
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
@@ -70,14 +69,7 @@ class SidebarAdapter<T>(
         }
 
         // ✅ DPAD_CENTER / ENTER triggers click reliably
-        holder.itemView.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-            ) {
-                holder.itemView.performClick()
-                true
-            } else false
-        }
+        holder.itemView.clickOnDpadCenter()
     }
 
     override fun getItemCount(): Int = items.size

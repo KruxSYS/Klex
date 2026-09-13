@@ -1,6 +1,5 @@
 package com.example.plexsync
 
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -43,13 +42,6 @@ class PickListAdapter(
         holder.row.setOnClickListener { r.onPick() }
 
         // DPAD OK/ENTER triggers click reliably
-        holder.row.setOnKeyListener { _, keyCode, event ->
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-            ) {
-                holder.row.performClick()
-                true
-            } else false
-        }
+        holder.row.clickOnDpadCenter()
     }
 }

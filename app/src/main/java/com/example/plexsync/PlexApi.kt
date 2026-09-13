@@ -25,28 +25,9 @@ class PlexApi(
         // Outer per-server tasks in fetchServers. Separate from PROBE_EXEC: those tasks wait on
         // probes, and sharing one pool could starve it of threads to run the probes on.
         private val SERVER_EXEC = Executors.newFixedThreadPool(4)
-
-        // ✅ One client for every PlexApi instance: each OkHttpClient owns its own pools and threads.
-        private val HTTP: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .writeTimeout(10, TimeUnit.SECONDS)
-                .callTimeout(20, TimeUnit.SECONDS)
-                .build()
-        }
-
-        // Short timeouts for /identity probes; shares HTTP's connection pool.
-        private val PROBE_HTTP: OkHttpClient by lazy {
-            HTTP.newBuilder()
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(3, TimeUnit.SECONDS)
-                .callTimeout(4, TimeUnit.SECONDS)
-                .build()
-        }
     }
 
-    private val http: OkHttpClient get() = HTTP
+    private val http: OkHttpClient get() = PlexHttp.client
 
     data class PlexPage<T>(
         val totalSize: Int,
@@ -60,13 +41,7 @@ class PlexApi(
 
         val req = Request.Builder()
             .url(url)
-            .header("X-Plex-Token", useToken)
-            .header("Accept", "application/xml")
-            .header("X-Plex-Client-Identifier", clientId)
-            .header("X-Plex-Product", "PlexSync")
-            .header("X-Plex-Version", "1.0")
-            .header("X-Plex-Platform", "Android")
-            .header("X-Plex-Device", "AndroidTV")
+            .plexHeaders(useToken, clientId)
             .build()
 
         http.newCall(req).execute().use { resp ->
@@ -87,13 +62,7 @@ class PlexApi(
     private fun getXmlWithResponse(url: String): Pair<Element, Int> {
         val req = Request.Builder()
             .url(url)
-            .header("X-Plex-Token", token)
-            .header("Accept", "application/xml")
-            .header("X-Plex-Client-Identifier", clientId)
-            .header("X-Plex-Product", "PlexSync")
-            .header("X-Plex-Version", "1.0")
-            .header("X-Plex-Platform", "Android")
-            .header("X-Plex-Device", "AndroidTV")
+            .plexHeaders(token, clientId)
             .build()
 
         http.newCall(req).execute().use { resp ->
@@ -119,7 +88,7 @@ class PlexApi(
                 .header("X-Plex-Token", serverToken)
                 .build()
 
-            PROBE_HTTP.newCall(req).execute().use { resp -> resp.isSuccessful }
+            PlexHttp.probeClient.newCall(req).execute().use { resp -> resp.isSuccessful }
         } catch (_: Exception) {
             false
         }

@@ -1,7 +1,6 @@
 package com.example.plexsync
 
 import android.view.LayoutInflater
-import android.view.KeyEvent
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -56,16 +55,7 @@ class MediaPagingAdapter(
             }
 
             // TV remote enter/center -> click
-            card.setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN &&
-                    (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-                ) {
-                    card.performClick()
-                    true
-                } else {
-                    false
-                }
-            }
+            card.clickOnDpadCenter()
         }
 
         fun bind(item: PlexMediaItem) {
