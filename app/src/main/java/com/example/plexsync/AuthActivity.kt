@@ -71,7 +71,6 @@ class AuthActivity : AppCompatActivity() {
                 val ok = validatePlexToken(token)
                 runOnUiThread {
                     if (ok) {
-                        //goTautulli()
                         goPlexLibrary()
                     } else {
                         sp.edit().remove("plexToken").apply()
@@ -92,8 +91,7 @@ class AuthActivity : AppCompatActivity() {
             try {
                 val pin = createPin()
 
-                // Build the URL that the PHONE will open after scanning.
-                // This is Plex's Auth App URL (polling flow). :contentReference[oaicite:2]{index=2}
+                // Build the URL that the PHONE will open after scanning (Plex's auth app, polling flow).
                 val authUrl = buildPlexAuthUrl(pin.code)
 
                 // Render QR
@@ -109,7 +107,7 @@ class AuthActivity : AppCompatActivity() {
                 // Poll for token
                 pollForToken(pin.id, pin.code)
 
-            }catch (e: Exception) {
+            } catch (e: Exception) {
                 android.util.Log.e("PLEX_AUTH", "Auth failed", e)
                 runOnUiThread { status.text = "Auth failed: ${e}" }
             }
@@ -117,7 +115,6 @@ class AuthActivity : AppCompatActivity() {
     }
 
     private fun buildPlexAuthUrl(pinCode: String): String {
-        val forwardUrl = "https://plex.tv/" // for polling, can be any https; not used by your TV app
         val ctxKey = "context%5Bdevice%5D%5Bproduct%5D" // context[device][product]
 
         return "https://app.plex.tv/auth#?" +
@@ -133,7 +130,7 @@ class AuthActivity : AppCompatActivity() {
             // No request body needed for this endpoint
             setRequestProperty("Accept", "application/json")
 
-            // “X-Plex-*” headers commonly used with Plex auth flows :contentReference[oaicite:1]{index=1}
+            // X-Plex-* headers commonly used with Plex auth flows
             setRequestProperty("X-Plex-Product", productName)
             setRequestProperty("X-Plex-Client-Identifier", clientId)
             setRequestProperty("X-Plex-Platform", "AndroidTV")
@@ -157,16 +154,12 @@ class AuthActivity : AppCompatActivity() {
         )
     }
 
-    private fun goTautulli() {
-        startActivity(Intent(this, ActivityTautulli::class.java))
-        finish()
-    }
-
     @OptIn(UnstableApi::class)
     private fun goPlexLibrary() {
         startActivity(Intent(this, PlexLibraryActivity::class.java))
         finish()
     }
+
     @SuppressLint("SetTextI18n")
     private fun pollForToken(pinId: Long, pinCode: String) {
         runOnUiThread { status.text = "Waiting for authorization…" }
@@ -180,7 +173,6 @@ class AuthActivity : AppCompatActivity() {
                 sp.edit().putString("plexToken", token).apply()
                 runOnUiThread {
                     status.text = "Signed in ✔"
-                    //goTautulli()
                     goPlexLibrary()
                 }
                 return
@@ -215,10 +207,5 @@ class AuthActivity : AppCompatActivity() {
             }
         }
         return bmp
-    }
-
-    private fun goMain() {
-        // startActivity(Intent(this, MainActivity::class.java))
-        // finish()
     }
 }
