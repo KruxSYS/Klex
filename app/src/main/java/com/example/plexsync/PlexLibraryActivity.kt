@@ -37,6 +37,7 @@ import androidx.paging.LoadState
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -251,6 +252,11 @@ class PlexLibraryActivity : AppCompatActivity() {
     private var currentPlayingRatingKey: String? = null
     private var currentPlayingTitle: String? = null
     private var currentPlayingType: String? = null // "movie" / "episode"
+
+    // CLIENT: in-flight load of the host's media, and the last host state seen
+    private var clientSwitchJob: Job? = null
+    private var pendingClientRatingKey: String? = null
+    private var lastHostState: JSONObject? = null
 
     // used by CLIENT to avoid feedback loop when applying sync
     private var applyingRemoteUntilUptime: Long = 0L
@@ -1286,6 +1292,10 @@ class PlexLibraryActivity : AppCompatActivity() {
         lastSyncStateV = -1
         pendingWsSends.clear()
 
+        clientSwitchJob?.cancel(); clientSwitchJob = null
+        pendingClientRatingKey = null
+        lastHostState = null
+
         try { okWs?.close(1000, "disconnect") } catch (_: Throwable) {}
         okWs = null
 
@@ -1416,12 +1426,14 @@ class PlexLibraryActivity : AppCompatActivity() {
                     }
 
                     val state = msg.optJSONObject("state") ?: return
+                    lastHostState = state
                     applyRemoteSync(state)
                 }
 
                 "state" -> {
                     // ✅ Web host may broadcast "state" directly.
                     if (syncMode != SyncMode.CLIENT) return
+                    lastHostState = msg
                     applyRemoteSync(msg)
                     return
                 }
@@ -1610,52 +1622,63 @@ class PlexLibraryActivity : AppCompatActivity() {
         return state.optString("type")?.takeIf { it.isNotBlank() }
     }
 
-    private fun maybeStartClientPlaybackFromSync(state: JSONObject) {
+    /**
+     * ✅ Load the host's media, or switch to it when the host changed item (e.g. next episode).
+     * Single-flight per ratingKey: repeated syncs for the item already loading are ignored,
+     * and a newer ratingKey cancels an older load.
+     */
+    private fun startClientMediaFromSync(state: JSONObject, ratingKey: String) {
         if (syncMode != SyncMode.CLIENT) return
+        if (ratingKey == pendingClientRatingKey && clientSwitchJob?.isActive == true) return
 
-        val ratingKey = extractRatingKeyFromState(state) ?: return
-        if (ratingKey.isBlank()) return
-
-        val wantPos = state.optLong("posMs", 0L).coerceAtLeast(0L)
-        val wantPlaying = state.optBoolean("playing", false)
-        val hostSource = state.optJSONObject("source")
-        val hostServerId = hostSource?.optString("serverId")?.takeIf { it.isNotBlank() }
-
-        if (playerContainer.visibility == View.VISIBLE && currentPlayingRatingKey == ratingKey) return
-        if (isApplyingRemote()) return
-
+        val hostServerId = state.optJSONObject("source")?.optString("serverId")?.takeIf { it.isNotBlank() }
         val server = findServerById(hostServerId) ?: selectedServer ?: allServers.firstOrNull()
         if (server == null) {
             status.text = "Sync: Can't find Plex server for host"
             return
         }
 
-        applyingRemoteFor(2500)
+        val switching = playerContainer.visibility == View.VISIBLE
+        Log.i(TAG_SYNC, "media ${if (switching) "switch" else "start"} ${currentPlayingRatingKey ?: "(none)"} -> $ratingKey")
 
-        lifecycleScope.launch {
+        clientSwitchJob?.cancel()
+        pendingClientRatingKey = ratingKey
+
+        // Stop the old item talking over the load; guarded so it is not echoed as a local pause.
+        applyingRemoteFor(2500)
+        if (switching) {
+            resetClientSpeed()
+            player.pause()
+        }
+
+        clientSwitchJob = lifecycleScope.launch {
             try {
-                status.text = "Sync: Starting host media..."
+                status.text = if (switching) "Sync: Host changed media, loading..." else "Sync: Starting host media..."
 
                 val meta = withContext(Dispatchers.IO) {
                     api.fetchPlaybackMeta(server.baseUrl, server.accessToken, ratingKey)
                 }
+                if (syncMode != SyncMode.CLIENT || pendingClientRatingKey != ratingKey) return@launch
 
-                currentPlayingRatingKey = ratingKey
-                currentPlayingTitle = meta.title
-                currentPlayingType = extractTypeFromState(state)
+                // Act on the freshest host state: the metadata fetch can take a while.
+                val latest = lastHostState?.takeIf { extractRatingKeyFromState(it) == ratingKey } ?: state
 
+                applyingRemoteFor(2500)
                 startPlaybackFromSync(
                     server = server,
                     meta = meta,
                     ratingKeyForSync = ratingKey,
-                    typeForSync = currentPlayingType,
-                    startPosMs = wantPos,
-                    startPlaying = wantPlaying
+                    typeForSync = extractTypeFromState(latest) ?: meta.type,
+                    startPosMs = latest.optLong("posMs", 0L).coerceAtLeast(0L),
+                    startPlaying = latest.optBoolean("playing", false)
                 )
-
+            } catch (c: CancellationException) {
+                throw c
             } catch (t: Throwable) {
                 Log.e("PlexLibrary", "Sync start failed", t)
                 status.text = "Sync start failed: ${t.message ?: "(no message)"}"
+            } finally {
+                if (pendingClientRatingKey == ratingKey) pendingClientRatingKey = null
             }
         }
     }
@@ -1727,9 +1750,14 @@ class PlexLibraryActivity : AppCompatActivity() {
         currentPlayingTitle = meta.title
         currentPlayingType = typeForSync
 
-        player.setMediaItem(MediaItem.fromUri(uri))
+        // A synced item never returns to a locally-opened episode picker.
+        returnToEpisodePickerOnExit = false
+        lastClientPlaying = null
+        resetClientSpeed()
+
+        // Start position goes with the item, so no separate seek (and no seek discontinuity to echo).
+        player.setMediaItem(MediaItem.fromUri(uri), startPosMs)
         player.prepare()
-        player.seekTo(startPosMs)
         player.playWhenReady = startPlaying
 
         playerContainer.visibility = View.VISIBLE
@@ -1761,13 +1789,11 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun applyRemoteSync(state: JSONObject) {
-        if (playerContainer.visibility != View.VISIBLE) {
-            maybeStartClientPlaybackFromSync(state)
-            return
-        }
-
         val rk = extractRatingKeyFromState(state)
+
         if (rk.isNullOrBlank()) {
+            clientSwitchJob?.cancel()
+            pendingClientRatingKey = null
             if (playerContainer.visibility == View.VISIBLE) {
                 applyingRemoteFor(1200)
                 stopPlayerOverlay(sendStop = false)
@@ -1775,6 +1801,12 @@ class PlexLibraryActivity : AppCompatActivity() {
                 currentPlayingTitle = null
                 currentPlayingType = null
             }
+            return
+        }
+
+        // ✅ Host changed item (next episode, new pick): load it instead of seeking the old one.
+        if (playerContainer.visibility != View.VISIBLE || rk != currentPlayingRatingKey) {
+            startClientMediaFromSync(state, rk)
             return
         }
 
@@ -2165,6 +2197,10 @@ class PlexLibraryActivity : AppCompatActivity() {
                 isClickable = true
 
                 setOnClickListener {
+                    if (syncMode == SyncMode.CLIENT) {
+                        showMessageAlert("Host controls playback")
+                        return@setOnClickListener
+                    }
                     val srv = selectedServer ?: return@setOnClickListener
                     playNextEpisodeIfAvailable(srv)
                 }
@@ -2256,7 +2292,8 @@ class PlexLibraryActivity : AppCompatActivity() {
                 if (playerContainer.visibility == View.VISIBLE) {
                     sendTimelineNow()
                 }
-                if (playbackState == Player.STATE_ENDED) {
+                // Clients follow the host to the next item; they never advance on their own.
+                if (playbackState == Player.STATE_ENDED && syncMode != SyncMode.CLIENT) {
                     val srv = selectedServer
                     if (srv != null && currentPlayingType?.lowercase() == "episode") {
                         playNextEpisodeIfAvailable(srv)
@@ -2768,6 +2805,7 @@ class PlexLibraryActivity : AppCompatActivity() {
         alphaBar.isFocusable = true
         alphaBar.isFocusableInTouchMode = true
 
+        currentPlayingRatingKey = null
         currentPlayingTitle = null
         currentPlayingType = null
         currentSeriesTitle = null
