@@ -12,7 +12,8 @@ import java.util.concurrent.TimeUnit
 import javax.xml.parsers.DocumentBuilderFactory
 
 class PlexApi(
-    private val token: String
+    private val token: String,
+    private val clientId: String // PlexClientId.get(context): one stable identity for every Plex request
 ) {
     companion object {
         private const val TAG_RES = "PlexResources"
@@ -44,7 +45,7 @@ class PlexApi(
             .url(url)
             .header("X-Plex-Token", useToken)
             .header("Accept", "application/xml")
-            .header("X-Plex-Client-Identifier", "plexsync-android")
+            .header("X-Plex-Client-Identifier", clientId)
             .header("X-Plex-Product", "PlexSync")
             .header("X-Plex-Version", "1.0")
             .header("X-Plex-Platform", "Android")
@@ -71,7 +72,7 @@ class PlexApi(
             .url(url)
             .header("X-Plex-Token", token)
             .header("Accept", "application/xml")
-            .header("X-Plex-Client-Identifier", "plexsync-android")
+            .header("X-Plex-Client-Identifier", clientId)
             .header("X-Plex-Product", "PlexSync")
             .header("X-Plex-Version", "1.0")
             .header("X-Plex-Platform", "Android")

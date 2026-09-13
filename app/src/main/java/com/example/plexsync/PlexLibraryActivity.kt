@@ -20,6 +20,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -106,6 +107,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private lateinit var pickAdapter: PickListAdapter
 
     private var pickMode: String? = null // "seasons" or "episodes" or "hosts"
+    private var pickReturnFocus: View? = null
     private var pickedShow: PlexMediaItem? = null
     private var pickedSeason: PlexSeason? = null
     private var returnToShowPicker: Boolean = false
@@ -418,7 +420,7 @@ class PlexLibraryActivity : AppCompatActivity() {
     private val roomPeers = LinkedHashMap<String, PeerRow>()
 
     // WebSocket
-    private var okWs: WebSocket? = null
+    @Volatile private var okWs: WebSocket? = null // read from OkHttp threads in onMessage
     private val okHttp by lazy {
         OkHttpClient.Builder()
             .pingInterval(15, TimeUnit.SECONDS)
@@ -492,6 +494,9 @@ class PlexLibraryActivity : AppCompatActivity() {
 
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 runOnUiThread {
+                    // ✅ Ignore callbacks from a socket we already closed or replaced: its late
+                    // onClosed used to null out the new socket and tear down the new session.
+                    if (webSocket !== okWs) return@runOnUiThread
                     wsConnecting = false
                     syncConnected = true
                     Log.d(TAG_SYNC, "WS open")
@@ -504,6 +509,7 @@ class PlexLibraryActivity : AppCompatActivity() {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 runOnUiThread {
+                    if (webSocket !== okWs) return@runOnUiThread
                     wsConnecting = false
                     Log.e(TAG_SYNC, "WS failure", t)
 
@@ -517,6 +523,7 @@ class PlexLibraryActivity : AppCompatActivity() {
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 runOnUiThread {
+                    if (webSocket !== okWs) return@runOnUiThread
                     wsConnecting = false
                     Log.d(TAG_SYNC, "WS closed $code $reason")
 
@@ -529,6 +536,7 @@ class PlexLibraryActivity : AppCompatActivity() {
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (webSocket !== okWs) return
                 // keep this off main; your consumer forwards to main safely
                 enqueueWsMessage(text)
             }
@@ -681,8 +689,13 @@ class PlexLibraryActivity : AppCompatActivity() {
                     player.stop()
                     player.clearMediaItems()
 
-                    // Start next episode like normal
-                    startPlayback(server, nextMeta, ratingKeyForSync = nextKey, typeForSync = nextMeta.type)
+                    // No resume prompt when rolling on to the next episode.
+                    startPlayback(server, nextMeta, ratingKeyForSync = nextKey, typeForSync = nextMeta.type, promptResume = false)
+                    // BACK should reopen the picker on the episode now playing, not the one first picked.
+                    if (!lastShowRatingKey.isNullOrBlank()) {
+                        lastPickedEpisodeRatingKey = nextKey
+                        lastPickedSeasonRatingKey = nextMeta.parentRatingKey
+                    }
                     showMessageAlert("Playing next episode")
                 }
             } catch (t: Throwable) {
@@ -744,6 +757,10 @@ class PlexLibraryActivity : AppCompatActivity() {
         timelineRatingKey = ratingKey
         timelineDurationMs = durationMs
 
+        startTimelineTicker()
+    }
+
+    private fun startTimelineTicker() {
         timelineJob?.cancel()
         timelineJob = lifecycleScope.launch(Dispatchers.Main.immediate) {
             while (isActive) {
@@ -754,6 +771,46 @@ class PlexLibraryActivity : AppCompatActivity() {
                 delay(5000)
             }
         }
+    }
+
+    /** ✅ onStop cancels the periodic loops; bring back the ones the current state still needs. */
+    private fun resumeLoopsForCurrentState() {
+        if (!::player.isInitialized) return
+
+        if (playerContainer.visibility == View.VISIBLE && timelineRatingKey != null && timelineJob?.isActive != true) {
+            startTimelineTicker()
+        }
+
+        if (!syncConnected) return
+        if (clockJob?.isActive != true) startClockLoop()
+        when (syncMode) {
+            SyncMode.HOST -> {
+                if (hostStateJob?.isActive != true) startHostStateLoop()
+                if (catchupJob?.isActive != true) startCatchupLoopIfNeeded()
+            }
+            SyncMode.CLIENT -> if (clientStateJob?.isActive != true) startClientStateLoop()
+            SyncMode.NONE -> Unit
+        }
+    }
+
+    private fun sendStoppedTimeline() {
+        val base = timelineServerBaseUrl ?: return
+        val token = timelineToken ?: return
+        val clientId = timelineClientId ?: return
+        val sessionId = timelineSessionId ?: return
+        val ratingKey = timelineRatingKey ?: return
+        if (!::player.isInitialized) return
+
+        PlexPlayback.sendTimelineInBackground(
+            serverBaseUrl = base,
+            token = token,
+            clientId = clientId,
+            sessionId = sessionId,
+            ratingKey = ratingKey,
+            state = "stopped",
+            timeMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = timelineDurationMs ?: player.duration.takeIf { it > 0L }
+        )
     }
 
     /** Plex reaps idle transcode sessions, which would kill playback for a paused viewer. */
@@ -781,9 +838,12 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun stopTimelineLoop(sendStop: Boolean) {
-        if (sendStop) {
-            sendTimelineNow(stateOverride = "stopped")
-        }
+        timelineJob?.cancel()
+        timelineJob = null
+
+        // ✅ The final report runs on a scope that outlives this screen. It used to be queued and
+        // then cancelled by the line below, so Plex never saved where playback stopped.
+        if (sendStop) sendStoppedTimeline()
 
         timelineSendJob?.cancel()
         timelineSendJob = null
@@ -916,6 +976,8 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun showPickOverlay() {
+        // Remember where focus was so closing can give it back (not on a re-render while open).
+        if (pickOverlay.visibility != View.VISIBLE) pickReturnFocus = currentFocus
         setOverlayMode(true)
 
         pickOverlay.visibility = View.VISIBLE
@@ -947,8 +1009,16 @@ class PlexLibraryActivity : AppCompatActivity() {
 
         setOverlayMode(false)
 
-        if (::drawer.isInitialized) {
-            drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+        // ✅ Derive the drawer lock from sync state (a joined client stays locked) instead of always
+        // unlocking, and hand focus back so the remote isn't left pointing at nothing.
+        applySyncVisibility()
+
+        val back = pickReturnFocus
+        pickReturnFocus = null
+        grid.post {
+            if (playerContainer.visibility == View.VISIBLE) return@post
+            if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) return@post
+            if (lastGridFocusedPos != RecyclerView.NO_POSITION) focusGridPosition(lastGridFocusedPos) else grid.requestFocus()
         }
     }
 
@@ -1074,12 +1144,7 @@ class PlexLibraryActivity : AppCompatActivity() {
                 }
 
                 if (playerContainer.visibility == View.VISIBLE) {
-                    if (isControllerVisible()) {
-                        hideControllerNow()
-                        playerView.requestFocus()
-                    } else {
-                        stopPlayerOverlay(sendStop = true)
-                    }
+                    handlePlayerBack()
                     return
                 }
 
@@ -1098,7 +1163,7 @@ class PlexLibraryActivity : AppCompatActivity() {
             return
         }
 
-        api = PlexApi(plexToken)
+        api = PlexApi(plexToken, PlexClientId.get(this))
         repo = PlexRepository(api)
 
         setupSidebar()
@@ -1122,6 +1187,8 @@ class PlexLibraryActivity : AppCompatActivity() {
         if (::player.isInitialized && playerView.player == null) {
             playerView.player = player
         }
+
+        resumeLoopsForCurrentState()
     }
 
     private fun updateNowPlayingOverlay() {
@@ -1226,8 +1293,8 @@ class PlexLibraryActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
 
-        // ✅ Cancel anything that could start playback after backgrounding
-        pagingJob?.cancel(); pagingJob = null
+        // ✅ Cancel anything that could start playback after backgrounding.
+        // (Not pagingJob: cancelling its collector froze the grid's paging after returning.)
         hostStateJob?.cancel(); hostStateJob = null
         clientStateJob?.cancel(); clientStateJob = null
         catchupJob?.cancel(); catchupJob = null
@@ -1235,12 +1302,18 @@ class PlexLibraryActivity : AppCompatActivity() {
         msgHideJob?.cancel(); msgHideJob = null
         timelineSendJob?.cancel(); timelineSendJob = null
 
-        // ✅ Stop sending/receiving sync while backgrounded
+        // ✅ Leave sync while backgrounded (but not when opening our own show picker). Done
+        // explicitly: callbacks from a closed socket are ignored, so they no longer do it for us.
         if (!launchingChildActivity && !isChangingConfigurations) {
-            stopWsConsumer()
-            try { okWs?.close(1000, "background") } catch (_: Throwable) {}
-            okWs = null
-            syncConnected = false
+            if (syncMode != SyncMode.NONE) {
+                stopPlaybackBecauseWsDisconnected("background")
+                disconnectSync()
+            } else {
+                try { okWs?.close(1000, "background") } catch (_: Throwable) {}
+                okWs = null
+                wsConnecting = false
+                syncConnected = false
+            }
         }
 
         // ✅ Keep the player alive. Just pause + detach from the view.
@@ -1265,7 +1338,8 @@ class PlexLibraryActivity : AppCompatActivity() {
         timelineJob?.cancel(); timelineJob = null
 
         disconnectSync()
-        stopTimelineLoop(sendStop = false)
+        // Report "stopped" if we're being destroyed mid-playback, so the resume point is saved.
+        stopTimelineLoop(sendStop = ::playerContainer.isInitialized && playerContainer.visibility == View.VISIBLE)
 
         if (::player.isInitialized) {
             try {
@@ -1363,6 +1437,9 @@ class PlexLibraryActivity : AppCompatActivity() {
         lastHostState = null
         stopClockLoop()
         resetClock()
+        lastClientBackAtUptime = 0L
+        // The closed socket's callbacks are ignored, so nothing else would clear this.
+        wsConnecting = false
 
         try { okWs?.close(1000, "disconnect") } catch (_: Throwable) {}
         okWs = null
@@ -2382,13 +2459,16 @@ class PlexLibraryActivity : AppCompatActivity() {
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (Looper.myLooper() != Looper.getMainLooper()) {
-                    runOnUiThread { handleLocalIsPlayingChanged(isPlaying) }
-                } else {
-                    handleLocalIsPlayingChanged(isPlaying)
-                }
                 if (playerContainer.visibility == View.VISIBLE) {
                     sendTimelineNow()
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // ✅ Intent, not isPlaying: buffering flips isPlaying, which used to broadcast a
+                // pause to the whole room every time this client rebuffered.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    handleLocalPlayWhenReadyChanged(playWhenReady)
                 }
             }
 
@@ -2451,18 +2531,20 @@ class PlexLibraryActivity : AppCompatActivity() {
         ensureMessageOverlay()
     }
 
-    private fun handleLocalIsPlayingChanged(isPlaying: Boolean) {
+    private fun handleLocalPlayWhenReadyChanged(playWhenReady: Boolean) {
+        // Track every change, including remotely-applied ones, so the next local press compares
+        // against what the player is actually doing.
+        val prev = lastClientPlaying
+        lastClientPlaying = playWhenReady
+
         if (syncMode != SyncMode.CLIENT) return
         if (playerContainer.visibility != View.VISIBLE) return
         if (isApplyingRemote()) return
         if (isSuppressClientPlaying()) return
-
-        val prev = lastClientPlaying
-        lastClientPlaying = isPlaying
-        if (prev == null || prev == isPlaying) return
+        if (prev == playWhenReady) return
 
         suppressClientPlayingFor(500)
-        sendClientControl(if (isPlaying) "play" else "pause", null)
+        sendClientControl(if (playWhenReady) "play" else "pause", null)
     }
 
     private fun showControlsAndFocus() {
@@ -2656,11 +2738,17 @@ class PlexLibraryActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun startPlayback(server: PlexServer, meta: PlexPlaybackMeta, ratingKeyForSync: String?, typeForSync: String?) {
+    private fun startPlayback(
+        server: PlexServer,
+        meta: PlexPlaybackMeta,
+        ratingKeyForSync: String?,
+        typeForSync: String?,
+        promptResume: Boolean = true
+    ) {
         if (isFinishing || isDestroyed) return
         if (!::player.isInitialized) return
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            runOnUiThread { startPlayback(server, meta, ratingKeyForSync, typeForSync) }
+            runOnUiThread { startPlayback(server, meta, ratingKeyForSync, typeForSync, promptResume) }
             return
         }
         val clientId = PlexClientId.get(this)
@@ -2690,33 +2778,17 @@ class PlexLibraryActivity : AppCompatActivity() {
         playerView.controllerAutoShow = false
         playerView.controllerShowTimeoutMs = 5000
 
-        player.setMediaItem(MediaItem.fromUri(uri))
-        player.prepare()
-        player.playWhenReady = true
-
-        val resumeMs = (meta.viewOffsetMs ?: 0L)
-        val resumeTo = if (resumeMs >= 15_000L) resumeMs else 0L
+        // ✅ Ask first, then load once at the chosen position. Loading before the prompt started a
+        // second transcode and played from 0 behind the dialog (and a host broadcast that to the room).
+        val resumeMs = meta.viewOffsetMs ?: 0L
+        val resumeTo = if (promptResume && resumeMs >= 15_000L) resumeMs else 0L
 
         playWithResumePrompt(uri, resumeTo) { startPosMs ->
-
-            player.setMediaItem(MediaItem.fromUri(uri))
+            if (isFinishing || isDestroyed) return@playWithResumePrompt
+            player.setMediaItem(MediaItem.fromUri(uri), startPosMs)
             player.prepare()
             player.playWhenReady = true
-
-            if (startPosMs > 0L) {
-                var didSeek = false
-                val l = object : Player.Listener {
-                    override fun onPlaybackStateChanged(state: Int) {
-                        if (didSeek) return
-                        if (state == Player.STATE_READY) {
-                            didSeek = true
-                            player.seekTo(startPosMs)
-                            player.removeListener(this)
-                        }
-                    }
-                }
-                player.addListener(l)
-            }
+            if (syncMode == SyncMode.HOST) sendHostStateNow()
         }
 
         playerContainer.visibility = View.VISIBLE
@@ -2787,6 +2859,8 @@ class PlexLibraryActivity : AppCompatActivity() {
     }
 
     private fun reopenEpisodePicker() {
+        // Never launch the picker from the background (e.g. playback stopped because Home left the room).
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         val srv = selectedServer ?: return
         val showKey = lastShowRatingKey ?: return
         val showTitle = lastShowTitle ?: ""
@@ -2977,43 +3051,25 @@ class PlexLibraryActivity : AppCompatActivity() {
         val keyCode = event.keyCode
         val isDown = event.action == KeyEvent.ACTION_DOWN
 
-        if (syncMode == SyncMode.CLIENT && isDown && !isApplyingRemote()) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_MEDIA_STOP -> {
-                    stopEverythingFromUi()
-                    return true
-                }
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> sendClientControl(if (player.isPlaying) "pause" else "play", null)
-                KeyEvent.KEYCODE_MEDIA_PLAY -> sendClientControl("play", null)
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> sendClientControl("pause", null)
-            }
-        }
-
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            if (isDown) {
-                if (isControllerVisible()) {
-                    hideControllerNow()
-                    playerView.requestFocus()
-                } else {
-                    stopPlayerOverlay(sendStop = true)
-                }
-            }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_STOP) {
+            if (isDown) stopEverythingFromUi()
             return true
         }
 
-        if (syncMode == SyncMode.CLIENT && isDown && !isApplyingRemote()) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> sendClientControl(if (player.isPlaying) "pause" else "play", null)
-                KeyEvent.KEYCODE_MEDIA_PLAY -> sendClientControl("play", null)
-                KeyEvent.KEYCODE_MEDIA_PAUSE -> sendClientControl("pause", null)
-            }
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (isDown) handlePlayerBack()
+            return true
         }
 
-        if (isDown && isPlaybackOrDpadKey(keyCode)) {
-            if (!isControllerVisible()) {
-                showControlsAndFocus()
-                return true
-            }
+        // ✅ Media keys act on the first press. The player applies them and a client's change is sent
+        // once, from onPlayWhenReadyChanged (it used to be sent up to three times from here). Only
+        // D-pad keys are spent on revealing hidden controls.
+        if (isDown && isMediaKey(keyCode) && !isControllerVisible()) {
+            playerView.showController()
+        }
+        if (isDown && isDpadKey(keyCode) && !isControllerVisible()) {
+            showControlsAndFocus()
+            return true
         }
 
         val handled = super.dispatchKeyEvent(event)
@@ -3023,6 +3079,33 @@ class PlexLibraryActivity : AppCompatActivity() {
         }
 
         return handled
+    }
+
+    private var lastClientBackAtUptime = 0L
+    private val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
+
+    /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
+    private fun handlePlayerBack() {
+        if (isControllerVisible()) {
+            hideControllerNow()
+            playerView.requestFocus()
+            return
+        }
+
+        if (syncMode == SyncMode.CLIENT) {
+            // ✅ Stopping alone bounced straight back: the host's next sync restarts playback.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastClientBackAtUptime > LEAVE_ROOM_BACK_WINDOW_MS) {
+                lastClientBackAtUptime = now
+                showMessageAlert("Press BACK again to leave the room")
+                return
+            }
+            lastClientBackAtUptime = 0L
+            stopEverythingFromUi()
+            return
+        }
+
+        stopPlayerOverlay(sendStop = true)
     }
 
     private fun sendClientControl(action: String, posMs: Long?) {
@@ -3048,9 +3131,8 @@ class PlexLibraryActivity : AppCompatActivity() {
                 keyCode == KeyEvent.KEYCODE_ENTER
     }
 
-    private fun isPlaybackOrDpadKey(keyCode: Int): Boolean {
-        return isDpadKey(keyCode) ||
-                keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+    private fun isMediaKey(keyCode: Int): Boolean {
+        return keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
                 keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ||

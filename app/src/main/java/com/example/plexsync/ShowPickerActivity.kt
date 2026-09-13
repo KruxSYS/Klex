@@ -80,7 +80,7 @@ class ShowPickerActivity : AppCompatActivity() {
         titleTv.text = showTitle
         subtitleTv.text = "Loading seasons..."
 
-        api = PlexApi(serverToken)
+        api = PlexApi(serverToken, PlexClientId.get(this))
 
         seasonsAdapter = PickListAdapter(emptyList())
         episodesAdapter = PickListAdapter(emptyList())

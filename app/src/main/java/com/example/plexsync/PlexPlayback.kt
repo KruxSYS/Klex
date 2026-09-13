@@ -48,6 +48,31 @@ object PlexPlayback {
         bgScope.launch { transcodeRequest(serverBaseUrl, "stop", token, clientId, sessionId) }
     }
 
+    /** A timeline report that must be delivered even if the caller is torn down right after. */
+    fun sendTimelineInBackground(
+        serverBaseUrl: String,
+        token: String,
+        clientId: String,
+        sessionId: String,
+        ratingKey: String,
+        state: String,
+        timeMs: Long,
+        durationMs: Long?
+    ) {
+        bgScope.launch {
+            sendTimeline(
+                serverBaseUrl = serverBaseUrl,
+                token = token,
+                clientId = clientId,
+                sessionId = sessionId,
+                ratingKey = ratingKey,
+                state = state,
+                timeMs = timeMs,
+                durationMs = durationMs
+            )
+        }
+    }
+
     /** Plex reaps idle transcode sessions; a paused viewer needs this (webui startTranscodeKeepalive). */
     fun pingTranscode(serverBaseUrl: String, token: String, clientId: String, ratingKey: String) {
         val sessionId = sessionByRatingKey[ratingKey] ?: return

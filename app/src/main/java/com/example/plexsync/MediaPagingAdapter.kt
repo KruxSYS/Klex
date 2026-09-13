@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.load
 
 class MediaPagingAdapter(
@@ -44,6 +45,29 @@ class MediaPagingAdapter(
         val sub: TextView = itemView.findViewById(R.id.sub)
         val summary: TextView = itemView.findViewById(R.id.summary)
 
+        init {
+            // ✅ Resolve the item at click time. The listener used to capture the item from the last
+            // bind, so a recycled cell showing a placeholder still played whatever it showed before.
+            card.setOnClickListener {
+                val p = bindingAdapterPosition
+                if (p == RecyclerView.NO_POSITION) return@setOnClickListener
+                val item = peek(p) ?: return@setOnClickListener // page not loaded yet
+                onClick(item, p)
+            }
+
+            // TV remote enter/center -> click
+            card.setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN &&
+                    (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
+                ) {
+                    card.performClick()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
         fun bind(item: PlexMediaItem) {
             title.text = item.title
             sub.text = listOfNotNull(item.type, item.year).joinToString(" • ")
@@ -69,35 +93,25 @@ class MediaPagingAdapter(
                     error(android.R.color.black)
                 }
             } else {
+                poster.dispose()
                 poster.setImageResource(android.R.color.darker_gray)
             }
+        }
 
-            // ✅ Click: capture current adapter position at click time
-            card.setOnClickListener {
-                val p = bindingAdapterPosition
-                if (p != RecyclerView.NO_POSITION) {
-                    onClick(item, p)
-                }
-            }
-
-            // TV remote enter/center -> click
-            card.setOnKeyListener { _, keyCode, event ->
-                if (event.action == KeyEvent.ACTION_DOWN &&
-                    (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)
-                ) {
-                    card.performClick()
-                    true
-                } else {
-                    false
-                }
-            }
+        /** A position whose page hasn't loaded yet (enablePlaceholders = true): show nothing stale. */
+        fun bindPlaceholder() {
+            title.text = ""
+            sub.text = ""
+            summary.text = ""
+            poster.dispose() // a late-arriving poster from the previous item must not land here
+            poster.setImageResource(android.R.color.darker_gray)
         }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent)
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val item = getItem(position) ?: return
-        holder.bind(item)
+        val item = getItem(position)
+        if (item == null) holder.bindPlaceholder() else holder.bind(item)
     }
 }
