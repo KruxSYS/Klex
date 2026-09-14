@@ -441,7 +441,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** The custom transport buttons in tv_controller.xml (their focus chain is defined there). */
     private fun wireControllerButtons() {
-        playerView.findViewById<View?>(R.id.exo_nextep)?.asTvButton {
+        playerView.findViewById<View?>(R.id.player_next)?.asTvButton {
             if (session.mode == SyncMode.CLIENT) {
                 showMessage("The host controls what plays")
                 return@asTvButton
@@ -449,15 +449,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             val srv = playingServer ?: return@asTvButton
             playNextEpisodeIfAvailable(srv)
         }
-        playerView.findViewById<View?>(R.id.exo_tracks)?.asTvButton { showTracks() }
-        playerView.findViewById<View?>(R.id.exo_room)?.asTvButton { showRoomPanel() }
-        playerView.findViewById<View?>(R.id.exo_stop)?.asTvButton { stopEverythingFromUi() }
+        playerView.findViewById<View?>(R.id.player_tracks)?.asTvButton { showTracks() }
+        playerView.findViewById<View?>(R.id.player_room)?.asTvButton { showRoomPanel() }
+        playerView.findViewById<View?>(R.id.player_stop)?.asTvButton { stopEverythingFromUi() }
     }
 
     private fun updateHeader() {
         val m = nowPlaying.meta
-        val title = playerView.findViewById<TextView?>(R.id.exo_title) ?: return
-        val subtitle = playerView.findViewById<TextView?>(R.id.exo_subtitle) ?: return
+        val title = playerView.findViewById<TextView?>(R.id.player_title) ?: return
+        val subtitle = playerView.findViewById<TextView?>(R.id.player_subtitle) ?: return
         if (m == null) {
             title.text = ""
             subtitle.text = ""
@@ -477,9 +477,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun updateTimeLeft(positionMs: Long) {
         val duration = player.duration.takeIf { it > 0 } ?: nowPlaying.meta?.durationMs ?: 0L
-        playerView.findViewById<TextView?>(R.id.exo_time_left)?.text =
+        playerView.findViewById<TextView?>(R.id.player_time_left)?.text =
             if (duration > 0) "-" + formatClock((duration - positionMs).coerceAtLeast(0L)) else ""
-        playerView.findViewById<TextView?>(R.id.exo_clock)?.text =
+        playerView.findViewById<TextView?>(R.id.player_clock)?.text =
             android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
     }
 

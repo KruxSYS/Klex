@@ -31,7 +31,7 @@
             android:orientation="vertical">
 
             <TextView
-                android:id="@+id/exo_title"
+                android:id="@+id/player_title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
@@ -39,7 +39,7 @@
                 android:textAppearance="@style/TextAppearance.Plex.Title" />
 
             <TextView
-                android:id="@+id/exo_subtitle"
+                android:id="@+id/player_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -49,7 +49,7 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/exo_clock"
+            android:id="@+id/player_clock"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="24dp"
@@ -106,7 +106,7 @@
                 app:unplayed_color="#33FFFFFF" />
 
             <TextView
-                android:id="@+id/exo_time_left"
+                android:id="@+id/player_time_left"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="end"
@@ -137,7 +137,7 @@
                 android:id="@id/exo_rew"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Back 10 seconds"
-                android:nextFocusLeft="@id/exo_stop"
+                android:nextFocusLeft="@id/player_stop"
                 android:nextFocusRight="@id/exo_play_pause"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_replay" />
@@ -158,17 +158,17 @@
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Forward 30 seconds"
                 android:nextFocusLeft="@id/exo_play_pause"
-                android:nextFocusRight="@id/exo_nextep"
+                android:nextFocusRight="@id/player_next"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_forward" />
 
             <ImageButton
-                android:id="@+id/exo_nextep"
+                android:id="@+id/player_next"
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Next episode"
                 android:nextFocusLeft="@id/exo_ffwd"
-                android:nextFocusRight="@id/exo_tracks"
+                android:nextFocusRight="@id/player_tracks"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_media_next" />
 
@@ -178,30 +178,30 @@
                 android:layout_weight="1" />
 
             <ImageButton
-                android:id="@+id/exo_tracks"
+                android:id="@+id/player_tracks"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Audio and subtitles"
-                android:nextFocusLeft="@id/exo_nextep"
-                android:nextFocusRight="@id/exo_room"
+                android:nextFocusLeft="@id/player_next"
+                android:nextFocusRight="@id/player_room"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_subtitles" />
 
             <ImageButton
-                android:id="@+id/exo_room"
+                android:id="@+id/player_room"
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Watch together"
-                android:nextFocusLeft="@id/exo_tracks"
-                android:nextFocusRight="@id/exo_stop"
+                android:nextFocusLeft="@id/player_tracks"
+                android:nextFocusRight="@id/player_stop"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_people" />
 
             <ImageButton
-                android:id="@+id/exo_stop"
+                android:id="@+id/player_stop"
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Stop"
-                android:nextFocusLeft="@id/exo_room"
+                android:nextFocusLeft="@id/player_room"
                 android:nextFocusRight="@id/exo_rew"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_stop_24" />
