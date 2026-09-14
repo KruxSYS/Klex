@@ -152,8 +152,9 @@ class PlaybackController(
         return buildStreamUri(server, meta)
     }
 
-    private fun buildStreamUri(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> =
-        PlexPlayback.chooseBestUri(
+    private fun buildStreamUri(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
+        val quality = Qualities.byId(prefs.qualityId)
+        return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
             meta = meta,
@@ -161,8 +162,11 @@ class PlaybackController(
             audioStreamId = audioStreamId,
             // Only a burned subtitle is the transcoder's job; off and sidecar both mean "none".
             subtitleStreamId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0",
-            subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none"
+            subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none",
+            videoResolution = quality.videoResolution,
+            maxVideoBitrateKbps = quality.maxVideoBitrateKbps
         )
+    }
 
     /** The remembered audio language if this file has it, otherwise what Plex marks selected/default. */
     private fun pickAudio(meta: PlexPlaybackMeta): PlexStream? {
@@ -269,17 +273,23 @@ class PlaybackController(
      * either gets a fresh session (the old transcoder is stopped); off <-> sidecar keeps the session.
      */
     fun changeTracks(audioStreamId: String? = this.audioStreamId, choice: SubtitleChoice = subtitleChoice) {
+        val newSession = audioStreamId != this.audioStreamId ||
+                choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
+        this.audioStreamId = audioStreamId
+        subtitleChoice = choice
+        restartStream(newSession)
+    }
+
+    /** Rebuild the stream at the quality now in prefs; Plex fixes quality when a session starts. */
+    fun changeQuality() = restartStream(newSession = true)
+
+    private fun restartStream(newSession: Boolean) {
         val server = currentServer ?: return
         val meta = currentMeta ?: return
         // While a load waits for its decision the player is stopped and empty, so take the pending start.
         val pending = loadJob?.isActive == true
         val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
         val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
-
-        val newSession = audioStreamId != this.audioStreamId ||
-                choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
-        this.audioStreamId = audioStreamId
-        subtitleChoice = choice
 
         if (newSession) {
             // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.

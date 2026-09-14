@@ -184,7 +184,8 @@ object PlexPlayback {
         token: String,
         sessionId: String,
         clientId: String,
-        maxVideoBitrateKbps: Int = 4000,
+        videoResolution: String? = null,
+        maxVideoBitrateKbps: Int? = null,
         audioStreamId: String? = null,
         subtitleStreamId: String = "0",
         subtitles: String = "none"
@@ -213,7 +214,9 @@ object PlexPlayback {
                     "&directStream=1" +
                     "&location=$loc" +
                     "&autoAdjustQuality=0" +                 // ✅ avoid quality flapping while testing
-                    //"&maxVideoBitrate=$maxVideoBitrateKbps" +
+                    // Quality (webui transcode.js): no limit for Original/Auto, else resolution + bitrate cap.
+                    (videoResolution?.let { "&videoResolution=$it" } ?: "") +
+                    (maxVideoBitrateKbps?.let { "&maxVideoBitrate=$it" } ?: "") +
                     "&mediaBufferSize=102400" +              // ✅ helps some setups
                     "&subtitleSize=75" +
                     // ✅ Always say which tracks to use (webui transcode.js). Left out, Plex applies the
@@ -351,7 +354,9 @@ object PlexPlayback {
         clientId: String,
         audioStreamId: String? = null,
         subtitleStreamId: String = "0",
-        subtitles: String = "none"
+        subtitles: String = "none",
+        videoResolution: String? = null,
+        maxVideoBitrateKbps: Int? = null
     ): Pair<Uri, String> {
 
         //val partKey = meta.partKey
@@ -368,7 +373,8 @@ object PlexPlayback {
             token = token,
             sessionId = sessionId,
             clientId = clientId,
-            maxVideoBitrateKbps = 4000,
+            videoResolution = videoResolution,
+            maxVideoBitrateKbps = maxVideoBitrateKbps,
             audioStreamId = audioStreamId,
             subtitleStreamId = subtitleStreamId,
             subtitles = subtitles

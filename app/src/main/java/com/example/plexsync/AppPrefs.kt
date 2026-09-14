@@ -35,6 +35,11 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_AUDIO_LANG, null)
         set(value) = sp.edit { putString(KEY_AUDIO_LANG, value) }
 
+    /** Transcode quality (playback.Qualities id, same ids as webui prefs.qualityId); "auto" lets Plex decide. */
+    var qualityId: String
+        get() = sp.getString(KEY_QUALITY, null) ?: "auto"
+        set(value) = sp.edit { putString(KEY_QUALITY, value) }
+
     /** clientIdentifier of the server to open at start. */
     var lastServerId: String?
         get() = sp.getString(KEY_LAST_SERVER, null)
@@ -50,5 +55,6 @@ class AppPrefs(context: Context) {
         const val KEY_SUBS_ON = "subtitlesOn"
         const val KEY_SUBS_LANG = "subtitleLanguage"
         const val KEY_AUDIO_LANG = "audioLanguage"
+        const val KEY_QUALITY = "qualityId"
     }
 }

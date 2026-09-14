@@ -592,6 +592,9 @@ class PlexApi(
             contentRating = item.attr("contentRating"),
             rating = item.attrDouble("rating") ?: item.attrDouble("audienceRating"),
             videoResolution = mediaEl?.attr("videoResolution"),
+            sourceWidth = mediaEl?.attrInt("width"),
+            sourceHeight = mediaEl?.attrInt("height"),
+            sourceBitrateKbps = mediaEl?.attrInt("bitrate"),
             markers = markers,
             streams = streams
         )

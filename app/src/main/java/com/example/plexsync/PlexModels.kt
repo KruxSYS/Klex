@@ -174,6 +174,10 @@ data class PlexPlaybackMeta(
     val contentRating: String? = null,
     val rating: Double? = null,
     val videoResolution: String? = null,   // "1080", "4k", ...
+    // The file itself, so the quality list never offers more than the source (webui meta.source)
+    val sourceWidth: Int? = null,
+    val sourceHeight: Int? = null,
+    val sourceBitrateKbps: Int? = null,
     val markers: List<PlexMarker> = emptyList(),
     val streams: List<PlexStream> = emptyList()
 )

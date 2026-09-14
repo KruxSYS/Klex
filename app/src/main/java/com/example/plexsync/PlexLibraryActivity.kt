@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import com.example.plexsync.playback.Qualities
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -506,12 +507,49 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val currentAudio = audio.firstOrNull { it.id == playback.audioStreamId }
         val currentSub = subs.firstOrNull { it.id == playback.subtitleChoice.streamId }
         showOptions(
-            "Audio & subtitles",
+            "Playback settings",
             listOf(
+                PanelOption("Quality", Qualities.byId(prefs.qualityId).label),
                 PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default"),
                 PanelOption("Subtitles", currentSub?.label ?: "Off")
             )
-        ) { i -> if (i == 0) showAudioOptions(meta, audio) else showSubtitleOptions(meta, subs) }
+        ) { i ->
+            when (i) {
+                0 -> showQualityOptions(meta, advanced = false)
+                1 -> showAudioOptions(meta, audio)
+                else -> showSubtitleOptions(meta, subs)
+            }
+        }
+    }
+
+    /** Quality tiers (or the full grid), never above the source (webui settings-menu renderQuality). */
+    private fun showQualityOptions(meta: PlexPlaybackMeta, advanced: Boolean) {
+        val list = (if (advanced) Qualities.presets else Qualities.tiers)
+            .filter { Qualities.fitsSource(it, meta.sourceHeight) }
+        val currentId = prefs.qualityId
+        val source = listOfNotNull(Qualities.resolutionLabel(meta.sourceHeight), Qualities.bitrateLabel(meta.sourceBitrateKbps))
+            .joinToString(" · ").ifBlank { null }
+        val options = list.map { q ->
+            PanelOption(q.label, if (q.id == Qualities.ORIGINAL) source ?: q.note else q.note, checked = q.id == currentId)
+        } + if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
+
+        showOptions(if (advanced) "More qualities" else "Quality", options) { i ->
+            val pick = list.getOrNull(i)
+            if (pick == null) {
+                showQualityOptions(meta, advanced = true)
+                return@showOptions
+            }
+            if (pick.id == currentId) return@showOptions
+            // Remembered for everything played after this, like the web player.
+            prefs.qualityId = pick.id
+            if (playingServer == null || nowPlaying.ratingKey != meta.ratingKey) return@showOptions
+            if (session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.changeQuality()
+            showMessage("Quality: ${pick.label}")
+        }
     }
 
     private fun showAudioOptions(meta: PlexPlaybackMeta, audio: List<PlexStream>) {

@@ -14,7 +14,7 @@ Gradle 9.1 needs **JDK 17+**, and the shell's default Java here is JDK 8. Point 
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 ./gradlew assembleDebug          # debug APK -> app/build/outputs/apk/debug/
 ./gradlew installDebug           # build + install to the connected device/emulator
-./gradlew assembleRelease        # release build (isMinifyEnabled = false, no signing config)
+./gradlew assembleRelease        # signed release -> app/build/outputs/apk/release/app-release.apk
 ./gradlew lintDebug              # keep at 0 errors
 ```
 
@@ -24,6 +24,8 @@ Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `
 adb shell am start -n com.example.plexsync/.AuthActivity
 adb logcat -s PlexLibrary PlexPlayback PlexSyncWS PlexResources PlexTimeline
 ```
+
+**Release signing** comes from `~/.gradle/gradle.properties` (`PLEXSYNC_STORE_FILE`, `PLEXSYNC_STORE_PASSWORD`, `PLEXSYNC_KEY_ALIAS`, `PLEXSYNC_KEY_PASSWORD`; keystore `~/keys/plexsync-release.jks`), never from the repo — without those properties the release build is left unsigned. Never print or commit those values. A release APK can't update a debug install (different key). The TV is reachable with `adb connect <tv-ip>:5555`.
 
 **There are no Android tests.** Don't report a change as verified by tests — verify by installing and driving the app with a D-pad/remote.
 
@@ -72,6 +74,7 @@ Grid paging: `PlexRepository` → `PlexSectionPagingSource` → `MediaPagingAdap
   - without a decision for the session, `start.m3u8` answers **HTTP 400** (black screen);
   - the transcoder burns whichever subtitle is stored as selected on the part **even with `subtitles=none`**.
 - **Tracks.** A new item starts from the remembered `audioLanguage` / `subtitlesOn` + `subtitleLanguage`, never Plex's automatic pick. A subtitle is a `SubtitleChoice`: `Off`, `Sidecar` (text file with a `key`, srt/vtt, attached as a `SubtitleConfiguration`, no new transcode) or `Burn` (everything else, `subtitles=burn`). Changing audio or anything involving `Burn` stops the old transcode and starts a new session at the current position. The TEXT track type is disabled unless the choice is `Sidecar`.
+- **Quality.** `playback/Qualities` mirrors webui `QUALITY_TIERS` / `QUALITY_PRESETS` (same ids, saved as `AppPrefs.qualityId`, default `auto`). Original/Auto send no limit; the others send `videoResolution` + `maxVideoBitrate` (kbps), always with `autoAdjustQuality=0`. Nothing above the source height is offered. Changing quality restarts the stream in a new session (`PlaybackController.changeQuality`).
 - Invariants:
   - The `session` must be **stable per `ratingKey`** while playing, or Plex restarts the transcode and the player rebuffers. It is only dropped when the item is left or the tracks need a new transcode (`stopTranscode`, which also stops the server-side transcoder).
   - Timeline pings are rate-limited to one per 1.2s (in both `PlaybackController` and `PlexPlayback`); the final `stopped` report bypasses the throttle and is sent on a background scope (`sendTimelineInBackground`), with `identifier=com.plexapp.plugins.library`. `HttpURLConnection`s are drained and `disconnect()`ed.
