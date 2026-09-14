@@ -88,27 +88,43 @@
             android:textAppearance="@style/TextAppearance.Plex.Caption"
             android:visibility="gone" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/seasonChips"
+        <!--
+          ✅ The lists are wrapped because this column doesn't clip its children (for focus effects):
+          bare, the episodes scrolled up over the season chips and the chips past the screen edge.
+        -->
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:descendantFocusability="afterDescendants"
-            android:paddingEnd="@dimen/screen_padding_h"
-            android:visibility="gone" />
+            android:layout_height="wrap_content">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/episodes"
+            <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+                android:id="@+id/seasonChips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:descendantFocusability="afterDescendants"
+                android:paddingVertical="6dp"
+                android:paddingEnd="@dimen/screen_padding_h"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:id="@+id/episodesFrame"
             android:layout_width="720dp"
             android:layout_height="0dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="6dp"
             android:layout_weight="1"
-            android:clipToPadding="false"
-            android:descendantFocusability="afterDescendants"
-            android:paddingBottom="@dimen/screen_padding_v"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/episodes"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:descendantFocusability="afterDescendants"
+                android:paddingBottom="@dimen/screen_padding_v" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/detailsStatus"

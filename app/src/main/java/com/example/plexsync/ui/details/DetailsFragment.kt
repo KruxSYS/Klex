@@ -24,6 +24,7 @@ import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.SelectedFocusRecyclerView
 import com.example.plexsync.ui.common.formatClock
 import com.example.plexsync.ui.common.formatRuntime
 import kotlinx.coroutines.CancellationException
@@ -76,7 +77,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen {
     private lateinit var btnSecondary: TextView
     private lateinit var note: TextView
     private lateinit var status: TextView
-    private lateinit var seasonChips: RecyclerView
+    private lateinit var seasonChips: SelectedFocusRecyclerView
+    private lateinit var episodesFrame: View
     private lateinit var episodesList: RecyclerView
     private lateinit var chipAdapter: SeasonChipAdapter
     private lateinit var episodeAdapter: EpisodeAdapter
@@ -100,6 +102,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen {
         note = view.findViewById(R.id.detailsNote)
         status = view.findViewById(R.id.detailsStatus)
         seasonChips = view.findViewById(R.id.seasonChips)
+        episodesFrame = view.findViewById(R.id.episodesFrame)
         episodesList = view.findViewById(R.id.episodes)
 
         for (b in listOf(btnPrimary, btnSecondary)) {
@@ -110,6 +113,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen {
         chipAdapter = SeasonChipAdapter { index -> selectSeason(index, focusEpisodes = false) }
         seasonChips.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         seasonChips.adapter = chipAdapter
+        // Entering the chips from Play or the episodes lands on the season being shown.
+        seasonChips.selectedPosition = { chipAdapter.selectedIndex }
         seasonChips.itemAnimator = null
 
         episodeAdapter = EpisodeAdapter(server = { browseHost.server }, onClick = ::onEpisodeClicked)
@@ -155,13 +160,15 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen {
                 }
                 status.text = ""
                 seasonChips.visibility = View.VISIBLE
-                episodesList.visibility = View.VISIBLE
+                episodesFrame.visibility = View.VISIBLE
 
                 // Which season to show: the requested one, the one holding the episode to refocus,
                 // or the first with something unwatched.
                 val focusKey = pendingFocusEpisode
                 val seasonIndex = pickSeasonIndex(focusKey)
                 chipAdapter.submit(seasons, seasonIndex)
+                // The selected chip must be laid out to take focus when the row is entered.
+                seasonChips.scrollToPosition(seasonIndex)
                 selectSeason(seasonIndex, focusEpisodes = focusKey != null || !initial)
                 if (initial && focusKey == null) btnPrimary.post { btnPrimary.requestFocus() }
             } catch (c: CancellationException) {
