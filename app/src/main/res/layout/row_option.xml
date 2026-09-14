@@ -36,7 +36,9 @@
             android:duplicateParentState="true"
             android:ellipsize="end"
             android:singleLine="true"
+            android:textAlignment="viewStart"
             android:textColor="@color/list_row_text"
+            android:textDirection="locale"
             android:textSize="16sp" />
 
         <TextView
@@ -45,7 +47,9 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
+            android:textAlignment="viewStart"
             android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:textDirection="locale"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

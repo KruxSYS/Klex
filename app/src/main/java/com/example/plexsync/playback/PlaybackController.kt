@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -16,6 +17,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.common.MimeTypes
 import com.example.plexsync.AppPrefs
+import com.example.plexsync.PlexApi
 import com.example.plexsync.PlexPlayback
 import com.example.plexsync.PlexPlaybackMeta
 import com.example.plexsync.PlexServer
@@ -38,6 +40,7 @@ class PlaybackController(
     context: Context,
     private val scope: CoroutineScope,
     private val clientId: String,
+    private val api: PlexApi,
     private val prefs: AppPrefs,
     private val isPlayerVisible: () -> Boolean
 ) {
@@ -194,8 +197,57 @@ class PlaybackController(
         return SubtitleChoice.Sidecar(stream.id, url, mime, stream.languageKey)
     }
 
-    /** The start position goes with the item, so there's no separate seek (and no seek event to echo). */
+    private var loadJob: Job? = null
+    private var pendingStartMs = 0L
+    private var pendingPlayWhenReady = true
+
+    /**
+     * Start [uri] at [startPosMs]. The start position goes with the item, so there's no separate
+     * seek (and no seek event to echo). Plex needs a transcode decision for the session first, so
+     * the item is handed to the player once that request returns; a newer load replaces a pending one.
+     */
     fun load(uri: Uri, startPosMs: Long, playWhenReady: Boolean) {
+        val item = buildMediaItem(uri)
+        val textDisabled = subtitleChoice !is SubtitleChoice.Sidecar
+
+        // Stop what's playing now: its transcode may already be stopped, and it must not raise an
+        // error (or keep talking) while the new stream is being prepared.
+        player.stop()
+
+        pendingStartMs = startPosMs
+        pendingPlayWhenReady = playWhenReady
+        loadJob?.cancel()
+        loadJob = scope.launch(Dispatchers.Main.immediate) {
+            val server = currentServer
+            val partId = currentMeta?.partId
+            val audioId = audioStreamId
+            val subtitleId = subtitleChoice.streamId ?: "0"
+            val code = withContext(Dispatchers.IO) {
+                // ✅ Plex burns whichever subtitle is stored as selected on the part, even with
+                // subtitles=none, so the selection is saved first (as webui does before every start).
+                if (server != null && partId != null) {
+                    try {
+                        api.setPartStreams(server.baseUrl, server.accessToken, partId, audioId, subtitleId)
+                    } catch (t: Throwable) {
+                        Log.w("PlexPlayback", "Part stream selection failed; relying on transcode params", t)
+                    }
+                }
+                PlexPlayback.requestDecision(uri, clientId)
+            }
+            if (code !in 200..299) Log.w("PlexPlayback", "Transcode decision returned $code; starting anyway")
+
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                // Only a sidecar is a text track. Burned subtitles are part of the picture, and any text
+                // rendition the transcoder still exposes must never show on its own.
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
+                .build()
+            player.setMediaItem(item, startPosMs)
+            player.prepare()
+            player.playWhenReady = playWhenReady
+        }
+    }
+
+    private fun buildMediaItem(uri: Uri): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
         (subtitleChoice as? SubtitleChoice.Sidecar)?.let { s ->
             builder.setSubtitleConfigurations(
@@ -208,14 +260,7 @@ class PlaybackController(
                 )
             )
         }
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            // Only a sidecar is a text track. Burned subtitles are part of the picture, and any text
-            // rendition the transcoder still exposes must never show on its own.
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleChoice !is SubtitleChoice.Sidecar)
-            .build()
-        player.setMediaItem(builder.build(), startPosMs)
-        player.prepare()
-        player.playWhenReady = playWhenReady
+        return builder.build()
     }
 
     /**
@@ -226,8 +271,10 @@ class PlaybackController(
     fun changeTracks(audioStreamId: String? = this.audioStreamId, choice: SubtitleChoice = subtitleChoice) {
         val server = currentServer ?: return
         val meta = currentMeta ?: return
-        val position = player.currentPosition.coerceAtLeast(0L)
-        val playWhenReady = player.playWhenReady
+        // While a load waits for its decision the player is stopped and empty, so take the pending start.
+        val pending = loadJob?.isActive == true
+        val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
 
         val newSession = audioStreamId != this.audioStreamId ||
                 choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
@@ -249,6 +296,8 @@ class PlaybackController(
     }
 
     fun stopAndClear() {
+        loadJob?.cancel()
+        loadJob = null
         player.stop()
         player.clearMediaItems()
     }
@@ -264,6 +313,7 @@ class PlaybackController(
     }
 
     fun release() {
+        loadJob?.cancel()
         try {
             player.stop()
             player.clearMediaItems()

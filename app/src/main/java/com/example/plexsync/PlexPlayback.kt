@@ -73,6 +73,39 @@ object PlexPlayback {
         }
     }
 
+    /**
+     * Ask Plex for the transcode decision for [startUrl]'s session. ✅ Required before start.m3u8:
+     * Plex answers a start request with HTTP 400 unless a decision was requested for that session
+     * first (the web player's buildPlayable always does this). Returns the HTTP status, or -1 when
+     * the request failed. Blocking; call on Dispatchers.IO.
+     */
+    fun requestDecision(startUrl: Uri, clientId: String): Int {
+        val url = startUrl.toString().replace("/start.m3u8?", "/decision?")
+        return try {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 5000
+                readTimeout = 15000 // deciding to burn subtitles can take a few seconds
+                setRequestProperty("Accept", "application/xml")
+                setRequestProperty("X-Plex-Client-Identifier", clientId)
+                setRequestProperty("X-Plex-Product", "PlexSync")
+                setRequestProperty("X-Plex-Version", "1.0")
+                setRequestProperty("X-Plex-Platform", "Android")
+                setRequestProperty("X-Plex-Device", "AndroidTV")
+            }
+            try {
+                val code = conn.responseCode
+                // Drain and close so connections don't pile up.
+                (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
+                code
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+            -1
+        }
+    }
+
     /** Plex reaps idle transcode sessions; a paused viewer needs this (webui startTranscodeKeepalive). */
     fun pingTranscode(serverBaseUrl: String, token: String, clientId: String, ratingKey: String) {
         val sessionId = sessionByRatingKey[ratingKey] ?: return

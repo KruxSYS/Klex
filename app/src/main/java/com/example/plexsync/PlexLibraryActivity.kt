@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -174,7 +175,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val clientId = PlexClientId.get(this)
         prefs = AppPrefs(this)
         api = PlexApi(plexToken, clientId)
-        playback = PlaybackController(this, lifecycleScope, clientId, prefs) { isPlayerVisible }
+        playback = PlaybackController(this, lifecycleScope, clientId, api, prefs) { isPlayerVisible }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         socket = SyncSocket(SyncProtocol.URL, lifecycleScope, this)
         hostSync = HostSyncController(
@@ -399,6 +400,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 }
             }
 
+            override fun onPlayerError(error: PlaybackException) {
+                Log.e(TAG, "Playback failed", error)
+                if (!isPlayerVisible) return
+                showMessage("Playback failed (${error.errorCodeName}). Try another track, or Stop.")
+                // Never leave the remote with nothing to control: bring the controls up on Stop.
+                if (isPanelVisible) return
+                playerView.showController()
+                playerView.post {
+                    val stop = playerView.findViewById<View?>(R.id.player_stop)
+                    if (stop == null || !stop.requestFocus()) focusPlayerControlsNow()
+                }
+            }
+
             override fun onPositionDiscontinuity(
                 oldPosition: Player.PositionInfo,
                 newPosition: Player.PositionInfo,
@@ -511,7 +525,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (pick.id == currentId) return@showOptions
             // Remembered, so the next episode starts in this language too.
             prefs.audioLanguage = pick.languageKey
-            applyTrackChange(meta, audioStreamId = pick.id, choice = playback.subtitleChoice, partSubtitleId = null)
+            applyTrackChange(meta, audioStreamId = pick.id, choice = playback.subtitleChoice)
         }
     }
 
@@ -527,7 +541,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // Remembered: off stays off, and a language carries over to the next item.
             prefs.subtitlesOn = pick != null
             if (pick != null) prefs.subtitleLanguage = pick.languageKey
-            applyTrackChange(meta, audioStreamId = playback.audioStreamId, choice = choice, partSubtitleId = pick?.id ?: "0")
+            applyTrackChange(meta, audioStreamId = playback.audioStreamId, choice = choice)
         }
     }
 
@@ -554,35 +568,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * updated on the server (as the web player does), but only as a best effort. In a room this stays
      * local: the reload is guarded so it isn't sent as a seek/pause, and drift correction waits for it.
      */
-    private fun applyTrackChange(meta: PlexPlaybackMeta, audioStreamId: String?, choice: SubtitleChoice, partSubtitleId: String?) {
-        val server = playingServer ?: return
+    /** The part's stream selection is saved by PlaybackController before the new stream starts. */
+    private fun applyTrackChange(meta: PlexPlaybackMeta, audioStreamId: String?, choice: SubtitleChoice) {
+        if (playingServer == null || nowPlaying.ratingKey != meta.ratingKey) return
         val audioChanged = audioStreamId != playback.audioStreamId
-        lifecycleScope.launch {
-            val partId = meta.partId
-            if (partId != null) {
-                try {
-                    withContext(Dispatchers.IO) {
-                        api.setPartStreams(
-                            server.baseUrl, server.accessToken, partId,
-                            audioStreamId = if (audioChanged) audioStreamId else null,
-                            subtitleStreamId = partSubtitleId
-                        )
-                    }
-                } catch (c: CancellationException) {
-                    throw c
-                } catch (t: Throwable) {
-                    Log.w(TAG, "Part stream selection failed; relying on transcode params", t)
-                }
-            }
-            if (nowPlaying.ratingKey != meta.ratingKey) return@launch
 
-            if (session.mode == SyncMode.CLIENT) {
-                clientSync.applyingRemoteFor(2500)
-                clientSync.prepareForSyncedItem()
-            }
-            playback.changeTracks(audioStreamId, choice)
-            showMessage(if (audioChanged) "Switching audio…" else if (choice == SubtitleChoice.Off) "Subtitles off" else "Updating subtitles…")
+        if (session.mode == SyncMode.CLIENT) {
+            clientSync.applyingRemoteFor(2500)
+            clientSync.prepareForSyncedItem()
         }
+        playback.changeTracks(audioStreamId, choice)
+        showMessage(if (audioChanged) "Switching audio…" else if (choice == SubtitleChoice.Off) "Subtitles off" else "Updating subtitles…")
     }
 
     // ------------------- room panel -------------------
