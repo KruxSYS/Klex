@@ -19,11 +19,5 @@
 
     <color name="focus_ring">#FFFFFFFF</color>
     <color name="scrim">#CC000000</color>
-    <color name="scrim_soft">#80000000</color>
     <color name="progress_track">#4DFFFFFF</color>
-
-    <!-- Status -->
-    <color name="good">#FF4CAF50</color>
-    <color name="warn">#FFFFB300</color>
-    <color name="bad">#FFE53935</color>
 </resources>

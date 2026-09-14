@@ -15,44 +15,43 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 ./gradlew assembleDebug          # debug APK -> app/build/outputs/apk/debug/
 ./gradlew installDebug           # build + install to the connected device/emulator
 ./gradlew assembleRelease        # release build (isMinifyEnabled = false, no signing config)
-./gradlew lint
+./gradlew lintDebug              # keep at 0 errors
 ```
 
 Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `adb` lives in `%LOCALAPPDATA%\Android\Sdk\platform-tools`):
 
 ```
 adb shell am start -n com.example.plexsync/.AuthActivity
-adb logcat -s PlexLibrary PlexSyncWS PlexResources PlexTimeline
+adb logcat -s PlexLibrary PlexPlayback PlexSyncWS PlexResources PlexTimeline
 ```
 
 **There are no Android tests.** Don't report a change as verified by tests — verify by installing and driving the app with a D-pad/remote.
 
-Toolchain: Gradle 9.1, AGP 9.0.0 (built-in Kotlin, no separate Kotlin plugin), Java 11 source/target, `minSdk 28` / `targetSdk 36`. `gradle/libs.versions.toml` covers only core-ktx/appcompat/lifecycle; everything else (Media3 1.9.2, OkHttp 5, Paging 3, Coil, ZXing, activity-ktx) is declared with hardcoded coordinates in `app/build.gradle.kts` — follow that style.
+Toolchain: Gradle 9.1, AGP 9.0.0 (built-in Kotlin, no separate Kotlin plugin), Java 11 source/target, `minSdk 28` / `targetSdk 36`. `gradle/libs.versions.toml` covers only core-ktx/appcompat/lifecycle; everything else (Media3 1.9.2, OkHttp 5, Paging 3, Coil, ZXing, activity-ktx, fragment-ktx) is declared with hardcoded coordinates in `app/build.gradle.kts` — follow that style.
 
 ## Companion projects (keep wire-compatible)
 
 The sync server and the web player live in `<home>\AndroidStudioProjects\PlexSyncElements`:
 
 - `plex_sync_websocket/` — Node server. The wire contract is `src/ws/protocol.js` plus the README's "Wire contract". `npm test` (on Node 24 run `node --test test/*.test.js`; the script's directory form fails) and `npm run smoke`.
-- `webui/` — browser player (`js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`).
+- `webui/` — browser player (`js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`, `js/player.js`). It is also the reference for Plex behaviour (transcode params, stream selection, markers, next episode).
 
 Any change to what the app sends or expects must be checked against both. Don't change them from here unless asked.
 
 ## Architecture
 
-### UI stack: XML views, no Compose
+### UI stack: XML views + fragments, no Compose
 
-Every screen is an `AppCompatActivity` inflating an XML layout with RecyclerViews. Keep new UI in XML + RecyclerView.
-
-### Screen graph
-
-`AuthActivity` (LAUNCHER + LEANBACK_LAUNCHER) → `PlexLibraryActivity` → `ShowPickerActivity` (for TV shows).
+Two activities; everything after sign-in is fragments inside `PlexLibraryActivity`. Keep new UI in XML + RecyclerView.
 
 - **`AuthActivity`** — Plex PIN/QR sign-in: `POST plex.tv/api/v2/pins?strong=true`, renders the `app.plex.tv/auth#?...` URL as a ZXing QR, polls `plex.tv/api/v2/pins/{id}` for up to 2 minutes. The token lands in `SharedPreferences("plex")` under `plexToken`; on relaunch it's revalidated against `plex.tv/api/v2/user`.
-- **`PlexLibraryActivity`** — views, focus, remote-key routing and overlays: sidebar (servers, libraries, sync buttons), poster grid + A–Z bar, player overlay, host list, chat keyboard. It wires the controllers below and implements `SyncSocket.Listener` / `ClientSyncController.Ui`.
-- **`ShowPickerActivity`** — seasons/episodes picker for `item.type == "show"`; talks only through the `EXTRA_*`/`RESULT_*` constants in its companion object.
+- **`PlexLibraryActivity`** — the shell. Implements `BrowseHost` (what fragments need: `api`, `prefs`, current server/sections, `openDetails`, `openLibrary`, `play`, `showOptions`, sync actions), `SyncSocket.Listener` and `ClientSyncController.Ui`. Owns the nav menu, the content container, the player overlay, the right-hand side panel and the room panel, and wires the playback and sync controllers.
+- **Screens (`ui/`)** — `home/HomeFragment` (hub rows), `library/LibraryFragment` (one `ConcatAdapter` list: header with sort/filter chips + the section's Continue Watching / Recently Added rows + the paged poster grid, with the A–Z strip beside it), `search/SearchFragment`, `details/DetailsFragment` (movie Resume / Play from start; show season chips + episodes), `sync/SyncFragment`, `settings/SettingsFragment`. Shared cards/lists are in `ui/common/`. Top-level screens replace each other in the content container; only Details goes on the back stack.
+- Continue Watching cards play straight away (resume position); every other card opens Details. Fragments that refresh after playback or sync changes implement `PlaybackAwareScreen` / `SyncAwareScreen`.
 
 **Two client identifiers** live in the `plex` prefs: `AuthActivity` signs in with a UUID under `clientId`; everything else (`PlexApi`, playback headers, transcode URLs, timeline) uses `PlexClientId.get()` under `clientIdentifier`. Use `PlexClientId` in new code.
+
+`AppPrefs` (same `plex` prefs) holds the viewer settings: `autoPlayNext`, `autoSkipIntro`, `autoSkipCredits`, `subtitlesOn` (default off), `subtitleLanguage`, `audioLanguage`, `lastServerId`.
 
 ### Plex access layer
 
@@ -61,28 +60,35 @@ Every screen is an `AppCompatActivity` inflating an XML layout with RecyclerView
 1. **Per-server tokens.** `plex.tv/api/resources` returns an `accessToken` per `Device`; shared servers require it, so `PlexServer.accessToken` is passed as `tokenOverride` rather than the account token.
 2. **Candidate URL racing.** `fetchServers` probes all servers in parallel (`SERVER_EXEC`), each racing `/identity` across its connections (`selectBestCandidateParallel`, 5s). `fetchSectionsWithFallback` races `/library/sections` (10s, current `baseUrl` first) and returns the server with the winning `baseUrl`. The 6-thread `PROBE_EXEC` backs the probes — keep it small, and never run outer tasks on it.
 
-Grid paging: `PlexRepository` → `PlexSectionPagingSource` → `MediaPagingAdapter` (Paging 3, `enablePlaceholders = true` so the A–Z bar can scroll to an absolute index, `jumpThreshold` so a jump reloads around the target). Paging keys are absolute container offsets: a page with key K covers `[K, K+items)`, a PREPEND with key K covers the items just before K. Placeholder cells must bind empty and resolve their item at click time (`peek`). `findStartForLetter` binary-searches `titleSort` windows. Posters go through `PlexThumbs.buildPosterUrl` (`/photo/:/transcode`).
+Browse endpoints: `/hubs` (Home), `/hubs/sections/{key}` (library rows), `/hubs/continueWatching/items`, `/library/search`, section items with a `LibraryQuery` (sort, unwatched, in progress, genre), `fetchPlaybackMeta` (`includeMarkers=1`, streams parsed into `PlexStream`), `setPartStreams` (PUT `/library/parts/{id}`).
+
+Grid paging: `PlexRepository` → `PlexSectionPagingSource` → `MediaPagingAdapter` (Paging 3, `enablePlaceholders = true` so the A–Z strip can scroll to an absolute index, `jumpThreshold` so a jump reloads around the target). Paging keys are absolute container offsets: a page with key K covers `[K, K+items)`, a PREPEND with key K covers the items just before K. Placeholder cells must bind empty and resolve their item at click time (`peek`). `findStartForLetter` binary-searches `titleSort` windows (title sort only). Images go through `PlexThumbs` (`/photo/:/transcode`).
 
 ### Playback (`playback/`)
 
-- **`PlaybackController`** owns the ExoPlayer (tuned for TV: 5s/20s buffer, ~20MB `setTargetBufferBytes`, `setPrioritizeTimeOverSizeThresholds(false)`, `X-Plex-*` headers on the data source), the `/:/timeline` reporting and the transcode session lifecycle.
+- **`PlaybackController`** owns the ExoPlayer (tuned for TV: 5s/20s buffer, ~20MB `setTargetBufferBytes`, `setPrioritizeTimeOverSizeThresholds(false)`, `X-Plex-*` headers on the data source, seek −10s/+30s), the `/:/timeline` reporting, the transcode session lifecycle and the audio/subtitle choice.
 - `PlexPlayback.chooseBestUri` **always returns an HLS universal-transcode URL** (direct play is deliberately disabled).
+- **Starting a stream** (`PlaybackController.load`, used by local play, next episode, synced load and track changes) stops the player, then on IO: saves the part's stream selection (`setPartStreams`, subtitle `0` = off), requests `/video/:/transcode/universal/decision` with the same params, and only then sets the media item. Both steps are required by Plex:
+  - without a decision for the session, `start.m3u8` answers **HTTP 400** (black screen);
+  - the transcoder burns whichever subtitle is stored as selected on the part **even with `subtitles=none`**.
+- **Tracks.** A new item starts from the remembered `audioLanguage` / `subtitlesOn` + `subtitleLanguage`, never Plex's automatic pick. A subtitle is a `SubtitleChoice`: `Off`, `Sidecar` (text file with a `key`, srt/vtt, attached as a `SubtitleConfiguration`, no new transcode) or `Burn` (everything else, `subtitles=burn`). Changing audio or anything involving `Burn` stops the old transcode and starts a new session at the current position. The TEXT track type is disabled unless the choice is `Sidecar`.
 - Invariants:
-  - The `session` must be **stable per `ratingKey`** while playing, or Plex restarts the transcode and the player rebuffers. The session is only dropped when the item is left (`stopTranscode`), which also stops the server-side transcoder.
+  - The `session` must be **stable per `ratingKey`** while playing, or Plex restarts the transcode and the player rebuffers. It is only dropped when the item is left or the tracks need a new transcode (`stopTranscode`, which also stops the server-side transcoder).
   - Timeline pings are rate-limited to one per 1.2s (in both `PlaybackController` and `PlexPlayback`); the final `stopped` report bypasses the throttle and is sent on a background scope (`sendTimelineInBackground`), with `identifier=com.plexapp.plugins.library`. `HttpURLConnection`s are drained and `disconnect()`ed.
   - While paused, a transcode keepalive ping goes out every 20s.
-- Local playback asks the resume question **before** loading, then loads once with `setMediaItem(item, startPos)`.
-- `NextEpisodeResolver` prefetches the next episode (never rolls into season 0, skips empty seasons — mirrors webui `findNextEpisode`). `NowPlaying` holds the playing item.
+- A playback error shows a message and brings the controls back focused on Stop — the player must never be left without focus.
+- **`MarkersController`** — Skip Intro / Skip Credits prompts, auto-skip and the Up Next card from Plex markers (mirrors webui `autoplay.js`); only the host or a solo viewer auto-skips or advances. **`NextEpisodeResolver`** prefetches the next episode (never rolls into season 0, skips empty seasons — mirrors webui `findNextEpisode`). **`PlayerOverlays`** shows the message toast. `NowPlaying` holds the playing item.
 
 ### Sync rooms (`sync/`)
 
 - **`SyncProtocol`** — every message shape (URL `wss://sync.example.com`). The host media payload mirrors webui `buildHostMediaPayload`: numeric `id`/`ratingKey`/`key`, `type`, `title`, `grandparentTitle`, `parentTitle`, `parentIndex`, `index`, `year`, `guid`, `durationMs` (+ legacy `plex.ratingKey`). Web viewers only take `id` directly when it is numeric; otherwise they title-search.
 - **`SyncSocket`** — one OkHttp WebSocket. Events are handled on main **in arrival order**, and events from a closed/replaced socket are dropped. Sends queue until open. Consumes `pong` into `ServerClock`.
+- **`SyncSession`** — mode, room key, roster and the last room chat lines (shown in `ui/RoomPanel`).
 - **`HostSyncController`** — 1s `state` broadcast (deduped per item/play-state/second), viewers' controls, and **pacing**: the host pauses itself when the worst client is >8s behind *and* buffering/under-buffered, resuming under 3s. Stopping sends `control stop` **and** `state` with `media:null`.
 - **`ClientSyncController`** — follows the host:
   - a different `ratingKey` **loads the new item** (single-flight per key, at the freshest host position);
   - otherwise play/pause is applied by comparing `playWhenReady`, and drift is corrected against `ServerClock.projectHostPos(posMs)` (`posMs + now − hostClock`): seek at ≥1.2s (1.5s cooldown), rate nudge from 0.3s up to ±8%, no correction while not READY or just after a load/seek. Tuning matches `webui/js/config.js`;
-  - clients never auto-advance, and never fall back to another server when the host's `source.serverId` isn't accessible.
+  - clients never auto-advance, and never fall back to another server when the host's `source.serverId` isn't accessible. A client's own track change stays local, guarded by `applyingRemoteFor` + `prepareForSyncedItem`.
 - **Echo suppression** — `applyingRemoteFor(ms)` wraps every player change made because of a network message; local play/pause is sent from `onPlayWhenReadyChanged` (reason `USER_REQUEST`), never from `isPlaying`, which flips on buffering.
 
 Protocol (keyed on `"t"`):
@@ -104,15 +110,17 @@ Connection rules:
 - Room-ending errors (`ROOM_CLOSED`, `HOST_DISCONNECTED`, `ROOM_GONE`, `NO_ROOM`, `ROOM_FULL`, `NOT_JOINED`) and close codes 4001–4003 end the session.
 - Any other loss auto-reconnects with 1s→30s backoff while playback continues. A client re-sends `hello` with its key; a **host gets a new room** (the server closes a host's room with its socket).
 - Nothing is queued between the loss and the rejoin hello.
-- A client leaves with BACK twice (a single stop would be undone by the next sync).
+- A client leaves with BACK twice from the player (a single stop would be undone by the next sync).
 
 ### TV remote / focus conventions
 
 This is a D-pad-only app and focus handling is explicit and fragile.
 
-- **Key routing.** `dispatchKeyEvent` in `PlexLibraryActivity` routes keys by mode (overlay / player / grid). Media keys act on the first press; D-pad keys first reveal hidden controls. `swallowDpadFor(ms)` drops the stray repeat that would leak into a newly shown view.
-- **Focus restore.** Focus returns to remembered positions (`lastGridFocusedPos`, `lastPlayedGridPos`, the view that opened the host list).
-- **Transport bar.** `res/layout/tv_controller.xml`. Its buttons (`exo_nextep`, `exo_sub`, `exo_ping`, `exo_sleep`, `exo_stop`) are wired in `wireControllerButtons()` and chained with explicit `nextFocusLeft/Right`; adding or removing one means fixing that chain.
+- **Nothing permanent over content.** The nav menu (`ui/NavRail`) is hidden while browsing and slides in over a dimmed screen (LEFT at a screen's left edge, or BACK); it closes as soon as focus leaves it. Its header switches server; items are Search, Home, one per library, Sync (room badge), Settings. Player chrome auto-hides. Z-order is by **elevation**, not `bringToFront`: player 16dp above the menu (8dp), side/room panels 24dp, message toast 40dp.
+- **Key routing.** `dispatchKeyEvent` in `PlexLibraryActivity` routes keys by mode: side panel (LEFT/RIGHT blocked unless typing) → browsing (menu keys) → player. In the player, media keys act on the first press; D-pad keys first reveal hidden controls (focus on Play/Pause); OK with hidden controls acts on a Skip / Up Next prompt.
+- **BACK** is handled only in the `OnBackPressedCallback` (predictive back; `KEYCODE_BACK` handlers fail lint), in order: close chat input → side panel → room panel → player (hide controls, else stop; client: twice to leave) → pop Details → open the menu → go Home → press twice on Home to exit.
+- **Transport bar.** `res/layout/tv_controller.xml`: Media3's `exo_rew`, `exo_play_pause`, `exo_ffwd`, `exo_progress`, `exo_position`, `exo_duration`, plus custom `player_next`, `player_tracks`, `player_room`, `player_stop`, `player_title`, `player_subtitle`, `player_time_left`, `player_clock`, wired in `wireControllerButtons()` and chained with explicit `nextFocusLeft/Right` — adding or removing one means fixing that chain. **Never give a custom view an `exo_*` id**: Media3's `PlayerControlView` looks those ids up and casts them (an `exo_subtitle` TextView crashed the app at launch).
+- **Side panel.** `BrowseHost.showOptions(title, options, onPick)` is the single-choice list for everything (audio & subtitles, sort/filter, server picker, resume choice).
 - **Clicks.** Every clickable item needs `clickOnDpadCenter()` (`TvViews.kt`); a plain `OnClickListener` isn't enough on TV.
 
 ## Environment-specific facts

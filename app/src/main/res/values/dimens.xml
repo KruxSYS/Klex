@@ -17,7 +17,6 @@
     <dimen name="focus_stroke">3dp</dimen>
 
     <!-- Spacing -->
-    <dimen name="row_gap">28dp</dimen>
     <dimen name="item_gap">16dp</dimen>
 
     <!-- Buttons, chips, panels -->
