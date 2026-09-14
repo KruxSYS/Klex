@@ -7,9 +7,13 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -44,6 +48,7 @@ class PlaybackController(
     private val prefs: AppPrefs,
     private val isPlayerVisible: () -> Boolean
 ) {
+    private val appContext = context.applicationContext
     val player: ExoPlayer = buildPlayer(context)
 
     private var currentSpeed = 1f
@@ -97,7 +102,9 @@ class PlaybackController(
             )
             // Size cap (RAM). Keep modest for Android TV devices.
             .setTargetBufferBytes(20 * 1024 * 1024) // ~20MB
-            .setPrioritizeTimeOverSizeThresholds(false) // lets byte cap matter
+            // ✅ The byte cap only applies past the 5s minimum. With it applying below too, a direct
+            // played 4K file (60-80 Mbps) stopped loading at ~2s of buffer and kept rebuffering.
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         return ExoPlayer.Builder(context)
@@ -140,9 +147,22 @@ class PlaybackController(
     private var currentServer: PlexServer? = null
     private var currentMeta: PlexPlaybackMeta? = null
 
-    /** The stream URL for [meta] (always an HLS transcode, see PlexPlayback) and a label for it. */
+    /** True while the current item plays straight from the file, with no Plex transcoder. */
+    var isDirectPlay = false
+        private set
+
+    /** Why the current item can't direct play although its quality allows it; null otherwise. */
+    private var directPlayBlocker: String? = null
+    private var transcodeDecision: PlexPlayback.TranscodeDecision? = null
+    private var directPlayFailedFor: String? = null
+
+    /** Called before the controller restarts the stream by itself (direct play fallback), so a room client can guard it. */
+    var beforeAutomaticRestart: (() -> Unit)? = null
+
+    /** The stream URL for [meta] (the file when the device can play it, else an HLS transcode) and a label for it. */
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
         if (meta.ratingKey != currentMeta?.ratingKey) {
+            directPlayFailedFor = null
             // ✅ A new item starts from the viewer's remembered choices, never Plex's automatic pick.
             audioStreamId = pickAudio(meta)?.id
             subtitleChoice = pickSubtitle(meta)?.let { subtitleChoiceFor(it, server) } ?: SubtitleChoice.Off
@@ -154,6 +174,19 @@ class PlaybackController(
 
     private fun buildStreamUri(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
         val quality = Qualities.byId(prefs.qualityId)
+        val canTryDirect = Qualities.allowsDirectPlay(quality)
+        directPlayBlocker = when {
+            !canTryDirect -> null
+            directPlayFailedFor == meta.ratingKey -> "it failed on this device"
+            else -> DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId))
+        }
+        isDirectPlay = canTryDirect && directPlayBlocker == null
+        transcodeDecision = null
+        Log.i(
+            "PlexPlayback",
+            if (isDirectPlay) "Direct play ${meta.ratingKey}"
+            else "Transcoding ${meta.ratingKey} (${directPlayBlocker?.let { "can't direct play: $it" } ?: "quality ${quality.label}"})"
+        )
         return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
@@ -164,9 +197,33 @@ class PlaybackController(
             subtitleStreamId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0",
             subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none",
             videoResolution = quality.videoResolution,
-            maxVideoBitrateKbps = quality.maxVideoBitrateKbps
+            maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
+            directPlay = isDirectPlay,
+            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta)
         )
     }
+
+    private fun streamById(meta: PlexPlaybackMeta, id: String?): PlexStream? =
+        id?.let { meta.streams.firstOrNull { s -> s.id == it } }
+
+    /** How the current item reaches the screen, for the playback settings. */
+    fun streamDescription(): String {
+        if (isDirectPlay) return "Direct play"
+        val d = transcodeDecision
+        return listOfNotNull(
+            when (d?.videoDecision) {
+                "copy", "directplay" -> "Direct stream"
+                "transcode" -> "Transcoding video"
+                else -> "Transcode"
+            },
+            "audio converted".takeIf { d?.audioDecision == "transcode" },
+            directPlayBlocker?.let { "can't direct play: $it" }
+        ).joinToString(" · ")
+    }
+
+    /** Whether picking [stream] shows it without restarting the stream. */
+    fun switchesInstantly(stream: PlexStream): Boolean =
+        if (isDirectPlay) DirectPlay.isEmbeddedSubtitle(stream) else sidecarMimeType(stream) != null
 
     /** The remembered audio language if this file has it, otherwise what Plex marks selected/default. */
     private fun pickAudio(meta: PlexPlaybackMeta): PlexStream? {
@@ -212,7 +269,9 @@ class PlaybackController(
      */
     fun load(uri: Uri, startPosMs: Long, playWhenReady: Boolean) {
         val item = buildMediaItem(uri)
-        val textDisabled = subtitleChoice !is SubtitleChoice.Sidecar
+        val direct = isDirectPlay
+        // Direct play: the text track is chosen once the file's tracks are known (applyDirectPlayTracks).
+        val textDisabled = direct || subtitleChoice !is SubtitleChoice.Sidecar
 
         // Stop what's playing now: its transcode may already be stopped, and it must not raise an
         // error (or keep talking) while the new stream is being prepared.
@@ -226,7 +285,7 @@ class PlaybackController(
             val partId = currentMeta?.partId
             val audioId = audioStreamId
             val subtitleId = subtitleChoice.streamId ?: "0"
-            val code = withContext(Dispatchers.IO) {
+            val decision = withContext(Dispatchers.IO) {
                 // ✅ Plex burns whichever subtitle is stored as selected on the part, even with
                 // subtitles=none, so the selection is saved first (as webui does before every start).
                 if (server != null && partId != null) {
@@ -236,11 +295,17 @@ class PlaybackController(
                         Log.w("PlexPlayback", "Part stream selection failed; relying on transcode params", t)
                     }
                 }
-                PlexPlayback.requestDecision(uri, clientId)
+                if (direct) null else PlexPlayback.requestDecision(uri, clientId)
             }
-            if (code !in 200..299) Log.w("PlexPlayback", "Transcode decision returned $code; starting anyway")
+            if (decision != null) {
+                transcodeDecision = decision
+                if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
+            }
 
+            directTracksApplied = !direct
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
                 // Only a sidecar is a text track. Burned subtitles are part of the picture, and any text
                 // rendition the transcoder still exposes must never show on its own.
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
@@ -251,9 +316,17 @@ class PlaybackController(
         }
     }
 
+    /** The subtitle file attached beside the stream, if any. Direct play shows the file's own tracks from inside it. */
+    private fun attachedSidecar(): SubtitleChoice.Sidecar? {
+        val s = subtitleChoice as? SubtitleChoice.Sidecar ?: return null
+        if (!isDirectPlay) return s
+        val stream = currentMeta?.let { streamById(it, s.streamId) }
+        return s.takeIf { stream?.let(DirectPlay::isEmbeddedSubtitle) != true }
+    }
+
     private fun buildMediaItem(uri: Uri): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
-        (subtitleChoice as? SubtitleChoice.Sidecar)?.let { s ->
+        attachedSidecar()?.let { s ->
             builder.setSubtitleConfigurations(
                 listOf(
                     MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
@@ -275,13 +348,41 @@ class PlaybackController(
     fun changeTracks(audioStreamId: String? = this.audioStreamId, choice: SubtitleChoice = subtitleChoice) {
         val newSession = audioStreamId != this.audioStreamId ||
                 choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
+        val wasDirect = isDirectPlay
+        val oldSidecar = attachedSidecar()
         this.audioStreamId = audioStreamId
         subtitleChoice = choice
-        restartStream(newSession)
+
+        // Direct play switches between the file's own tracks in place. Only a subtitle file coming or
+        // going, or a track this device can't play, rebuilds the stream.
+        val meta = currentMeta
+        if (wasDirect && meta != null && attachedSidecar() == oldSidecar &&
+            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId)) == null
+        ) {
+            // A load still waiting to start applies the new choice when its tracks arrive.
+            if (loadJob?.isActive != true) applyDirectPlayTracks(player.currentTracks)
+            return
+        }
+        restartStream(newSession || wasDirect)
     }
 
     /** Rebuild the stream at the quality now in prefs; Plex fixes quality when a session starts. */
     fun changeQuality() = restartStream(newSession = true)
+
+    /** A failed direct play gets one retry through the transcoder; true when that took over the error. */
+    fun recoverFromError(error: PlaybackException): Boolean {
+        if (!isDirectPlay || currentMeta == null) return false
+        fallBackToTranscode(error.errorCodeName)
+        return true
+    }
+
+    private fun fallBackToTranscode(reason: String) {
+        val meta = currentMeta ?: return
+        Log.w("PlexPlayback", "Direct play of ${meta.ratingKey} failed ($reason); switching to the transcoder")
+        directPlayFailedFor = meta.ratingKey
+        beforeAutomaticRestart?.invoke()
+        restartStream(newSession = true)
+    }
 
     private fun restartStream(newSession: Boolean) {
         val server = currentServer ?: return
@@ -290,6 +391,7 @@ class PlaybackController(
         val pending = loadJob?.isActive == true
         val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
         val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
+        val wasTranscoding = !isDirectPlay
 
         if (newSession) {
             // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.
@@ -297,8 +399,85 @@ class PlaybackController(
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
         }
         val (uri, _) = buildStreamUri(server, meta)
+        if (!newSession && wasTranscoding && isDirectPlay) {
+            // Now playing the file itself: the transcoder is no longer needed.
+            PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
+            timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
+        }
         load(uri, position, playWhenReady)
     }
+
+    // ------------------- direct play tracks -------------------
+
+    /** False until the tracks of a direct played file have been pointed at the viewer's choice. */
+    private var directTracksApplied = true
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!isDirectPlay || directTracksApplied || tracks.groups.isEmpty()) return
+                directTracksApplied = true
+                applyDirectPlayTracks(tracks)
+            }
+        })
+    }
+
+    /**
+     * Direct play leaves the track choice to ExoPlayer, which would take the file's default audio and
+     * subtitles; select the viewer's instead. A track the device turns out not to support falls back
+     * to the transcoder.
+     */
+    private fun applyDirectPlayTracks(tracks: Tracks) {
+        val meta = currentMeta ?: return
+        if (tracks.groups.isEmpty()) return
+        val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        if (video.isNotEmpty() && video.none { it.isSupported }) return fallBackToTranscode("video not supported")
+
+        val builder = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+
+        val audioGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+        val audio = matchGroup(meta, PlexStream.AUDIO, streamById(meta, audioStreamId), audioGroups)
+        if (audio != null && !audio.isSupported) return fallBackToTranscode("audio track not supported")
+        if (audioGroups.isNotEmpty() && audioGroups.none { it.isSupported }) return fallBackToTranscode("no playable audio")
+        audio?.let { builder.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
+
+        val subtitle = streamById(meta, subtitleChoice.streamId)
+        val textGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val text = when {
+            subtitle == null -> null
+            // A subtitle file is merged in after the file's own tracks.
+            attachedSidecar() != null -> textGroups.lastOrNull()
+            else -> matchGroup(meta, PlexStream.SUBTITLE, subtitle, textGroups)
+        }
+        if (subtitle != null && text == null) Log.w("PlexPlayback", "Subtitle ${subtitle.id} not found in the file's tracks")
+        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, text == null)
+        text?.let { builder.setOverrideForType(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    /**
+     * The player's track for a Plex stream inside the file. Both list a file's tracks in file order, so
+     * the Nth audio stream is normally the Nth audio track; the language decides when they disagree
+     * (the player leaves out tracks it can't read).
+     */
+    private fun matchGroup(meta: PlexPlaybackMeta, type: Int, stream: PlexStream?, groups: List<Tracks.Group>): Tracks.Group? {
+        if (stream?.streamIndex == null) return null
+        val inFile = meta.streams.filter { it.streamType == type && it.streamIndex != null }.sortedBy { it.streamIndex }
+        val ordinal = inFile.indexOfFirst { it.id == stream.id }
+        val byOrder = groups.getOrNull(ordinal)
+        val lang = normalizeLanguage(stream.languageCode) ?: return byOrder
+        if (byOrder != null && normalizeLanguage(byOrder.mediaTrackGroup.getFormat(0).language).let { it == null || it == lang }) {
+            return byOrder
+        }
+        val ordinalInLanguage = inFile.filter { normalizeLanguage(it.languageCode) == lang }.indexOfFirst { it.id == stream.id }
+        return groups.filter { normalizeLanguage(it.mediaTrackGroup.getFormat(0).language) == lang }
+            .getOrNull(ordinalInLanguage) ?: byOrder
+    }
+
+    private fun normalizeLanguage(code: String?): String? =
+        code?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }?.let { Util.normalizeLanguageCode(it) }
 
     /** Keep the up-to-date stream selection (e.g. after picking audio) for later rebuilds. */
     fun updateMeta(meta: PlexPlaybackMeta) {
@@ -478,7 +657,7 @@ class PlaybackController(
 
     /** Plex reaps idle transcode sessions, which would kill playback for a paused viewer. */
     private fun keepTranscodeAliveIfPaused() {
-        if (player.playWhenReady) return
+        if (player.playWhenReady || isDirectPlay) return
         val now = SystemClock.uptimeMillis()
         if (now - lastTranscodePingAtUptime < TRANSCODE_KEEPALIVE_MS) return
         lastTranscodePingAtUptime = now

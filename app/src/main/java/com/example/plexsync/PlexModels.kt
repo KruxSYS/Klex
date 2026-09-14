@@ -88,7 +88,8 @@ data class PlexStream(
     val isDefault: Boolean,
     val forced: Boolean,
     val channels: Int?,
-    val key: String?         // set only for external (sidecar) subtitle files
+    val key: String?,        // a subtitle Plex serves as a file (external, or extracted text)
+    val streamIndex: Int? = null // position in the file; null for external subtitle files
 ) {
     val label: String get() = title ?: language ?: "Track $id"
 
@@ -178,6 +179,7 @@ data class PlexPlaybackMeta(
     val sourceWidth: Int? = null,
     val sourceHeight: Int? = null,
     val sourceBitrateKbps: Int? = null,
+    val doviProfile: Int? = null,          // Dolby Vision profile of the video stream, if any
     val markers: List<PlexMarker> = emptyList(),
     val streams: List<PlexStream> = emptyList()
 )

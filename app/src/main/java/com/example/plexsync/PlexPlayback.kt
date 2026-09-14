@@ -3,7 +3,6 @@ package com.example.plexsync
 import android.net.Uri
 import android.os.Build
 import java.net.URLEncoder
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
@@ -73,13 +72,15 @@ object PlexPlayback {
         }
     }
 
+    /** What Plex decided to do with a transcode request: HTTP status (-1 = failed), and "copy"/"transcode" per track type. */
+    data class TranscodeDecision(val httpCode: Int, val videoDecision: String? = null, val audioDecision: String? = null)
+
     /**
      * Ask Plex for the transcode decision for [startUrl]'s session. ✅ Required before start.m3u8:
      * Plex answers a start request with HTTP 400 unless a decision was requested for that session
-     * first (the web player's buildPlayable always does this). Returns the HTTP status, or -1 when
-     * the request failed. Blocking; call on Dispatchers.IO.
+     * first (the web player's buildPlayable always does this). Blocking; call on Dispatchers.IO.
      */
-    fun requestDecision(startUrl: Uri, clientId: String): Int {
+    fun requestDecision(startUrl: Uri, clientId: String): TranscodeDecision {
         val url = startUrl.toString().replace("/start.m3u8?", "/decision?")
         return try {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -96,13 +97,33 @@ object PlexPlayback {
             try {
                 val code = conn.responseCode
                 // Drain and close so connections don't pile up.
-                (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
-                code
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                fun attr(name: String, tag: String = body) = Regex("""\b$name="([^"]*)"""").find(tag)?.groupValues?.get(1)
+                // ✅ The XML reply has no videoDecision/audioDecision on <Media> (the web player's JSON does);
+                // each <Stream> carries its own decision instead.
+                fun streamDecision(type: Int) = Regex("""<Stream\b[^>]*>""").findAll(body).map { it.value }
+                    .firstOrNull { attr("streamType", it) == type.toString() && attr("decision", it) != null }
+                    ?.let { attr("decision", it) }
+                val decision = TranscodeDecision(
+                    code,
+                    attr("videoDecision") ?: streamDecision(1),
+                    attr("audioDecision") ?: streamDecision(2)
+                )
+                if (code in 200..299 && decision.videoDecision == null && decision.audioDecision == null) {
+                    android.util.Log.i("PlexPlayback", "Decision without track decisions: " + body.substringAfter("<Media", body).take(600))
+                }
+                android.util.Log.i(
+                    "PlexPlayback",
+                    "Transcode decision $code: video=${decision.videoDecision} audio=${decision.audioDecision} " +
+                            listOfNotNull(attr("generalDecisionText"), attr("transcodeDecisionText")).joinToString("; ")
+                )
+                decision
             } finally {
                 conn.disconnect()
             }
         } catch (_: Exception) {
-            -1
+            TranscodeDecision(-1)
         }
     }
 
@@ -137,21 +158,11 @@ object PlexPlayback {
         }
     }
 
-    private fun canDirectPlay(meta: PlexPlaybackMeta): Boolean {
-        val container = meta.mediaContainer?.lowercase(Locale.US)
-        val v = meta.videoCodec?.lowercase(Locale.US)
-        val a = meta.audioCodec?.lowercase(Locale.US)
-
-        // Safe-ish: MP4 + H264/HEVC + AAC/AC3/EAC3
-        return (container == "mp4" &&
-                (v == "h264" || v == "hevc") &&
-                (a == "aac" || a == "ac3" || a == "eac3"))
-    }
-
+    /** The file itself; ExoPlayer reads it with range requests. */
     private fun buildDirectPlayUrl(serverBaseUrl: String, partKey: String, token: String): Uri {
         val base = serverBaseUrl.trimEnd('/')
         val key = if (partKey.startsWith("/")) partKey else "/$partKey"
-        return Uri.parse("$base$key?download=1&X-Plex-Token=$token")
+        return Uri.parse("$base$key?X-Plex-Token=" + URLEncoder.encode(token, "UTF-8"))
     }
 
     private fun guessLocation(serverBaseUrl: String): String {
@@ -188,7 +199,8 @@ object PlexPlayback {
         maxVideoBitrateKbps: Int? = null,
         audioStreamId: String? = null,
         subtitleStreamId: String = "0",
-        subtitles: String = "none"
+        subtitles: String = "none",
+        profileExtra: String? = null
     ): Uri {
         val base = serverBaseUrl.trimEnd('/')
         val loc = guessLocation(serverBaseUrl)
@@ -226,6 +238,7 @@ object PlexPlayback {
                     "&autoAdjustSubtitle=0" +
                     (audioStreamId?.let { "&audioStreamID=$it" } ?: "") +
                     "&audioBoost=100" +
+                    (profileExtra?.let { "&X-Plex-Client-Profile-Extra=" + URLEncoder.encode(it, "UTF-8") } ?: "") +
                     "&session=$sessionId" +
                     "&X-Plex-Session-Identifier=$sessionId" +
                     "&X-Plex-Client-Identifier=$clientId" +
@@ -356,13 +369,16 @@ object PlexPlayback {
         subtitleStreamId: String = "0",
         subtitles: String = "none",
         videoResolution: String? = null,
-        maxVideoBitrateKbps: Int? = null
+        maxVideoBitrateKbps: Int? = null,
+        directPlay: Boolean = false,
+        profileExtra: String? = null
     ): Pair<Uri, String> {
 
-        //val partKey = meta.partKey
-        //if (!partKey.isNullOrBlank() && canDirectPlay(meta)) {
-        //    return buildDirectPlayUrl(serverBaseUrl, partKey, token) to "Direct Play"
-        //}
+        // Whether the device can play the file is PlaybackController's call (playback.DirectPlay).
+        val partKey = meta.partKey
+        if (directPlay && !partKey.isNullOrBlank()) {
+            return buildDirectPlayUrl(serverBaseUrl, partKey, token) to "Direct play"
+        }
 
         // ✅ Stable session per ratingKey
         val sessionId = getStableSessionId(meta.ratingKey)
@@ -377,7 +393,8 @@ object PlexPlayback {
             maxVideoBitrateKbps = maxVideoBitrateKbps,
             audioStreamId = audioStreamId,
             subtitleStreamId = subtitleStreamId,
-            subtitles = subtitles
+            subtitles = subtitles,
+            profileExtra = profileExtra
         ) to "Transcode (HLS)"
     }
 }

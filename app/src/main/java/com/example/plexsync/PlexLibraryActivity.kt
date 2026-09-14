@@ -178,6 +178,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         prefs = AppPrefs(this)
         api = PlexApi(plexToken, clientId)
         playback = PlaybackController(this, lifecycleScope, clientId, api, prefs) { isPlayerVisible }
+        playback.beforeAutomaticRestart = {
+            // Like a track change: in a room the reload stays local and isn't sent as a seek/pause.
+            if (session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+        }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         socket = SyncSocket(SyncProtocol.URL, lifecycleScope, this)
         hostSync = HostSyncController(
@@ -411,6 +418,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             override fun onPlayerError(error: PlaybackException) {
                 Log.e(TAG, "Playback failed", error)
                 if (!isPlayerVisible) return
+                if (playback.recoverFromError(error)) {
+                    showMessage("Can't direct play this here, transcoding instead")
+                    return
+                }
                 showMessage("Playback failed (${error.errorCodeName}). Try another track, or Stop.")
                 // Never leave the remote with nothing to control: bring the controls up on Stop.
                 if (isPanelVisible) return
@@ -516,7 +527,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         showOptions(
             "Playback settings",
             listOf(
-                PanelOption("Quality", Qualities.byId(prefs.qualityId).label),
+                PanelOption("Quality", Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()),
                 PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default"),
                 PanelOption("Subtitles", currentSub?.label ?: "Off")
             )
@@ -531,13 +542,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** Quality tiers (or the full grid), never above the source (webui settings-menu renderQuality). */
     private fun showQualityOptions(meta: PlexPlaybackMeta, advanced: Boolean) {
+        val sourceTier = Qualities.sourceTier(meta.sourceWidth, meta.sourceHeight)
         val list = (if (advanced) Qualities.presets else Qualities.tiers)
-            .filter { Qualities.fitsSource(it, meta.sourceHeight) }
+            .filter { Qualities.fitsSource(it, sourceTier) }
         val currentId = prefs.qualityId
-        val source = listOfNotNull(Qualities.resolutionLabel(meta.sourceHeight), Qualities.bitrateLabel(meta.sourceBitrateKbps))
+        val source = listOfNotNull(Qualities.resolutionLabel(sourceTier), Qualities.bitrateLabel(meta.sourceBitrateKbps))
             .joinToString(" · ").ifBlank { null }
         val options = list.map { q ->
-            PanelOption(q.label, if (q.id == Qualities.ORIGINAL) source ?: q.note else q.note, checked = q.id == currentId)
+            val note = if (q.id == Qualities.ORIGINAL) listOfNotNull(source, q.note).joinToString(" · ") else q.note
+            PanelOption(q.label, note, checked = q.id == currentId)
         } + if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
 
         showOptions(if (advanced) "More qualities" else "Quality", options) { i ->
@@ -605,7 +618,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun subtitleNote(s: PlexStream): String? = listOfNotNull(
         s.codec?.uppercase(),
         if (s.forced) "forced" else null,
-        if (PlaybackController.sidecarMimeType(s) != null) "instant" else "restarts stream"
+        if (playback.switchesInstantly(s)) "instant" else "restarts stream"
     ).joinToString(" · ")
 
     /**

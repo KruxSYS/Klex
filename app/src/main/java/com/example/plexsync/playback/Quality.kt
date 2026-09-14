@@ -17,10 +17,14 @@ object Qualities {
     const val ORIGINAL = "original"
     const val AUTO = "auto"
 
-    /** The short list shown first. "Original" and "Auto" send no limit (webui: params null / {}). */
+    /**
+     * The short list shown first. "Original" and "Auto" send no limit (webui: params null / {}), and
+     * both direct play when the device can. The 4K tier is Android-only (webui has 4K in the grid only).
+     */
     val tiers = listOf(
-        QualityOption(ORIGINAL, "Original", "No quality limit"),
+        QualityOption(ORIGINAL, "Original", "Direct play when possible"),
         QualityOption(AUTO, "Auto", "Plex decides"),
+        QualityOption("t_2160", "4K", "40 Mbps", 2160, "3840x2160", 40000),
         QualityOption("t_1080", "1080p", "20 Mbps", 1080, "1920x1080", 20000),
         QualityOption("t_720", "720p", "8 Mbps", 720, "1280x720", 8000),
         QualityOption("t_480", "480p", "3 Mbps", 480, "854x480", 3000)
@@ -73,9 +77,25 @@ object Qualities {
     fun byId(id: String?): QualityOption =
         tiers.firstOrNull { it.id == id } ?: presets.firstOrNull { it.id == id } ?: tiers.first { it.id == AUTO }
 
+    /** No resolution or bitrate limit: the file itself can be played. */
+    fun allowsDirectPlay(quality: QualityOption): Boolean =
+        quality.videoResolution == null && quality.maxVideoBitrateKbps == null
+
     /** Plex won't upscale, so nothing above the source is offered (webui renderQuality). */
-    fun fitsSource(quality: QualityOption, sourceHeight: Int?): Boolean =
-        quality.height == null || sourceHeight == null || quality.height <= sourceHeight
+    fun fitsSource(quality: QualityOption, sourceTier: Int?): Boolean =
+        quality.height == null || sourceTier == null || quality.height <= sourceTier
+
+    private val STANDARD_SIZES = listOf(2160 to 3840, 1440 to 2560, 1080 to 1920, 720 to 1280, 480 to 854, 360 to 640, 240 to 426)
+
+    /**
+     * The resolution class of a file, by width as well as height. ✅ A widescreen 4K film is about
+     * 3840x1600: going by its height alone hid every 4K option (and 1080p ones for 1920x800 files).
+     */
+    fun sourceTier(width: Int?, height: Int?): Int? {
+        val byWidth = width?.let { w -> STANDARD_SIZES.firstOrNull { w >= it.second * 0.9 }?.first }
+        val byHeight = height?.let { h -> STANDARD_SIZES.firstOrNull { h >= it.first * 0.9 }?.first }
+        return listOfNotNull(byWidth, byHeight).maxOrNull() ?: height
+    }
 
     fun resolutionLabel(height: Int?): String? = height?.let { if (it >= 2160) "4K" else "${it}p" }
 

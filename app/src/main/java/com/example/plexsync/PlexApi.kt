@@ -545,6 +545,9 @@ class PlexApi(
         }
 
         val streamNodes = partEl?.getElementsByTagName("Stream")
+        val videoStreamEl = (0 until (streamNodes?.length ?: 0))
+            .mapNotNull { streamNodes?.item(it) as? Element }
+            .firstOrNull { it.attrInt("streamType") == 1 }
         val streams = (0 until (streamNodes?.length ?: 0)).mapNotNull { i ->
             val s = streamNodes?.item(i) as? Element ?: return@mapNotNull null
             val type = s.attrInt("streamType") ?: return@mapNotNull null
@@ -561,7 +564,8 @@ class PlexApi(
                 isDefault = s.attrBool("default"),
                 forced = s.attrBool("forced"),
                 channels = s.attrInt("channels"),
-                key = s.attr("key")
+                key = s.attr("key"),
+                streamIndex = s.attrInt("index")
             )
         }
 
@@ -595,6 +599,7 @@ class PlexApi(
             sourceWidth = mediaEl?.attrInt("width"),
             sourceHeight = mediaEl?.attrInt("height"),
             sourceBitrateKbps = mediaEl?.attrInt("bitrate"),
+            doviProfile = videoStreamEl?.attrInt("DOVIProfile"),
             markers = markers,
             streams = streams
         )
