@@ -40,6 +40,14 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_QUALITY, null) ?: "auto"
         set(value) = sp.edit { putString(KEY_QUALITY, value) }
 
+    /**
+     * Send Dolby/DTS audio untouched over HDMI (for a receiver). Off by default: passthrough audio
+     * can't be volume-controlled on the device, so it is decoded or converted by Plex instead.
+     */
+    var audioPassthrough: Boolean
+        get() = sp.getBoolean(KEY_PASSTHROUGH, false)
+        set(value) = sp.edit { putBoolean(KEY_PASSTHROUGH, value) }
+
     /** clientIdentifier of the server to open at start. */
     var lastServerId: String?
         get() = sp.getString(KEY_LAST_SERVER, null)
@@ -56,5 +64,6 @@ class AppPrefs(context: Context) {
         const val KEY_SUBS_LANG = "subtitleLanguage"
         const val KEY_AUDIO_LANG = "audioLanguage"
         const val KEY_QUALITY = "qualityId"
+        const val KEY_PASSTHROUGH = "audioPassthrough"
     }
 }

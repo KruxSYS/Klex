@@ -66,7 +66,7 @@ object DirectPlay {
      * Null when [meta] can be direct played with the [audio] and [subtitle] tracks chosen, otherwise
      * a short reason it can't (logged, and shown next to the quality).
      */
-    fun blocker(context: Context, meta: PlexPlaybackMeta, audio: PlexStream?, subtitle: PlexStream?): String? {
+    fun blocker(context: Context, meta: PlexPlaybackMeta, audio: PlexStream?, subtitle: PlexStream?, passthrough: Boolean): String? {
         if (meta.partKey.isNullOrBlank()) return "no file"
         val container = meta.mediaContainer?.lowercase(Locale.US)
         if (container !in CONTAINERS) return "${container ?: "unknown"} container"
@@ -82,7 +82,9 @@ object DirectPlay {
         }
 
         val audioCodec = (audio?.codec ?: meta.audioCodec)?.lowercase(Locale.US)
-        if (audioCodec != null && !canPlayAudio(context, audioCodec)) return "$audioCodec audio"
+        if (audioCodec != null && !canPlayAudio(context, audioCodec, passthrough)) {
+            return "$audioCodec audio" + if (!passthrough && AUDIO[audioCodec]?.passthrough != C.ENCODING_INVALID) ", passthrough off" else ""
+        }
 
         if (subtitle != null && !canShowSubtitle(subtitle)) return "${subtitle.codec ?: "unknown"} subtitles"
         return null
@@ -96,12 +98,12 @@ object DirectPlay {
      * Extra codecs Plex may put in its HLS stream when it can't direct play, so a 4K HEVC file whose
      * audio needs converting keeps its video untouched instead of being re-encoded.
      */
-    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta): String? {
+    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean): String? {
         val parts = mutableListOf<String>()
         if (hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight)) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&videoCodec=hevc)"
         }
-        val audio = listOf("ac3", "eac3").filter { canPlayAudio(context, it) }
+        val audio = listOf("ac3", "eac3").filter { canPlayAudio(context, it, passthrough) }
         if (audio.isNotEmpty()) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=${audio.joinToString(",")})"
         }
@@ -112,11 +114,11 @@ object DirectPlay {
         if (stream.streamIndex != null) stream.codec in EMBEDDED_SUBTITLES
         else PlaybackController.sidecarMimeType(stream) != null
 
-    private fun canPlayAudio(context: Context, codec: String): Boolean {
+    private fun canPlayAudio(context: Context, codec: String, passthrough: Boolean): Boolean {
         if (codec.startsWith("pcm")) return true
         val known = AUDIO[codec] ?: return false
         if (hasDecoder(known.mime)) return true
-        return known.passthrough != C.ENCODING_INVALID &&
+        return passthrough && known.passthrough != C.ENCODING_INVALID &&
                 AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null).supportsEncoding(known.passthrough)
     }
 

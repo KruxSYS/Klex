@@ -17,7 +17,7 @@ class SettingsFragment : Fragment() {
 
     private lateinit var adapter: OptionsAdapter
 
-    private enum class Row { AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS, SERVER, SIGN_OUT }
+    private enum class Row { AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS, PASSTHROUGH, SERVER, SIGN_OUT }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_settings, container, false)
@@ -40,6 +40,11 @@ class SettingsFragment : Fragment() {
                     Row.AUTO_NEXT -> PanelOption("Play next episode automatically", "When an episode ends (host or on your own)", prefs.autoPlayNext)
                     Row.SKIP_INTRO -> PanelOption("Skip intros automatically", "When Plex has intro markers", prefs.autoSkipIntro)
                     Row.SKIP_CREDITS -> PanelOption("Skip credits automatically", "Rolls on to the next episode when enabled above", prefs.autoSkipCredits)
+                    Row.PASSTHROUGH -> PanelOption(
+                        "Audio passthrough",
+                        "Dolby/DTS sent untouched to a receiver. Volume can't be changed on this device while it plays",
+                        prefs.audioPassthrough
+                    )
                     Row.SERVER -> PanelOption("Plex server", browseHost.server?.name ?: "Not connected")
                     Row.SIGN_OUT -> PanelOption("Sign out", "Return to the sign-in QR code")
                 }
@@ -53,6 +58,7 @@ class SettingsFragment : Fragment() {
             Row.AUTO_NEXT -> prefs.autoPlayNext = !prefs.autoPlayNext
             Row.SKIP_INTRO -> prefs.autoSkipIntro = !prefs.autoSkipIntro
             Row.SKIP_CREDITS -> prefs.autoSkipCredits = !prefs.autoSkipCredits
+            Row.PASSTHROUGH -> prefs.audioPassthrough = !prefs.audioPassthrough
             Row.SERVER -> {
                 val servers = browseHost.servers
                 browseHost.showOptions(

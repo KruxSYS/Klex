@@ -15,7 +15,11 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.common.Format
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -107,7 +111,24 @@ class PlaybackController(
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
-        return ExoPlayer.Builder(context)
+        // ✅ Passthrough sends Dolby/DTS audio untouched over HDMI, and the device can't change the volume
+        // of that (reported on a SHIELD with an HDR film). Unless the viewer turned passthrough on,
+        // compressed audio is refused here, so it's decoded, or DirectPlay leaves it to Plex to convert.
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
+                val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
+                return object : ForwardingAudioSink(sink) {
+                    override fun getFormatSupport(format: Format): Int =
+                        if (!prefs.audioPassthrough && format.sampleMimeType != MimeTypes.AUDIO_RAW) AudioSink.SINK_FORMAT_UNSUPPORTED
+                        else super.getFormatSupport(format)
+
+                    override fun supportsFormat(format: Format): Boolean =
+                        getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
+                }
+            }
+        }
+
+        return ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
@@ -178,7 +199,9 @@ class PlaybackController(
         directPlayBlocker = when {
             !canTryDirect -> null
             directPlayFailedFor == meta.ratingKey -> "it failed on this device"
-            else -> DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId))
+            else -> DirectPlay.blocker(
+                appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), prefs.audioPassthrough
+            )
         }
         isDirectPlay = canTryDirect && directPlayBlocker == null
         transcodeDecision = null
@@ -199,7 +222,7 @@ class PlaybackController(
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
-            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta)
+            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, prefs.audioPassthrough)
         )
     }
 
@@ -357,7 +380,7 @@ class PlaybackController(
         // going, or a track this device can't play, rebuilds the stream.
         val meta = currentMeta
         if (wasDirect && meta != null && attachedSidecar() == oldSidecar &&
-            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId)) == null
+            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), prefs.audioPassthrough) == null
         ) {
             // A load still waiting to start applies the new choice when its tracks arrive.
             if (loadJob?.isActive != true) applyDirectPlayTracks(player.currentTracks)
