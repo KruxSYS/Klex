@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An **Android TV** Plex client ("209 Plex Sync" is the Gradle project name; the module namespace/applicationId is still `com.example.plexsync`). It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host.
+An **Android TV** Plex client ("209 Plex Sync", version 2.0.0; the installed `applicationId` is `com.kruxsys.klex`, while the Kotlin packages / `namespace` stay `com.example.plexsync`). It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host.
 
 ## Build / run
 
@@ -21,7 +21,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `adb` lives in `%LOCALAPPDATA%\Android\Sdk\platform-tools`):
 
 ```
-adb shell am start -n com.example.plexsync/.AuthActivity
+adb shell am start -n com.kruxsys.klex/com.example.plexsync.AuthActivity
 adb logcat -s PlexLibrary PlexPlayback PlexSyncWS PlexResources PlexTimeline
 ```
 
@@ -49,11 +49,11 @@ Two activities; everything after sign-in is fragments inside `PlexLibraryActivit
 - **`AuthActivity`** — Plex PIN/QR sign-in: `POST plex.tv/api/v2/pins?strong=true`, renders the `app.plex.tv/auth#?...` URL as a ZXing QR, polls `plex.tv/api/v2/pins/{id}` for up to 2 minutes. The token lands in `SharedPreferences("plex")` under `plexToken`; on relaunch it's revalidated against `plex.tv/api/v2/user`.
 - **`PlexLibraryActivity`** — the shell. Implements `BrowseHost` (what fragments need: `api`, `prefs`, current server/sections, `openDetails`, `openLibrary`, `play`, `showOptions`, sync actions), `SyncSocket.Listener` and `ClientSyncController.Ui`. Owns the nav menu, the content container, the player overlay, the right-hand side panel and the room panel, and wires the playback and sync controllers.
 - **Screens (`ui/`)** — `home/HomeFragment` (hub rows), `library/LibraryFragment` (one `ConcatAdapter` list: header with sort/filter chips + the section's Continue Watching / Recently Added rows + the paged poster grid, with the A–Z strip beside it), `search/SearchFragment`, `details/DetailsFragment` (movie Resume / Play from start; show: season chips + an episode grid, with the header shrinking to the title while the seasons/episodes have focus), `sync/SyncFragment`, `settings/SettingsFragment`. Shared cards/lists are in `ui/common/`. Top-level screens replace each other in the content container; only Details goes on the back stack.
-- Continue Watching cards play straight away (resume position); every other card opens Details. Fragments that refresh after playback or sync changes implement `PlaybackAwareScreen` / `SyncAwareScreen`.
+- Continue Watching cards and episode-grid picks go through `ui/common/playPartlyWatched`, which follows Settings › Partly watched (default: cards resume, a partly watched episode asks); every other card opens Details. The Settings screen is sectioned with `PanelOption(header = true)` rows (not focusable), and tells the activity about changes through `BrowseHost.settingsChanged()`. Fragments that refresh after playback or sync changes implement `PlaybackAwareScreen` / `SyncAwareScreen`.
 
 **Two client identifiers** live in the `plex` prefs: `AuthActivity` signs in with a UUID under `clientId`; everything else (`PlexApi`, playback headers, transcode URLs, timeline) uses `PlexClientId.get()` under `clientIdentifier`. Use `PlexClientId` in new code.
 
-`AppPrefs` (same `plex` prefs) holds the viewer settings: `autoPlayNext`, `autoSkipIntro`, `autoSkipCredits`, `subtitlesOn` (default off), `subtitleLanguage`, `audioLanguage`, `qualityId`, `audioPassthrough` (default off), `skipBackSec` (10), `skipForwardSec` (30), `volumeBoostDb`, `vocalBoost`, `stereoDownmix`, per-title `audioDelayMs(ratingKey)`, `lastServerId`.
+`AppPrefs` (same `plex` prefs) holds the viewer settings: `autoPlayNext`, `autoSkipIntro`, `autoSkipCredits`, `subtitlesOn` (default off), `subtitleLanguage`, `audioLanguage`, `qualityId`, `audioPassthrough` (default off), `skipBackSec` (10), `skipForwardSec` (30), `controlsHideSec` (5), `allowScreensaver` (off: the screen stays on in the app), `allowDirectPlay` (on), `resumeMode` (`ResumeMode`), `subtitleSize` (`playback/SubtitleSizes`: Plex burn size + player text scale), `roomName` (hello `name`, else the model), `showRoomChat`, `showStreamInfo`; `resetViewerSettings()` keeps sign-in and server, `volumeBoostDb`, `vocalBoost`, `stereoDownmix`, per-title `audioDelayMs(ratingKey)`, `lastServerId`.
 
 ### Plex access layer
 

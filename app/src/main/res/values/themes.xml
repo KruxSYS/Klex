@@ -1,6 +1,6 @@
 <resources>
 
-    <style name="Theme.MyApplication" parent="Theme.AppCompat.DayNight.NoActionBar" >
+    <style name="Theme.PlexSync" parent="Theme.AppCompat.DayNight.NoActionBar" >
         <item name="android:windowBackground">@android:color/black</item>
     </style>
 </resources>

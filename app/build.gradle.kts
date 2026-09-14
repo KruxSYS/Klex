@@ -9,12 +9,13 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.plexsync"
+        // The installed app's ID. The Kotlin packages (namespace) stay com.example.plexsync; a different
+        // applicationId installs as a separate app, so devices with the old ID need it uninstalled.
+        applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
-
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     // Release signing comes from ~/.gradle/gradle.properties (PLEXSYNC_*), never from the repo.
