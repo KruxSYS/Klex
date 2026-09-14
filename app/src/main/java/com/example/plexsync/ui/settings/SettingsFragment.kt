@@ -33,7 +33,8 @@ class SettingsFragment : Fragment() {
 
     private fun render() {
         val prefs = browseHost.prefs
-        adapter.submit(
+        // In place, so the row that was just toggled keeps focus.
+        adapter.update(
             Row.entries.map { row ->
                 when (row) {
                     Row.AUTO_NEXT -> PanelOption("Play next episode automatically", "When an episode ends (host or on your own)", prefs.autoPlayNext)

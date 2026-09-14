@@ -29,6 +29,17 @@ class OptionsAdapter(
         notifyDataSetChanged()
     }
 
+    /**
+     * Refresh the same list in place (e.g. a toggled setting). ✅ Only changed rows rebind:
+     * notifyDataSetChanged recreated every row and dropped focus back to the top of the list.
+     */
+    fun update(newOptions: List<PanelOption>) {
+        if (newOptions.size != options.size) return submit(newOptions)
+        val old = options
+        options = newOptions
+        newOptions.indices.filter { newOptions[it] != old[it] }.forEach(::notifyItemChanged)
+    }
+
     override fun getItemCount() = options.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent).apply {
