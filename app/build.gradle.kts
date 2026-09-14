@@ -17,8 +17,23 @@ android {
 
     }
 
+    // Release signing comes from ~/.gradle/gradle.properties (PLEXSYNC_*), never from the repo.
+    // Without those properties the release build is simply left unsigned.
+    val releaseStoreFile = providers.gradleProperty("PLEXSYNC_STORE_FILE").orNull
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("PLEXSYNC_STORE_PASSWORD").get()
+                keyAlias = providers.gradleProperty("PLEXSYNC_KEY_ALIAS").get()
+                keyPassword = providers.gradleProperty("PLEXSYNC_KEY_PASSWORD").get()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
