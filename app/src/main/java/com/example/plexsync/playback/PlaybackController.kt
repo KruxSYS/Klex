@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -95,25 +96,98 @@ class PlaybackController(
         return ExoPlayer.Builder(context)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .setLoadControl(loadControl)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(30_000)
             .build()
     }
 
     // ------------------- media -------------------
 
+    /** How subtitles reach the picture for the current item; reset when a different item starts. */
+    sealed interface SubtitleChoice {
+        /** Plex's own handling (no subtitles param), as before the viewer picked anything. */
+        data object Default : SubtitleChoice
+        data object Off : SubtitleChoice
+        /** Drawn into the video by the transcoder (works for any subtitle; needs a new session). */
+        data class Burn(val streamId: String) : SubtitleChoice
+        /** An external text file loaded by ExoPlayer next to the stream (instant, no transcode change). */
+        data class Sidecar(val streamId: String, val url: String, val mimeType: String, val language: String?) : SubtitleChoice
+    }
+
+    var subtitleChoice: SubtitleChoice = SubtitleChoice.Default
+        private set
+
+    private var currentUri: Uri? = null
+    private var currentServer: PlexServer? = null
+    private var currentMeta: PlexPlaybackMeta? = null
+
     /** The stream URL for [meta] (always an HLS transcode, see PlexPlayback) and a label for it. */
-    fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> =
-        PlexPlayback.chooseBestUri(
+    fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
+        // A new item starts with Plex's default subtitle handling.
+        if (meta.ratingKey != currentMeta?.ratingKey) subtitleChoice = SubtitleChoice.Default
+        currentServer = server
+        currentMeta = meta
+        return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
             meta = meta,
-            clientId = clientId
+            clientId = clientId,
+            subtitles = when (subtitleChoice) {
+                SubtitleChoice.Default -> null
+                is SubtitleChoice.Burn -> "burn"
+                SubtitleChoice.Off, is SubtitleChoice.Sidecar -> "none"
+            }
         )
+    }
 
     /** The start position goes with the item, so there's no separate seek (and no seek event to echo). */
     fun load(uri: Uri, startPosMs: Long, playWhenReady: Boolean) {
-        player.setMediaItem(MediaItem.fromUri(uri), startPosMs)
+        currentUri = uri
+        val builder = MediaItem.Builder().setUri(uri)
+        (subtitleChoice as? SubtitleChoice.Sidecar)?.let { s ->
+            builder.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
+                        .setMimeType(s.mimeType)
+                        .setLanguage(s.language)
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                )
+            )
+        }
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleChoice == SubtitleChoice.Off)
+            .build()
+        player.setMediaItem(builder.build(), startPosMs)
         player.prepare()
         player.playWhenReady = playWhenReady
+    }
+
+    /**
+     * Apply a new subtitle choice (and/or audio already selected on the server) by reloading the
+     * current item at the current position. A sidecar change keeps the transcode session; anything
+     * the transcoder has to produce differently gets a fresh session, since Plex fixes the audio and
+     * burned subtitles when a session starts.
+     */
+    fun restartStream(choice: SubtitleChoice = subtitleChoice, newSession: Boolean) {
+        val server = currentServer ?: return
+        val meta = currentMeta ?: return
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val playWhenReady = player.playWhenReady
+
+        subtitleChoice = choice
+        if (newSession) {
+            // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.
+            PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
+            timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
+        }
+        val (uri, _) = streamFor(server, meta)
+        load(if (newSession) uri else currentUri ?: uri, position, playWhenReady)
+    }
+
+    /** Keep the up-to-date stream selection (e.g. after picking audio) for later rebuilds. */
+    fun updateMeta(meta: PlexPlaybackMeta) {
+        if (meta.ratingKey == currentMeta?.ratingKey) currentMeta = meta
     }
 
     fun stopAndClear() {

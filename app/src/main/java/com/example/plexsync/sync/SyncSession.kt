@@ -22,6 +22,14 @@ class SyncSession {
     /** Latest `clients` snapshot, by peer id. */
     val peers = LinkedHashMap<String, PeerRow>()
 
+    /** Recent room messages ("Name: text"), oldest first, for the room panel. */
+    val chat = ArrayDeque<String>()
+
+    fun addChat(line: String) {
+        chat.addLast(line)
+        while (chat.size > CHAT_MAX) chat.removeFirst()
+    }
+
     fun setPeers(rows: List<PeerRow>) {
         peers.clear()
         for (row in rows) peers[row.id] = row
@@ -34,5 +42,10 @@ class SyncSession {
         clientCount = 0
         lastStateV = -1
         lastHostState = null
+        chat.clear()
+    }
+
+    private companion object {
+        const val CHAT_MAX = 50
     }
 }

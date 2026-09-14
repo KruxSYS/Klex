@@ -151,7 +151,8 @@ object PlexPlayback {
         token: String,
         sessionId: String,
         clientId: String,
-        maxVideoBitrateKbps: Int = 4000
+        maxVideoBitrateKbps: Int = 4000,
+        subtitles: String? = null
     ): Uri {
         val base = serverBaseUrl.trimEnd('/')
         val loc = guessLocation(serverBaseUrl)
@@ -180,6 +181,8 @@ object PlexPlayback {
                     //"&maxVideoBitrate=$maxVideoBitrateKbps" +
                     "&mediaBufferSize=102400" +              // ✅ helps some setups
                     "&subtitleSize=75" +
+                    // "burn" / "none" once the viewer picks subtitles; omitted = Plex's default handling
+                    (subtitles?.let { "&subtitles=$it" } ?: "") +
                     "&audioBoost=100" +
                     "&session=$sessionId" +
                     "&X-Plex-Client-Identifier=$clientId" +
@@ -305,7 +308,8 @@ object PlexPlayback {
         serverBaseUrl: String,
         token: String,
         meta: PlexPlaybackMeta,
-        clientId: String
+        clientId: String,
+        subtitles: String? = null
     ): Pair<Uri, String> {
 
         //val partKey = meta.partKey
@@ -322,7 +326,8 @@ object PlexPlayback {
             token = token,
             sessionId = sessionId,
             clientId = clientId,
-            maxVideoBitrateKbps = 4000
+            maxVideoBitrateKbps = 4000,
+            subtitles = subtitles
         ) to "Transcode (HLS)"
     }
 }

@@ -1,6 +1,7 @@
 package com.example.plexsync.sync
 
 import android.util.Log
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.example.plexsync.PlexServer
 import com.example.plexsync.playback.NowPlaying
@@ -91,7 +92,9 @@ class HostSyncController(
 
     fun sendStateNow() {
         val rk = nowPlaying.ratingKey
-        val playing = player.isPlaying
+        // ✅ Intent, like the web host (!video.paused): a host that is only rebuffering (e.g. after
+        // switching audio) must not pause the whole room.
+        val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
         val posBucket = player.currentPosition / 1000L // 1s buckets
 
         if (rk == lastSentRatingKey && playing == lastSentPlaying && posBucket == lastSentPosBucket) return
@@ -105,7 +108,7 @@ class HostSyncController(
             SyncProtocol.hostState(
                 server = server,
                 media = media,
-                playing = player.isPlaying,
+                playing = playing,
                 posMs = player.currentPosition,
                 durMs = player.duration
             )
