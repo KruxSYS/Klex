@@ -15,18 +15,19 @@ class PlexSectionPagingSource(
     private val api: PlexApi,
     private val serverBaseUrl: String,
     private val serverToken: String,
-    private val sectionKey: String
-) : PagingSource<Int, PlexMediaItem>() {
+    private val sectionKey: String,
+    private val query: LibraryQuery = LibraryQuery()
+) : PagingSource<Int, PlexItem>() {
 
     override val jumpingSupported: Boolean = true
 
-    override fun getRefreshKey(state: PagingState<Int, PlexMediaItem>): Int? {
+    override fun getRefreshKey(state: PagingState<Int, PlexItem>): Int? {
         // ✅ Centre the reload on where the user is (an A–Z jump lands far from any loaded page).
         val anchor = state.anchorPosition ?: return null
         return (anchor - state.config.initialLoadSize / 2).coerceAtLeast(0)
     }
 
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, PlexMediaItem> {
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, PlexItem> {
         return try {
             val loadSize = params.loadSize.coerceIn(30, 120)
 
@@ -51,7 +52,7 @@ class PlexSectionPagingSource(
                     sectionKey = sectionKey,
                     start = start,
                     size = size,
-                    sort = "titleSort:asc"
+                    query = query
                 )
             }
 

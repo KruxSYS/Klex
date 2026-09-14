@@ -13,8 +13,8 @@ import coil.load
 
 class MediaPagingAdapter(
     // ✅ NEW: also return the clicked adapter position
-    private val onClick: (PlexMediaItem, Int) -> Unit
-) : PagingDataAdapter<PlexMediaItem, MediaPagingAdapter.VH>(DIFF) {
+    private val onClick: (PlexItem, Int) -> Unit
+) : PagingDataAdapter<PlexItem, MediaPagingAdapter.VH>(DIFF) {
 
     private var serverBaseUrl: String? = null
     private var token: String? = null
@@ -26,11 +26,11 @@ class MediaPagingAdapter(
     }
 
     companion object {
-        private val DIFF = object : DiffUtil.ItemCallback<PlexMediaItem>() {
-            override fun areItemsTheSame(oldItem: PlexMediaItem, newItem: PlexMediaItem): Boolean =
+        private val DIFF = object : DiffUtil.ItemCallback<PlexItem>() {
+            override fun areItemsTheSame(oldItem: PlexItem, newItem: PlexItem): Boolean =
                 oldItem.ratingKey == newItem.ratingKey
 
-            override fun areContentsTheSame(oldItem: PlexMediaItem, newItem: PlexMediaItem): Boolean =
+            override fun areContentsTheSame(oldItem: PlexItem, newItem: PlexItem): Boolean =
                 oldItem == newItem
         }
     }
@@ -58,9 +58,9 @@ class MediaPagingAdapter(
             card.clickOnDpadCenter()
         }
 
-        fun bind(item: PlexMediaItem) {
+        fun bind(item: PlexItem) {
             title.text = item.title
-            sub.text = listOfNotNull(item.type, item.year).joinToString(" • ")
+            sub.text = listOfNotNull(item.type, item.year?.toString()).joinToString(" • ")
             summary.text = item.summary ?: ""
 
             // Poster load

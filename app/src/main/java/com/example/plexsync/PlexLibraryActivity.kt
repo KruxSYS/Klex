@@ -663,7 +663,7 @@ class PlexLibraryActivity : AppCompatActivity(), SyncSocket.Listener, ClientSync
         }
     }
 
-    private fun onMediaClicked(item: PlexMediaItem, clickedPos: Int) {
+    private fun onMediaClicked(item: PlexItem, clickedPos: Int) {
         val srv = selectedServer ?: run {
             status.text = "Pick a server first"
             return

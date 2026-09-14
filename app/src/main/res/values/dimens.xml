@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TV overscan-safe screen padding -->
+    <dimen name="screen_padding_h">48dp</dimen>
+    <dimen name="screen_padding_v">27dp</dimen>
+
+    <!-- Navigation rail -->
+    <dimen name="rail_collapsed">72dp</dimen>
+    <dimen name="rail_expanded">260dp</dimen>
+    <dimen name="rail_item_height">48dp</dimen>
+
+    <!-- Cards -->
+    <dimen name="card_poster_width">150dp</dimen>
+    <dimen name="card_poster_height">225dp</dimen>
+    <dimen name="card_wide_width">280dp</dimen>
+    <dimen name="card_wide_height">158dp</dimen>
+    <dimen name="card_radius">8dp</dimen>
+    <dimen name="focus_stroke">3dp</dimen>
+
+    <!-- Spacing -->
+    <dimen name="row_gap">28dp</dimen>
+    <dimen name="item_gap">16dp</dimen>
+
+    <!-- Buttons, chips, panels -->
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="chip_height">40dp</dimen>
+    <dimen name="side_panel_width">420dp</dimen>
+</resources>

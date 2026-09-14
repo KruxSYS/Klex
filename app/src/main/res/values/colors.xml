@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Surfaces, darkest to lightest -->
+    <color name="bg">#FF0B0C0F</color>
+    <color name="surface">#FF15171C</color>
+    <color name="surface_raised">#FF1E2128</color>
+    <color name="surface_focus">#FF2A2E37</color>
+    <color name="stroke">#FF262A33</color>
+
+    <!-- Text -->
+    <color name="text_primary">#FFF2F4F7</color>
+    <color name="text_secondary">#FFB3B8C2</color>
+    <color name="text_muted">#FF7C8290</color>
+    <color name="text_on_light">#FF0B0C0F</color>
+
+    <!-- Plex amber accent -->
+    <color name="accent">#FFE5A00D</color>
+    <color name="accent_dim">#33E5A00D</color>
+
+    <color name="focus_ring">#FFFFFFFF</color>
+    <color name="scrim">#CC000000</color>
+    <color name="scrim_soft">#80000000</color>
+    <color name="progress_track">#4DFFFFFF</color>
+
+    <!-- Status -->
+    <color name="good">#FF4CAF50</color>
+    <color name="warn">#FFFFB300</color>
+    <color name="bad">#FFE53935</color>
+</resources>

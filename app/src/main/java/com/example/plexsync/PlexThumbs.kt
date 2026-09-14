@@ -15,6 +15,12 @@ object PlexThumbs {
      *
      * url can be a *path* like "/library/metadata/.../thumb/.."
      */
+    /** Server-resized artwork of any shape (posters, episode stills, backdrops); null without a path. */
+    fun buildImageUrl(serverBaseUrl: String, token: String, path: String?, width: Int, height: Int): String? {
+        if (path.isNullOrBlank()) return null
+        return buildPosterUrl(serverBaseUrl, token, path, width, height)
+    }
+
     fun buildPosterUrl(
         serverBaseUrl: String,
         token: String,
