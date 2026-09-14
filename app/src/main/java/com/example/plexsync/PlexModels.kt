@@ -80,7 +80,8 @@ data class PlexGenre(val id: String, val title: String)
 data class PlexStream(
     val id: String,
     val streamType: Int,     // AUDIO or SUBTITLE
-    val language: String?,
+    val language: String?,   // "English"
+    val languageCode: String?, // "eng"
     val title: String?,      // Plex displayTitle, e.g. "English (AAC Stereo)"
     val codec: String?,
     val selected: Boolean,
@@ -90,6 +91,12 @@ data class PlexStream(
     val key: String?         // set only for external (sidecar) subtitle files
 ) {
     val label: String get() = title ?: language ?: "Track $id"
+
+    /** What a remembered language preference is stored as. */
+    val languageKey: String? get() = languageCode ?: language
+
+    fun matchesLanguage(key: String): Boolean =
+        key.equals(languageCode, ignoreCase = true) || key.equals(language, ignoreCase = true)
 
     companion object {
         const val AUDIO = 2

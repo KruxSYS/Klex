@@ -152,7 +152,9 @@ object PlexPlayback {
         sessionId: String,
         clientId: String,
         maxVideoBitrateKbps: Int = 4000,
-        subtitles: String? = null
+        audioStreamId: String? = null,
+        subtitleStreamId: String = "0",
+        subtitles: String = "none"
     ): Uri {
         val base = serverBaseUrl.trimEnd('/')
         val loc = guessLocation(serverBaseUrl)
@@ -181,10 +183,15 @@ object PlexPlayback {
                     //"&maxVideoBitrate=$maxVideoBitrateKbps" +
                     "&mediaBufferSize=102400" +              // ✅ helps some setups
                     "&subtitleSize=75" +
-                    // "burn" / "none" once the viewer picks subtitles; omitted = Plex's default handling
-                    (subtitles?.let { "&subtitles=$it" } ?: "") +
+                    // ✅ Always say which tracks to use (webui transcode.js). Left out, Plex applies the
+                    // account's language preferences: English subtitles forced on, "off" ignored.
+                    "&subtitles=$subtitles" +
+                    "&subtitleStreamID=$subtitleStreamId" +
+                    "&autoAdjustSubtitle=0" +
+                    (audioStreamId?.let { "&audioStreamID=$it" } ?: "") +
                     "&audioBoost=100" +
                     "&session=$sessionId" +
+                    "&X-Plex-Session-Identifier=$sessionId" +
                     "&X-Plex-Client-Identifier=$clientId" +
                     "&X-Plex-Product=PlexSync" +
                     "&X-Plex-Version=1.0" +
@@ -309,7 +316,9 @@ object PlexPlayback {
         token: String,
         meta: PlexPlaybackMeta,
         clientId: String,
-        subtitles: String? = null
+        audioStreamId: String? = null,
+        subtitleStreamId: String = "0",
+        subtitles: String = "none"
     ): Pair<Uri, String> {
 
         //val partKey = meta.partKey
@@ -327,6 +336,8 @@ object PlexPlayback {
             sessionId = sessionId,
             clientId = clientId,
             maxVideoBitrateKbps = 4000,
+            audioStreamId = audioStreamId,
+            subtitleStreamId = subtitleStreamId,
             subtitles = subtitles
         ) to "Transcode (HLS)"
     }

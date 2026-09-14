@@ -20,6 +20,21 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_SKIP_CREDITS, false)
         set(value) = sp.edit { putBoolean(KEY_SKIP_CREDITS, value) }
 
+    /** Subtitles start off (webui DEFAULT_PREFS.subsOn) until the viewer turns them on. */
+    var subtitlesOn: Boolean
+        get() = sp.getBoolean(KEY_SUBS_ON, false)
+        set(value) = sp.edit { putBoolean(KEY_SUBS_ON, value) }
+
+    /** Language of the subtitles last picked (PlexStream.languageKey), reused for the next item. */
+    var subtitleLanguage: String?
+        get() = sp.getString(KEY_SUBS_LANG, null)
+        set(value) = sp.edit { putString(KEY_SUBS_LANG, value) }
+
+    /** Language of the audio track last picked, reused when the next item has it. */
+    var audioLanguage: String?
+        get() = sp.getString(KEY_AUDIO_LANG, null)
+        set(value) = sp.edit { putString(KEY_AUDIO_LANG, value) }
+
     /** clientIdentifier of the server to open at start. */
     var lastServerId: String?
         get() = sp.getString(KEY_LAST_SERVER, null)
@@ -32,5 +47,8 @@ class AppPrefs(context: Context) {
         const val KEY_SKIP_INTRO = "autoSkipIntro"
         const val KEY_SKIP_CREDITS = "autoSkipCredits"
         const val KEY_LAST_SERVER = "lastServerId"
+        const val KEY_SUBS_ON = "subtitlesOn"
+        const val KEY_SUBS_LANG = "subtitleLanguage"
+        const val KEY_AUDIO_LANG = "audioLanguage"
     }
 }

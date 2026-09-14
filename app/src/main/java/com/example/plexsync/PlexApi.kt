@@ -545,6 +545,7 @@ class PlexApi(
                 id = id,
                 streamType = type,
                 language = s.attr("language") ?: s.attr("languageTag") ?: s.attr("languageCode"),
+                languageCode = s.attr("languageCode") ?: s.attr("languageTag"),
                 title = s.attr("displayTitle") ?: s.attr("extendedDisplayTitle") ?: s.attr("title"),
                 codec = s.attr("codec")?.lowercase(),
                 selected = s.attrBool("selected"),

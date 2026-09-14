@@ -14,9 +14,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
+import androidx.media3.common.MimeTypes
+import com.example.plexsync.AppPrefs
 import com.example.plexsync.PlexPlayback
 import com.example.plexsync.PlexPlaybackMeta
 import com.example.plexsync.PlexServer
+import com.example.plexsync.PlexStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +38,7 @@ class PlaybackController(
     context: Context,
     private val scope: CoroutineScope,
     private val clientId: String,
+    private val prefs: AppPrefs,
     private val isPlayerVisible: () -> Boolean
 ) {
     val player: ExoPlayer = buildPlayer(context)
@@ -103,46 +107,95 @@ class PlaybackController(
 
     // ------------------- media -------------------
 
-    /** How subtitles reach the picture for the current item; reset when a different item starts. */
+    /** How subtitles reach the picture for the current item (webui transcode.js subtitleMode). */
     sealed interface SubtitleChoice {
-        /** Plex's own handling (no subtitles param), as before the viewer picked anything. */
-        data object Default : SubtitleChoice
-        data object Off : SubtitleChoice
-        /** Drawn into the video by the transcoder (works for any subtitle; needs a new session). */
-        data class Burn(val streamId: String) : SubtitleChoice
-        /** An external text file loaded by ExoPlayer next to the stream (instant, no transcode change). */
-        data class Sidecar(val streamId: String, val url: String, val mimeType: String, val language: String?) : SubtitleChoice
+        val streamId: String?
+
+        data object Off : SubtitleChoice {
+            override val streamId: String? get() = null
+        }
+
+        /** Drawn into the video by the transcoder (any subtitle format; needs a new session). */
+        data class Burn(override val streamId: String) : SubtitleChoice
+
+        /** An external text file ExoPlayer loads beside the stream; the transcode itself carries none. */
+        data class Sidecar(
+            override val streamId: String,
+            val url: String,
+            val mimeType: String,
+            val language: String?
+        ) : SubtitleChoice
     }
 
-    var subtitleChoice: SubtitleChoice = SubtitleChoice.Default
+    var subtitleChoice: SubtitleChoice = SubtitleChoice.Off
         private set
 
-    private var currentUri: Uri? = null
+    /** The audio stream the transcode is built with; null lets Plex use the part's selection. */
+    var audioStreamId: String? = null
+        private set
+
     private var currentServer: PlexServer? = null
     private var currentMeta: PlexPlaybackMeta? = null
 
     /** The stream URL for [meta] (always an HLS transcode, see PlexPlayback) and a label for it. */
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
-        // A new item starts with Plex's default subtitle handling.
-        if (meta.ratingKey != currentMeta?.ratingKey) subtitleChoice = SubtitleChoice.Default
+        if (meta.ratingKey != currentMeta?.ratingKey) {
+            // ✅ A new item starts from the viewer's remembered choices, never Plex's automatic pick.
+            audioStreamId = pickAudio(meta)?.id
+            subtitleChoice = pickSubtitle(meta)?.let { subtitleChoiceFor(it, server) } ?: SubtitleChoice.Off
+        }
         currentServer = server
         currentMeta = meta
-        return PlexPlayback.chooseBestUri(
+        return buildStreamUri(server, meta)
+    }
+
+    private fun buildStreamUri(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> =
+        PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
             meta = meta,
             clientId = clientId,
-            subtitles = when (subtitleChoice) {
-                SubtitleChoice.Default -> null
-                is SubtitleChoice.Burn -> "burn"
-                SubtitleChoice.Off, is SubtitleChoice.Sidecar -> "none"
-            }
+            audioStreamId = audioStreamId,
+            // Only a burned subtitle is the transcoder's job; off and sidecar both mean "none".
+            subtitleStreamId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0",
+            subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none"
         )
+
+    /** The remembered audio language if this file has it, otherwise what Plex marks selected/default. */
+    private fun pickAudio(meta: PlexPlaybackMeta): PlexStream? {
+        val audio = meta.streams.filter { it.streamType == PlexStream.AUDIO }
+        val lang = prefs.audioLanguage
+        return audio.firstOrNull { lang != null && it.matchesLanguage(lang) }
+            ?: audio.firstOrNull { it.selected }
+            ?: audio.firstOrNull { it.isDefault }
+            ?: audio.firstOrNull()
+    }
+
+    /** Subtitles only when the viewer turned them on, in their language; otherwise none. */
+    private fun pickSubtitle(meta: PlexPlaybackMeta): PlexStream? {
+        if (!prefs.subtitlesOn) return null
+        val subs = meta.streams.filter { it.streamType == PlexStream.SUBTITLE }
+        val lang = prefs.subtitleLanguage ?: return subs.firstOrNull { !it.forced }
+        val inLanguage = subs.filter { it.matchesLanguage(lang) }
+        return inLanguage.firstOrNull { !it.forced } ?: inLanguage.firstOrNull()
+    }
+
+    /** How [stream] would be shown for the current item: a sidecar file when possible, else burned in. */
+    fun subtitleChoiceFor(stream: PlexStream?): SubtitleChoice? {
+        if (stream == null) return SubtitleChoice.Off
+        return currentServer?.let { subtitleChoiceFor(stream, it) }
+    }
+
+    private fun subtitleChoiceFor(stream: PlexStream, server: PlexServer): SubtitleChoice {
+        val key = stream.key
+        val mime = sidecarMimeType(stream)
+        if (key == null || mime == null) return SubtitleChoice.Burn(stream.id)
+        val url = server.baseUrl.trimEnd('/') + key + (if ('?' in key) "&" else "?") + "X-Plex-Token=" + server.accessToken
+        return SubtitleChoice.Sidecar(stream.id, url, mime, stream.languageKey)
     }
 
     /** The start position goes with the item, so there's no separate seek (and no seek event to echo). */
     fun load(uri: Uri, startPosMs: Long, playWhenReady: Boolean) {
-        currentUri = uri
         val builder = MediaItem.Builder().setUri(uri)
         (subtitleChoice as? SubtitleChoice.Sidecar)?.let { s ->
             builder.setSubtitleConfigurations(
@@ -156,7 +209,9 @@ class PlaybackController(
             )
         }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleChoice == SubtitleChoice.Off)
+            // Only a sidecar is a text track. Burned subtitles are part of the picture, and any text
+            // rendition the transcoder still exposes must never show on its own.
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleChoice !is SubtitleChoice.Sidecar)
             .build()
         player.setMediaItem(builder.build(), startPosMs)
         player.prepare()
@@ -164,25 +219,28 @@ class PlaybackController(
     }
 
     /**
-     * Apply a new subtitle choice (and/or audio already selected on the server) by reloading the
-     * current item at the current position. A sidecar change keeps the transcode session; anything
-     * the transcoder has to produce differently gets a fresh session, since Plex fixes the audio and
-     * burned subtitles when a session starts.
+     * Switch audio and/or subtitles by reloading the current item at the current position.
+     * Plex fixes the audio track and burned subtitles when a transcode session starts, so changing
+     * either gets a fresh session (the old transcoder is stopped); off <-> sidecar keeps the session.
      */
-    fun restartStream(choice: SubtitleChoice = subtitleChoice, newSession: Boolean) {
+    fun changeTracks(audioStreamId: String? = this.audioStreamId, choice: SubtitleChoice = subtitleChoice) {
         val server = currentServer ?: return
         val meta = currentMeta ?: return
         val position = player.currentPosition.coerceAtLeast(0L)
         val playWhenReady = player.playWhenReady
 
+        val newSession = audioStreamId != this.audioStreamId ||
+                choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
+        this.audioStreamId = audioStreamId
         subtitleChoice = choice
+
         if (newSession) {
             // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.
             PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
         }
-        val (uri, _) = streamFor(server, meta)
-        load(if (newSession) uri else currentUri ?: uri, position, playWhenReady)
+        val (uri, _) = buildStreamUri(server, meta)
+        load(uri, position, playWhenReady)
     }
 
     /** Keep the up-to-date stream selection (e.g. after picking audio) for later rebuilds. */
@@ -371,8 +429,21 @@ class PlaybackController(
         PlexPlayback.pingTranscode(base, token, clientId, ratingKey)
     }
 
-    private companion object {
-        const val TIMELINE_MIN_INTERVAL_MS = 1200L
-        const val TRANSCODE_KEEPALIVE_MS = 20_000L
+    companion object {
+        private const val TIMELINE_MIN_INTERVAL_MS = 1200L
+        private const val TRANSCODE_KEEPALIVE_MS = 20_000L
+
+        /**
+         * A subtitle ExoPlayer can load as a file instead of the transcoder drawing it. Plain text
+         * formats only, as in webui TEXT_SUBTITLE_CODECS: styled ASS/SSA and image subtitles burn in.
+         */
+        fun sidecarMimeType(stream: PlexStream): String? {
+            if (stream.key == null) return null
+            return when (stream.codec) {
+                "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP
+                "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+                else -> null
+            }
+        }
     }
 }

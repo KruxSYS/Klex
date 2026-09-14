@@ -174,7 +174,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val clientId = PlexClientId.get(this)
         prefs = AppPrefs(this)
         api = PlexApi(plexToken, clientId)
-        playback = PlaybackController(this, lifecycleScope, clientId) { isPlayerVisible }
+        playback = PlaybackController(this, lifecycleScope, clientId, prefs) { isPlayerVisible }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         socket = SyncSocket(SyncProtocol.URL, lifecycleScope, this)
         hostSync = HostSyncController(
@@ -489,21 +489,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val meta = nowPlaying.meta ?: return
         val audio = meta.streams.filter { it.streamType == PlexStream.AUDIO }
         val subs = meta.streams.filter { it.streamType == PlexStream.SUBTITLE }
-        val currentAudio = audio.firstOrNull { it.selected } ?: audio.firstOrNull()
+        val currentAudio = audio.firstOrNull { it.id == playback.audioStreamId }
+        val currentSub = subs.firstOrNull { it.id == playback.subtitleChoice.streamId }
         showOptions(
             "Audio & subtitles",
             listOf(
-                PanelOption("Audio", currentAudio?.label ?: "Default"),
-                PanelOption("Subtitles", currentSubtitleLabel(subs))
+                PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default"),
+                PanelOption("Subtitles", currentSub?.label ?: "Off")
             )
         ) { i -> if (i == 0) showAudioOptions(meta, audio) else showSubtitleOptions(meta, subs) }
-    }
-
-    private fun currentSubtitleLabel(subs: List<PlexStream>): String = when (val c = playback.subtitleChoice) {
-        SubtitleChoice.Off -> "Off"
-        is SubtitleChoice.Burn -> subs.firstOrNull { it.id == c.streamId }?.label ?: "On"
-        is SubtitleChoice.Sidecar -> subs.firstOrNull { it.id == c.streamId }?.label ?: "On"
-        SubtitleChoice.Default -> subs.firstOrNull { it.selected }?.label ?: "Off"
     }
 
     private fun showAudioOptions(meta: PlexPlaybackMeta, audio: List<PlexStream>) {
@@ -511,104 +505,83 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             showMessage("No audio tracks reported for this file")
             return
         }
-        showOptions("Audio", audio.map { PanelOption(it.label, it.codec?.uppercase(), checked = it.selected) }) { i ->
+        val currentId = playback.audioStreamId
+        showOptions("Audio", audio.map { PanelOption(it.label, audioNote(it), checked = it.id == currentId) }) { i ->
             val pick = audio[i]
-            if (pick.selected) return@showOptions
-            applyStreamChange(meta, audioStreamId = pick.id, subtitleStreamId = null) {
-                // Audio is baked into the transcode, so it needs a fresh session.
-                playback.restartStream(newSession = true)
-            }
+            if (pick.id == currentId) return@showOptions
+            // Remembered, so the next episode starts in this language too.
+            prefs.audioLanguage = pick.languageKey
+            applyTrackChange(meta, audioStreamId = pick.id, choice = playback.subtitleChoice, partSubtitleId = null)
         }
     }
 
     private fun showSubtitleOptions(meta: PlexPlaybackMeta, subs: List<PlexStream>) {
-        val current = playback.subtitleChoice
-        val currentId = when (current) {
-            is SubtitleChoice.Burn -> current.streamId
-            is SubtitleChoice.Sidecar -> current.streamId
-            SubtitleChoice.Default -> subs.firstOrNull { it.selected }?.id
-            SubtitleChoice.Off -> null
-        }
+        val currentId = playback.subtitleChoice.streamId
         val options = listOf(PanelOption("Off", checked = currentId == null)) +
                 subs.map { s -> PanelOption(s.label, subtitleNote(s), checked = s.id == currentId) }
 
         showOptions("Subtitles", options) { i ->
             val pick = subs.getOrNull(i - 1)
-            val server = playingServer ?: return@showOptions
-            val choice: SubtitleChoice = when {
-                pick == null -> SubtitleChoice.Off
-                sidecarMime(pick) != null && pick.key != null -> SubtitleChoice.Sidecar(
-                    streamId = pick.id,
-                    url = server.baseUrl.trimEnd('/') + pick.key + (if (pick.key.contains('?')) "&" else "?") +
-                            "X-Plex-Token=" + server.accessToken,
-                    mimeType = sidecarMime(pick)!!,
-                    language = pick.language
-                )
-                else -> SubtitleChoice.Burn(pick.id)
-            }
-            if (choice == current) return@showOptions
-            // Only a burned subtitle (now or before) changes what the transcoder produces.
-            val newSession = choice is SubtitleChoice.Burn || current is SubtitleChoice.Burn || current == SubtitleChoice.Default
-            applyStreamChange(meta, audioStreamId = null, subtitleStreamId = pick?.id ?: "0") {
-                playback.restartStream(choice, newSession)
-            }
+            if (pick?.id == currentId) return@showOptions
+            val choice = playback.subtitleChoiceFor(pick) ?: return@showOptions
+            // Remembered: off stays off, and a language carries over to the next item.
+            prefs.subtitlesOn = pick != null
+            if (pick != null) prefs.subtitleLanguage = pick.languageKey
+            applyTrackChange(meta, audioStreamId = playback.audioStreamId, choice = choice, partSubtitleId = pick?.id ?: "0")
         }
     }
 
-    /** A text subtitle file ExoPlayer can load itself, instead of the transcoder drawing it. */
-    private fun sidecarMime(s: PlexStream): String? = when (s.codec) {
-        "srt", "subrip" -> androidx.media3.common.MimeTypes.APPLICATION_SUBRIP
-        "vtt", "webvtt" -> androidx.media3.common.MimeTypes.TEXT_VTT
-        "ass", "ssa" -> androidx.media3.common.MimeTypes.TEXT_SSA
-        else -> null
-    }
+    private fun audioNote(s: PlexStream): String? = listOfNotNull(
+        s.codec?.uppercase(),
+        when (s.channels) {
+            null -> null
+            1 -> "Mono"
+            2 -> "Stereo"
+            6 -> "5.1"
+            8 -> "7.1"
+            else -> "${s.channels}ch"
+        }
+    ).joinToString(" · ").ifBlank { null }
 
     private fun subtitleNote(s: PlexStream): String? = listOfNotNull(
         s.codec?.uppercase(),
         if (s.forced) "forced" else null,
-        if (s.key != null && sidecarMime(s) != null) "instant" else "restarts stream"
+        if (PlaybackController.sidecarMimeType(s) != null) "instant" else "restarts stream"
     ).joinToString(" · ")
 
     /**
-     * Tell Plex which streams are selected for the part, then reload. In a room this stays local:
-     * the reload is guarded so it isn't sent as a seek/pause, and drift correction waits for it.
+     * Reload with the new tracks. The transcode URL names them explicitly; the part selection is also
+     * updated on the server (as the web player does), but only as a best effort. In a room this stays
+     * local: the reload is guarded so it isn't sent as a seek/pause, and drift correction waits for it.
      */
-    private fun applyStreamChange(meta: PlexPlaybackMeta, audioStreamId: String?, subtitleStreamId: String?, reload: () -> Unit) {
+    private fun applyTrackChange(meta: PlexPlaybackMeta, audioStreamId: String?, choice: SubtitleChoice, partSubtitleId: String?) {
         val server = playingServer ?: return
-        val partId = meta.partId ?: run {
-            showMessage("This file can't change tracks")
-            return
-        }
+        val audioChanged = audioStreamId != playback.audioStreamId
         lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    api.setPartStreams(server.baseUrl, server.accessToken, partId, audioStreamId, subtitleStreamId)
-                }
-                if (nowPlaying.ratingKey != meta.ratingKey) return@launch
-
-                // Remember the new selection locally so the menus show it.
-                val updated = meta.copy(streams = meta.streams.map { s ->
-                    when {
-                        audioStreamId != null && s.streamType == PlexStream.AUDIO -> s.copy(selected = s.id == audioStreamId)
-                        subtitleStreamId != null && s.streamType == PlexStream.SUBTITLE -> s.copy(selected = s.id == subtitleStreamId)
-                        else -> s
+            val partId = meta.partId
+            if (partId != null) {
+                try {
+                    withContext(Dispatchers.IO) {
+                        api.setPartStreams(
+                            server.baseUrl, server.accessToken, partId,
+                            audioStreamId = if (audioChanged) audioStreamId else null,
+                            subtitleStreamId = partSubtitleId
+                        )
                     }
-                })
-                nowPlaying.set(meta.ratingKey, updated, nowPlaying.type)
-                playback.updateMeta(updated)
-
-                if (session.mode == SyncMode.CLIENT) {
-                    clientSync.applyingRemoteFor(2500)
-                    clientSync.prepareForSyncedItem()
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Part stream selection failed; relying on transcode params", t)
                 }
-                reload()
-                showMessage(if (audioStreamId != null) "Switching audio…" else "Updating subtitles…")
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                Log.e(TAG, "Track change failed", t)
-                showMessage("Couldn't change tracks: ${t.message ?: "error"}")
             }
+            if (nowPlaying.ratingKey != meta.ratingKey) return@launch
+
+            if (session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.changeTracks(audioStreamId, choice)
+            showMessage(if (audioChanged) "Switching audio…" else if (choice == SubtitleChoice.Off) "Subtitles off" else "Updating subtitles…")
         }
     }
 
