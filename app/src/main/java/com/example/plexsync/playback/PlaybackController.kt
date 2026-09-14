@@ -307,7 +307,10 @@ class PlaybackController(
             val server = currentServer
             val partId = currentMeta?.partId
             val audioId = audioStreamId
-            val subtitleId = subtitleChoice.streamId ?: "0"
+            // ✅ While transcoding, only a subtitle Plex should burn is saved on the part: the Android profile
+            // burns whatever is selected there, so a sidecar the player also showed came out twice, and the
+            // burn forced a video re-encode.
+            val subtitleId = (if (direct) subtitleChoice else subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0"
             val decision = withContext(Dispatchers.IO) {
                 // ✅ Plex burns whichever subtitle is stored as selected on the part, even with
                 // subtitles=none, so the selection is saved first (as webui does before every start).

@@ -107,6 +107,16 @@ object DirectPlay {
         if (audio.isNotEmpty()) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=${audio.joinToString(",")})"
         }
+        // ✅ Plex's Android profile caps every transcode at 1080p / ~20 Mbps, ignoring videoResolution and
+        // maxVideoBitrate, so 4K HDR video that could be copied was re-encoded down. Only replacing the
+        // profile's limitations lifts it; done when this device decodes 4K in whichever codec Plex outputs.
+        val decodes4k = hasVideoDecoder(MimeTypes.VIDEO_H264, 3840, 2160) && hasVideoDecoder(MimeTypes.VIDEO_H265, 3840, 2160)
+        android.util.Log.i("PlexPlayback", "Transcode profile: 4K decode=$decodes4k passthrough=$passthrough")
+        if (decodes4k) {
+            parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.width&value=3840&replace=true)"
+            parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.height&value=2160&replace=true)"
+            parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=200000&replace=true)"
+        }
         return parts.joinToString("+").ifBlank { null }
     }
 
