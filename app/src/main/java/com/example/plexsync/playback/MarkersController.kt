@@ -12,6 +12,7 @@ import com.example.plexsync.PlexPlaybackMeta
 import com.example.plexsync.PlexServer
 import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
+import com.example.plexsync.clickOnDpadCenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,8 @@ class MarkersController(
         val playbackServer: PlexServer?
         fun playNext()
         fun showMessage(text: String)
+        /** A focused prompt went away: put focus back on the player controls. */
+        fun focusControls()
     }
 
     private val player get() = playback.player
@@ -67,6 +70,27 @@ class MarkersController(
     // Next episode for the Up Next card: looked up once per item.
     private var nextLookupStarted = false
     private var nextMeta: PlexPlaybackMeta? = null
+
+    init {
+        // ✅ Reachable from the controls (Up from the timeline): focusable, OK acts, Down goes back.
+        // They used to be text only, so with the controls up they couldn't be selected at all.
+        skipPrompt.setOnClickListener { skip() }
+        upNextCard.setOnClickListener { playNextNow() }
+        for (prompt in listOf(skipPrompt, upNextCard)) {
+            prompt.clickOnDpadCenter()
+            prompt.nextFocusDownId = androidx.media3.ui.R.id.exo_progress
+        }
+    }
+
+    /** A Skip or Up Next prompt has focus. */
+    val isPromptFocused: Boolean get() = skipPrompt.hasFocus() || upNextCard.hasFocus()
+
+    /** Focus the visible prompt (Up Next before Skip); false when none is showing. */
+    fun requestPromptFocus(): Boolean = when {
+        isUpNextVisible -> upNextCard.requestFocus()
+        isSkipVisible -> skipPrompt.requestFocus()
+        else -> false
+    }
 
     val isSkipVisible: Boolean get() = skipPrompt.visibility == View.VISIBLE
     val isUpNextVisible: Boolean get() = upNextCard.visibility == View.VISIBLE
@@ -108,7 +132,7 @@ class MarkersController(
     /** BACK on the Up Next card: don't offer or auto-play the next episode for this item. */
     fun dismissUpNext() {
         dismissed = true
-        upNextCard.visibility = View.GONE
+        hideUpNext()
     }
 
     private fun tick() {
@@ -172,7 +196,7 @@ class MarkersController(
 
     private fun updateUpNext(pos: Long, dur: Long, markers: List<PlexMarker>) {
         if (!wantsUpNext() || dur <= 0L) {
-            upNextCard.visibility = View.GONE
+            hideUpNext()
             return
         }
 
@@ -184,7 +208,7 @@ class MarkersController(
 
         val next = nextMeta
         if (pos < start || next == null) {
-            upNextCard.visibility = View.GONE
+            hideUpNext()
             return
         }
 
@@ -251,13 +275,21 @@ class MarkersController(
 
     private fun markerId(m: PlexMarker) = "${m.type}:${m.startMs}"
 
-    private fun hideSkip() {
-        skipPrompt.visibility = View.GONE
+    private fun hideSkip() = hide(skipPrompt)
+
+    private fun hideUpNext() = hide(upNextCard)
+
+    /** Hide a prompt; if it had focus, focus returns to the controls instead of being lost. */
+    private fun hide(prompt: View) {
+        if (prompt.visibility == View.GONE) return
+        val hadFocus = prompt.hasFocus()
+        prompt.visibility = View.GONE
+        if (hadFocus) ui.focusControls()
     }
 
     private fun hideAll() {
         hideSkip()
-        upNextCard.visibility = View.GONE
+        hideUpNext()
     }
 
     private companion object {

@@ -208,6 +208,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     playingServer?.let { playNextEpisodeIfAvailable(it) }
                 }
                 override fun showMessage(text: String) = this@PlexLibraryActivity.showMessage(text)
+                override fun focusControls() {
+                    if (!isPlayerVisible || isPanelVisible) return
+                    if (isControllerVisible()) focusPlayerControlsNow() else playerView.requestFocus()
+                }
             }
         )
         roomPanel = RoomPanel(findViewById(R.id.roomPanel), object : RoomPanel.Actions {
@@ -1390,6 +1394,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             return true
         }
 
+        // Up from the timeline reaches a visible Skip Intro / Up Next prompt.
+        if (isDown && keyCode == KeyEvent.KEYCODE_DPAD_UP &&
+            currentFocus?.id == androidx.media3.ui.R.id.exo_progress && markers.requestPromptFocus()
+        ) {
+            return true
+        }
+
         val handled = super.dispatchKeyEvent(event)
         if (isDown && isDpadKey(keyCode)) {
             playerView.post { ensureControllerKeepsFocus() }
@@ -1474,7 +1485,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun ensureControllerKeepsFocus() {
         val controller = playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_controller) ?: return
-        if (!isDescendant(currentFocus, controller)) focusPlayerControlsNow()
+        // A focused Skip / Up Next prompt is outside the controller but a valid place for focus.
+        if (!isDescendant(currentFocus, controller) && !markers.isPromptFocused) focusPlayerControlsNow()
     }
 
     private fun isDescendant(child: View?, parent: View): Boolean {
