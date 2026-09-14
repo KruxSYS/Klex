@@ -1,99 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  A library page. Header, library hub rows and the poster grid are one scrolling list, so nothing
+  can scroll over the title or filters. The A–Z strip is fixed on the right and always fits.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipChildren="false"
-    android:orientation="vertical"
-    android:paddingStart="@dimen/screen_padding_h"
-    android:paddingTop="@dimen/screen_padding_v">
+    android:orientation="horizontal">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
 
-        <TextView
-            android:id="@+id/libraryTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Plex.Title" />
-
-        <TextView
-            android:id="@+id/libraryCount"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:textAppearance="@style/TextAppearance.Plex.Caption" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/filterBar"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:clipChildren="false"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/chipSort"
-            style="@style/Widget.Plex.Chip"
-            android:layout_width="wrap_content" />
-
-        <TextView
-            android:id="@+id/chipWatched"
-            style="@style/Widget.Plex.Chip"
-            android:layout_width="wrap_content"
-            android:layout_marginStart="10dp" />
-
-        <TextView
-            android:id="@+id/chipGenre"
-            style="@style/Widget.Plex.Chip"
-            android:layout_width="wrap_content"
-            android:layout_marginStart="10dp" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="18dp"
-        android:layout_weight="1"
-        android:clipChildren="false"
-        android:orientation="horizontal">
-
-        <FrameLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:clipChildren="false">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/grid"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:descendantFocusability="afterDescendants"
-                android:paddingTop="6dp"
-                android:paddingBottom="@dimen/screen_padding_v" />
-
-            <TextView
-                android:id="@+id/libraryStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:gravity="center"
-                android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
-        </FrameLayout>
-
+        <!-- clipChildren stays on: cards may only draw inside the list, never over the screen edge -->
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/alphaBar"
-            android:layout_width="36dp"
+            android:id="@+id/libraryList"
+            android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="16dp"
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
+            android:paddingStart="@dimen/screen_padding_h"
+            android:paddingTop="@dimen/screen_padding_v"
+            android:paddingEnd="8dp"
             android:paddingBottom="@dimen/screen_padding_v" />
-    </LinearLayout>
+
+        <TextView
+            android:id="@+id/libraryStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+    </FrameLayout>
+
+    <!-- A–Z strip: 27 equal-weight letters, so it always fits the screen height -->
+    <LinearLayout
+        android:id="@+id/alphaStrip"
+        android:layout_width="34dp"
+        android:layout_height="match_parent"
+        android:layout_marginEnd="20dp"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/screen_padding_v"
+        android:paddingBottom="@dimen/screen_padding_v" />
 </LinearLayout>

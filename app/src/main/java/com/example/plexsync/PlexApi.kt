@@ -307,6 +307,15 @@ class PlexApi(
         return parseHubs(root)
     }
 
+    /** Hub rows for one library (Continue Watching, Recently Added, ...), as webui listSectionHubs. */
+    fun fetchSectionHubs(serverBaseUrl: String, serverToken: String, sectionKey: String, count: Int = 20): List<PlexHub> {
+        val root = getXml(
+            "$serverBaseUrl/hubs/sections/${enc(sectionKey)}?count=$count&includeLibraryPlaylists=0",
+            tokenOverride = serverToken
+        )
+        return parseHubs(root)
+    }
+
     /**
      * Continue Watching across every library. `/hubs/continueWatching/items` is what current Plex
      * apps use; older servers only have the home hub or the legacy On Deck list.
