@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 16:9 card: episodes, Continue Watching -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card"
+    android:layout_width="@dimen/card_wide_width"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/item_gap"
+    android:layout_marginBottom="20dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/artFrame"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/card_wide_height"
+        android:background="@drawable/card_bg"
+        android:clipToOutline="true"
+        android:duplicateParentState="true"
+        android:foreground="@drawable/card_focus">
+
+        <include layout="@layout/card_art_content" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/subtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Plex.Caption" />
+</LinearLayout>

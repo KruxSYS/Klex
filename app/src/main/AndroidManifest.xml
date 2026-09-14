@@ -18,10 +18,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <activity
-            android:name=".ShowPickerActivity"
-            android:exported="false" />
-
-        <activity
             android:name=".PlexLibraryActivity"
             android:exported="false"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize"

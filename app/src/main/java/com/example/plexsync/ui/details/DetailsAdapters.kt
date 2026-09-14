@@ -1,0 +1,132 @@
+package com.example.plexsync.ui.details
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
+import com.example.plexsync.PlexEpisode
+import com.example.plexsync.PlexSeason
+import com.example.plexsync.PlexServer
+import com.example.plexsync.PlexThumbs
+import com.example.plexsync.R
+import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.ui.common.formatRuntime
+
+class SeasonChipAdapter(
+    private val onSelected: (Int) -> Unit
+) : RecyclerView.Adapter<SeasonChipAdapter.VH>() {
+
+    private var seasons: List<PlexSeason> = emptyList()
+    var selectedIndex = -1
+        private set
+
+    class VH(parent: ViewGroup) : RecyclerView.ViewHolder(
+        LayoutInflater.from(parent.context).inflate(R.layout.chip_season, parent, false)
+    ) {
+        val chip = itemView as TextView
+    }
+
+    fun submit(list: List<PlexSeason>, selected: Int) {
+        seasons = list
+        selectedIndex = selected
+        @Suppress("NotifyDataSetChanged") // small, fully replaced list
+        notifyDataSetChanged()
+    }
+
+    fun select(index: Int) {
+        if (index == selectedIndex) return
+        val old = selectedIndex
+        selectedIndex = index
+        if (old >= 0) notifyItemChanged(old)
+        notifyItemChanged(index)
+    }
+
+    override fun getItemCount() = seasons.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent).apply {
+        // Moving focus across the chips switches season (episodes are cached per season).
+        itemView.setOnFocusChangeListener { _, hasFocus ->
+            val p = bindingAdapterPosition
+            if (hasFocus && p != RecyclerView.NO_POSITION) onSelected(p)
+        }
+        itemView.setOnClickListener {
+            val p = bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) onSelected(p)
+        }
+        itemView.clickOnDpadCenter()
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val s = seasons[position]
+        holder.chip.text = when (s.index) {
+            null -> s.title
+            0 -> "Specials"
+            else -> "Season ${s.index}"
+        }
+        holder.chip.isActivated = position == selectedIndex
+    }
+}
+
+class EpisodeAdapter(
+    private val server: () -> PlexServer?,
+    private val onClick: (PlexEpisode) -> Unit
+) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
+
+    var episodes: List<PlexEpisode> = emptyList()
+        private set
+
+    class VH(parent: ViewGroup) : RecyclerView.ViewHolder(
+        LayoutInflater.from(parent.context).inflate(R.layout.row_episode, parent, false)
+    ) {
+        val still: ImageView = itemView.findViewById(R.id.epStill)
+        val watched: View = itemView.findViewById(R.id.epWatched)
+        val progress: ProgressBar = itemView.findViewById(R.id.epProgress)
+        val code: TextView = itemView.findViewById(R.id.epCode)
+        val title: TextView = itemView.findViewById(R.id.epTitle)
+        val summary: TextView = itemView.findViewById(R.id.epSummary)
+    }
+
+    fun submit(list: List<PlexEpisode>) {
+        episodes = list
+        @Suppress("NotifyDataSetChanged") // a whole season replaces the list
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount() = episodes.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent).apply {
+        itemView.setOnClickListener {
+            val p = bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) onClick(episodes[p])
+        }
+        itemView.clickOnDpadCenter()
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val e = episodes[position]
+        holder.code.text = listOfNotNull(
+            e.episodeIndex?.let { "Episode $it" },
+            e.durationMs?.let { formatRuntime(it) }
+        ).joinToString(" · ")
+        holder.title.text = e.title
+        holder.summary.text = e.summary ?: ""
+        holder.summary.visibility = if (e.summary.isNullOrBlank()) View.GONE else View.VISIBLE
+
+        val srv = server()
+        val url = srv?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, e.thumb, 352, 198) }
+        if (url != null) holder.still.load(url) { crossfade(true) } else {
+            holder.still.dispose()
+            holder.still.setImageDrawable(null)
+        }
+
+        val pct = e.progress
+        holder.progress.visibility = if (pct != null) View.VISIBLE else View.GONE
+        if (pct != null) holder.progress.progress = (pct * 1000).toInt()
+        holder.watched.visibility = if (e.isWatched && pct == null) View.VISIBLE else View.GONE
+    }
+}

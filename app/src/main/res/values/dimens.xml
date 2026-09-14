@@ -10,10 +10,10 @@
     <dimen name="rail_item_height">48dp</dimen>
 
     <!-- Cards -->
-    <dimen name="card_poster_width">150dp</dimen>
-    <dimen name="card_poster_height">225dp</dimen>
-    <dimen name="card_wide_width">280dp</dimen>
-    <dimen name="card_wide_height">158dp</dimen>
+    <dimen name="card_poster_width">132dp</dimen>
+    <dimen name="card_poster_height">198dp</dimen>
+    <dimen name="card_wide_width">256dp</dimen>
+    <dimen name="card_wide_height">144dp</dimen>
     <dimen name="card_radius">8dp</dimen>
     <dimen name="focus_stroke">3dp</dimen>
 

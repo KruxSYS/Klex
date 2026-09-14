@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right-hand panel for option lists (sort, genre, server, resume choice) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/sidePanel"
+    android:layout_width="@dimen/side_panel_width"
+    android:layout_height="match_parent"
+    android:layout_gravity="end"
+    android:background="@drawable/side_panel_bg"
+    android:elevation="24dp"
+    android:orientation="vertical"
+    android:paddingHorizontal="28dp"
+    android:paddingTop="@dimen/screen_padding_v"
+    android:visibility="gone">
+
+    <TextView
+        android:id="@+id/sidePanelTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/sidePanelList"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:descendantFocusability="afterDescendants"
+        android:paddingBottom="@dimen/screen_padding_v" />
+</LinearLayout>

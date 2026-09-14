@@ -1,0 +1,125 @@
+package com.example.plexsync.ui.common
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
+import coil.load
+import com.example.plexsync.PlexItem
+import com.example.plexsync.PlexServer
+import com.example.plexsync.PlexThumbs
+import com.example.plexsync.R
+import com.example.plexsync.applyFocusScale
+import com.example.plexsync.clickOnDpadCenter
+
+/** A poster (portrait) or wide (16:9) card for a [PlexItem]; shared by every grid and row. */
+class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.ViewHolder(
+    LayoutInflater.from(parent.context).inflate(if (wide) R.layout.card_wide else R.layout.card_poster, parent, false)
+) {
+    private val image: ImageView = itemView.findViewById(R.id.image)
+    private val fallbackTitle: TextView = itemView.findViewById(R.id.fallbackTitle)
+    private val badgeWatched: View = itemView.findViewById(R.id.badgeWatched)
+    private val badgeCount: TextView = itemView.findViewById(R.id.badgeCount)
+    private val progress: ProgressBar = itemView.findViewById(R.id.progress)
+    private val title: TextView = itemView.findViewById(R.id.title)
+    private val subtitle: TextView = itemView.findViewById(R.id.subtitle)
+
+    init {
+        itemView.clickOnDpadCenter()
+    }
+
+    /** Wire click and focus callbacks by adapter position (resolved when they fire, never at bind time). */
+    fun setCallbacks(onClick: (Int) -> Unit, onFocused: ((Int) -> Unit)? = null) {
+        itemView.setOnClickListener {
+            val p = bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) onClick(p)
+        }
+        itemView.setOnFocusChangeListener { _, hasFocus ->
+            val p = bindingAdapterPosition
+            if (hasFocus && p != RecyclerView.NO_POSITION) onFocused?.invoke(p)
+        }
+        itemView.applyFocusScale()
+    }
+
+    fun bind(item: PlexItem, server: PlexServer?) {
+        val isEpisode = item.type == "episode"
+
+        // Episodes outside their season read as "Show" / "S1 · E2 · Title".
+        title.text = if (isEpisode) item.grandparentTitle ?: item.title else item.title
+        subtitle.text = subtitleFor(item)
+        fallbackTitle.text = title.text
+
+        val path = when {
+            wide && isEpisode -> item.thumb ?: item.art
+            wide -> item.art ?: item.thumb
+            isEpisode -> item.grandparentThumb ?: item.thumb
+            else -> item.thumb
+        }
+        val url = server?.let {
+            PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, path, if (wide) 560 else 300, if (wide) 316 else 450)
+        }
+        if (url != null) {
+            image.load(url) { crossfade(true) }
+        } else {
+            image.dispose()
+            image.setImageDrawable(null)
+        }
+
+        val pct = item.progress
+        progress.visibility = if (pct != null) View.VISIBLE else View.GONE
+        if (pct != null) progress.progress = (pct * 1000).toInt()
+
+        val unwatched = item.unwatchedCount
+        badgeCount.visibility = if (unwatched != null) View.VISIBLE else View.GONE
+        badgeCount.text = unwatched?.toString() ?: ""
+        badgeWatched.visibility = if (item.isWatched && unwatched == null && pct == null) View.VISIBLE else View.GONE
+    }
+
+    /** A paging placeholder: nothing stale from a recycled item may show. */
+    fun bindPlaceholder() {
+        title.text = ""
+        subtitle.text = ""
+        fallbackTitle.text = ""
+        image.dispose() // a late-arriving image from the previous item must not land here
+        image.setImageDrawable(null)
+        progress.visibility = View.GONE
+        badgeCount.visibility = View.GONE
+        badgeWatched.visibility = View.GONE
+    }
+
+    private fun subtitleFor(item: PlexItem): String = when (item.type) {
+        "episode" -> listOfNotNull(
+            item.parentIndex?.let { "S$it" },
+            item.index?.let { "E$it" },
+            item.title
+        ).joinToString(" · ")
+        "show" -> listOfNotNull(
+            item.year?.toString(),
+            item.leafCount?.let { "$it episode${if (it == 1) "" else "s"}" }
+        ).joinToString(" · ")
+        "season" -> item.leafCount?.let { "$it episode${if (it == 1) "" else "s"}" } ?: ""
+        else -> listOfNotNull(item.year?.toString(), item.durationMs?.let { formatRuntime(it) }).joinToString(" · ")
+    }
+}
+
+/** "1h 42m" / "48m". */
+fun formatRuntime(ms: Long): String {
+    val totalMin = (ms / 60_000L).toInt()
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
+}
+
+/** "1:02:03" / "4:05". */
+fun formatClock(ms: Long): String {
+    var s = (ms / 1000L).coerceAtLeast(0L)
+    val h = s / 3600
+    s %= 3600
+    val m = s / 60
+    val sec = s % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}

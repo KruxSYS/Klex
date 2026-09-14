@@ -1,314 +1,131 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/drawer"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:focusable="true"
-    android:focusableInTouchMode="true">
+    android:background="@color/bg">
 
+    <!-- Screens (fragments). Starts after the collapsed rail; the expanded rail overlaps it. -->
     <FrameLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#0A0A0A">
+        android:layout_marginStart="@dimen/rail_collapsed"
+        android:clipChildren="false" />
+
+    <!-- Dims the screen while the rail is expanded -->
+    <View
+        android:id="@+id/railScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="@color/scrim"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <!-- Navigation rail -->
+    <LinearLayout
+        android:id="@+id/navRail"
+        android:layout_width="@dimen/rail_collapsed"
+        android:layout_height="match_parent"
+        android:background="@color/surface"
+        android:clipChildren="true"
+        android:elevation="8dp"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/screen_padding_v">
 
         <LinearLayout
-            android:id="@+id/mainColumn"
+            android:id="@+id/railServer"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="vertical">
+            android:layout_height="@dimen/rail_item_height"
+            android:layout_marginHorizontal="12dp"
+            android:background="@drawable/list_row"
+            android:clickable="true"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <!-- Modern status bar with gradient -->
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="64dp"
-                android:background="@drawable/status_bar_gradient">
-
-                <TextView
-                    android:id="@+id/status"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:padding="20dp"
-                    android:text="Loading..."
-                    android:textSize="16sp"
-                    android:textColor="#FFFFFF"
-                    android:gravity="center_vertical"
-                    android:fontFamily="sans-serif-medium"
-                    android:letterSpacing="0.02"
-                    android:focusable="false"
-                    android:focusableInTouchMode="false"/>
-            </FrameLayout>
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@null"
+                android:duplicateParentState="true"
+                android:src="@drawable/ic_server"
+                app:tint="@color/list_row_text" />
 
             <LinearLayout
-                android:id="@+id/contentRow"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
                 android:layout_weight="1"
-                android:orientation="horizontal"
-                android:paddingTop="8dp">
+                android:duplicateParentState="true"
+                android:orientation="vertical">
 
-                <!-- Main content grid with improved padding -->
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/grid"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:padding="24dp"
-                    android:clipToPadding="false"
-                    android:focusable="true"
-                    android:focusableInTouchMode="true"
-                    android:descendantFocusability="afterDescendants"/>
+                <TextView
+                    android:id="@+id/railServerName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:duplicateParentState="true"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:textColor="@color/list_row_text"
+                    android:textSize="15sp" />
 
-                <!-- Modern alpha bar with card design -->
-                <FrameLayout
-                    android:layout_width="42dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="16dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginBottom="16dp"
-                    android:background="@drawable/alpha_bar_bg">
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/alphaBar"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:paddingTop="12dp"
-                        android:paddingBottom="12dp"
-                        android:paddingStart="8dp"
-                        android:paddingEnd="8dp"
-                        android:clipToPadding="false"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:descendantFocusability="afterDescendants"/>
-                </FrameLayout>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:duplicateParentState="true"
+                    android:singleLine="true"
+                    android:text="Switch server"
+                    android:textColor="@color/list_row_sub"
+                    android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Modern overlay with blur effect simulation -->
-        <FrameLayout
-            android:id="@+id/pickOverlay"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#DD000000"
-            android:visibility="gone"
-            android:clickable="true"
-            android:focusable="true"
-            android:descendantFocusability="afterDescendants"
-            android:focusableInTouchMode="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal"
-                android:padding="48dp"
-                android:gravity="center">
-
-                <!-- Modern info panel -->
-                <LinearLayout
-                    android:layout_width="420dp"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="32dp"
-                    android:background="@drawable/panel_bg"
-                    android:elevation="8dp">
-
-                    <TextView
-                        android:id="@+id/pickTitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Select"
-                        android:textSize="28sp"
-                        android:textColor="#FFFFFF"
-                        android:fontFamily="sans-serif-medium"
-                        android:letterSpacing="0.01"
-                        android:paddingBottom="8dp"/>
-
-                    <TextView
-                        android:id="@+id/pickSubtitle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text=""
-                        android:textSize="16sp"
-                        android:textColor="#CCCCCC"
-                        android:fontFamily="sans-serif"
-                        android:paddingBottom="24dp"/>
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="#333333"
-                        android:layout_marginBottom="16dp"/>
-
-                    <TextView
-                        android:id="@+id/pickHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="DPAD to choose • OK to select • BACK to close"
-                        android:textSize="13sp"
-                        android:textColor="#999999"
-                        android:fontFamily="sans-serif"
-                        android:letterSpacing="0.02"/>
-                </LinearLayout>
-
-                <!-- Modern list with card design -->
-                <FrameLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:layout_marginStart="32dp"
-                    android:background="@drawable/list_bg"
-                    android:elevation="4dp">
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/pickList"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:padding="16dp"
-                        android:clipToPadding="false"
-                        android:focusable="true"
-                        android:focusableInTouchMode="true"
-                        android:descendantFocusability="afterDescendants"/>
-                </FrameLayout>
-            </LinearLayout>
-        </FrameLayout>
-
-        <!-- Player container -->
-        <FrameLayout
-            android:id="@+id/playerContainer"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="#000000"
-            android:visibility="gone"
-            android:clickable="true"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:descendantFocusability="beforeDescendants">
-
-            <androidx.media3.ui.PlayerView
-                android:id="@+id/playerView"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:focusable="true"
-                android:focusableInTouchMode="true"
-                android:descendantFocusability="beforeDescendants"
-                app:use_controller="true"
-                app:controller_layout_id="@layout/tv_controller"
-                app:show_buffering="when_playing" />
-        </FrameLayout>
-    </FrameLayout>
-
-    <!-- Modern sidebar with gradient background -->
-    <LinearLayout
-        android:id="@+id/sidebar"
-        android:layout_width="380dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:orientation="vertical"
-        android:background="@drawable/sidebar_bg"
-        android:padding="32dp"
-        android:clickable="true"
-        android:elevation="16dp">
-
-        <!-- Sync section -->
-        <TextView
-            android:id="@+id/sidebarSyncLabel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="209 SYNC TECHNOLOGY"
-            android:textColor="#999999"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.1"
-            android:paddingBottom="12dp"/>
-
-        <Button
-            android:id="@+id/btnStartHost"
-            android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:text="Start as Host"
-            android:textSize="15sp"
-            android:fontFamily="sans-serif-medium"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:background="@drawable/modern_button_bg"
-            android:textColor="#FFFFFF"
-            android:letterSpacing="0.02"
-            android:elevation="2dp"/>
-
-        <Button
-            android:id="@+id/btnListHosts"
-            android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:text="LIST HOSTS"
-            android:textSize="15sp"
-            android:fontFamily="sans-serif-medium"
-            android:layout_marginTop="12dp"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:background="@drawable/modern_button_bg"
-            android:textColor="#FFFFFF"
-            android:letterSpacing="0.02"
-            android:elevation="2dp"/>
-
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#222222"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"/>
-
-        <!-- Server section -->
-        <TextView
-            android:id="@+id/sidebarServerLabel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="SERVER"
-            android:textColor="#999999"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.1"
-            android:paddingBottom="12dp"/>
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginVertical="14dp"
+            android:background="@color/stroke" />
 
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/serversList"
-            android:layout_width="match_parent"
-            android:layout_height="90dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:clipToPadding="false"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:descendantFocusability="afterDescendants"/>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#222222"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"/>
-
-        <!-- Library section -->
-        <TextView
-            android:id="@+id/sidebarLibraryLabel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="LIBRARY"
-            android:textColor="#999999"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.1"
-            android:paddingBottom="12dp"/>
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/sectionsList"
+            android:id="@+id/railList"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:paddingTop="4dp"
-            android:clipToPadding="false"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
-            android:descendantFocusability="afterDescendants"/>
+            android:descendantFocusability="afterDescendants"
+            android:overScrollMode="never" />
     </LinearLayout>
 
-</androidx.drawerlayout.widget.DrawerLayout>
+    <!-- Player container -->
+    <FrameLayout
+        android:id="@+id/playerContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:clickable="true"
+        android:descendantFocusability="beforeDescendants"
+        android:focusable="true"
+        android:focusableInTouchMode="true"
+        android:visibility="gone">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/playerView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:descendantFocusability="beforeDescendants"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
+            app:controller_layout_id="@layout/tv_controller"
+            app:show_buffering="when_playing"
+            app:use_controller="true" />
+    </FrameLayout>
+
+    <include layout="@layout/view_side_panel" />
+</FrameLayout>

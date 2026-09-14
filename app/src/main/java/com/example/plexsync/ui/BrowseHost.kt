@@ -1,0 +1,67 @@
+package com.example.plexsync.ui
+
+import androidx.fragment.app.Fragment
+import com.example.plexsync.AppPrefs
+import com.example.plexsync.PlexApi
+import com.example.plexsync.PlexItem
+import com.example.plexsync.PlexSection
+import com.example.plexsync.PlexServer
+import com.example.plexsync.sync.HostRow
+
+/** What the browse screens (fragments) need from the activity that hosts them. */
+interface BrowseHost {
+    val api: PlexApi
+    val prefs: AppPrefs
+
+    /** The current server, with its working baseUrl; null until servers have loaded. */
+    val server: PlexServer?
+    val servers: List<PlexServer>
+    val sections: List<PlexSection>
+
+    /** In a room as a client: the host picks what plays. */
+    val isRoomClient: Boolean
+
+    fun openDetails(item: PlexItem)
+    fun openLibrary(section: PlexSection)
+
+    /** Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start). */
+    fun play(ratingKey: String, startPosMs: Long)
+
+    fun showMessage(text: String)
+
+    /** A single-choice list in the right-hand side panel. */
+    fun showOptions(title: String, options: List<PanelOption>, onPick: (Int) -> Unit)
+
+    fun switchServer(server: PlexServer)
+    fun signOut()
+
+    // ------------------- sync (Sync screen) -------------------
+    val syncStatus: SyncStatus
+    fun startHosting()
+    fun refreshRooms()
+    fun joinRoom(key: String)
+    fun leaveRoom()
+}
+
+data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false)
+
+/** Snapshot of the sync state for the Sync screen. */
+data class SyncStatus(
+    val mode: String,          // "none" / "host" / "client"
+    val roomKey: String?,
+    val statusLine: String,
+    val clientCount: Int,
+    val rooms: List<HostRow>
+)
+
+/** Screens that want to refresh (e.g. progress) or refocus when playback stops. */
+interface PlaybackAwareScreen {
+    fun onPlaybackStopped(lastRatingKey: String?)
+}
+
+/** Screens that refresh when the sync state or room list changes. */
+interface SyncAwareScreen {
+    fun onSyncChanged()
+}
+
+val Fragment.browseHost: BrowseHost get() = requireActivity() as BrowseHost

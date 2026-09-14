@@ -1,0 +1,72 @@
+package com.example.plexsync.ui.settings
+
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.R
+import com.example.plexsync.ui.PanelOption
+import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.OptionsAdapter
+
+/** Playback preferences, server switch, sign out. */
+class SettingsFragment : Fragment() {
+
+    private lateinit var adapter: OptionsAdapter
+
+    private enum class Row { AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS, SERVER, SIGN_OUT }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_settings, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val list = view.findViewById<RecyclerView>(R.id.settingsList)
+        adapter = OptionsAdapter(emptyList(), ::onPick)
+        list.layoutManager = LinearLayoutManager(requireContext())
+        list.adapter = adapter
+        list.itemAnimator = null
+        render()
+    }
+
+    private fun render() {
+        val prefs = browseHost.prefs
+        adapter.submit(
+            Row.entries.map { row ->
+                when (row) {
+                    Row.AUTO_NEXT -> PanelOption("Play next episode automatically", "When an episode ends (host or on your own)", prefs.autoPlayNext)
+                    Row.SKIP_INTRO -> PanelOption("Skip intros automatically", "When Plex has intro markers", prefs.autoSkipIntro)
+                    Row.SKIP_CREDITS -> PanelOption("Skip credits automatically", "Rolls on to the next episode when enabled above", prefs.autoSkipCredits)
+                    Row.SERVER -> PanelOption("Plex server", browseHost.server?.name ?: "Not connected")
+                    Row.SIGN_OUT -> PanelOption("Sign out", "Return to the sign-in QR code")
+                }
+            }
+        )
+    }
+
+    private fun onPick(index: Int) {
+        val prefs = browseHost.prefs
+        when (Row.entries[index]) {
+            Row.AUTO_NEXT -> prefs.autoPlayNext = !prefs.autoPlayNext
+            Row.SKIP_INTRO -> prefs.autoSkipIntro = !prefs.autoSkipIntro
+            Row.SKIP_CREDITS -> prefs.autoSkipCredits = !prefs.autoSkipCredits
+            Row.SERVER -> {
+                val servers = browseHost.servers
+                browseHost.showOptions(
+                    "Plex server",
+                    servers.map { PanelOption(it.name, checked = it.clientIdentifier == browseHost.server?.clientIdentifier) }
+                ) { i -> browseHost.switchServer(servers[i]) }
+                return
+            }
+            Row.SIGN_OUT -> {
+                browseHost.showOptions("Sign out of Plex?", listOf(PanelOption("Sign out"), PanelOption("Cancel"))) { i ->
+                    if (i == 0) browseHost.signOut()
+                }
+                return
+            }
+        }
+        render()
+    }
+}

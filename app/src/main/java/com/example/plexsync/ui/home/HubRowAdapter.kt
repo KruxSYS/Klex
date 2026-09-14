@@ -1,0 +1,68 @@
+package com.example.plexsync.ui.home
+
+import android.view.LayoutInflater
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.PlexItem
+import com.example.plexsync.PlexServer
+import com.example.plexsync.R
+import com.example.plexsync.ui.common.CardAdapter
+
+/** One horizontal row on Home. */
+data class HubRow(val id: String, val title: String, val items: List<PlexItem>, val wide: Boolean)
+
+class HubRowAdapter(
+    private val server: () -> PlexServer?,
+    private val onItemClick: (HubRow, PlexItem) -> Unit
+) : ListAdapter<HubRow, HubRowAdapter.RowVH>(DIFF) {
+
+    inner class RowVH(parent: ViewGroup) : RecyclerView.ViewHolder(
+        LayoutInflater.from(parent.context).inflate(R.layout.row_hub, parent, false)
+    ) {
+        val title: TextView = itemView.findViewById(R.id.hubTitle)
+        val items: RecyclerView = itemView.findViewById(R.id.hubItems)
+        var boundId: String? = null
+        var cards: CardAdapter? = null
+
+        init {
+            items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
+            items.itemAnimator = null
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = RowVH(parent)
+
+    override fun onBindViewHolder(holder: RowVH, position: Int) {
+        val row = getItem(position)
+        holder.title.text = row.title
+
+        // Poster and wide cards use different layouts, so a row only reuses an adapter of its own kind.
+        val cards = holder.cards?.takeIf { holder.boundId == row.id } ?: CardAdapter(
+            wide = row.wide,
+            server = server,
+            onClick = { item ->
+                val p = holder.bindingAdapterPosition
+                if (p != RecyclerView.NO_POSITION) onItemClick(getItem(p), item)
+            }
+        ).also {
+            holder.cards = it
+            holder.items.adapter = it
+        }
+        if (holder.boundId != row.id) holder.items.scrollToPosition(0)
+        holder.boundId = row.id
+        cards.submitList(row.items)
+    }
+
+    override fun getItemViewType(position: Int): Int = if (getItem(position).wide) 1 else 0
+
+    private companion object {
+        val DIFF = object : DiffUtil.ItemCallback<HubRow>() {
+            override fun areItemsTheSame(oldItem: HubRow, newItem: HubRow) = oldItem.id == newItem.id
+            override fun areContentsTheSame(oldItem: HubRow, newItem: HubRow) = oldItem == newItem
+        }
+    }
+}
