@@ -180,11 +180,11 @@
             <ImageButton
                 android:id="@+id/player_tracks"
                 style="@style/Widget.Plex.PlayerButton"
-                android:contentDescription="Audio and subtitles"
+                android:contentDescription="Playback settings: quality, audio and subtitles"
                 android:nextFocusLeft="@id/player_next"
                 android:nextFocusRight="@id/player_room"
                 android:nextFocusUp="@id/exo_progress"
-                android:src="@drawable/ic_subtitles" />
+                android:src="@drawable/ic_settings" />
 
             <ImageButton
                 android:id="@+id/player_room"
