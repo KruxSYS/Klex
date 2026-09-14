@@ -129,6 +129,8 @@
             app:show_buffering="when_playing"
             app:use_controller="true" />
 
+        <include layout="@layout/view_player_skipbar" />
+
         <include layout="@layout/view_player_prompts" />
     </FrameLayout>
 

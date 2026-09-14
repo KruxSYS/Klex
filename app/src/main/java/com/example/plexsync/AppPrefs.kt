@@ -48,6 +48,16 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_PASSTHROUGH, false)
         set(value) = sp.edit { putBoolean(KEY_PASSTHROUGH, value) }
 
+    /** Seconds LEFT (controls hidden), ⏪ and the remote's rewind key skip back. */
+    var skipBackSec: Int
+        get() = sp.getInt(KEY_SKIP_BACK, 10)
+        set(value) = sp.edit { putInt(KEY_SKIP_BACK, value) }
+
+    /** Seconds RIGHT (controls hidden), ⏩ and the remote's fast-forward key skip forward. */
+    var skipForwardSec: Int
+        get() = sp.getInt(KEY_SKIP_FORWARD, 30)
+        set(value) = sp.edit { putInt(KEY_SKIP_FORWARD, value) }
+
     /** Player volume boost in dB (0 = off), applied on the device. */
     var volumeBoostDb: Int
         get() = sp.getInt(KEY_VOLUME_BOOST, 0)
@@ -87,6 +97,8 @@ class AppPrefs(context: Context) {
         const val KEY_AUDIO_LANG = "audioLanguage"
         const val KEY_QUALITY = "qualityId"
         const val KEY_PASSTHROUGH = "audioPassthrough"
+        const val KEY_SKIP_BACK = "skipBackSec"
+        const val KEY_SKIP_FORWARD = "skipForwardSec"
         const val KEY_VOLUME_BOOST = "volumeBoostDb"
         const val KEY_VOCAL_BOOST = "vocalBoost"
         const val KEY_STEREO = "stereoDownmix"

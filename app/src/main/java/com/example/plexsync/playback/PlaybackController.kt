@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -76,6 +77,25 @@ class PlaybackController(
     @Volatile private var videoOffsetUs = 0L
 
     val player: ExoPlayer = buildPlayer(context)
+
+    /**
+     * The player as the player view sees it: its ⏪ / ⏩ buttons and the remote's rewind / fast-forward keys
+     * skip by the Settings amounts (ExoPlayer's own increments are fixed when it's built). Events, commands
+     * and everything else pass straight through to [player].
+     */
+    val viewPlayer: Player = object : ForwardingPlayer(player) {
+        override fun getSeekBackIncrement(): Long = prefs.skipBackSec * 1000L
+
+        override fun getSeekForwardIncrement(): Long = prefs.skipForwardSec * 1000L
+
+        override fun seekBack() = seekTo((currentPosition - seekBackIncrement).coerceAtLeast(0L))
+
+        override fun seekForward() {
+            val target = currentPosition + seekForwardIncrement
+            val end = duration
+            seekTo(if (end != C.TIME_UNSET) target.coerceAtMost(end) else target)
+        }
+    }
 
     private var currentSpeed = 1f
 

@@ -33,6 +33,7 @@ import com.example.plexsync.playback.NowPlaying
 import com.example.plexsync.playback.PlaybackController
 import com.example.plexsync.playback.PlaybackController.SubtitleChoice
 import com.example.plexsync.playback.PlayerOverlays
+import com.example.plexsync.playback.SkipBarOverlay
 import com.example.plexsync.ui.RoomPanel
 import com.example.plexsync.ui.RoomSnapshot
 import com.example.plexsync.ui.common.formatClock
@@ -80,6 +81,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
         private const val EXIT_BACK_WINDOW_MS = 2000L
         private const val CONTROLLER_TIMEOUT_MS = 5000
+        private const val SKIP_REPEAT_MS = 300L
 
         private const val DEST_SEARCH = "search"
         private const val DEST_HOME = "home"
@@ -120,6 +122,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // ------------------- playback -------------------
     private lateinit var playback: PlaybackController
     private val player: ExoPlayer get() = playback.player
+    /** What the player view is given: skips use the Settings amounts. */
+    private val viewPlayer: Player get() = playback.viewPlayer
+    private lateinit var skipBar: SkipBarOverlay
+    private var lastSkipAtUptime = 0L
     private lateinit var nextEpisodes: NextEpisodeResolver
     private val nowPlaying = NowPlaying()
     private var nextInProgress = false
@@ -207,6 +213,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         )
         clientSync = ClientSyncController(lifecycleScope, session, socket, playback, nowPlaying, api, this)
         overlays = PlayerOverlays(root)
+        skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
         markers = MarkersController(
             scope = lifecycleScope,
             playback = playback,
@@ -258,7 +265,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         super.onStart()
         if (!::playback.isInitialized) return
 
-        if (playerView.player == null) playerView.player = player
+        if (playerView.player == null) playerView.player = viewPlayer
 
         // ✅ onStop cancels the periodic loops; bring back the ones the current state still needs.
         playback.resumeTimelineIfNeeded()
@@ -403,7 +410,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun setupPlayer() {
-        playerView.player = player
+        playerView.player = viewPlayer
 
         playerContainer.setOnClickListener { focusPlayerControlsNow() }
         playerContainer.setOnTouchListener { _, _ -> true }
@@ -1141,6 +1148,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (sendStop) hostSync.broadcastStop()
 
         markers.stop()
+        skipBar.hideNow()
         if (roomPanel.isVisible) roomPanel.hide()
         if (isOptionsVisible) {
             sidePanel.visibility = View.GONE
@@ -1508,6 +1516,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // ✅ Media keys act on the first press. The player applies them and a client's change is sent
         // once, from onPlayWhenReadyChanged. Only D-pad keys are spent on revealing hidden controls.
         if (isDown && isMediaKey(keyCode) && !isControllerVisible()) {
+            skipBar.hideNow()
             playerView.showController()
         }
 
@@ -1516,6 +1525,20 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (isOk && !isControllerVisible() && (markers.isUpNextVisible || markers.isSkipVisible)) {
             if (isDown && event.repeatCount == 0) {
                 if (markers.isUpNextVisible) markers.playNextNow() else markers.skip()
+            }
+            return true
+        }
+
+        // With the controls hidden, LEFT / RIGHT skip back / forward by the Settings amounts and show only the
+        // progress bar. Holding repeats at a steady pace. UP, DOWN and OK still bring up the controls.
+        val sideways = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (sideways && !isControllerVisible()) {
+            if (isDown) {
+                val now = SystemClock.uptimeMillis()
+                if (event.repeatCount == 0 || now - lastSkipAtUptime >= SKIP_REPEAT_MS) {
+                    lastSkipAtUptime = now
+                    skipFromRemote(forward = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                }
             }
             return true
         }
@@ -1567,6 +1590,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         return false
     }
 
+    /**
+     * A normal seek, like ⏪ / ⏩: the timeline reports it, and a room client's seek goes to the host as
+     * before. The bar shows where it landed.
+     */
+    private fun skipFromRemote(forward: Boolean) {
+        if (player.currentMediaItem == null) return
+        val before = player.currentPosition
+        if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
+        skipBar.onSkip(player.currentPosition - before)
+    }
+
     private fun isDpadKey(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_DPAD_UP ||
             keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
@@ -1594,6 +1628,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun showControlsAndFocus() {
+        skipBar.hideNow()
         playerView.showController()
         playerView.post {
             playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus()

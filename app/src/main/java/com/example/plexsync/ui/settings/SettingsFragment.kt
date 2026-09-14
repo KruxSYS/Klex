@@ -17,7 +17,7 @@ class SettingsFragment : Fragment() {
 
     private lateinit var adapter: OptionsAdapter
 
-    private enum class Row { AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS, PASSTHROUGH, SERVER, SIGN_OUT }
+    private enum class Row { AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS, SKIP_BACK, SKIP_FORWARD, PASSTHROUGH, SERVER, SIGN_OUT }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_settings, container, false)
@@ -40,6 +40,8 @@ class SettingsFragment : Fragment() {
                     Row.AUTO_NEXT -> PanelOption("Play next episode automatically", "When an episode ends (host or on your own)", prefs.autoPlayNext)
                     Row.SKIP_INTRO -> PanelOption("Skip intros automatically", "When Plex has intro markers", prefs.autoSkipIntro)
                     Row.SKIP_CREDITS -> PanelOption("Skip credits automatically", "Rolls on to the next episode when enabled above", prefs.autoSkipCredits)
+                    Row.SKIP_BACK -> PanelOption("Skip back", "${prefs.skipBackSec} seconds · LEFT while playing, ⏪ and the rewind key")
+                    Row.SKIP_FORWARD -> PanelOption("Skip forward", "${prefs.skipForwardSec} seconds · RIGHT while playing, ⏩ and the fast-forward key")
                     Row.PASSTHROUGH -> PanelOption(
                         "Audio passthrough",
                         "Dolby/DTS sent untouched to a receiver. Volume can't be changed on this device while it plays",
@@ -58,6 +60,14 @@ class SettingsFragment : Fragment() {
             Row.AUTO_NEXT -> prefs.autoPlayNext = !prefs.autoPlayNext
             Row.SKIP_INTRO -> prefs.autoSkipIntro = !prefs.autoSkipIntro
             Row.SKIP_CREDITS -> prefs.autoSkipCredits = !prefs.autoSkipCredits
+            Row.SKIP_BACK -> {
+                pickSeconds("Skip back", SKIP_BACK_STEPS, prefs.skipBackSec) { prefs.skipBackSec = it }
+                return
+            }
+            Row.SKIP_FORWARD -> {
+                pickSeconds("Skip forward", SKIP_FORWARD_STEPS, prefs.skipForwardSec) { prefs.skipForwardSec = it }
+                return
+            }
             Row.PASSTHROUGH -> prefs.audioPassthrough = !prefs.audioPassthrough
             Row.SERVER -> {
                 val servers = browseHost.servers
@@ -75,5 +85,17 @@ class SettingsFragment : Fragment() {
             }
         }
         render()
+    }
+
+    private fun pickSeconds(title: String, steps: List<Int>, current: Int, save: (Int) -> Unit) {
+        browseHost.showOptions(title, steps.map { PanelOption("$it seconds", checked = it == current) }) { i ->
+            save(steps[i])
+            if (view != null) render()
+        }
+    }
+
+    private companion object {
+        val SKIP_BACK_STEPS = listOf(5, 10, 15, 30, 60)
+        val SKIP_FORWARD_STEPS = listOf(10, 15, 30, 60, 90, 120)
     }
 }

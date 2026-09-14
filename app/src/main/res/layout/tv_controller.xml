@@ -136,7 +136,7 @@
             <ImageButton
                 android:id="@id/exo_rew"
                 style="@style/Widget.Plex.PlayerButton"
-                android:contentDescription="Back 10 seconds"
+                android:contentDescription="Skip back"
                 android:nextFocusLeft="@id/player_stop"
                 android:nextFocusRight="@id/exo_play_pause"
                 android:nextFocusUp="@id/exo_progress"
@@ -156,7 +156,7 @@
             <ImageButton
                 android:id="@id/exo_ffwd"
                 style="@style/Widget.Plex.PlayerButton"
-                android:contentDescription="Forward 30 seconds"
+                android:contentDescription="Skip forward"
                 android:nextFocusLeft="@id/exo_play_pause"
                 android:nextFocusRight="@id/player_next"
                 android:nextFocusUp="@id/exo_progress"
