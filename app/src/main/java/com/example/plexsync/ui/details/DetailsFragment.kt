@@ -2,6 +2,7 @@ package com.example.plexsync.ui.details
 
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -52,8 +53,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         private const val ARG_SEASON = "focusSeason"
         private const val ARG_EPISODE = "focusEpisode"
 
-        /** Narrowest episode card; the grid fits as many columns as it can (3 to 6). */
-        private const val EPISODE_CARD_MIN_DP = 220
+        /** Narrowest episode card; the grid fits as many columns as it can (4 to 7). */
+        private const val EPISODE_CARD_MIN_DP = 160
 
         fun forItem(item: PlexItem): DetailsFragment {
             val args = when (item.type) {
@@ -157,10 +158,13 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         episodesList.doOnLayout {
             val card = (EPISODE_CARD_MIN_DP * resources.displayMetrics.density).toInt() +
                     resources.getDimensionPixelSize(R.dimen.item_gap)
-            episodeLayout.spanCount = ((it.width - it.paddingStart - it.paddingEnd) / card).coerceIn(3, 6)
+            episodeLayout.spanCount = ((it.width - it.paddingStart - it.paddingEnd) / card).coerceIn(4, 7)
         }
 
         // The global focus listener lives on the window's observer, so it follows the view's attachment.
+        // ✅ The fragment's view is already attached when onViewCreated runs, so the attach callback
+        // alone never fired and the header never shrank.
+        if (view.isAttachedToWindow) view.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
         view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
             override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
@@ -323,6 +327,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
     private fun setHeaderCollapsed(collapsed: Boolean) {
         if (collapsed == headerCollapsed) return
         headerCollapsed = collapsed
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (collapsed) 24f else 34f)
         val visibility = if (collapsed) View.GONE else View.VISIBLE
         meta.visibility = visibility
         summary.visibility = visibility
