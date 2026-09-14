@@ -20,6 +20,12 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import android.os.Handler
+import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
@@ -53,6 +59,22 @@ class PlaybackController(
     private val isPlayerVisible: () -> Boolean
 ) {
     private val appContext = context.applicationContext
+
+    /** On-device audio effects; created before the player, whose audio output uses it. */
+    private val audioEffects = AudioEffectsProcessor().apply {
+        volumeBoostDb = prefs.volumeBoostDb
+        vocalBoost = prefs.vocalBoost
+        downmixToStereo = prefs.stereoDownmix
+    }
+
+    /** Audio sync for the current title, in ms: positive plays the sound later than the picture. */
+    var audioDelayMs = 0
+        private set
+
+    // ✅ Audio sync moves the picture, not the clock: the video renderer is handed a shifted position, so
+    // the player's position, seeks, markers, timeline reports and room sync all stay as they were.
+    @Volatile private var videoOffsetUs = 0L
+
     val player: ExoPlayer = buildPlayer(context)
 
     private var currentSpeed = 1f
@@ -116,14 +138,49 @@ class PlaybackController(
         // compressed audio is refused here, so it's decoded, or DirectPlay leaves it to Plex to convert.
         val renderers = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioOutputPlaybackParams: Boolean): AudioSink? {
-                val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams) ?: return null
+                val sink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(enableFloatOutput)
+                    .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
+                    .setAudioProcessors(arrayOf(audioEffects))
+                    .build()
                 return object : ForwardingAudioSink(sink) {
                     override fun getFormatSupport(format: Format): Int =
-                        if (!prefs.audioPassthrough && format.sampleMimeType != MimeTypes.AUDIO_RAW) AudioSink.SINK_FORMAT_UNSUPPORTED
+                        if (!passthroughOn() && format.sampleMimeType != MimeTypes.AUDIO_RAW) AudioSink.SINK_FORMAT_UNSUPPORTED
                         else super.getFormatSupport(format)
 
                     override fun supportsFormat(format: Format): Boolean =
                         getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
+                }
+            }
+
+            override fun buildVideoRenderers(
+                context: Context,
+                extensionRendererMode: Int,
+                mediaCodecSelector: MediaCodecSelector,
+                enableDecoderFallback: Boolean,
+                eventHandler: Handler,
+                eventListener: VideoRendererEventListener,
+                allowedVideoJoiningTimeMs: Long,
+                out: ArrayList<Renderer>
+            ) {
+                super.buildVideoRenderers(
+                    context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
+                    eventHandler, eventListener, allowedVideoJoiningTimeMs, out
+                )
+                val index = out.indexOfFirst { it is MediaCodecVideoRenderer }
+                if (index < 0) return
+                // Rendering at position + offset shows the picture ahead of the sound (sound later), or behind it.
+                out[index] = object : MediaCodecVideoRenderer(
+                    Builder(context)
+                        .setMediaCodecSelector(mediaCodecSelector)
+                        .setAllowedJoiningTimeMs(allowedVideoJoiningTimeMs)
+                        .setEnableDecoderFallback(enableDecoderFallback)
+                        .setEventHandler(eventHandler)
+                        .setEventListener(eventListener)
+                        .setMaxDroppedFramesToNotify(MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY)
+                ) {
+                    override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
+                        super.render(positionUs + videoOffsetUs, elapsedRealtimeUs)
                 }
             }
         }
@@ -184,6 +241,9 @@ class PlaybackController(
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
         if (meta.ratingKey != currentMeta?.ratingKey) {
             directPlayFailedFor = null
+            // Audio sync is remembered per title.
+            audioDelayMs = prefs.audioDelayMs(meta.ratingKey)
+            videoOffsetUs = audioDelayMs * 1000L
             // ✅ A new item starts from the viewer's remembered choices, never Plex's automatic pick.
             audioStreamId = pickAudio(meta)?.id
             subtitleChoice = pickSubtitle(meta)?.let { subtitleChoiceFor(it, server) } ?: SubtitleChoice.Off
@@ -200,7 +260,7 @@ class PlaybackController(
             !canTryDirect -> null
             directPlayFailedFor == meta.ratingKey -> "it failed on this device"
             else -> DirectPlay.blocker(
-                appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), prefs.audioPassthrough
+                appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn()
             )
         }
         isDirectPlay = canTryDirect && directPlayBlocker == null
@@ -222,7 +282,7 @@ class PlaybackController(
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
-            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, prefs.audioPassthrough)
+            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, passthroughOn())
         )
     }
 
@@ -332,6 +392,8 @@ class PlaybackController(
             player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                // In case a stereo change's audio reconfigure was still pending.
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
                 // Only a sidecar is a text track. Burned subtitles are part of the picture, and any text
                 // rendition the transcoder still exposes must never show on its own.
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
@@ -383,7 +445,7 @@ class PlaybackController(
         // going, or a track this device can't play, rebuilds the stream.
         val meta = currentMeta
         if (wasDirect && meta != null && attachedSidecar() == oldSidecar &&
-            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), prefs.audioPassthrough) == null
+            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), passthroughOn()) == null
         ) {
             // A load still waiting to start applies the new choice when its tracks arrive.
             if (loadJob?.isActive != true) applyDirectPlayTracks(player.currentTracks)
@@ -504,6 +566,64 @@ class PlaybackController(
 
     private fun normalizeLanguage(code: String?): String? =
         code?.takeIf { it.isNotBlank() && !it.equals("und", ignoreCase = true) }?.let { Util.normalizeLanguageCode(it) }
+
+    // ------------------- audio effects -------------------
+
+    /** Passthrough, unless stereo is wanted: the device can't fold down audio it only passes along. */
+    private fun passthroughOn(): Boolean = prefs.audioPassthrough && !prefs.stereoDownmix
+
+    /** Audio sync for the current title (remembered for it); takes effect on the next video frame. */
+    fun setAudioDelay(ms: Int) {
+        audioDelayMs = ms
+        videoOffsetUs = ms * 1000L
+        currentMeta?.let { prefs.setAudioDelayMs(it.ratingKey, ms) }
+    }
+
+    fun setVolumeBoost(db: Int) {
+        prefs.volumeBoostDb = db
+        audioEffects.volumeBoostDb = db
+    }
+
+    fun setVocalBoost(level: Int) {
+        prefs.vocalBoost = level
+        audioEffects.vocalBoost = level
+    }
+
+    /** With passthrough on, a stereo change rebuilds the stream (Plex converts the audio, or passthrough returns). */
+    fun stereoChangeRestartsStream(): Boolean = prefs.audioPassthrough && currentMeta != null
+
+    fun setStereoDownmix(on: Boolean) {
+        val restart = stereoChangeRestartsStream()
+        prefs.stereoDownmix = on
+        audioEffects.downmixToStereo = on
+        if (currentMeta == null) return
+        if (restart) restartStream(newSession = true) else reconfigureAudio()
+    }
+
+    /**
+     * The downmix changes the channel count, which the audio output only picks up when it's configured:
+     * switching the audio track off and on does that, while the picture keeps playing.
+     */
+    private fun reconfigureAudio() {
+        if (player.currentMediaItem == null || loadJob?.isActive == true) return
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+            .build()
+        scope.launch(Dispatchers.Main.immediate) {
+            delay(100)
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                .build()
+        }
+    }
+
+    /** A short summary for the playback settings row. */
+    fun audioEffectsSummary(): String = listOfNotNull(
+        "sync ${AudioEffects.delayLabel(audioDelayMs)}".takeIf { audioDelayMs != 0 },
+        "volume ${AudioEffects.volumeLabel(prefs.volumeBoostDb)}".takeIf { prefs.volumeBoostDb > 0 },
+        "vocals ${AudioEffects.VOCAL_LABELS[prefs.vocalBoost.coerceIn(0, 3)]}".takeIf { prefs.vocalBoost > 0 },
+        "stereo".takeIf { prefs.stereoDownmix }
+    ).joinToString(" · ").ifBlank { "Off" }
 
     /** Keep the up-to-date stream selection (e.g. after picking audio) for later rebuilds. */
     fun updateMeta(meta: PlexPlaybackMeta) {

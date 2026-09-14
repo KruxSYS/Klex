@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import com.example.plexsync.ui.BackAwareScreen
+import com.example.plexsync.playback.AudioEffects
 import com.example.plexsync.playback.Qualities
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -140,6 +141,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private var focusBeforePlayer: WeakReference<View>? = null
     private var panelReturnFocus: WeakReference<View>? = null
     private var panelOnPick: ((Int) -> Unit)? = null
+
+    /** A side panel list. Lists opened by a pick keep their parent, so BACK steps back up instead of closing. */
+    private data class PanelPage(val title: String, val options: List<PanelOption>, val onPick: (Int) -> Unit, val focusIndex: Int? = null)
+    private var currentPanelPage: PanelPage? = null
+    private val panelStack = ArrayDeque<PanelPage>()
+    /** Set while a pick runs: the lists above it (last = the one picked from, on that row) and where focus returns on close. */
+    private var pendingPanelParent: Pair<List<PanelPage>, WeakReference<View>?>? = null
     private var lastClientBackAtUptime = 0L
     private var lastExitBackAtUptime = 0L
 
@@ -347,8 +355,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun setupSidePanel() {
         panelAdapter = OptionsAdapter(emptyList()) { i ->
             val pick = panelOnPick
+            // If the pick opens another list straight away, that list steps back to this one (on this row),
+            // and on up through every list before it.
+            val parent = currentPanelPage?.copy(focusIndex = i)?.let { (panelStack.toList() + it) to panelReturnFocus }
             hidePanel()
-            pick?.invoke(i)
+            pendingPanelParent = parent
+            try {
+                pick?.invoke(i)
+            } finally {
+                pendingPanelParent = null
+            }
         }
         sidePanelList.layoutManager = LinearLayoutManager(this)
         sidePanelList.adapter = panelAdapter
@@ -361,7 +377,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             override fun handleOnBackPressed() {
                 when {
                     roomPanel.closeInputIfOpen() -> Unit
-                    isOptionsVisible -> hidePanel()
+                    // A list opened from another list goes back to it (Audio effects -> Playback settings).
+                    isOptionsVisible -> if (panelStack.isNotEmpty()) showPanelPage(panelStack.removeLast()) else hidePanel()
                     roomPanel.isVisible -> hideRoomPanel()
                     isPlayerVisible -> handlePlayerBack()
                     // The screen first (Details: episode -> season chips -> Play), then close it.
@@ -529,14 +546,95 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             listOf(
                 PanelOption("Quality", Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()),
                 PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default"),
-                PanelOption("Subtitles", currentSub?.label ?: "Off")
+                PanelOption("Subtitles", currentSub?.label ?: "Off"),
+                PanelOption("Audio effects", playback.audioEffectsSummary())
             )
         ) { i ->
             when (i) {
                 0 -> showQualityOptions(meta, advanced = false)
                 1 -> showAudioOptions(meta, audio)
-                else -> showSubtitleOptions(meta, subs)
+                2 -> showSubtitleOptions(meta, subs)
+                else -> showAudioEffects()
             }
+        }
+    }
+
+    // ------------------- audio effects (on the device, never sent to Plex) -------------------
+
+    private fun showAudioEffects() {
+        val passthroughNote = "no effect on passthrough audio".takeIf { prefs.audioPassthrough && !prefs.stereoDownmix }
+        val channels = player.audioFormat?.channelCount
+        showOptions(
+            "Audio effects",
+            listOf(
+                PanelOption("Audio sync", AudioEffects.delayLabel(playback.audioDelayMs) + " · remembered for this title"),
+                PanelOption("Volume boost", listOfNotNull(AudioEffects.volumeLabel(prefs.volumeBoostDb), passthroughNote).joinToString(" · ")),
+                PanelOption("Vocal boost", listOfNotNull(AudioEffects.VOCAL_LABELS[prefs.vocalBoost.coerceIn(0, 3)], passthroughNote).joinToString(" · ")),
+                PanelOption("Stereo downmix", listOfNotNull(if (prefs.stereoDownmix) "On" else "Off", channels?.let { "audio is $it ch" }).joinToString(" · "))
+            )
+        ) { i ->
+            when (i) {
+                0 -> showAudioSyncOptions()
+                1 -> showVolumeBoostOptions()
+                2 -> showVocalBoostOptions()
+                else -> showStereoOptions()
+            }
+        }
+    }
+
+    private fun showAudioSyncOptions() {
+        val steps = AudioEffects.DELAY_STEPS_MS
+        val current = playback.audioDelayMs
+        val options = steps.map { ms ->
+            val note = when {
+                ms > 0 -> "Sound later"
+                ms < 0 -> "Sound earlier"
+                else -> "As in the file"
+            }
+            PanelOption(AudioEffects.delayLabel(ms), note, checked = ms == current)
+        }
+        showOptions("Audio sync", options) { i ->
+            playback.setAudioDelay(steps[i])
+            showMessage("Audio sync: ${AudioEffects.delayLabel(steps[i])}")
+        }
+    }
+
+    private fun showVolumeBoostOptions() {
+        val steps = AudioEffects.VOLUME_STEPS_DB
+        val options = steps.map { db ->
+            PanelOption(AudioEffects.volumeLabel(db), if (db == 0) "Normal level" else "Loud peaks are softened, not clipped", checked = db == prefs.volumeBoostDb)
+        }
+        showOptions("Volume boost", options) { i ->
+            playback.setVolumeBoost(steps[i])
+            showMessage("Volume boost: ${AudioEffects.volumeLabel(steps[i])}")
+        }
+    }
+
+    private fun showVocalBoostOptions() {
+        val options = AudioEffects.VOCAL_LABELS.mapIndexed { level, label ->
+            PanelOption(label, AudioEffects.VOCAL_NOTES[level], checked = level == prefs.vocalBoost)
+        }
+        showOptions("Vocal boost", options) { i ->
+            playback.setVocalBoost(i)
+            showMessage("Vocal boost: ${AudioEffects.VOCAL_LABELS[i]}")
+        }
+    }
+
+    private fun showStereoOptions() {
+        val options = listOf(
+            PanelOption("Off", "Keep all the channels", checked = !prefs.stereoDownmix),
+            PanelOption("On", "Fold 5.1 / 7.1 down to 2 channels", checked = prefs.stereoDownmix)
+        )
+        showOptions("Stereo downmix", options) { i ->
+            val on = i == 1
+            if (on == prefs.stereoDownmix) return@showOptions
+            // With passthrough on the stream restarts; in a room that reload stays local, like a track change.
+            if (playback.stereoChangeRestartsStream() && session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.setStereoDownmix(on)
+            showMessage(if (on) "Stereo downmix on" else "Stereo downmix off")
         }
     }
 
@@ -843,20 +941,36 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // =====================================================================================
 
     override fun showOptions(title: String, options: List<PanelOption>, onPick: (Int) -> Unit) {
+        val parent = pendingPanelParent
+        pendingPanelParent = null
+        if (parent != null) {
+            // Opened by a pick: remember the lists it came from, and keep their return focus for the final close.
+            panelStack.clear()
+            panelStack.addAll(parent.first)
+            if (roomPanel.isVisible) roomPanel.hide()
+            panelReturnFocus = parent.second
+        } else if (!isOptionsVisible) {
+            panelStack.clear()
+        }
+        showPanelPage(PanelPage(title, options, onPick))
+    }
+
+    private fun showPanelPage(page: PanelPage) {
         if (roomPanel.isVisible) {
             roomPanel.hide()
-        } else if (!isOptionsVisible) {
+        } else if (!isOptionsVisible && panelReturnFocus == null) {
             panelReturnFocus = currentFocus?.let { WeakReference(it) }
         }
         holdControllerOpen(true)
-        panelOnPick = onPick
-        sidePanelTitle.text = title
-        panelAdapter.submit(options)
+        currentPanelPage = page
+        panelOnPick = page.onPick
+        sidePanelTitle.text = page.title
+        panelAdapter.submit(page.options)
         sidePanel.visibility = View.VISIBLE
         sidePanel.bringToFront()
         applyFocusBlocking()
 
-        val initial = options.indexOfFirst { it.checked }.coerceAtLeast(0)
+        val initial = (page.focusIndex ?: page.options.indexOfFirst { it.checked }).coerceIn(0, (page.options.size - 1).coerceAtLeast(0))
         sidePanelList.scrollToPosition(initial)
         sidePanelList.post {
             (sidePanelList.findViewHolderForAdapterPosition(initial)?.itemView ?: sidePanelList).requestFocus()
@@ -866,6 +980,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun hidePanel() {
         sidePanel.visibility = View.GONE
         panelOnPick = null
+        currentPanelPage = null
+        panelStack.clear()
         applyFocusBlocking()
         holdControllerOpen(false)
         restorePanelFocus()
@@ -1029,6 +1145,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (isOptionsVisible) {
             sidePanel.visibility = View.GONE
             panelOnPick = null
+            currentPanelPage = null
+            panelStack.clear()
             panelReturnFocus = null
         }
         playback.stopAndClear()

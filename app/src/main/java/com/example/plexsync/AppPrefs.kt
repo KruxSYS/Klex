@@ -48,6 +48,28 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_PASSTHROUGH, false)
         set(value) = sp.edit { putBoolean(KEY_PASSTHROUGH, value) }
 
+    /** Player volume boost in dB (0 = off), applied on the device. */
+    var volumeBoostDb: Int
+        get() = sp.getInt(KEY_VOLUME_BOOST, 0)
+        set(value) = sp.edit { putInt(KEY_VOLUME_BOOST, value) }
+
+    /** Vocal boost level: 0 off, 1 low, 2 medium, 3 high. */
+    var vocalBoost: Int
+        get() = sp.getInt(KEY_VOCAL_BOOST, 0)
+        set(value) = sp.edit { putInt(KEY_VOCAL_BOOST, value) }
+
+    /** Fold 5.1/7.1 down to stereo on the device (and turn passthrough off while it's on). */
+    var stereoDownmix: Boolean
+        get() = sp.getBoolean(KEY_STEREO, false)
+        set(value) = sp.edit { putBoolean(KEY_STEREO, value) }
+
+    /** Audio sync remembered for one title (ms, positive = sound later); 0 when never set. */
+    fun audioDelayMs(ratingKey: String): Int = sp.getInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, 0)
+
+    fun setAudioDelayMs(ratingKey: String, ms: Int) = sp.edit {
+        if (ms == 0) remove(KEY_AUDIO_DELAY_PREFIX + ratingKey) else putInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, ms)
+    }
+
     /** clientIdentifier of the server to open at start. */
     var lastServerId: String?
         get() = sp.getString(KEY_LAST_SERVER, null)
@@ -65,5 +87,9 @@ class AppPrefs(context: Context) {
         const val KEY_AUDIO_LANG = "audioLanguage"
         const val KEY_QUALITY = "qualityId"
         const val KEY_PASSTHROUGH = "audioPassthrough"
+        const val KEY_VOLUME_BOOST = "volumeBoostDb"
+        const val KEY_VOCAL_BOOST = "vocalBoost"
+        const val KEY_STEREO = "stereoDownmix"
+        const val KEY_AUDIO_DELAY_PREFIX = "audioDelay_"
     }
 }
