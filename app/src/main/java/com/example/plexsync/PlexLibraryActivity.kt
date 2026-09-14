@@ -14,6 +14,9 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
@@ -84,6 +87,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
         private const val EXIT_BACK_WINDOW_MS = 2000L
         private const val SKIP_REPEAT_MS = 300L
+        /** The host's connection dot on the room timeline line. */
+        private const val LIVE_COLOR = 0xFF4ADE80.toInt()
+        private const val OFFLINE_COLOR = 0xFFF87171.toInt()
 
         private const val DEST_SEARCH = "search"
         private const val DEST_HOME = "home"
@@ -830,12 +836,30 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         if (line == null) return
-        if (others.isEmpty()) {
+        // A host always sees its own status first, so it can tell the room is live even with nobody watching.
+        val hosting = prefs.showRoomTimeline && session.mode == SyncMode.HOST && isPlayerVisible
+        if (others.isEmpty() && !hosting) {
             line.visibility = View.GONE
             return
         }
         val me = player.currentPosition
-        line.text = others.joinToString("    ·    ") { p ->
+        val text = SpannableStringBuilder()
+        if (hosting) {
+            val live = socket.isOpen
+            val dot = if (live) "●" else "○"
+            text.append(dot, ForegroundColorSpan(if (live) LIVE_COLOR else OFFLINE_COLOR), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append(
+                if (live) {
+                    " Live · Hosting ${session.roomKey ?: "…"} · You ${formatClock(me)}" +
+                            if (others.isEmpty()) " · nobody watching yet" else ""
+                } else {
+                    " " + (if (socket.isReconnecting) "Reconnecting…" else "Not connected") + " · You ${formatClock(me)}"
+                }
+            )
+            if (others.isNotEmpty()) text.append("\n")
+        }
+        // One device per line.
+        text.append(others.joinToString("\n") { p ->
             val icon = when {
                 p.playbackState == "buffering" -> "⏳"
                 p.playing -> "▶"
@@ -849,7 +873,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 else -> ""
             }
             "$icon $who ${formatClock(p.posMs)}$drift"
-        }
+        })
+        line.text = text
         line.visibility = View.VISIBLE
     }
 
