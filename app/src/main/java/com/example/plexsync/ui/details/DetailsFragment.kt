@@ -103,6 +103,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
     private var seasonJob: Job? = null
     private var pendingFocusEpisode: String? = null
     private var headerCollapsed = false
+    /** The season whose episodes are in the grid. */
+    private var shownSeasonKey: String? = null
 
     /** Shrinks the header while the seasons/episodes have focus, restores it on the buttons. */
     private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
@@ -229,7 +231,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
                 chipAdapter.submit(seasons, seasonIndex)
                 // The selected chip must be laid out to take focus when the row is entered.
                 seasonChips.scrollToPosition(seasonIndex)
-                selectSeason(seasonIndex, focusEpisodes = focusKey != null || !initial)
+                selectSeason(seasonIndex, focusEpisodes = focusKey != null || !initial, force = true)
                 if (initial && focusKey == null) btnPrimary.post { btnPrimary.requestFocus() }
             } catch (c: CancellationException) {
                 throw c
@@ -260,13 +262,18 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         return (regular.firstOrNull { (_, s) -> (s.viewedLeafCount ?: 0) < (s.leafCount ?: 1) } ?: regular.firstOrNull())?.index ?: 0
     }
 
-    private fun selectSeason(index: Int, focusEpisodes: Boolean) {
+    /** Show [index]'s episodes; [force] rebuilds the grid even when that season is already shown. */
+    private fun selectSeason(index: Int, focusEpisodes: Boolean, force: Boolean = false) {
         val season = seasons.getOrNull(index) ?: return
         chipAdapter.select(index)
+        // ✅ Focusing the chip of the season already on screen must not rebuild the grid. Android
+        // refocuses that chip when the grid recycles the focused card mid-layout, and rebuilding
+        // the grid from inside its own layout crashed.
+        if (!force && season.ratingKey == shownSeasonKey) return
 
         val cached = episodesBySeason[season.ratingKey]
         if (cached != null) {
-            showEpisodes(cached, focusEpisodes)
+            showEpisodes(season.ratingKey, cached, focusEpisodes)
             return
         }
 
@@ -278,7 +285,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
                     browseHost.api.fetchEpisodes(server.baseUrl, server.accessToken, season.ratingKey)
                 }
                 episodesBySeason[season.ratingKey] = eps
-                if (chipAdapter.selectedIndex == index) showEpisodes(eps, focusEpisodes)
+                if (chipAdapter.selectedIndex == index) showEpisodes(season.ratingKey, eps, focusEpisodes)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -287,7 +294,13 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         }
     }
 
-    private fun showEpisodes(eps: List<PlexEpisode>, focusEpisodes: Boolean) {
+    private fun showEpisodes(seasonKey: String, eps: List<PlexEpisode>, focusEpisodes: Boolean) {
+        // A focus change can arrive while the grid is laying out; its data can only change afterwards.
+        if (episodesList.isComputingLayout) {
+            episodesList.post { if (view != null) showEpisodes(seasonKey, eps, focusEpisodes) }
+            return
+        }
+        shownSeasonKey = seasonKey
         episodeAdapter.submit(eps)
         renderShowActions(eps)
 
