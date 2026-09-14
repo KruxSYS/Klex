@@ -15,7 +15,8 @@
         android:textSize="18sp"
         android:fontFamily="sans-serif-medium" />
 
-    <androidx.recyclerview.widget.RecyclerView
+    <!-- Re-entering the row focuses the card last focused in it (see SelectedFocusRecyclerView) -->
+    <com.example.plexsync.ui.common.SelectedFocusRecyclerView
         android:id="@+id/hubItems"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

@@ -1,5 +1,6 @@
 package com.example.plexsync.ui.home
 
+import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
@@ -11,6 +12,7 @@ import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexServer
 import com.example.plexsync.R
 import com.example.plexsync.ui.common.CardAdapter
+import com.example.plexsync.ui.common.SelectedFocusRecyclerView
 
 /** One horizontal row on Home. */
 data class HubRow(val id: String, val title: String, val items: List<PlexItem>, val wide: Boolean)
@@ -20,17 +22,24 @@ class HubRowAdapter(
     private val onItemClick: (HubRow, PlexItem) -> Unit
 ) : ListAdapter<HubRow, HubRowAdapter.RowVH>(DIFF) {
 
+    // Per row id, kept while rows scroll off screen and their views are recycled.
+    private val focusedByRow = HashMap<String, Int>()
+    private val scrollByRow = HashMap<String, Parcelable?>()
+
     inner class RowVH(parent: ViewGroup) : RecyclerView.ViewHolder(
         LayoutInflater.from(parent.context).inflate(R.layout.row_hub, parent, false)
     ) {
         val title: TextView = itemView.findViewById(R.id.hubTitle)
-        val items: RecyclerView = itemView.findViewById(R.id.hubItems)
+        val items: SelectedFocusRecyclerView = itemView.findViewById(R.id.hubItems)
         var boundId: String? = null
         var cards: CardAdapter? = null
 
         init {
             items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
             items.itemAnimator = null
+            // ✅ Coming back to a row focuses the card you left, not the one nearest the row you came from.
+            items.selectedPosition = { boundId?.let { focusedByRow[it] } ?: RecyclerView.NO_POSITION }
+            items.onChildFocused = { position -> boundId?.let { focusedByRow[it] = position } }
         }
     }
 
@@ -52,9 +61,18 @@ class HubRowAdapter(
             holder.cards = it
             holder.items.adapter = it
         }
-        if (holder.boundId != row.id) holder.items.scrollToPosition(0)
+        if (holder.boundId != row.id) {
+            // A recycled view showing this row again scrolls back to where the row was.
+            val saved = scrollByRow[row.id]
+            if (saved != null) holder.items.layoutManager?.onRestoreInstanceState(saved)
+            else holder.items.scrollToPosition(0)
+        }
         holder.boundId = row.id
         cards.submitList(row.items)
+    }
+
+    override fun onViewRecycled(holder: RowVH) {
+        holder.boundId?.let { scrollByRow[it] = holder.items.layoutManager?.onSaveInstanceState() }
     }
 
     override fun getItemViewType(position: Int): Int = if (getItem(position).wide) 1 else 0
