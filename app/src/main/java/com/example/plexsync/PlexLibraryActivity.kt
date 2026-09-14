@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
+import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.playback.Qualities
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -352,6 +353,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     isOptionsVisible -> hidePanel()
                     roomPanel.isVisible -> hideRoomPanel()
                     isPlayerVisible -> handlePlayerBack()
+                    // The screen first (Details: episode -> season chips -> Play), then close it.
+                    (currentScreen() as? BackAwareScreen)?.onBackPressed() == true -> Unit
                     supportFragmentManager.backStackEntryCount > 0 -> popDetails()
                     // From a screen, BACK opens the menu; from the menu it goes Home (closing the menu),
                     // and on Home it asks for a second press to exit.

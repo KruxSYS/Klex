@@ -1,0 +1,46 @@
+package com.example.plexsync.ui.common
+
+import android.content.Context
+import android.view.View
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+
+/**
+ * A grid for the D-pad: Up/Down move by exactly one row, in the same column.
+ * ✅ When the row it needed wasn't laid out (or on the last row), GridLayoutManager fell back to the
+ * next focusable child, so pressing Down moved to the card on the right. A screen of rows beyond
+ * each edge is kept laid out as well, so moving into the rows around the grid finds the real row.
+ *
+ * [gridStart] is the adapter position of the first grid cell; anything before it (a header, hub
+ * rows) is full width and uses the normal focus search.
+ */
+class TvGridLayoutManager(
+    context: Context,
+    spanCount: Int,
+    private val gridStart: () -> Int = { 0 }
+) : GridLayoutManager(context, spanCount) {
+
+    override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+        super.calculateExtraLayoutSpace(state, extraLayoutSpace)
+        extraLayoutSpace[0] = maxOf(extraLayoutSpace[0], height)
+        extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], height)
+    }
+
+    override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+        if (direction != View.FOCUS_DOWN && direction != View.FOCUS_UP) return null
+        val item = findContainingItemView(focused) ?: return null
+        val first = gridStart()
+        val gridPos = getPosition(item) - first
+        if (gridPos < 0) return null
+
+        val gridCount = itemCount - first
+        val row = gridPos / spanCount
+        return if (direction == View.FOCUS_DOWN) {
+            if (row >= (gridCount - 1) / spanCount) return focused // last row: stay put
+            findViewByPosition(first + minOf(gridPos + spanCount, gridCount - 1))
+        } else {
+            if (row == 0) return null // up out of the grid: normal search
+            findViewByPosition(first + gridPos - spanCount)
+        }
+    }
+}

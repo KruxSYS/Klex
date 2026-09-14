@@ -29,6 +29,7 @@ import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.home.HubRow
 import com.example.plexsync.ui.home.HubRowAdapter
+import com.example.plexsync.ui.common.TvGridLayoutManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -109,7 +110,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
             onFocused = {}
         )
 
-        layoutManager = LibraryLayoutManager().apply {
+        layoutManager = TvGridLayoutManager(requireContext(), 5, gridStart = { rowsAboveGrid }).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 // Header and hub rows take the full width; posters take one column each.
                 override fun getSpanSize(position: Int) = if (position < rowsAboveGrid) spanCount else 1
@@ -352,41 +353,6 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         "show" -> if (n == 1) "show" else "shows"
         "movie" -> if (n == 1) "movie" else "movies"
         else -> if (n == 1) "item" else "items"
-    }
-
-    // ------------------- focus -------------------
-
-    /**
-     * The page's grid, with Up/Down moving by exactly one row in the poster grid.
-     * ✅ When the row it needed wasn't laid out (or on the last row), GridLayoutManager fell back to
-     * the next focusable child, so pressing Down moved to the card on the right. Rows beyond each edge
-     * are now kept laid out too, so moving between hub rows and the grid always finds the real row.
-     */
-    private inner class LibraryLayoutManager : GridLayoutManager(requireContext(), 5) {
-
-        override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
-            super.calculateExtraLayoutSpace(state, extraLayoutSpace)
-            extraLayoutSpace[0] = maxOf(extraLayoutSpace[0], height)
-            extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], height)
-        }
-
-        override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
-            if (direction != View.FOCUS_DOWN && direction != View.FOCUS_UP) return null
-            val item = findContainingItemView(focused) ?: return null
-            val first = rowsAboveGrid
-            val gridPos = getPosition(item) - first
-            if (gridPos < 0) return null // header and hub rows: normal search (see SelectedFocusRecyclerView)
-
-            val gridCount = itemCount - first
-            val row = gridPos / spanCount
-            return if (direction == View.FOCUS_DOWN) {
-                if (row >= (gridCount - 1) / spanCount) return focused // last row: stay put
-                findViewByPosition(first + minOf(gridPos + spanCount, gridCount - 1))
-            } else {
-                if (row == 0) return null // up into the hub rows / header
-                findViewByPosition(first + gridPos - spanCount)
-            }
-        }
     }
 
     // ------------------- header row -------------------

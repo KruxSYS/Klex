@@ -59,6 +59,11 @@ interface PlaybackAwareScreen {
     fun onPlaybackStopped(lastRatingKey: String?)
 }
 
+/** Screens that handle BACK themselves before being closed (e.g. stepping focus up a level); true when consumed. */
+interface BackAwareScreen {
+    fun onBackPressed(): Boolean
+}
+
 /** Screens that refresh when the sync state or room list changes. */
 interface SyncAwareScreen {
     fun onSyncChanged()

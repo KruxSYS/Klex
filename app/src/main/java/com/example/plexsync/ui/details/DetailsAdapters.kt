@@ -1,5 +1,6 @@
 package com.example.plexsync.ui.details
 
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -14,11 +15,14 @@ import com.example.plexsync.PlexSeason
 import com.example.plexsync.PlexServer
 import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
+import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.common.formatRuntime
 
 class SeasonChipAdapter(
-    private val onSelected: (Int) -> Unit
+    private val onSelected: (Int) -> Unit,
+    /** D-pad Up on a chip; true when handled. */
+    private val onUp: () -> Boolean
 ) : RecyclerView.Adapter<SeasonChipAdapter.VH>() {
 
     private var seasons: List<PlexSeason> = emptyList()
@@ -58,7 +62,18 @@ class SeasonChipAdapter(
             val p = bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onSelected(p)
         }
-        itemView.clickOnDpadCenter()
+        // One key listener for OK and Up (clickOnDpadCenter would replace it).
+        itemView.setOnKeyListener { v, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    v.performClick()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> onUp()
+                else -> false
+            }
+        }
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -72,23 +87,24 @@ class SeasonChipAdapter(
     }
 }
 
+/** The episodes of a season as a grid of 16:9 cards. */
 class EpisodeAdapter(
     private val server: () -> PlexServer?,
-    private val onClick: (PlexEpisode) -> Unit
+    private val onClick: (PlexEpisode) -> Unit,
+    private val onFocused: (PlexEpisode) -> Unit
 ) : RecyclerView.Adapter<EpisodeAdapter.VH>() {
 
     var episodes: List<PlexEpisode> = emptyList()
         private set
 
     class VH(parent: ViewGroup) : RecyclerView.ViewHolder(
-        LayoutInflater.from(parent.context).inflate(R.layout.row_episode, parent, false)
+        LayoutInflater.from(parent.context).inflate(R.layout.card_episode, parent, false)
     ) {
         val still: ImageView = itemView.findViewById(R.id.epStill)
         val watched: View = itemView.findViewById(R.id.epWatched)
         val progress: ProgressBar = itemView.findViewById(R.id.epProgress)
         val code: TextView = itemView.findViewById(R.id.epCode)
         val title: TextView = itemView.findViewById(R.id.epTitle)
-        val summary: TextView = itemView.findViewById(R.id.epSummary)
     }
 
     fun submit(list: List<PlexEpisode>) {
@@ -105,6 +121,11 @@ class EpisodeAdapter(
             if (p != RecyclerView.NO_POSITION) onClick(episodes[p])
         }
         itemView.clickOnDpadCenter()
+        itemView.setOnFocusChangeListener { _, hasFocus ->
+            val p = bindingAdapterPosition
+            if (hasFocus && p != RecyclerView.NO_POSITION) onFocused(episodes[p])
+        }
+        itemView.applyFocusScale(1.05f)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -114,11 +135,9 @@ class EpisodeAdapter(
             e.durationMs?.let { formatRuntime(it) }
         ).joinToString(" · ")
         holder.title.text = e.title
-        holder.summary.text = e.summary ?: ""
-        holder.summary.visibility = if (e.summary.isNullOrBlank()) View.GONE else View.VISIBLE
 
         val srv = server()
-        val url = srv?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, e.thumb, 352, 198) }
+        val url = srv?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, e.thumb, 400, 225) }
         if (url != null) holder.still.load(url) { crossfade(true) } else {
             holder.still.dispose()
             holder.still.setImageDrawable(null)

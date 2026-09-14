@@ -109,11 +109,13 @@
                 android:visibility="gone" />
         </FrameLayout>
 
+        <!-- Episode grid; the padding inside the clip leaves room for the focused card's zoom -->
         <FrameLayout
             android:id="@+id/episodesFrame"
-            android:layout_width="720dp"
+            android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="6dp"
+            android:layout_marginStart="-10dp"
+            android:layout_marginTop="4dp"
             android:layout_weight="1"
             android:visibility="gone">
 
@@ -123,8 +125,25 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:descendantFocusability="afterDescendants"
-                android:paddingBottom="@dimen/screen_padding_v" />
+                android:paddingStart="10dp"
+                android:paddingTop="10dp"
+                android:paddingEnd="@dimen/screen_padding_h"
+                android:paddingBottom="8dp" />
         </FrameLayout>
+
+        <!-- The focused episode: code, title, runtime and summary -->
+        <TextView
+            android:id="@+id/episodeInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:minLines="3"
+            android:paddingEnd="@dimen/screen_padding_h"
+            android:paddingBottom="@dimen/screen_padding_v"
+            android:textAppearance="@style/TextAppearance.Plex.Body"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/detailsStatus"
