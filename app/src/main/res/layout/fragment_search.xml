@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:clipChildren="false"
     android:orientation="vertical"
-    android:paddingStart="32dp"
+    android:paddingStart="@dimen/screen_padding_h"
     android:paddingTop="@dimen/screen_padding_v">
 
     <EditText

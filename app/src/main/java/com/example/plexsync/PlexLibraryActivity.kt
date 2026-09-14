@@ -307,8 +307,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     isPanelVisible -> hidePanel()
                     isPlayerVisible -> handlePlayerBack()
                     supportFragmentManager.backStackEntryCount > 0 -> popDetails()
+                    // From a screen, BACK opens the menu; from the menu it goes Home (closing the menu),
+                    // and on Home it asks for a second press to exit.
                     !navRail.contains(currentFocus) -> navRail.focusSelected()
-                    currentTopId != DEST_HOME -> openTop(DEST_HOME, HomeFragment(), focusContent = false)
+                    currentTopId != DEST_HOME -> openTop(DEST_HOME, HomeFragment(), focusContent = true)
                     else -> {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastExitBackAtUptime < EXIT_BACK_WINDOW_MS) {
@@ -435,6 +437,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 servers = found
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
                 loadSections(pick, openHome = currentTopId == DEST_HOME)
+                // The menu is hidden, so say once how to reach it.
+                showMessage("Press ◀ or BACK for the menu")
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -588,7 +592,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         applyFocusBlocking()
         val back = panelReturnFocus?.get()
         panelReturnFocus = null
-        if (back != null && back.isAttachedToWindow && back.isShown) back.requestFocus()
+        // The view that opened the panel may be gone (e.g. the menu closed behind it).
+        if (back == null || !back.isAttachedToWindow || !back.isShown || !back.requestFocus()) focusContentSoon()
     }
 
     /** Keep the remote out of whatever is covered: screens under the player, everything under the panel. */
@@ -709,6 +714,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** Bring the player up over the screens. */
     private fun showPlayerUi() {
         if (isPanelVisible) hidePanel()
+        navRail.close()
         if (!isPlayerVisible) focusBeforePlayer = (lastContentFocus?.get() ?: currentFocus)?.let { WeakReference(it) }
 
         playerContainer.visibility = View.VISIBLE
@@ -1120,10 +1126,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         return handled
     }
 
-    /** LEFT off the edge of a screen enters the rail; RIGHT out of the rail returns where you were. */
+    /** LEFT off the edge of a screen opens the menu; RIGHT out of the menu returns where you were. */
     private fun handleRailKeys(keyCode: Int): Boolean {
         val focus = currentFocus
         when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                // Moving past the top or bottom of the menu must not fall through to the screen behind it.
+                if (!navRail.contains(focus)) return false
+                val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
+                return focus?.focusSearch(direction)?.let { !navRail.contains(it) } ?: true
+            }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (focus == null || !isDescendant(focus, content)) return false
                 val next = focus.focusSearch(View.FOCUS_LEFT)

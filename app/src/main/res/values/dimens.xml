@@ -5,7 +5,6 @@
     <dimen name="screen_padding_v">27dp</dimen>
 
     <!-- Navigation rail -->
-    <dimen name="rail_collapsed">72dp</dimen>
     <dimen name="rail_expanded">260dp</dimen>
     <dimen name="rail_item_height">48dp</dimen>
 

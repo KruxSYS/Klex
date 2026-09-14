@@ -1,6 +1,7 @@
 package com.example.plexsync.ui
 
-import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,8 +16,9 @@ import com.example.plexsync.clickOnDpadCenter
 data class RailItem(val id: String, val icon: Int, val label: String, val badge: String? = null)
 
 /**
- * The always-visible navigation rail: icons when collapsed, expanding with labels (over a dimmed
- * screen) while it has focus. Selecting an item opens its screen.
+ * The navigation menu. ✅ Hidden while browsing so screens use the whole TV; it slides in over a
+ * dimmed screen when opened (LEFT at a screen's edge, or BACK) and slides away as soon as focus
+ * leaves it. Selecting an item opens its screen.
  */
 class NavRail(
     private val rail: ViewGroup,
@@ -27,12 +29,12 @@ class NavRail(
     private val onSelect: (RailItem) -> Unit,
     private val onServerClick: () -> Unit
 ) {
-    private val collapsedWidth = rail.resources.getDimensionPixelSize(R.dimen.rail_collapsed)
-    private val expandedWidth = rail.resources.getDimensionPixelSize(R.dimen.rail_expanded)
+    private val railWidth = rail.resources.getDimensionPixelSize(R.dimen.rail_expanded).toFloat()
     private var items: List<RailItem> = emptyList()
     private var selectedId: String? = null
-    private var expanded = false
-    private var animator: ValueAnimator? = null
+
+    var isOpen = false
+        private set
 
     private val adapter = object : RecyclerView.Adapter<RailVH>() {
         override fun getItemCount() = items.size
@@ -49,7 +51,7 @@ class NavRail(
             holder.icon.setImageResource(item.icon)
             holder.label.text = item.label
             holder.badge.text = item.badge ?: ""
-            holder.badge.visibility = if (item.badge != null && expanded) View.VISIBLE else View.GONE
+            holder.badge.visibility = if (item.badge != null) View.VISIBLE else View.GONE
             holder.itemView.isActivated = item.id == selectedId
             holder.itemView.contentDescription = item.label
         }
@@ -69,6 +71,11 @@ class NavRail(
         list.itemAnimator = null
         serverRow.setOnClickListener { onServerClick() }
         serverRow.clickOnDpadCenter()
+
+        rail.visibility = View.GONE
+        rail.translationX = -railWidth
+        scrim.visibility = View.GONE
+        scrim.alpha = 0f
     }
 
     fun setItems(newItems: List<RailItem>) {
@@ -105,8 +112,9 @@ class NavRail(
         return false
     }
 
-    /** Focus the current destination's row (not whichever row happens to be nearest). */
+    /** Open the menu with focus on the current destination's row. */
     fun focusSelected() {
+        open()
         val i = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
         list.scrollToPosition(i)
         list.post {
@@ -114,35 +122,51 @@ class NavRail(
         }
     }
 
-    /** Called on every focus change: expand while focus is inside the rail. */
+    /** Called on every focus change: the menu closes once focus has moved somewhere else. */
     fun onFocusMoved(newFocus: View?) {
-        val shouldExpand = contains(newFocus)
-        if (shouldExpand == expanded) return
-        expanded = shouldExpand
-        animateWidth(if (expanded) expandedWidth else collapsedWidth)
-        @Suppress("NotifyDataSetChanged") // badges only show while expanded
-        adapter.notifyDataSetChanged()
+        // A null focus is transient (a row rebinding); only a real move elsewhere closes the menu.
+        if (isOpen && newFocus != null && !contains(newFocus)) close()
     }
 
-    private fun animateWidth(target: Int) {
-        animator?.cancel()
-        val start = rail.layoutParams.width
-        scrim.visibility = View.VISIBLE
-        animator = ValueAnimator.ofInt(start, target).apply {
-            duration = 160
-            interpolator = DecelerateInterpolator()
-            addUpdateListener {
-                val w = it.animatedValue as Int
-                rail.layoutParams = rail.layoutParams.apply { width = w }
-                val fraction = (w - collapsedWidth).toFloat() / (expandedWidth - collapsedWidth)
-                scrim.alpha = fraction.coerceIn(0f, 1f) * 0.85f
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (!expanded) scrim.visibility = View.GONE
+    fun close() {
+        if (!isOpen) return
+        isOpen = false
+        rail.animate().cancel()
+        scrim.animate().cancel()
+        rail.animate()
+            .translationX(-railWidth)
+            .setDuration(ANIM_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!isOpen) rail.visibility = View.GONE
                 }
             })
-            start()
-        }
+            .start()
+        scrim.animate()
+            .alpha(0f)
+            .setDuration(ANIM_MS)
+            .withEndAction { if (!isOpen) scrim.visibility = View.GONE }
+            .start()
+    }
+
+    private fun open() {
+        if (isOpen) return
+        isOpen = true
+        rail.animate().cancel()
+        scrim.animate().cancel()
+        rail.visibility = View.VISIBLE
+        scrim.visibility = View.VISIBLE
+        rail.animate()
+            .translationX(0f)
+            .setDuration(ANIM_MS)
+            .setInterpolator(DecelerateInterpolator())
+            .setListener(null)
+            .start()
+        scrim.animate().alpha(0.85f).setDuration(ANIM_MS).start()
+    }
+
+    private companion object {
+        const val ANIM_MS = 180L
     }
 }

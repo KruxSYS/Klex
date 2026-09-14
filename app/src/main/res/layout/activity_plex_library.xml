@@ -6,15 +6,14 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <!-- Screens (fragments). Starts after the collapsed rail; the expanded rail overlaps it. -->
+    <!-- Screens (fragments), full width: the menu slides in over them only when opened -->
     <FrameLayout
         android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="@dimen/rail_collapsed"
         android:clipChildren="false" />
 
-    <!-- Dims the screen while the rail is expanded -->
+    <!-- Dims the screen while the menu is open -->
     <View
         android:id="@+id/railScrim"
         android:layout_width="match_parent"
@@ -25,16 +24,17 @@
         android:focusable="false"
         android:visibility="gone" />
 
-    <!-- Navigation rail -->
+    <!-- Navigation menu: hidden until opened (see NavRail) -->
     <LinearLayout
         android:id="@+id/navRail"
-        android:layout_width="@dimen/rail_collapsed"
+        android:layout_width="@dimen/rail_expanded"
         android:layout_height="match_parent"
         android:background="@color/surface"
         android:clipChildren="true"
         android:elevation="8dp"
         android:orientation="vertical"
-        android:paddingTop="@dimen/screen_padding_v">
+        android:paddingTop="@dimen/screen_padding_v"
+        android:visibility="gone">
 
         <LinearLayout
             android:id="@+id/railServer"
@@ -103,13 +103,16 @@
             android:overScrollMode="never" />
     </LinearLayout>
 
-    <!-- Player container -->
+    <!-- Player container. ✅ Elevation keeps it above the menu (8dp): elevation outranks
+         bringToFront, so without it the menu drew over the video. The side panel (24dp) and
+         messages stay above it. -->
     <FrameLayout
         android:id="@+id/playerContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="#000000"
         android:clickable="true"
+        android:elevation="16dp"
         android:descendantFocusability="beforeDescendants"
         android:focusable="true"
         android:focusableInTouchMode="true"
