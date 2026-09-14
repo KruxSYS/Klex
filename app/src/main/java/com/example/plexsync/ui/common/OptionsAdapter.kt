@@ -9,18 +9,18 @@ import com.example.plexsync.R
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
 
-/** Rows of a side-panel list; a checked option shows a tick. */
+/** Rows of a side-panel list; a checked option shows a tick. Header options are section titles focus skips. */
 class OptionsAdapter(
     private var options: List<PanelOption>,
     private val onPick: (Int) -> Unit
 ) : RecyclerView.Adapter<OptionsAdapter.VH>() {
 
-    class VH(parent: ViewGroup) : RecyclerView.ViewHolder(
-        LayoutInflater.from(parent.context).inflate(R.layout.row_option, parent, false)
+    class VH(parent: ViewGroup, header: Boolean) : RecyclerView.ViewHolder(
+        LayoutInflater.from(parent.context).inflate(if (header) R.layout.row_section_header else R.layout.row_option, parent, false)
     ) {
-        val check: TextView = itemView.findViewById(R.id.optionCheck)
+        val check: TextView? = itemView.findViewById(R.id.optionCheck)
         val label: TextView = itemView.findViewById(R.id.optionLabel)
-        val sub: TextView = itemView.findViewById(R.id.optionSub)
+        val sub: TextView? = itemView.findViewById(R.id.optionSub)
     }
 
     fun submit(newOptions: List<PanelOption>) {
@@ -42,7 +42,10 @@ class OptionsAdapter(
 
     override fun getItemCount() = options.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent).apply {
+    override fun getItemViewType(position: Int): Int = if (options[position].header) TYPE_HEADER else TYPE_OPTION
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent, viewType == TYPE_HEADER).apply {
+        if (viewType == TYPE_HEADER) return@apply
         itemView.setOnClickListener {
             val p = bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onPick(p)
@@ -52,10 +55,16 @@ class OptionsAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val o = options[position]
-        holder.check.text = if (o.checked) "✓" else ""
         holder.label.text = o.label
-        holder.sub.text = o.sub ?: ""
-        holder.sub.visibility = if (o.sub.isNullOrBlank()) View.GONE else View.VISIBLE
+        if (o.header) return
+        holder.check?.text = if (o.checked) "✓" else ""
+        holder.sub?.text = o.sub ?: ""
+        holder.sub?.visibility = if (o.sub.isNullOrBlank()) View.GONE else View.VISIBLE
         holder.itemView.isActivated = o.checked
+    }
+
+    private companion object {
+        const val TYPE_OPTION = 0
+        const val TYPE_HEADER = 1
     }
 }

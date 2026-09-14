@@ -14,6 +14,7 @@ import com.example.plexsync.PlexItem
 import com.example.plexsync.R
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.playPartlyWatched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,7 +50,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
     private fun onItemClick(row: HubRow, item: PlexItem) {
         // Continue Watching resumes straight away; everything else opens its details.
         if (row.id == CONTINUE_ID && (item.type == "movie" || item.type == "episode")) {
-            browseHost.play(item.ratingKey, item.viewOffsetMs)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true)
         } else {
             browseHost.openDetails(item)
         }

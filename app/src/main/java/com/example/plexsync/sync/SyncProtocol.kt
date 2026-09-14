@@ -54,20 +54,21 @@ object SyncProtocol {
     /** Close codes the server uses when it ends a room or refuses a connection: retrying can't help. */
     fun isTerminalCloseCode(code: Int): Boolean = code in 4001..4003
 
-    private val deviceName: String get() = Build.MODEL ?: "AndroidTV"
+    /** The name others see in a room when Settings has none: the device model. */
+    val defaultName: String get() = Build.MODEL ?: "AndroidTV"
 
     // ------------------- outgoing -------------------
 
-    fun helloHost(): JSONObject = JSONObject()
+    fun helloHost(name: String): JSONObject = JSONObject()
         .put("t", "hello")
         .put("role", "host")
-        .put("name", deviceName)
+        .put("name", name)
 
-    fun helloClient(key: String): JSONObject = JSONObject()
+    fun helloClient(key: String, name: String): JSONObject = JSONObject()
         .put("t", "hello")
         .put("role", "client")
         .put("key", key)
-        .put("name", deviceName)
+        .put("name", name)
 
     fun listHosts(): JSONObject = JSONObject().put("t", "listHosts")
 

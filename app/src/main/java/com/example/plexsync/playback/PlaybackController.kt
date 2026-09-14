@@ -278,6 +278,7 @@ class PlaybackController(
         val canTryDirect = Qualities.allowsDirectPlay(quality)
         directPlayBlocker = when {
             !canTryDirect -> null
+            !prefs.allowDirectPlay -> "off in Settings"
             directPlayFailedFor == meta.ratingKey -> "it failed on this device"
             else -> DirectPlay.blocker(
                 appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn()
@@ -299,6 +300,7 @@ class PlaybackController(
             // Only a burned subtitle is the transcoder's job; off and sidecar both mean "none".
             subtitleStreamId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0",
             subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none",
+            subtitleSize = SubtitleSizes.burnPercent(prefs.subtitleSize),
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
@@ -597,6 +599,13 @@ class PlaybackController(
         audioDelayMs = ms
         videoOffsetUs = ms * 1000L
         currentMeta?.let { prefs.setAudioDelayMs(it.ratingKey, ms) }
+    }
+
+    /** Settings changed outside the player (e.g. a reset): pick the effect values up again. */
+    fun reloadPrefs() {
+        audioEffects.volumeBoostDb = prefs.volumeBoostDb
+        audioEffects.vocalBoost = prefs.vocalBoost
+        audioEffects.downmixToStereo = prefs.stereoDownmix
     }
 
     fun setVolumeBoost(db: Int) {

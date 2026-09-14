@@ -27,6 +27,7 @@ import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.playPartlyWatched
 import com.example.plexsync.ui.home.HubRow
 import com.example.plexsync.ui.home.HubRowAdapter
 import com.example.plexsync.ui.common.TvGridLayoutManager
@@ -220,7 +221,11 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
     private fun onHubItemClick(row: HubRow, item: PlexItem) {
         // Continue Watching resumes straight away; everything else opens its details.
         val resumable = RESUME_HUBS.containsMatchIn(row.id) && (item.type == "movie" || item.type == "episode")
-        if (resumable) browseHost.play(item.ratingKey, item.viewOffsetMs) else browseHost.openDetails(item)
+        if (resumable) {
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true)
+        } else {
+            browseHost.openDetails(item)
+        }
     }
 
     // ------------------- filters -------------------

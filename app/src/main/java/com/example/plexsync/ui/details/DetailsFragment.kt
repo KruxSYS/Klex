@@ -28,6 +28,7 @@ import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.playPartlyWatched
 import com.example.plexsync.ui.common.SelectedFocusRecyclerView
 import com.example.plexsync.ui.common.TvGridLayoutManager
 import com.example.plexsync.ui.common.formatClock
@@ -432,10 +433,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
             play(e.ratingKey, 0L)
             return
         }
-        browseHost.showOptions(
-            e.title,
-            listOf(PanelOption("Resume from ${formatClock(resume)}"), PanelOption("Play from start"))
-        ) { i -> play(e.ratingKey, if (i == 0) resume else 0L) }
+        // Settings > Partly watched titles decides: ask (the default for episodes), resume or start over.
+        browseHost.playPartlyWatched(e.title, e.ratingKey, resume, continueWatching = false) { play(e.ratingKey, it) }
     }
 
     private fun play(ratingKey: String, startMs: Long) {

@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.plexsync.playback.MarkersController
@@ -34,6 +35,7 @@ import com.example.plexsync.playback.PlaybackController
 import com.example.plexsync.playback.PlaybackController.SubtitleChoice
 import com.example.plexsync.playback.PlayerOverlays
 import com.example.plexsync.playback.SkipBarOverlay
+import com.example.plexsync.playback.SubtitleSizes
 import com.example.plexsync.ui.RoomPanel
 import com.example.plexsync.ui.RoomSnapshot
 import com.example.plexsync.ui.common.formatClock
@@ -80,7 +82,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val SEEK_STEP_MS = 30_000L
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
         private const val EXIT_BACK_WINDOW_MS = 2000L
-        private const val CONTROLLER_TIMEOUT_MS = 5000
         private const val SKIP_REPEAT_MS = 300L
 
         private const val DEST_SEARCH = "search"
@@ -125,6 +126,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** What the player view is given: skips use the Settings amounts. */
     private val viewPlayer: Player get() = playback.viewPlayer
     private lateinit var skipBar: SkipBarOverlay
+    /** Settings > Controls hide after. */
+    private val controllerTimeoutMs: Int get() = prefs.controlsHideSec * 1000
+    /** Settings > Name shown in rooms, else the device model. */
+    private val roomDisplayName: String get() = prefs.roomName?.takeIf { it.isNotBlank() } ?: SyncProtocol.defaultName
     private var lastSkipAtUptime = 0L
     private lateinit var nextEpisodes: NextEpisodeResolver
     private val nowPlaying = NowPlaying()
@@ -266,6 +271,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (!::playback.isInitialized) return
 
         if (playerView.player == null) playerView.player = viewPlayer
+        updateKeepScreenOn()
 
         // ✅ onStop cancels the periodic loops; bring back the ones the current state still needs.
         playback.resumeTimelineIfNeeded()
@@ -411,6 +417,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun setupPlayer() {
         playerView.player = viewPlayer
+        applySubtitleSize()
 
         playerContainer.setOnClickListener { focusPlayerControlsNow() }
         playerContainer.setOnTouchListener { _, _ -> true }
@@ -420,6 +427,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlayerVisible) playback.reportTimelineNow()
+                updateKeepScreenOn()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -491,7 +499,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
         })
 
-        playerView.controllerShowTimeoutMs = CONTROLLER_TIMEOUT_MS
+        playerView.controllerShowTimeoutMs = controllerTimeoutMs
         playerView.controllerAutoShow = false
         playerView.useController = true
     }
@@ -533,6 +541,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun updateTimeLeft(positionMs: Long) {
+        updateStreamInfo()
         val duration = player.duration.takeIf { it > 0 } ?: nowPlaying.meta?.durationMs ?: 0L
         playerView.findViewById<TextView?>(R.id.player_time_left)?.text =
             if (duration > 0) "-" + formatClock((duration - positionMs).coerceAtLeast(0L)) else ""
@@ -786,7 +795,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** Keep the controls up while a panel is open over the player, so focus has somewhere to return. */
     private fun holdControllerOpen(hold: Boolean) {
         if (!isPlayerVisible) return
-        playerView.controllerShowTimeoutMs = if (hold) 0 else CONTROLLER_TIMEOUT_MS
+        playerView.controllerShowTimeoutMs = if (hold) 0 else controllerTimeoutMs
         if (hold) playerView.showController()
     }
 
@@ -1012,6 +1021,54 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun showMessage(text: String) = overlays.showMessage(text)
 
+    // ------------------- settings -------------------
+
+    override fun settingsChanged() {
+        playback.reloadPrefs()
+        applySubtitleSize()
+        if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
+        updateKeepScreenOn()
+    }
+
+    /** Subtitles the player draws (sidecar and embedded text); burned-in ones get the size from the transcode. */
+    private fun applySubtitleSize() {
+        playerView.subtitleView?.setFractionalTextSize(
+            SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleSizes.textScale(prefs.subtitleSize)
+        )
+    }
+
+    /** The screen stays on in the app, unless Settings allows the screensaver while nothing is playing. */
+    private fun updateKeepScreenOn() {
+        val keepOn = !prefs.allowScreensaver || (isPlayerVisible && player.isPlaying)
+        if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    /** Settings > Show stream info: a line under the title while the controls are up. */
+    private fun updateStreamInfo() {
+        val info = playerView.findViewById<TextView?>(R.id.player_stream_info) ?: return
+        if (!prefs.showStreamInfo) {
+            info.visibility = View.GONE
+            return
+        }
+        val video = player.videoFormat?.let { v ->
+            listOfNotNull(
+                "${v.width}×${v.height}".takeIf { v.width > 0 && v.height > 0 },
+                v.codecs ?: v.sampleMimeType?.substringAfter('/'),
+                v.frameRate.takeIf { it > 0f }?.let { "%.3g fps".format(it) },
+                v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+            ).joinToString(" ")
+        }
+        val audio = player.audioFormat?.let { a ->
+            listOfNotNull(a.sampleMimeType?.substringAfter('/'), "${a.channelCount} ch".takeIf { a.channelCount > 0 }).joinToString(" ")
+        }
+        val dropped = player.videoDecoderCounters?.droppedBufferCount?.let { "$it dropped" }
+        info.text = listOfNotNull(playback.streamDescription(), video, audio, dropped)
+            .filter { it.isNotBlank() }
+            .joinToString("  ·  ")
+        info.visibility = View.VISIBLE
+    }
+
     // =====================================================================================
     // Playback
     // =====================================================================================
@@ -1047,7 +1104,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         playerView.useController = true
         playerView.controllerAutoShow = false
-        playerView.controllerShowTimeoutMs = CONTROLLER_TIMEOUT_MS
+        playerView.controllerShowTimeoutMs = controllerTimeoutMs
 
         playback.load(uri, startPosMs, playWhenReady = true)
 
@@ -1160,7 +1217,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.stopAndClear()
         val wasVisible = isPlayerVisible
         playerContainer.visibility = View.GONE
-        playerView.controllerShowTimeoutMs = CONTROLLER_TIMEOUT_MS
+        playerView.controllerShowTimeoutMs = controllerTimeoutMs
         hostSync.onPlaybackStopped()
         applyFocusBlocking()
 
@@ -1248,11 +1305,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 // The server closes a host's room with its socket, so this asks for a new one.
                 session.roomKey = null
                 session.clientCount = 0
-                socket.send(SyncProtocol.helloHost())
+                socket.send(SyncProtocol.helloHost(roomDisplayName))
             }
             SyncMode.CLIENT -> {
                 val key = session.roomKey ?: return
-                socket.send(SyncProtocol.helloClient(key))
+                socket.send(SyncProtocol.helloClient(key, roomDisplayName))
             }
         }
         updateSyncUi()
@@ -1317,7 +1374,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val text = msg.optString("text").ifBlank { msg.optString("message").ifBlank { "(message)" } }
         val from = msg.optJSONObject("from") ?: msg.optJSONObject("by")
         val name = from?.str("name")
-        overlays.showMessage(text, name)
+        // Settings can keep chat off the video; it's still recorded for the room panel.
+        if (prefs.showRoomChat || !isPlayerVisible) overlays.showMessage(text, name)
         // The server echoes our own messages back, so this also records what we sent.
         session.addChat(if (name != null) "$name: $text" else text)
         refreshRoomPanel()
@@ -1411,7 +1469,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         session.roomKey = null
         session.clientCount = 0
         updateSyncUi()
-        socket.send(SyncProtocol.helloHost())
+        socket.send(SyncProtocol.helloHost(roomDisplayName))
     }
 
     override fun refreshRooms() {
@@ -1424,7 +1482,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         session.mode = SyncMode.CLIENT
         session.roomKey = key
         updateSyncUi()
-        socket.send(SyncProtocol.helloClient(key))
+        socket.send(SyncProtocol.helloClient(key, roomDisplayName))
         showMessage("Joining room $key…")
     }
 

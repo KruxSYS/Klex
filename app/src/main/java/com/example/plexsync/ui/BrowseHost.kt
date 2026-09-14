@@ -35,6 +35,9 @@ interface BrowseHost {
     fun switchServer(server: PlexServer)
     fun signOut()
 
+    /** Something changed on the Settings screen: apply what's in use right away (player, screen, effects). */
+    fun settingsChanged()
+
     // ------------------- sync (Sync screen) -------------------
     val syncStatus: SyncStatus
     fun startHosting()
@@ -43,7 +46,8 @@ interface BrowseHost {
     fun leaveRoom()
 }
 
-data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false)
+/** A row in an options list; [header] makes it a section title that can't be picked or focused. */
+data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false, val header: Boolean = false)
 
 /** Snapshot of the sync state for the Sync screen. */
 data class SyncStatus(

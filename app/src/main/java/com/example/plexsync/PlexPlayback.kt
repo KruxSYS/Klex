@@ -200,6 +200,7 @@ object PlexPlayback {
         audioStreamId: String? = null,
         subtitleStreamId: String = "0",
         subtitles: String = "none",
+        subtitleSize: Int = 75,
         profileExtra: String? = null
     ): Uri {
         val base = serverBaseUrl.trimEnd('/')
@@ -230,7 +231,7 @@ object PlexPlayback {
                     (videoResolution?.let { "&videoResolution=$it" } ?: "") +
                     (maxVideoBitrateKbps?.let { "&maxVideoBitrate=$it" } ?: "") +
                     "&mediaBufferSize=102400" +              // ✅ helps some setups
-                    "&subtitleSize=75" +
+                    "&subtitleSize=$subtitleSize" +
                     // ✅ Always say which tracks to use (webui transcode.js). Left out, Plex applies the
                     // account's language preferences: English subtitles forced on, "off" ignored.
                     "&subtitles=$subtitles" +
@@ -371,6 +372,7 @@ object PlexPlayback {
         videoResolution: String? = null,
         maxVideoBitrateKbps: Int? = null,
         directPlay: Boolean = false,
+        subtitleSize: Int = 75,
         profileExtra: String? = null
     ): Pair<Uri, String> {
 
@@ -394,6 +396,7 @@ object PlexPlayback {
             audioStreamId = audioStreamId,
             subtitleStreamId = subtitleStreamId,
             subtitles = subtitles,
+            subtitleSize = subtitleSize,
             profileExtra = profileExtra
         ) to "Transcode (HLS)"
     }
