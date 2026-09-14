@@ -14,6 +14,7 @@ import com.example.plexsync.PlexItem
 import com.example.plexsync.R
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.playPartlyWatched
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,11 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
         rows = view.findViewById(R.id.rows)
         status = view.findViewById(R.id.status)
 
-        adapter = HubRowAdapter(server = { browseHost.server }, onItemClick = ::onItemClick)
+        adapter = HubRowAdapter(
+            server = { browseHost.server },
+            onItemClick = ::onItemClick,
+            scale = { CardSizes.scale(browseHost.prefs.cardSize) }
+        )
         rows.layoutManager = LinearLayoutManager(requireContext())
         rows.adapter = adapter
         rows.itemAnimator = null

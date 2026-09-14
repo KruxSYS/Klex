@@ -113,9 +113,13 @@ object PlexPlayback {
                 if (code in 200..299 && decision.videoDecision == null && decision.audioDecision == null) {
                     android.util.Log.i("PlexPlayback", "Decision without track decisions: " + body.substringAfter("<Media", body).take(600))
                 }
+                // The output video Plex decided on (codec, bit depth, transfer): shows whether HDR off became SDR.
+                val videoOut = Regex("""<Stream\b[^>]*>""").findAll(body).map { it.value }
+                    .firstOrNull { attr("streamType", it) == "1" }
+                    ?.let { s -> listOfNotNull(attr("codec", s), attr("bitDepth", s)?.let { "${it}bit" }, attr("colorTrc", s)).joinToString(" ") }
                 android.util.Log.i(
                     "PlexPlayback",
-                    "Transcode decision $code: video=${decision.videoDecision} audio=${decision.audioDecision} " +
+                    "Transcode decision $code: video=${decision.videoDecision} (${videoOut ?: "?"}) audio=${decision.audioDecision} " +
                             listOfNotNull(attr("generalDecisionText"), attr("transcodeDecisionText")).joinToString("; ")
                 )
                 decision

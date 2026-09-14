@@ -1,6 +1,7 @@
 package com.example.plexsync.ui.common
 
 import android.content.Context
+import android.graphics.Rect
 import android.view.View
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -24,6 +25,34 @@ class TvGridLayoutManager(
         super.calculateExtraLayoutSpace(state, extraLayoutSpace)
         extraLayoutSpace[0] = maxOf(extraLayoutSpace[0], height)
         extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], height)
+    }
+
+    /**
+     * ✅ Bring the whole row on screen, not just the focused view inside it: scrolling up to the filter
+     * chips stopped with the library title cut off at the top (a hub row's title the same). Rows taller
+     * than the list keep the default behaviour.
+     */
+    override fun requestChildRectangleOnScreen(
+        parent: RecyclerView,
+        child: View,
+        rect: Rect,
+        immediate: Boolean,
+        focusedChildVisible: Boolean
+    ): Boolean {
+        val space = height - paddingTop - paddingBottom
+        if (getDecoratedMeasuredHeight(child) > space) {
+            return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
+        }
+        val overTop = getDecoratedTop(child) - paddingTop
+        val overBottom = getDecoratedBottom(child) - (height - paddingBottom)
+        val dy = when {
+            overTop < 0 -> overTop
+            overBottom > 0 -> overBottom
+            else -> 0
+        }
+        if (dy == 0) return false
+        if (immediate) parent.scrollBy(0, dy) else parent.smoothScrollBy(0, dy)
+        return true
     }
 
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {

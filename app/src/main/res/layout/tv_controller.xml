@@ -80,7 +80,21 @@
         android:paddingTop="64dp"
         android:paddingBottom="@dimen/screen_padding_v">
 
-        <!-- Scrub bar with elapsed / time left -->
+        <!-- In a room: the other devices and their times (Settings > Show the room on the timeline).
+             Not an exo_* id: Media3 would look it up and cast it. -->
+        <TextView
+            android:id="@+id/player_room_peers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="76dp"
+            android:layout_marginBottom="6dp"
+            android:ellipsize="end"
+            android:focusable="false"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:visibility="gone" />
+
+        <!-- Scrub bar with elapsed / time left. Room devices show as markers: host white, clients teal. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -107,8 +121,11 @@
                 android:focusableInTouchMode="true"
                 android:nextFocusDown="@id/exo_play_pause"
                 android:nextFocusUp="@id/exo_progress"
+                app:ad_marker_color="#FF4FD1C5"
+                app:ad_marker_width="6dp"
                 app:bar_height="4dp"
                 app:buffered_color="#66FFFFFF"
+                app:played_ad_marker_color="#FFFFFFFF"
                 app:played_color="@color/accent"
                 app:scrubber_color="@color/accent"
                 app:scrubber_dragged_size="20dp"

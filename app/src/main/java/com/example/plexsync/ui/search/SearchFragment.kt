@@ -20,6 +20,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.example.plexsync.R
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.CardAdapter
+import com.example.plexsync.ui.common.CardSizes
+import com.example.plexsync.ui.common.tuneForCardGrid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,12 +50,17 @@ class SearchFragment : Fragment() {
         val lm = GridLayoutManager(requireContext(), 5)
         results.layoutManager = lm
         results.itemAnimator = null
+        results.tuneForCardGrid()
+        val size = browseHost.prefs.cardSize
         results.doOnLayout {
-            val card = resources.getDimensionPixelSize(R.dimen.card_poster_width) +
-                    resources.getDimensionPixelSize(R.dimen.item_gap)
-            lm.spanCount = ((it.width - it.paddingStart - it.paddingEnd) / card).coerceAtLeast(2)
+            lm.spanCount = CardSizes.columns(resources, it.width - it.paddingStart - it.paddingEnd, size)
         }
-        adapter = CardAdapter(wide = false, server = { browseHost.server }, onClick = { browseHost.openDetails(it) })
+        adapter = CardAdapter(
+            wide = false,
+            server = { browseHost.server },
+            onClick = { browseHost.openDetails(it) },
+            scale = { CardSizes.scale(size) }
+        )
         results.adapter = adapter
 
         status.text = "Type to search your libraries"

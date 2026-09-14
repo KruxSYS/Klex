@@ -9,6 +9,7 @@
         android:required="false" />
 
     <application
+        android:name=".PlexSyncApp"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"

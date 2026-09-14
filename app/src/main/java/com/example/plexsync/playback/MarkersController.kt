@@ -13,6 +13,7 @@ import com.example.plexsync.PlexServer
 import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
 import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.loadPlexImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -217,9 +218,7 @@ class MarkersController(
                 listOfNotNull(next.parentIndex?.let { "S$it" }, next.index?.let { "E$it" }).joinToString(" ").ifBlank { null },
                 next.title
             ).joinToString(" · ")
-            val server = ui.playbackServer
-            val url = server?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, next.thumb ?: next.grandparentThumb, 320, 180) }
-            if (url != null) upNextArt.load(url) else upNextArt.setImageDrawable(null)
+            upNextArt.loadPlexImage(ui.playbackServer, next.thumb ?: next.grandparentThumb, 320, 180, crossfade = false)
             upNextCard.visibility = View.VISIBLE
         }
         val secondsLeft = ((dur - pos) / 1000L).coerceAtLeast(0L)

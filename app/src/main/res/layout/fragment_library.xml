@@ -13,11 +13,13 @@
         android:layout_height="match_parent"
         android:layout_weight="1">
 
-        <!-- clipChildren stays on: cards may only draw inside the list, never over the screen edge -->
+        <!-- ✅ clipChildren off: a focused card grows and has a ring, and with clipping on the first card
+             in a row was cut off at the left. The FrameLayout still keeps cards off the A–Z strip. -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/libraryList"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
             android:paddingStart="@dimen/screen_padding_h"

@@ -19,7 +19,9 @@ data class HubRow(val id: String, val title: String, val items: List<PlexItem>, 
 
 class HubRowAdapter(
     private val server: () -> PlexServer?,
-    private val onItemClick: (HubRow, PlexItem) -> Unit
+    private val onItemClick: (HubRow, PlexItem) -> Unit,
+    /** Card size (CardSizes.scale). */
+    private val scale: () -> Float = { 1f }
 ) : ListAdapter<HubRow, HubRowAdapter.RowVH>(DIFF) {
 
     // Per row id, kept while rows scroll off screen and their views are recycled.
@@ -33,6 +35,7 @@ class HubRowAdapter(
         val items: SelectedFocusRecyclerView = itemView.findViewById(R.id.hubItems)
         var boundId: String? = null
         var cards: CardAdapter? = null
+        var appliedScale = Float.NaN
 
         init {
             items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
@@ -56,7 +59,8 @@ class HubRowAdapter(
             onClick = { item ->
                 val p = holder.bindingAdapterPosition
                 if (p != RecyclerView.NO_POSITION) onItemClick(getItem(p), item)
-            }
+            },
+            scale = scale
         ).also {
             holder.cards = it
             holder.items.adapter = it
@@ -69,6 +73,12 @@ class HubRowAdapter(
         }
         holder.boundId = row.id
         cards.submitList(row.items)
+        // The card size changed: the cards already bound resize on rebind.
+        val s = scale()
+        if (holder.appliedScale != s) {
+            holder.appliedScale = s
+            cards.notifyItemRangeChanged(0, cards.itemCount)
+        }
     }
 
     override fun onViewRecycled(holder: RowVH) {

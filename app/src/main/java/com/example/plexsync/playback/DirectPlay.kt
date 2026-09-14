@@ -66,8 +66,17 @@ object DirectPlay {
      * Null when [meta] can be direct played with the [audio] and [subtitle] tracks chosen, otherwise
      * a short reason it can't (logged, and shown next to the quality).
      */
-    fun blocker(context: Context, meta: PlexPlaybackMeta, audio: PlexStream?, subtitle: PlexStream?, passthrough: Boolean): String? {
+    fun blocker(
+        context: Context,
+        meta: PlexPlaybackMeta,
+        audio: PlexStream?,
+        subtitle: PlexStream?,
+        passthrough: Boolean,
+        hdr: Boolean = true
+    ): String? {
         if (meta.partKey.isNullOrBlank()) return "no file"
+        // The device can't turn HDR into SDR itself (Android 11 decoders have no tone-mapping request).
+        if (!hdr && meta.isHdr) return "HDR off"
         val container = meta.mediaContainer?.lowercase(Locale.US)
         if (container !in CONTAINERS) return "${container ?: "unknown"} container"
 
@@ -98,7 +107,7 @@ object DirectPlay {
      * Extra codecs Plex may put in its HLS stream when it can't direct play, so a 4K HEVC file whose
      * audio needs converting keeps its video untouched instead of being re-encoded.
      */
-    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean): String? {
+    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean, hdr: Boolean = true): String? {
         val parts = mutableListOf<String>()
         if (hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight)) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&videoCodec=hevc)"
@@ -116,6 +125,11 @@ object DirectPlay {
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.width&value=3840&replace=true)"
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.height&value=2160&replace=true)"
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitrate&value=200000&replace=true)"
+        }
+        // HDR off: HDR needs 10-bit video, so allowing only 8-bit makes Plex convert the picture to SDR (tone
+        // mapped when the server has that on) instead of copying it.
+        if (!hdr && meta.isHdr) {
+            parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=8&replace=true)"
         }
         return parts.joinToString("+").ifBlank { null }
     }

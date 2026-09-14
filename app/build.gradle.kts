@@ -59,6 +59,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.9.2")
     implementation("com.google.zxing:core:3.5.4")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    // Installs src/main/baseline-prof.txt on sideloaded installs, so the browse and player code is compiled ahead of time.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.9.2")
 
     implementation("com.google.android.material:material:1.13.0")

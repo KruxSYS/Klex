@@ -50,5 +50,12 @@
             style="@style/Widget.Plex.Chip"
             android:layout_width="wrap_content"
             android:layout_marginStart="10dp" />
+
+        <!-- This library's card size (or the one from Settings) -->
+        <TextView
+            android:id="@+id/chipSize"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="10dp" />
     </LinearLayout>
 </LinearLayout>

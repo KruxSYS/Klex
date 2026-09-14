@@ -600,6 +600,8 @@ class PlexApi(
             sourceHeight = mediaEl?.attrInt("height"),
             sourceBitrateKbps = mediaEl?.attrInt("bitrate"),
             doviProfile = videoStreamEl?.attrInt("DOVIProfile"),
+            videoColorTrc = videoStreamEl?.attr("colorTrc"),
+            videoBitDepth = videoStreamEl?.attrInt("bitDepth"),
             markers = markers,
             streams = streams
         )

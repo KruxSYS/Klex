@@ -1,0 +1,34 @@
+# Baseline profile: code ART compiles ahead of time instead of interpreting it on first use.
+# ✅ Without it a sideloaded install ran the browse screens interpreted until the device's overnight
+# compile, and scrolling a library onto a new row paused for up to 250 ms on a SHIELD.
+# Packed into the release APK by AGP; androidx.profileinstaller installs it on first launch.
+
+# The app: browse screens, cards, player, sync.
+HSPLcom/example/plexsync/**->**(**)**
+Lcom/example/plexsync/**;
+
+# Lists, paging and images: run on every scroll.
+HSPLandroidx/recyclerview/widget/**->**(**)**
+Landroidx/recyclerview/widget/**;
+HSPLandroidx/paging/**->**(**)**
+Landroidx/paging/**;
+HSPLcoil/**->**(**)**
+Lcoil/**;
+
+# Player UI and playback.
+HSPLandroidx/media3/ui/**->**(**)**
+Landroidx/media3/ui/**;
+HSPLandroidx/media3/exoplayer/**->**(**)**
+Landroidx/media3/exoplayer/**;
+HSPLandroidx/media3/common/**->**(**)**
+Landroidx/media3/common/**;
+
+# Kotlin, coroutines and the AndroidX view helpers they sit on.
+HSPLkotlin/**->**(**)**
+Lkotlin/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLandroidx/core/**->**(**)**
+HSPLandroidx/appcompat/**->**(**)**
+HSPLandroidx/fragment/app/**->**(**)**
+HSPLandroidx/constraintlayout/**->**(**)**

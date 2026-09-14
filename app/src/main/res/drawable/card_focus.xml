@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Foreground ring for poster/wide cards while focused -->
+<!--
+  Foreground ring for poster / wide / episode cards while focused. It is drawn at the edge of the art
+  frame, whose padding (card_ring_inset) keeps the art inside it with a small gap, so the ring never
+  overlaps the picture.
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@android:color/transparent" />
             <stroke android:width="@dimen/focus_stroke" android:color="@color/focus_ring" />
-            <corners android:radius="@dimen/card_radius" />
+            <corners android:radius="@dimen/card_ring_radius" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@android:color/transparent" />
-            <corners android:radius="@dimen/card_radius" />
+            <corners android:radius="@dimen/card_ring_radius" />
         </shape>
     </item>
 </selector>

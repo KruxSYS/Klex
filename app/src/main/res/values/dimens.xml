@@ -15,6 +15,9 @@
     <dimen name="card_wide_height">144dp</dimen>
     <dimen name="card_radius">8dp</dimen>
     <dimen name="focus_stroke">3dp</dimen>
+    <!-- The focus ring sits outside the art: ring width + a 2dp gap, with corners concentric to the art's -->
+    <dimen name="card_ring_inset">5dp</dimen>
+    <dimen name="card_ring_radius">13dp</dimen>
 
     <!-- Spacing -->
     <dimen name="item_gap">16dp</dimen>

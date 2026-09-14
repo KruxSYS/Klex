@@ -82,7 +82,17 @@ class RoomPanel(
         render(snapshot)
         panel.visibility = View.VISIBLE
         panel.bringToFront()
-        list.post { (list.findViewHolderForAdapterPosition(0)?.itemView ?: list).requestFocus() }
+        focusFirstRow()
+    }
+
+    /** Focus the first action once it's laid out (right after new rows it doesn't exist yet). */
+    private fun focusFirstRow(attempt: Int = 0) {
+        list.post {
+            if (!isVisible || isTyping) return@post
+            val first = list.findViewHolderForAdapterPosition(0)?.itemView
+            if (first != null && first.requestFocus()) return@post
+            if (attempt < 10) focusFirstRow(attempt + 1)
+        }
     }
 
     fun hide() {
@@ -120,8 +130,12 @@ class RoomPanel(
             else -> listOf(Row.START_HOSTING)
         }
         if (newRows != rows) {
+            // ✅ New rows replace the focused one (Start hosting -> the host's actions). Nothing took focus back
+            // and everything behind the panel is blocked, so the remote did nothing until BACK and reopening.
+            val panelHadFocus = isVisible && !isTyping && (list.hasFocus() || panel.findFocus() == null)
             rows = newRows
             adapter.submit(rows.map { PanelOption(it.label) })
+            if (panelHadFocus) focusFirstRow()
         }
     }
 
@@ -167,7 +181,7 @@ class RoomPanel(
             .hideSoftInputFromWindow(input.windowToken, 0)
         input.visibility = View.GONE
         if (refocus) {
-            list.post { (list.findViewHolderForAdapterPosition(0)?.itemView ?: list).requestFocus() }
+            focusFirstRow()
             actions.onPanelInputClosed()
         }
     }

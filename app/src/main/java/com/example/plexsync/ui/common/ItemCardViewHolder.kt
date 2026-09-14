@@ -8,13 +8,13 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
-import coil.load
 import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexServer
-import com.example.plexsync.PlexThumbs
+import com.example.plexsync.loadPlexImage
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
+import kotlin.math.roundToInt
 
 /** A poster (portrait) or wide (16:9) card for a [PlexItem]; shared by every grid and row. */
 class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.ViewHolder(
@@ -27,6 +27,19 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     private val progress: ProgressBar = itemView.findViewById(R.id.progress)
     private val title: TextView = itemView.findViewById(R.id.title)
     private val subtitle: TextView = itemView.findViewById(R.id.subtitle)
+    private val cornerRadiusPx: Float = itemView.resources.getDimension(R.dimen.card_radius)
+    private val artFrame: View = itemView.findViewById(R.id.artFrame)
+    private val baseWidth = itemView.resources.getDimensionPixelSize(if (wide) R.dimen.card_wide_width else R.dimen.card_poster_width)
+    private val baseArtHeight = itemView.resources.getDimensionPixelSize(if (wide) R.dimen.card_wide_height else R.dimen.card_poster_height)
+    private var appliedScale = 1f
+
+    /** Card size (CardSizes.scale): the card's width and its art's height; call before bind. */
+    fun setScale(scale: Float) {
+        if (scale == appliedScale) return
+        appliedScale = scale
+        itemView.layoutParams = itemView.layoutParams.apply { width = (baseWidth * scale).roundToInt() }
+        artFrame.layoutParams = artFrame.layoutParams.apply { height = (baseArtHeight * scale).roundToInt() }
+    }
 
     init {
         itemView.clickOnDpadCenter()
@@ -59,15 +72,14 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
             isEpisode -> item.grandparentThumb ?: item.thumb
             else -> item.thumb
         }
-        val url = server?.let {
-            PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, path, if (wide) 560 else 300, if (wide) 316 else 450)
-        }
-        if (url != null) {
-            image.load(url) { crossfade(true) }
-        } else {
-            image.dispose()
-            image.setImageDrawable(null)
-        }
+        val up = maxOf(1f, appliedScale)
+        // ✅ The image is rounded itself: clipToOutline on the art frame didn't clip it on a SHIELD, and the
+        // square corners showed outside the focus ring.
+        image.loadPlexImage(
+            server, path,
+            ((if (wide) 560 else 300) * up).roundToInt(), ((if (wide) 316 else 450) * up).roundToInt(),
+            cornerRadiusPx = cornerRadiusPx
+        )
 
         val pct = item.progress
         progress.visibility = if (pct != null) View.VISIBLE else View.GONE

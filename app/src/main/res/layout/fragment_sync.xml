@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ✅ clipToPadding off: a focused (zoomed) button lost its left edge to the screen padding. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipChildren="false"
+    android:clipToPadding="false"
     android:orientation="vertical"
     android:paddingStart="@dimen/screen_padding_h"
     android:paddingTop="@dimen/screen_padding_v">

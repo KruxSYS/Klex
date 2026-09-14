@@ -132,26 +132,8 @@ class PlaybackController(
                 )
             )
 
-        // allocator: controls how much memory ExoPlayer can allocate for buffering.
-        // setTrimOnReset(true) helps it release memory more aggressively between items.
-        val allocator = DefaultAllocator(true, 64 * 1024)
-
-        // LoadControl caps, tuned for constrained TV hardware:
-        val loadControl = DefaultLoadControl.Builder()
-            .setAllocator(allocator)
-            // These caps are the big win:
-            .setBufferDurationsMs(
-                5_000,   // min buffer
-                20_000,  // max buffer ahead (time cap)
-                1_000,   // start playback
-                2_000    // resume after rebuffer
-            )
-            // Size cap (RAM). Keep modest for Android TV devices.
-            .setTargetBufferBytes(20 * 1024 * 1024) // ~20MB
-            // ✅ The byte cap only applies past the 5s minimum. With it applying below too, a direct
-            // played 4K file (60-80 Mbps) stopped loading at ~2s of buffer and kept rebuffering.
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
+        // Settings > Playback buffer: Standard (tuned for constrained TV hardware) or Large, per stream.
+        val loadControl = PlaybackBufferControl(useLarge = { prefs.largePlaybackBuffer })
 
         // ✅ Passthrough sends Dolby/DTS audio untouched over HDMI, and the device can't change the volume
         // of that (reported on a SHIELD with an HDR film). Unless the viewer turned passthrough on,
@@ -281,7 +263,8 @@ class PlaybackController(
             !prefs.allowDirectPlay -> "off in Settings"
             directPlayFailedFor == meta.ratingKey -> "it failed on this device"
             else -> DirectPlay.blocker(
-                appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn()
+                appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn(),
+                hdr = prefs.hdrEnabled
             )
         }
         isDirectPlay = canTryDirect && directPlayBlocker == null
@@ -304,7 +287,7 @@ class PlaybackController(
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
-            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, passthroughOn())
+            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, passthroughOn(), hdr = prefs.hdrEnabled)
         )
     }
 
@@ -467,7 +450,10 @@ class PlaybackController(
         // going, or a track this device can't play, rebuilds the stream.
         val meta = currentMeta
         if (wasDirect && meta != null && attachedSidecar() == oldSidecar &&
-            DirectPlay.blocker(appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), passthroughOn()) == null
+            DirectPlay.blocker(
+                appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), passthroughOn(),
+                hdr = prefs.hdrEnabled
+            ) == null
         ) {
             // A load still waiting to start applies the new choice when its tracks arrive.
             if (loadJob?.isActive != true) applyDirectPlayTracks(player.currentTracks)
@@ -478,6 +464,9 @@ class PlaybackController(
 
     /** Rebuild the stream at the quality now in prefs; Plex fixes quality when a session starts. */
     fun changeQuality() = restartStream(newSession = true)
+
+    /** HDR on/off (prefs.hdrEnabled): rebuild the stream, so it direct plays again or Plex converts it to SDR. */
+    fun changeHdr() = restartStream(newSession = true)
 
     /** A failed direct play gets one retry through the transcoder; true when that took over the error. */
     fun recoverFromError(error: PlaybackException): Boolean {
@@ -600,6 +589,10 @@ class PlaybackController(
         videoOffsetUs = ms * 1000L
         currentMeta?.let { prefs.setAudioDelayMs(it.ratingKey, ms) }
     }
+
+    /** Where the current audio sync comes from, for the player panel. */
+    fun audioDelaySource(): String =
+        if (currentMeta?.let { prefs.hasTitleAudioDelay(it.ratingKey) } == true) "this title" else "default from Settings"
 
     /** Settings changed outside the player (e.g. a reset): pick the effect values up again. */
     fun reloadPrefs() {

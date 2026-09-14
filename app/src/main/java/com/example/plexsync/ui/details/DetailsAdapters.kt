@@ -7,9 +7,10 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
-import coil.load
+import com.example.plexsync.loadPlexImage
 import com.example.plexsync.PlexEpisode
 import com.example.plexsync.PlexSeason
 import com.example.plexsync.PlexServer
@@ -121,7 +122,13 @@ class EpisodeAdapter(
             if (p != RecyclerView.NO_POSITION) onClick(episodes[p])
         }
         itemView.clickOnDpadCenter()
-        itemView.setOnFocusChangeListener { _, hasFocus ->
+        itemView.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus) {
+                // ✅ The first column grows to the right: growing both ways, its focus ring was cut off at the left.
+                val firstColumn = (v.layoutParams as? GridLayoutManager.LayoutParams)?.spanIndex == 0
+                v.pivotX = if (firstColumn) 0f else v.width / 2f
+                v.pivotY = v.height / 2f
+            }
             val p = bindingAdapterPosition
             if (hasFocus && p != RecyclerView.NO_POSITION) onFocused(episodes[p])
         }
@@ -136,12 +143,11 @@ class EpisodeAdapter(
         ).joinToString(" · ")
         holder.title.text = e.title
 
-        val srv = server()
-        val url = srv?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, e.thumb, 400, 225) }
-        if (url != null) holder.still.load(url) { crossfade(true) } else {
-            holder.still.dispose()
-            holder.still.setImageDrawable(null)
-        }
+        // Rounded in the bitmap too: clipToOutline alone left square corners on a SHIELD.
+        holder.still.loadPlexImage(
+            server(), e.thumb, 400, 225,
+            cornerRadiusPx = holder.itemView.resources.getDimension(R.dimen.card_radius)
+        )
 
         val pct = e.progress
         holder.progress.visibility = if (pct != null) View.VISIBLE else View.GONE

@@ -27,6 +27,8 @@ import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.CardSizes
+import com.example.plexsync.ui.common.tuneForCardGrid
 import com.example.plexsync.ui.common.playPartlyWatched
 import com.example.plexsync.ui.home.HubRow
 import com.example.plexsync.ui.home.HubRowAdapter
@@ -92,6 +94,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
     private var countText = ""
     private var focusFirstAfterLoad = false
 
+    /** This library's card size: its own choice, else the one from Settings (CardSizes index). */
+    private val cardSize: Int get() = browseHost.prefs.libraryCardSize(sectionKey) ?: browseHost.prefs.cardSize
+
     /** Rows above the grid (header + hub rows); grid positions are offset by this in the list. */
     private val rowsAboveGrid: Int get() = header.itemCount + hubs.itemCount
 
@@ -104,11 +109,16 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         status = view.findViewById(R.id.libraryStatus)
 
         header = HeaderAdapter()
-        hubs = HubRowAdapter(server = { browseHost.server }, onItemClick = ::onHubItemClick)
+        hubs = HubRowAdapter(
+            server = { browseHost.server },
+            onItemClick = ::onHubItemClick,
+            scale = { CardSizes.scale(cardSize) }
+        )
         grid = MediaPagingAdapter(
             server = { browseHost.server },
             onClick = { item, _ -> browseHost.openDetails(item) },
-            onFocused = {}
+            onFocused = {},
+            scale = { CardSizes.scale(cardSize) }
         )
 
         layoutManager = TvGridLayoutManager(requireContext(), 5, gridStart = { rowsAboveGrid }).apply {
@@ -120,11 +130,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         list.layoutManager = layoutManager
         list.adapter = ConcatAdapter(header, hubs, grid)
         list.itemAnimator = null
-        list.doOnLayout {
-            val card = resources.getDimensionPixelSize(R.dimen.card_poster_width) +
-                    resources.getDimensionPixelSize(R.dimen.item_gap)
-            layoutManager.spanCount = ((it.width - it.paddingStart - it.paddingEnd) / card).coerceAtLeast(2)
-        }
+        list.tuneForCardGrid()
+        list.doOnLayout { layoutManager.spanCount = columnsFor(cardSize) }
 
         observeLoadState()
         buildAlphaStrip()
@@ -278,6 +285,32 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         }
     }
 
+    // ------------------- card size -------------------
+
+    private fun columnsFor(size: Int): Int = CardSizes.columns(resources, list.width - list.paddingStart - list.paddingEnd, size)
+
+    private fun onSizeClick() {
+        val prefs = browseHost.prefs
+        val own = prefs.libraryCardSize(sectionKey)
+        val perRow = { size: Int -> "${columnsFor(size)} per row" }
+        val options = listOf(PanelOption("Default · ${CardSizes.label(prefs.cardSize)}", "From Settings · " + perRow(prefs.cardSize), checked = own == null)) +
+                CardSizes.LABELS.mapIndexed { i, label -> PanelOption(label, perRow(i), checked = own == i) }
+        browseHost.showOptions("Card size", options) { i ->
+            val pick = if (i == 0) null else i - 1
+            if (pick == own) return@showOptions
+            prefs.setLibraryCardSize(sectionKey, pick)
+            applyCardSize()
+        }
+    }
+
+    /** Re-lay the grid and rows at the new size; the header (and the focused chip) stays bound. */
+    private fun applyCardSize() {
+        header.refresh()
+        layoutManager.spanCount = columnsFor(cardSize)
+        grid.notifyItemRangeChanged(0, grid.itemCount)
+        hubs.notifyItemRangeChanged(0, hubs.itemCount)
+    }
+
     private fun applyQuery(newQuery: LibraryQuery) {
         if (newQuery == query) return
         query = newQuery
@@ -373,12 +406,14 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
             val chipSort: TextView = itemView.findViewById(R.id.chipSort)
             val chipWatched: TextView = itemView.findViewById(R.id.chipWatched)
             val chipGenre: TextView = itemView.findViewById(R.id.chipGenre)
+            val chipSize: TextView = itemView.findViewById(R.id.chipSize)
 
             init {
                 chipSort.setOnClickListener { onSortClick() }
                 chipWatched.setOnClickListener { onWatchedClick() }
                 chipGenre.setOnClickListener { onGenreClick() }
-                for (chip in listOf(chipSort, chipWatched, chipGenre)) chip.clickOnDpadCenter()
+                chipSize.setOnClickListener { onSizeClick() }
+                for (chip in listOf(chipSort, chipWatched, chipGenre, chipSize)) chip.clickOnDpadCenter()
             }
         }
 
@@ -416,6 +451,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
             h.chipGenre.text = genres?.firstOrNull { it.id == query.genreId }?.title
                 ?: if (query.genreId == null) "All genres" else "Genre"
             h.chipGenre.isActivated = query.genreId != null
+            h.chipSize.text = "Size: ${CardSizes.label(cardSize)}"
+            h.chipSize.isActivated = browseHost.prefs.libraryCardSize(sectionKey) != null
         }
     }
 }

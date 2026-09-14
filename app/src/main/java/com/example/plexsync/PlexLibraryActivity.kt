@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.playback.AudioEffects
@@ -541,6 +542,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun updateTimeLeft(positionMs: Long) {
+        updateRoomTimeline()
         updateStreamInfo()
         val duration = player.duration.takeIf { it > 0 } ?: nowPlaying.meta?.durationMs ?: 0L
         playerView.findViewById<TextView?>(R.id.player_time_left)?.text =
@@ -557,23 +559,44 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val subs = meta.streams.filter { it.streamType == PlexStream.SUBTITLE }
         val currentAudio = audio.firstOrNull { it.id == playback.audioStreamId }
         val currentSub = subs.firstOrNull { it.id == playback.subtitleChoice.streamId }
-        showOptions(
-            "Playback settings",
-            listOf(
-                PanelOption("Quality", Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()),
-                PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default"),
-                PanelOption("Subtitles", currentSub?.label ?: "Off"),
-                PanelOption("Audio effects", playback.audioEffectsSummary())
-            )
-        ) { i ->
-            when (i) {
-                0 -> showQualityOptions(meta, advanced = false)
-                1 -> showAudioOptions(meta, audio)
-                2 -> showSubtitleOptions(meta, subs)
-                else -> showAudioEffects()
+        val rows = buildList<Pair<PanelOption, () -> Unit>> {
+            add(PanelOption("Quality", Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()) to { showQualityOptions(meta, advanced = false) })
+            // Only for an HDR title.
+            meta.hdrFormat?.let { format ->
+                val state = if (prefs.hdrEnabled) "On · $format" else "Off · played as SDR"
+                add(PanelOption("HDR", listOfNotNull(state, "this TV doesn't report HDR".takeUnless { displaySupportsHdr() }).joinToString(" · ")) to { showHdrOptions(meta, format) })
             }
+            add(PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default") to { showAudioOptions(meta, audio) })
+            add(PanelOption("Subtitles", currentSub?.label ?: "Off") to { showSubtitleOptions(meta, subs) })
+            add(PanelOption("Audio effects", playback.audioEffectsSummary()) to { showAudioEffects() })
+        }
+        showOptions("Playback settings", rows.map { it.first }) { i -> rows.getOrNull(i)?.second?.invoke() }
+    }
+
+    /** HDR on or off for HDR titles (remembered); a change restarts the stream like a quality change. */
+    private fun showHdrOptions(meta: PlexPlaybackMeta, format: String) {
+        val options = listOf(
+            PanelOption("On", "$format as in the file · direct play when possible", checked = prefs.hdrEnabled),
+            PanelOption("Off", "SDR · Plex converts the picture (uses the server's HDR tone mapping)", checked = !prefs.hdrEnabled)
+        )
+        showOptions("HDR", options) { i ->
+            val on = i == 0
+            if (on == prefs.hdrEnabled) return@showOptions
+            // Remembered for every HDR title played after this.
+            prefs.hdrEnabled = on
+            if (playingServer == null || nowPlaying.ratingKey != meta.ratingKey) return@showOptions
+            if (session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.changeHdr()
+            showMessage(if (on) "HDR on" else "HDR off: playing as SDR")
         }
     }
+
+    @Suppress("DEPRECATION") // defaultDisplay: fine for reading the HDR capabilities of the one TV screen
+    private fun displaySupportsHdr(): Boolean =
+        windowManager.defaultDisplay?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
 
     // ------------------- audio effects (on the device, never sent to Plex) -------------------
 
@@ -583,7 +606,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         showOptions(
             "Audio effects",
             listOf(
-                PanelOption("Audio sync", AudioEffects.delayLabel(playback.audioDelayMs) + " · remembered for this title"),
+                PanelOption("Audio sync", AudioEffects.delayLabel(playback.audioDelayMs) + " · " + playback.audioDelaySource()),
                 PanelOption("Volume boost", listOfNotNull(AudioEffects.volumeLabel(prefs.volumeBoostDb), passthroughNote).joinToString(" · ")),
                 PanelOption("Vocal boost", listOfNotNull(AudioEffects.VOCAL_LABELS[prefs.vocalBoost.coerceIn(0, 3)], passthroughNote).joinToString(" · ")),
                 PanelOption("Stereo downmix", listOfNotNull(if (prefs.stereoDownmix) "On" else "Off", channels?.let { "audio is $it ch" }).joinToString(" · "))
@@ -603,6 +626,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val current = playback.audioDelayMs
         val options = steps.map { ms ->
             val note = when {
+                ms == prefs.defaultAudioDelayMs -> "Default from Settings"
                 ms > 0 -> "Sound later"
                 ms < 0 -> "Sound earlier"
                 else -> "As in the file"
@@ -773,6 +797,60 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun refreshRoomPanel() {
         if (::roomPanel.isInitialized && roomPanel.isVisible) roomPanel.render(roomSnapshot())
+        updateRoomTimeline(markers = true)
+    }
+
+    private var roomMarkerTimes: LongArray? = null
+    private var roomMarkerHosts: BooleanArray? = null
+
+    /**
+     * Settings > Show the room on the timeline: in a room, the other devices' positions as markers on the
+     * timeline (host and clients in different colours) and a line above it with each one's time and how far
+     * it is from you. [markers] also re-sends the markers, which rebuilds the time bar: only on roster changes.
+     */
+    private fun updateRoomTimeline(markers: Boolean = false) {
+        if (!::playback.isInitialized) return
+        val line = playerView.findViewById<TextView?>(R.id.player_room_peers)
+        val others = if (prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible) {
+            session.peers.values.filter { it.id != session.selfId }
+        } else {
+            emptyList()
+        }
+
+        if (markers) {
+            val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+            val onBar = others.filter { it.posMs in 0L..duration }
+            val times = onBar.map { it.posMs }.toLongArray().takeIf { it.isNotEmpty() }
+            val hosts = onBar.map { it.role == "host" }.toBooleanArray().takeIf { it.isNotEmpty() }
+            if (!times.contentEquals(roomMarkerTimes) || !hosts.contentEquals(roomMarkerHosts)) {
+                roomMarkerTimes = times
+                roomMarkerHosts = hosts
+                playerView.setExtraAdGroupMarkers(times, hosts)
+            }
+        }
+
+        if (line == null) return
+        if (others.isEmpty()) {
+            line.visibility = View.GONE
+            return
+        }
+        val me = player.currentPosition
+        line.text = others.joinToString("    ·    ") { p ->
+            val icon = when {
+                p.playbackState == "buffering" -> "⏳"
+                p.playing -> "▶"
+                else -> "❚❚"
+            }
+            val who = if (p.role == "host") "${p.name} (host)" else p.name
+            val offSec = (p.posMs - me) / 1000L
+            val drift = when {
+                offSec > 0L -> "  +${offSec}s"
+                offSec < 0L -> "  −${-offSec}s"
+                else -> ""
+            }
+            "$icon $who ${formatClock(p.posMs)}$drift"
+        }
+        line.visibility = View.VISIBLE
     }
 
     private fun roomSnapshot(): RoomSnapshot {
@@ -932,8 +1010,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun popDetails() {
-        supportFragmentManager.popBackStack()
+        val fm = supportFragmentManager
         val back = detailsFocusStack.removeLastOrNull()?.get()
+        // ✅ Put focus back on the card first, then remove Details. Removing the focused Details view made
+        // Android focus the first focusable view on screen, which scrolled the screen underneath to the top
+        // of its section (recycling the card) before focus could be restored.
+        val top = fm.findFragmentById(R.id.content)
+        val under = fm.fragments.lastOrNull { it !== top && it.id == R.id.content && it.isHidden }
+        under?.view?.visibility = View.VISIBLE
+        if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) {
+            fm.popBackStackImmediate()
+            return
+        }
+        fm.popBackStack()
         content.post {
             if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) return@post
             focusContentSoon()
@@ -1025,6 +1114,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun settingsChanged() {
         playback.reloadPrefs()
+        updateRoomTimeline(markers = true)
         applySubtitleSize()
         if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
         updateKeepScreenOn()
@@ -1056,7 +1146,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 "${v.width}×${v.height}".takeIf { v.width > 0 && v.height > 0 },
                 v.codecs ?: v.sampleMimeType?.substringAfter('/'),
                 v.frameRate.takeIf { it > 0f }?.let { "%.3g fps".format(it) },
-                v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }
+                v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
+                // What actually reaches the screen, so HDR off can be checked.
+                when (v.colorInfo?.colorTransfer) {
+                    C.COLOR_TRANSFER_ST2084 -> "HDR10"
+                    C.COLOR_TRANSFER_HLG -> "HLG"
+                    null, Format.NO_VALUE -> null
+                    else -> "SDR"
+                }
             ).joinToString(" ")
         }
         val audio = player.audioFormat?.let { a ->
@@ -1627,6 +1724,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 // Moving past the top or bottom of the menu must not fall through to the screen behind it.
                 if (!navRail.contains(focus)) return false
+                if (focus != null && navRail.moveVertically(focus, down = keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) return true
                 val direction = if (keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN
                 return focus?.focusSearch(direction)?.let { !navRail.contains(it) } ?: true
             }

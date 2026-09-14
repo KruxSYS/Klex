@@ -24,11 +24,13 @@ import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.loadPlexImage
 import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.playPartlyWatched
+import com.example.plexsync.ui.common.tuneForCardGrid
 import com.example.plexsync.ui.common.SelectedFocusRecyclerView
 import com.example.plexsync.ui.common.TvGridLayoutManager
 import com.example.plexsync.ui.common.formatClock
@@ -158,6 +160,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         episodesList.layoutManager = episodeLayout
         episodesList.adapter = episodeAdapter
         episodesList.itemAnimator = null
+        episodesList.tuneForCardGrid()
         episodesList.doOnLayout {
             val card = (EPISODE_CARD_MIN_DP * resources.displayMetrics.density).toInt() +
                     resources.getDimensionPixelSize(R.dimen.item_gap)
@@ -371,9 +374,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
             m.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() }
         ).joinToString("  ·  ")
 
-        val server = browseHost.server
-        val url = server?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, m.art ?: m.thumb, 1280, 720) }
-        if (url != null) backdrop.load(url) { crossfade(true) }
+        backdrop.loadPlexImage(browseHost.server, m.art ?: m.thumb, 1280, 720)
 
         val client = browseHost.isRoomClient
         note.visibility = if (client && !headerCollapsed) View.VISIBLE else View.GONE

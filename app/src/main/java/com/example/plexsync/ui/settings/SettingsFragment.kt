@@ -3,6 +3,10 @@ package com.example.plexsync.ui.settings
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
+import android.text.format.Formatter
+import androidx.lifecycle.lifecycleScope
+import com.example.plexsync.AppCache
+import kotlinx.coroutines.launch
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,10 +19,12 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.plexsync.R
 import com.example.plexsync.ResumeMode
+import com.example.plexsync.playback.AudioEffects
 import com.example.plexsync.playback.Qualities
 import com.example.plexsync.playback.SubtitleSizes
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.OptionsAdapter
 import java.util.Locale
 
@@ -28,13 +34,20 @@ class SettingsFragment : Fragment() {
     private lateinit var adapter: OptionsAdapter
 
     private enum class Id {
+        CARD_SIZE,
         SKIP_BACK, SKIP_FORWARD, CONTROLS_HIDE, SCREENSAVER,
         DEFAULT_QUALITY, DIRECT_PLAY, RESUME, AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS,
         AUDIO_LANGUAGE, SUBTITLES_ON, SUBTITLE_LANGUAGE, SUBTITLE_SIZE, PASSTHROUGH,
-        ROOM_NAME, ROOM_CHAT,
+        AUDIO_SYNC, VOLUME_BOOST, VOCAL_BOOST,
+        ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
+        PLAYBACK_BUFFER,
+        IMAGE_CACHE_SIZE, CLEAR_CACHE,
         SERVER, SIGN_OUT,
         STREAM_INFO, RESET, ABOUT
     }
+
+    /** Space the cache folder uses, worked out in the background ("…" until then). */
+    private var cacheSizeText = "…"
 
     /** The rows as shown; a section header has no id. */
     private var rows: List<Pair<Id?, PanelOption>> = emptyList()
@@ -49,6 +62,15 @@ class SettingsFragment : Fragment() {
         list.adapter = adapter
         list.itemAnimator = null
         render()
+        refreshCacheSize()
+    }
+
+    private fun refreshCacheSize() {
+        val context = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            cacheSizeText = Formatter.formatShortFileSize(context, AppCache.sizeBytes(context))
+            render()
+        }
     }
 
     private fun render() {
@@ -56,6 +78,9 @@ class SettingsFragment : Fragment() {
         val list = mutableListOf<Pair<Id?, PanelOption>>()
         fun header(title: String) = list.add(null to PanelOption(title, header = true))
         fun row(id: Id, label: String, sub: String? = null, checked: Boolean = false) = list.add(id to PanelOption(label, sub, checked))
+
+        header("Browsing")
+        row(Id.CARD_SIZE, "Card size", CardSizes.label(p.cardSize) + " · smaller fits more per row; a library can pick its own next to Genre")
 
         header("Remote & player")
         row(Id.SKIP_BACK, "Skip back", "${p.skipBackSec} seconds · LEFT while playing, ⏪ and the rewind key")
@@ -70,6 +95,11 @@ class SettingsFragment : Fragment() {
         row(Id.AUTO_NEXT, "Play next episode automatically", "When an episode ends (host or on your own)", p.autoPlayNext)
         row(Id.SKIP_INTRO, "Skip intros automatically", "When Plex has intro markers", p.autoSkipIntro)
         row(Id.SKIP_CREDITS, "Skip credits automatically", "Rolls on to the next episode when enabled above", p.autoSkipCredits)
+        row(
+            Id.PLAYBACK_BUFFER, "Playback buffer",
+            (if (p.largePlaybackBuffer) "Large · up to 60 s ahead, keeps 15 s for skipping back" else "Standard · up to 20 s ahead") +
+                    " · applies from the next video"
+        )
 
         header("Audio & subtitles")
         row(Id.AUDIO_LANGUAGE, "Preferred audio language", (p.audioLanguage?.let(::languageLabel) ?: "Any") + " · also remembered when you pick audio")
@@ -82,9 +112,22 @@ class SettingsFragment : Fragment() {
             p.audioPassthrough
         )
 
+        row(Id.AUDIO_SYNC, "Audio sync", AudioEffects.delayLabel(p.defaultAudioDelayMs) + " · default for every title; one set in the player wins")
+        row(Id.VOLUME_BOOST, "Volume boost", AudioEffects.volumeLabel(p.volumeBoostDb) + " · also changeable while playing")
+        row(Id.VOCAL_BOOST, "Vocal boost", AudioEffects.VOCAL_LABELS[p.vocalBoost.coerceIn(0, 3)] + " · also changeable while playing")
+
         header("Watch party")
         row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
+        row(
+            Id.ROOM_TIMELINE, "Show the room on the timeline",
+            "With the controls up: everyone's position as markers (host white, others teal) and their times",
+            p.showRoomTimeline
+        )
         row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
+
+        header("Storage")
+        row(Id.IMAGE_CACHE_SIZE, "Image cache size", "${p.imageCacheMb} MB · for artwork saved on this device; applies the next time the app opens")
+        row(Id.CLEAR_CACHE, "Clear cache", "Saved artwork and temporary files · $cacheSizeText")
 
         header("Account")
         row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
@@ -104,6 +147,7 @@ class SettingsFragment : Fragment() {
         val id = rows.getOrNull(index)?.first ?: return
         val p = browseHost.prefs
         when (id) {
+            Id.CARD_SIZE -> return pick("Card size", CardSizes.LABELS, p.cardSize) { p.cardSize = it }
             Id.SKIP_BACK -> return pickSeconds("Skip back", SKIP_BACK_STEPS, p.skipBackSec) { p.skipBackSec = it }
             Id.SKIP_FORWARD -> return pickSeconds("Skip forward", SKIP_FORWARD_STEPS, p.skipForwardSec) { p.skipForwardSec = it }
             Id.CONTROLS_HIDE -> return pickSeconds("Controls hide after", CONTROLS_HIDE_STEPS, p.controlsHideSec) { p.controlsHideSec = it }
@@ -126,8 +170,51 @@ class SettingsFragment : Fragment() {
             Id.SUBTITLE_LANGUAGE -> return pickLanguage("Preferred subtitle language", p.subtitleLanguage) { p.subtitleLanguage = it }
             Id.SUBTITLE_SIZE -> return pick("Subtitle size", SubtitleSizes.LABELS, p.subtitleSize) { p.subtitleSize = it }
             Id.PASSTHROUGH -> p.audioPassthrough = !p.audioPassthrough
+            Id.AUDIO_SYNC -> return pick(
+                "Audio sync (default)",
+                AudioEffects.DELAY_STEPS_MS.map(AudioEffects::delayLabel),
+                AudioEffects.DELAY_STEPS_MS.indexOf(p.defaultAudioDelayMs),
+                AudioEffects.DELAY_STEPS_MS.map { ms -> if (ms > 0) "Sound later" else if (ms < 0) "Sound earlier" else "As in the file" }
+            ) { p.defaultAudioDelayMs = AudioEffects.DELAY_STEPS_MS[it] }
+            Id.VOLUME_BOOST -> return pick(
+                "Volume boost",
+                AudioEffects.VOLUME_STEPS_DB.map(AudioEffects::volumeLabel),
+                AudioEffects.VOLUME_STEPS_DB.indexOf(p.volumeBoostDb)
+            ) { p.volumeBoostDb = AudioEffects.VOLUME_STEPS_DB[it] }
+            Id.VOCAL_BOOST -> return pick("Vocal boost", AudioEffects.VOCAL_LABELS, p.vocalBoost, AudioEffects.VOCAL_NOTES) { p.vocalBoost = it }
 
+            Id.PLAYBACK_BUFFER -> return pick(
+                "Playback buffer",
+                listOf("Standard", "Large"),
+                if (p.largePlaybackBuffer) 1 else 0,
+                listOf("Up to 20 s ahead · lightest on memory", "Up to 60 s ahead and 15 s back · for 4K over Wi-Fi; limited by this device's memory")
+            ) { p.largePlaybackBuffer = it == 1 }
+            Id.IMAGE_CACHE_SIZE -> return pick(
+                "Image cache size",
+                IMAGE_CACHE_STEPS_MB.map { if (it >= 1000) "${it / 1000} GB" else "$it MB" },
+                IMAGE_CACHE_STEPS_MB.indexOf(p.imageCacheMb),
+                listOf("A few thousand posters", "Recommended", "Room for more backdrops", "Needs plenty of free space")
+            ) { p.imageCacheMb = IMAGE_CACHE_STEPS_MB[it] }
+            Id.CLEAR_CACHE -> {
+                browseHost.showOptions(
+                    "Clear cache?",
+                    listOf(
+                        PanelOption("Clear", "Frees $cacheSizeText. Artwork downloads again as you browse. Keeps sign-in and settings"),
+                        PanelOption("Cancel")
+                    )
+                ) { i ->
+                    if (i != 0 || view == null) return@showOptions
+                    val context = requireContext().applicationContext
+                    viewLifecycleOwner.lifecycleScope.launch {
+                        AppCache.clear(context)
+                        browseHost.showMessage("Cache cleared")
+                        if (view != null) refreshCacheSize()
+                    }
+                }
+                return
+            }
             Id.ROOM_NAME -> return editRoomName()
+            Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat
 
             Id.SERVER -> {
@@ -245,6 +332,7 @@ class SettingsFragment : Fragment() {
         val SKIP_BACK_STEPS = listOf(5, 10, 15, 30, 60)
         val SKIP_FORWARD_STEPS = listOf(10, 15, 30, 60, 90, 120)
         val CONTROLS_HIDE_STEPS = listOf(3, 5, 8, 15)
+        val IMAGE_CACHE_STEPS_MB = listOf(100, 250, 500, 1000)
 
         val RESUME_MODES = listOf(
             Triple(ResumeMode.DEFAULT, "Resume, ask on episodes", "Continue Watching resumes; picking a partly watched episode asks"),

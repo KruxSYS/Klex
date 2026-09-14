@@ -180,6 +180,19 @@ data class PlexPlaybackMeta(
     val sourceHeight: Int? = null,
     val sourceBitrateKbps: Int? = null,
     val doviProfile: Int? = null,          // Dolby Vision profile of the video stream, if any
+    val videoColorTrc: String? = null,     // transfer: "smpte2084" (HDR10 / PQ), "arib-std-b67" (HLG), "bt709", ...
+    val videoBitDepth: Int? = null,
     val markers: List<PlexMarker> = emptyList(),
     val streams: List<PlexStream> = emptyList()
-)
+) {
+    /** The kind of HDR the video has, or null for SDR. */
+    val hdrFormat: String?
+        get() = when {
+            doviProfile != null -> "Dolby Vision"
+            videoColorTrc.equals("smpte2084", ignoreCase = true) -> "HDR10"
+            videoColorTrc.equals("arib-std-b67", ignoreCase = true) -> "HLG"
+            else -> null
+        }
+
+    val isHdr: Boolean get() = hdrFormat != null
+}

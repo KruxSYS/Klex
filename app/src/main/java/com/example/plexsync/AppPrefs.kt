@@ -2,6 +2,7 @@ package com.example.plexsync
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.plexsync.ui.common.CardSizes
 
 /** Viewer preferences, in the same "plex" SharedPreferences as the sign-in token. */
 class AppPrefs(context: Context) {
@@ -58,6 +59,34 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_SKIP_FORWARD, 30)
         set(value) = sp.edit { putInt(KEY_SKIP_FORWARD, value) }
 
+    /** Settings > Card size: index into ui.common.CardSizes, for every screen and library without its own. */
+    var cardSize: Int
+        get() = sp.getInt(KEY_CARD_SIZE, CardSizes.DEFAULT)
+        set(value) = sp.edit { putInt(KEY_CARD_SIZE, value) }
+
+    /** A library's own card size (its Size chip), or null to follow Settings. */
+    fun libraryCardSize(sectionKey: String): Int? =
+        if (sp.contains(KEY_CARD_SIZE_PREFIX + sectionKey)) sp.getInt(KEY_CARD_SIZE_PREFIX + sectionKey, CardSizes.DEFAULT) else null
+
+    fun setLibraryCardSize(sectionKey: String, index: Int?) = sp.edit {
+        if (index == null) remove(KEY_CARD_SIZE_PREFIX + sectionKey) else putInt(KEY_CARD_SIZE_PREFIX + sectionKey, index)
+    }
+
+    /** Player > HDR: off plays HDR titles as SDR (no direct play; Plex converts them). */
+    var hdrEnabled: Boolean
+        get() = sp.getBoolean(KEY_HDR, true)
+        set(value) = sp.edit { putBoolean(KEY_HDR, value) }
+
+    /** Settings > Image cache size, in MB; the image loader reads it when the app starts. */
+    var imageCacheMb: Int
+        get() = sp.getInt(KEY_IMAGE_CACHE_MB, 250)
+        set(value) = sp.edit { putInt(KEY_IMAGE_CACHE_MB, value) }
+
+    /** Settings > Playback buffer: Large buffers up to 60 s ahead and keeps 15 s back (PlaybackBufferControl). */
+    var largePlaybackBuffer: Boolean
+        get() = sp.getBoolean(KEY_LARGE_BUFFER, false)
+        set(value) = sp.edit { putBoolean(KEY_LARGE_BUFFER, value) }
+
     /** Seconds the player controls stay up without a key press. */
     var controlsHideSec: Int
         get() = sp.getInt(KEY_CONTROLS_HIDE, 5)
@@ -88,6 +117,11 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_ROOM_NAME, null)
         set(value) = sp.edit { if (value.isNullOrBlank()) remove(KEY_ROOM_NAME) else putString(KEY_ROOM_NAME, value) }
 
+    /** In a room, show the other devices' positions on the player's timeline (markers and a line of times). */
+    var showRoomTimeline: Boolean
+        get() = sp.getBoolean(KEY_ROOM_TIMELINE, true)
+        set(value) = sp.edit { putBoolean(KEY_ROOM_TIMELINE, value) }
+
     /** Show room chat as messages over the video. */
     var showRoomChat: Boolean
         get() = sp.getBoolean(KEY_ROOM_CHAT, true)
@@ -113,11 +147,20 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_STEREO, false)
         set(value) = sp.edit { putBoolean(KEY_STEREO, value) }
 
-    /** Audio sync remembered for one title (ms, positive = sound later); 0 when never set. */
-    fun audioDelayMs(ratingKey: String): Int = sp.getInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, 0)
+    /** Settings > Audio sync: the default for every title without its own value (ms, positive = sound later). */
+    var defaultAudioDelayMs: Int
+        get() = sp.getInt(KEY_AUDIO_DELAY_DEFAULT, 0)
+        set(value) = sp.edit { putInt(KEY_AUDIO_DELAY_DEFAULT, value) }
 
-    fun setAudioDelayMs(ratingKey: String, ms: Int) = sp.edit {
-        if (ms == 0) remove(KEY_AUDIO_DELAY_PREFIX + ratingKey) else putInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, ms)
+    /** Audio sync for one title: its own value if one was picked in the player, else the default. */
+    fun audioDelayMs(ratingKey: String): Int = sp.getInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, defaultAudioDelayMs)
+
+    fun hasTitleAudioDelay(ratingKey: String): Boolean = sp.contains(KEY_AUDIO_DELAY_PREFIX + ratingKey)
+
+    /** Picking the default for a title forgets the title's own value, so later changes to the default reach it. */
+    fun setAudioDelayMs(ratingKey: String, ms: Int) {
+        val default = defaultAudioDelayMs
+        sp.edit { if (ms == default) remove(KEY_AUDIO_DELAY_PREFIX + ratingKey) else putInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, ms) }
     }
 
     /** clientIdentifier of the server to open at start. */
@@ -130,7 +173,7 @@ class AppPrefs(context: Context) {
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
         VIEWER_KEYS.forEach(::remove)
-        sp.all.keys.filter { it.startsWith(KEY_AUDIO_DELAY_PREFIX) }.forEach(::remove)
+        sp.all.keys.filter { it.startsWith(KEY_AUDIO_DELAY_PREFIX) || it.startsWith(KEY_CARD_SIZE_PREFIX) }.forEach(::remove)
     }
 
     private companion object {
@@ -149,6 +192,13 @@ class AppPrefs(context: Context) {
         const val KEY_VOCAL_BOOST = "vocalBoost"
         const val KEY_STEREO = "stereoDownmix"
         const val KEY_AUDIO_DELAY_PREFIX = "audioDelay_"
+        const val KEY_AUDIO_DELAY_DEFAULT = "defaultAudioDelayMs"
+        const val KEY_HDR = "hdrEnabled"
+        const val KEY_ROOM_TIMELINE = "showRoomTimeline"
+        const val KEY_IMAGE_CACHE_MB = "imageCacheMb"
+        const val KEY_LARGE_BUFFER = "largePlaybackBuffer"
+        const val KEY_CARD_SIZE = "cardSize"
+        const val KEY_CARD_SIZE_PREFIX = "cardSize_"
         const val KEY_CONTROLS_HIDE = "controlsHideSec"
         const val KEY_SCREENSAVER = "allowScreensaver"
         const val KEY_DIRECT_PLAY = "allowDirectPlay"
@@ -162,7 +212,8 @@ class AppPrefs(context: Context) {
             KEY_AUTO_NEXT, KEY_SKIP_INTRO, KEY_SKIP_CREDITS, KEY_SUBS_ON, KEY_SUBS_LANG, KEY_AUDIO_LANG, KEY_QUALITY,
             KEY_PASSTHROUGH, KEY_SKIP_BACK, KEY_SKIP_FORWARD, KEY_VOLUME_BOOST, KEY_VOCAL_BOOST, KEY_STEREO,
             KEY_CONTROLS_HIDE, KEY_SCREENSAVER, KEY_DIRECT_PLAY, KEY_RESUME_MODE, KEY_SUBTITLE_SIZE,
-            KEY_ROOM_NAME, KEY_ROOM_CHAT, KEY_STREAM_INFO
+            KEY_ROOM_NAME, KEY_ROOM_CHAT, KEY_STREAM_INFO, KEY_AUDIO_DELAY_DEFAULT, KEY_CARD_SIZE,
+            KEY_IMAGE_CACHE_MB, KEY_LARGE_BUFFER, KEY_HDR, KEY_ROOM_TIMELINE
         )
     }
 }

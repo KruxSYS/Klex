@@ -122,6 +122,27 @@ class NavRail(
         }
     }
 
+    /**
+     * UP / DOWN between the server row and the menu items; true when handled here. ✅ From the server row,
+     * Android's search could pick a card on the dimmed screen behind the menu as "below", which the
+     * activity then refused, so focus stayed stuck on the server row.
+     */
+    fun moveVertically(focus: View, down: Boolean): Boolean {
+        if (focus === serverRow) {
+            if (!down) return true
+            val first = list.findViewHolderForAdapterPosition(0)?.itemView
+            if (first != null && first.isShown && first.requestFocus()) return true
+            list.scrollToPosition(0)
+            list.post { (list.findViewHolderForAdapterPosition(0)?.itemView ?: list).requestFocus() }
+            return true
+        }
+        val row = list.findContainingItemView(focus) ?: return false
+        val position = list.getChildAdapterPosition(row)
+        if (!down && position == 0) return serverRow.requestFocus()
+        if (down && position == items.lastIndex) return true
+        return false
+    }
+
     /** Called on every focus change: the menu closes once focus has moved somewhere else. */
     fun onFocusMoved(newFocus: View?) {
         // A null focus is transient (a row rebinding); only a real move elsewhere closes the menu.
