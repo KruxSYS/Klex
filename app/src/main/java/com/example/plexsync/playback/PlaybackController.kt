@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
@@ -31,6 +32,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.common.MimeTypes
+import com.example.plexsync.DeviceProfile
+import com.example.plexsync.NetworkClass
 import com.example.plexsync.AppPrefs
 import com.example.plexsync.PlexApi
 import com.example.plexsync.PlexPlayback
@@ -187,12 +190,26 @@ class PlaybackController(
             }
         }
 
-        return ExoPlayer.Builder(context, renderers)
+        val builder = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
-            .build()
+
+        // ✅ Phone manners, touch only. A TV is the only thing making noise in the room and has no
+        // headphone socket to yank, and turning these on there would change long-settled behaviour.
+        if (DeviceProfile.isTouch(context)) {
+            builder.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                /* handleAudioFocus = */ true
+            )
+            // Unplugging headphones pauses instead of playing out loud.
+            builder.setHandleAudioBecomingNoisy(true)
+        }
+        return builder.build()
     }
 
     // ------------------- media -------------------
@@ -255,8 +272,21 @@ class PlaybackController(
         return buildStreamUri(server, meta)
     }
 
+    /**
+     * The quality actually used: the chosen one, held under the mobile cap while on metered data.
+     * ✅ Original/Auto would otherwise direct play the source file over cellular.
+     */
+    fun effectiveQuality(): QualityOption {
+        val chosen = Qualities.byId(prefs.qualityId)
+        if (!prefs.limitOnMobile || !NetworkClass.isMetered(appContext)) return chosen
+        return Qualities.capped(chosen, Qualities.byId(prefs.mobileQualityId))
+    }
+
+    /** True when [effectiveQuality] is being held down by the mobile cap rather than freely chosen. */
+    fun cappedByMobile(): Boolean = effectiveQuality().id != prefs.qualityId
+
     private fun buildStreamUri(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
-        val quality = Qualities.byId(prefs.qualityId)
+        val quality = effectiveQuality()
         val canTryDirect = Qualities.allowsDirectPlay(quality)
         directPlayBlocker = when {
             !canTryDirect -> null

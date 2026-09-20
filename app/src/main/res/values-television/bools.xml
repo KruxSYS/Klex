@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A D-pad has nothing but focus to work with. See values/bools.xml. -->
+    <bool name="focus_in_touch_mode">true</bool>
+</resources>

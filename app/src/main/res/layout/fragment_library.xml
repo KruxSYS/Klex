@@ -39,9 +39,9 @@
     <!-- A–Z strip: 27 equal-weight letters, so it always fits the screen height -->
     <LinearLayout
         android:id="@+id/alphaStrip"
-        android:layout_width="34dp"
+        android:layout_width="@dimen/alpha_strip_width"
         android:layout_height="match_parent"
-        android:layout_marginEnd="20dp"
+        android:layout_marginEnd="@dimen/alpha_strip_margin_end"
         android:orientation="vertical"
         android:paddingTop="@dimen/screen_padding_v"
         android:paddingBottom="@dimen/screen_padding_v" />

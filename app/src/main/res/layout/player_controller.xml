@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Player controls on TOUCH. The TV version is layout-television/player_controller.xml; both use the
+  same ids, so PlexLibraryActivity wires them identically and every lookup there is null-safe.
+
+  Shape is the difference: a phone puts the transport under the thumb in the middle of the screen and
+  the scrub bar along the bottom, instead of the TV's single focus chain across one row. There are no
+  nextFocus* chains here - nothing takes focus in touch mode.
+
+  ✅ Never give a custom view an exo_* id: PlayerControlView looks those up and casts them.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@id/exo_controller"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@android:color/transparent">
+
+    <!-- What's playing. Padded for the status bar by the activity's inset listener. -->
+    <LinearLayout
+        android:id="@+id/controller_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="@drawable/scrim_top"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="28dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/player_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+            <TextView
+                android:id="@+id/player_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+
+            <!-- Settings > Show stream info -->
+            <TextView
+                android:id="@+id/player_stream_info"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Caption"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/player_clock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+    </LinearLayout>
+
+    <!-- Transport, centred where a thumb can reach it. -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageButton
+            android:id="@id/exo_rew"
+            style="@style/Widget.Plex.PlayerButton"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="Skip back"
+            android:src="@drawable/ic_replay" />
+
+        <ImageButton
+            android:id="@id/exo_play_pause"
+            style="@style/Widget.Plex.PlayerButton"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:layout_marginHorizontal="28dp"
+            android:contentDescription="Play or pause" />
+
+        <ImageButton
+            android:id="@id/exo_ffwd"
+            style="@style/Widget.Plex.PlayerButton"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:contentDescription="Skip forward"
+            android:src="@drawable/ic_forward" />
+    </LinearLayout>
+
+    <!-- Scrub bar and actions. Padded for the gesture bar by the activity's inset listener. -->
+    <LinearLayout
+        android:id="@+id/controller_panel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/scrim_bottom"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="40dp"
+        android:paddingBottom="8dp">
+
+        <!-- In a room: the other devices and their times (Settings > Show the room on the timeline) -->
+        <TextView
+            android:id="@+id/player_room_peers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:ellipsize="end"
+            android:lineSpacingExtra="2dp"
+            android:maxLines="5"
+            android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@id/exo_position"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="52dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <androidx.media3.ui.DefaultTimeBar
+                android:id="@id/exo_progress"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                app:ad_marker_color="#FF4FD1C5"
+                app:ad_marker_width="6dp"
+                app:bar_height="4dp"
+                app:buffered_color="#66FFFFFF"
+                app:played_ad_marker_color="#FFFFFFFF"
+                app:played_color="@color/accent"
+                app:scrubber_color="@color/accent"
+                app:scrubber_dragged_size="22dp"
+                app:scrubber_enabled_size="16dp"
+                app:touch_target_height="36dp"
+                app:unplayed_color="#33FFFFFF" />
+
+            <TextView
+                android:id="@+id/player_time_left"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:minWidth="52dp"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <!-- Required by PlayerControlView; player_time_left replaces it visually. -->
+            <TextView
+                android:id="@id/exo_duration"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="end|center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/player_next"
+                style="@style/Widget.Plex.PlayerButton"
+                android:contentDescription="Next episode"
+                android:src="@drawable/ic_media_next" />
+
+            <ImageButton
+                android:id="@+id/player_tracks"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_marginStart="8dp"
+                android:contentDescription="Playback settings: quality, audio and subtitles"
+                android:src="@drawable/ic_settings" />
+
+            <ImageButton
+                android:id="@+id/player_room"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_marginStart="8dp"
+                android:contentDescription="Watch together"
+                android:src="@drawable/ic_people" />
+
+            <ImageButton
+                android:id="@+id/player_stop"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_marginStart="8dp"
+                android:contentDescription="Stop"
+                android:src="@drawable/ic_stop_24" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -42,6 +42,20 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit { putString(KEY_QUALITY, value) }
 
     /**
+     * Cap quality while on mobile data. ✅ Only ever true on a phone: off Wi-Fi, Original/Auto would
+     * try to direct play the source file over cellular. The cap is a ceiling, not a replacement - a
+     * lower choice is left alone (see Qualities.capped).
+     */
+    var limitOnMobile: Boolean
+        get() = sp.getBoolean(KEY_MOBILE_LIMIT, true)
+        set(value) = sp.edit { putBoolean(KEY_MOBILE_LIMIT, value) }
+
+    /** The ceiling used while [limitOnMobile] and the connection is metered. */
+    var mobileQualityId: String
+        get() = sp.getString(KEY_MOBILE_QUALITY, null) ?: "t_720"
+        set(value) = sp.edit { putString(KEY_MOBILE_QUALITY, value) }
+
+    /**
      * Send Dolby/DTS audio untouched over HDMI (for a receiver). Off by default: passthrough audio
      * can't be volume-controlled on the device, so it is decoded or converted by Plex instead.
      */
@@ -185,6 +199,8 @@ class AppPrefs(context: Context) {
         const val KEY_SUBS_LANG = "subtitleLanguage"
         const val KEY_AUDIO_LANG = "audioLanguage"
         const val KEY_QUALITY = "qualityId"
+        const val KEY_MOBILE_LIMIT = "limitOnMobile"
+        const val KEY_MOBILE_QUALITY = "mobileQualityId"
         const val KEY_PASSTHROUGH = "audioPassthrough"
         const val KEY_SKIP_BACK = "skipBackSec"
         const val KEY_SKIP_FORWARD = "skipForwardSec"

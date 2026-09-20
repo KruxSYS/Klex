@@ -6,12 +6,54 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <!-- Screens (fragments), full width: the menu slides in over them only when opened -->
-    <FrameLayout
-        android:id="@+id/content"
+    <!--
+      Browse column: an app bar (touch only) above the screens. ✅ The bar is a row of its own rather
+      than a button floating over the content, so it can't sit on top of the first row's title - and
+      on TV it's gone entirely, leaving the screens the whole display exactly as before.
+    -->
+    <LinearLayout
+        android:id="@+id/browseColumn"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipChildren="false" />
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:id="@+id/appBar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/app_bar_height"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/menuButton"
+                android:layout_width="@dimen/app_bar_height"
+                android:layout_height="@dimen/app_bar_height"
+                android:background="@drawable/btn_round"
+                android:clickable="true"
+                android:contentDescription="Menu"
+                android:focusable="true"
+                android:padding="14dp"
+                android:src="@drawable/ic_menu" />
+
+            <TextView
+                android:id="@+id/appBarTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="@dimen/app_bar_height"
+                android:layout_marginEnd="16dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Title" />
+        </FrameLayout>
+
+        <!-- Screens (fragments): the menu slides in over them only when opened -->
+        <FrameLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false" />
+    </LinearLayout>
 
     <!-- Dims the screen while the menu is open -->
     <View
@@ -44,7 +86,7 @@
             android:background="@drawable/list_row"
             android:clickable="true"
             android:focusable="true"
-            android:focusableInTouchMode="true"
+            android:focusableInTouchMode="@bool/focus_in_touch_mode"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -125,7 +167,7 @@
             android:descendantFocusability="beforeDescendants"
             android:focusable="true"
             android:focusableInTouchMode="true"
-            app:controller_layout_id="@layout/tv_controller"
+            app:controller_layout_id="@layout/player_controller"
             app:show_buffering="when_playing"
             app:use_controller="true" />
 
@@ -135,6 +177,16 @@
     </FrameLayout>
 
     <include layout="@layout/view_room_panel" />
+
+    <!-- Dismiss-on-tap backdrop for the option panel (touch); unreachable by D-pad, so inert on TV. -->
+    <View
+        android:id="@+id/panelScrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scrim"
+        android:elevation="23dp"
+        android:focusable="false"
+        android:visibility="gone" />
 
     <include layout="@layout/view_side_panel" />
 </FrameLayout>

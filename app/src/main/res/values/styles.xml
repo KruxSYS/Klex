@@ -1,39 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Text -->
+    <!-- Text. ✅ Declared once: only the sizes vary per device class, and those live in
+         values/dimens.xml, values-sw600dp/dimens.xml and values-television/dimens.xml. -->
     <style name="TextAppearance.Plex.Display" parent="">
-        <item name="android:textSize">34sp</item>
+        <item name="android:textSize">@dimen/text_display</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="TextAppearance.Plex.Title" parent="">
-        <item name="android:textSize">22sp</item>
+        <item name="android:textSize">@dimen/text_title</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="TextAppearance.Plex.Subtitle" parent="">
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">@dimen/text_subtitle</item>
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
     <style name="TextAppearance.Plex.Body" parent="">
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">@dimen/text_body</item>
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="android:lineSpacingExtra">3dp</item>
     </style>
 
     <style name="TextAppearance.Plex.Caption" parent="">
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">@dimen/text_caption</item>
         <item name="android:textColor">@color/text_muted</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
     <style name="TextAppearance.Plex.Overline" parent="">
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">@dimen/text_overline</item>
         <item name="android:textColor">@color/text_muted</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">0.1</item>
@@ -47,12 +48,12 @@
         <item name="android:paddingStart">24dp</item>
         <item name="android:paddingEnd">24dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">@dimen/text_button</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/btn_text</item>
         <item name="android:background">@drawable/btn_secondary</item>
         <item name="android:focusable">true</item>
-        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:focusableInTouchMode">@bool/focus_in_touch_mode</item>
         <item name="android:clickable">true</item>
         <item name="android:singleLine">true</item>
     </style>
@@ -66,24 +67,24 @@
         <item name="android:paddingStart">18dp</item>
         <item name="android:paddingEnd">18dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">@dimen/text_chip</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/chip_text</item>
         <item name="android:background">@drawable/chip</item>
         <item name="android:focusable">true</item>
-        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:focusableInTouchMode">@bool/focus_in_touch_mode</item>
         <item name="android:clickable">true</item>
         <item name="android:singleLine">true</item>
     </style>
 
     <!-- Transport bar icon buttons -->
     <style name="Widget.Plex.PlayerButton" parent="">
-        <item name="android:layout_width">56dp</item>
-        <item name="android:layout_height">56dp</item>
-        <item name="android:padding">14dp</item>
+        <item name="android:layout_width">@dimen/player_button_size</item>
+        <item name="android:layout_height">@dimen/player_button_size</item>
+        <item name="android:padding">@dimen/player_button_padding</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:background">@drawable/btn_round</item>
         <item name="android:focusable">true</item>
-        <item name="android:focusableInTouchMode">true</item>
+        <item name="android:focusableInTouchMode">@bool/focus_in_touch_mode</item>
     </style>
 </resources>

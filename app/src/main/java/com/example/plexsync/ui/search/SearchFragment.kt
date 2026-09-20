@@ -22,6 +22,7 @@ import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.CardAdapter
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
+import com.example.plexsync.ui.ResizeAwareScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Server-side search across movie and TV libraries, as you type. */
-class SearchFragment : Fragment() {
+class SearchFragment : Fragment(), ResizeAwareScreen {
 
     private lateinit var input: EditText
     private lateinit var results: RecyclerView
@@ -38,6 +39,7 @@ class SearchFragment : Fragment() {
     private lateinit var adapter: CardAdapter
     private var searchJob: Job? = null
     private var lastQuery = ""
+    private lateinit var layoutManager: GridLayoutManager
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_search, container, false)
@@ -47,14 +49,12 @@ class SearchFragment : Fragment() {
         results = view.findViewById(R.id.results)
         status = view.findViewById(R.id.searchStatus)
 
-        val lm = GridLayoutManager(requireContext(), 5)
-        results.layoutManager = lm
+        layoutManager = GridLayoutManager(requireContext(), 5)
+        results.layoutManager = layoutManager
         results.itemAnimator = null
         results.tuneForCardGrid()
         val size = browseHost.prefs.cardSize
-        results.doOnLayout {
-            lm.spanCount = CardSizes.columns(resources, it.width - it.paddingStart - it.paddingEnd, size)
-        }
+        results.doOnLayout { applyColumns() }
         adapter = CardAdapter(
             wide = false,
             server = { browseHost.server },
@@ -120,6 +120,18 @@ class SearchFragment : Fragment() {
                 status.text = "Search failed: ${t.message ?: "error"}"
             }
         }
+    }
+
+    /** The window changed shape: the results grid fits a different number of columns. */
+    override fun onScreenResized() {
+        if (view == null) return
+        applyColumns()
+    }
+
+    private fun applyColumns() {
+        val space = results.width - results.paddingStart - results.paddingEnd
+        if (space <= 0) return
+        layoutManager.spanCount = CardSizes.columns(resources, space, browseHost.prefs.cardSize)
     }
 
     private fun hideKeyboard() {

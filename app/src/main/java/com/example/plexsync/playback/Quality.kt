@@ -81,6 +81,18 @@ object Qualities {
     fun allowsDirectPlay(quality: QualityOption): Boolean =
         quality.videoResolution == null && quality.maxVideoBitrateKbps == null
 
+    /**
+     * [chosen] held under [cap], for mobile data. A ceiling rather than a replacement: an explicit
+     * choice already at or below the cap is respected, and only Original/Auto (which carry no limit
+     * at all, and would direct play the source file) or something higher gets pulled down.
+     */
+    fun capped(chosen: QualityOption, cap: QualityOption): QualityOption {
+        if (allowsDirectPlay(chosen)) return cap
+        val overHeight = (chosen.height ?: 0) > (cap.height ?: 0)
+        val overBitrate = (chosen.maxVideoBitrateKbps ?: 0) > (cap.maxVideoBitrateKbps ?: 0)
+        return if (overHeight || overBitrate) cap else chosen
+    }
+
     /** Plex won't upscale, so nothing above the source is offered (webui renderQuality). */
     fun fitsSource(quality: QualityOption, sourceTier: Int?): Boolean =
         quality.height == null || sourceTier == null || quality.height <= sourceTier

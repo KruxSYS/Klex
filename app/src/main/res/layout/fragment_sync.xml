@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ✅ clipToPadding off: a focused (zoomed) button lost its left edge to the screen padding. -->
+<!--
+  Watch together on TOUCH. ✅ The three actions are stacked: side by side they measure about 407dp
+  and a phone has 379dp to give, so the last one ran off the screen. The TV row is in
+  layout-television. Same ids either way.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -23,29 +27,30 @@
         android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="20dp"
-        android:clipChildren="false"
-        android:orientation="horizontal">
+        android:layout_marginEnd="@dimen/screen_padding_h"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/btnHost"
             style="@style/Widget.Plex.Button.Primary"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:text="Start hosting" />
 
         <TextView
             android:id="@+id/btnRefresh"
             style="@style/Widget.Plex.Button"
-            android:layout_width="wrap_content"
-            android:layout_marginStart="12dp"
+            android:layout_width="match_parent"
+            android:layout_marginTop="10dp"
             android:text="Refresh rooms" />
 
         <TextView
             android:id="@+id/btnLeave"
             style="@style/Widget.Plex.Button"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
+            android:layout_marginTop="10dp"
             android:text="Leave room" />
     </LinearLayout>
 
@@ -59,9 +64,11 @@
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rooms"
-        android:layout_width="620dp"
+        android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginEnd="@dimen/screen_padding_h"
         android:layout_marginTop="10dp"
+        android:maxWidth="620dp"
         android:layout_weight="1"
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"

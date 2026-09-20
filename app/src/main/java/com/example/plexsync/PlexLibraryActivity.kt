@@ -1,6 +1,12 @@
 package com.example.plexsync
 
 import android.content.Intent
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
@@ -11,6 +17,10 @@ import android.view.WindowManager
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
@@ -56,6 +66,7 @@ import com.example.plexsync.ui.BrowseHost
 import com.example.plexsync.ui.NavRail
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
+import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.RailItem
 import com.example.plexsync.ui.SyncAwareScreen
 import com.example.plexsync.ui.SyncStatus
@@ -86,6 +97,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val SEEK_STEP_MS = 30_000L
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
         private const val EXIT_BACK_WINDOW_MS = 2000L
+
+        /** How long a backgrounded phone keeps its sync room before leaving it. */
+        private const val ROOM_HOLD_MS = 60_000L
         private const val SKIP_REPEAT_MS = 300L
         /** The host's connection dot on the room timeline line. */
         private const val LIVE_COLOR = 0xFF4ADE80.toInt()
@@ -105,6 +119,25 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private lateinit var playerView: PlayerView
     private lateinit var playerContainer: ViewGroup
     private lateinit var sidePanel: View
+    private lateinit var roomPanelView: View
+    private lateinit var browseColumn: View
+    private lateinit var appBar: View
+    private lateinit var appBarTitle: TextView
+    private lateinit var panelScrim: View
+    private val basePadding = HashMap<View, IntArray>()
+    private var inPip = false
+
+    /**
+     * ✅ Backgrounding a phone used to stop playback and leave the room outright - and a host leaving
+     * closes the room for everyone in it. Now the room is held for a moment so glancing at another app
+     * (or closing a PiP window) doesn't end the watch party; if we really are gone, it leaves cleanly.
+     */
+    private val releaseRoomRunnable = Runnable {
+        if (session.mode != SyncMode.NONE) {
+            stopPlaybackBecauseWsDisconnected("background")
+            disconnectSync()
+        }
+    }
     private lateinit var sidePanelTitle: TextView
     private lateinit var sidePanelList: RecyclerView
     private lateinit var panelAdapter: OptionsAdapter
@@ -199,6 +232,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         bindViews()
+        setupWindowInsets()
 
         val clientId = PlexClientId.get(this)
         prefs = AppPrefs(this)
@@ -277,6 +311,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         super.onStart()
         if (!::playback.isInitialized) return
 
+        // We came back inside the grace period: the room is still ours.
+        root.removeCallbacks(releaseRoomRunnable)
+
         if (playerView.player == null) playerView.player = viewPlayer
         updateKeepScreenOn()
 
@@ -291,6 +328,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         super.onStop()
         if (!::playback.isInitialized) return
 
+        // ✅ On touch the room outlives the backgrounding, so pause first: playWhenReady going false
+        // sends the pause to the room. Stopping the loops first would leave clients running on a
+        // stale state until the grace period expired.
+        if (DeviceProfile.isTouch(this) && session.mode != SyncMode.NONE && !isChangingConfigurations) {
+            try { player.pause() } catch (_: Throwable) {}
+        }
+
         // ✅ Cancel anything that could start playback after backgrounding.
         hostSync.pauseLoops()
         clientSync.pauseLoops()
@@ -299,8 +343,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // ✅ Leave sync while backgrounded.
         if (!isChangingConfigurations) {
             if (session.mode != SyncMode.NONE) {
-                stopPlaybackBecauseWsDisconnected("background")
-                disconnectSync()
+                if (DeviceProfile.isTouch(this)) {
+                    // Hold the room; the pause has already gone out (see above).
+                    root.postDelayed(releaseRoomRunnable, ROOM_HOLD_MS)
+                } else {
+                    stopPlaybackBecauseWsDisconnected("background")
+                    disconnectSync()
+                }
             } else {
                 socket.close("background")
             }
@@ -316,6 +365,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     override fun onDestroy() {
+        root.removeCallbacks(releaseRoomRunnable)
         if (::playback.isInitialized) {
             overlays.release()
             markers.stop()
@@ -340,8 +390,79 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerView = findViewById(R.id.playerView)
         playerContainer = findViewById(R.id.playerContainer)
         sidePanel = findViewById(R.id.sidePanel)
+        roomPanelView = findViewById(R.id.roomPanel)
+        browseColumn = findViewById(R.id.browseColumn)
+        appBar = findViewById(R.id.appBar)
+        appBarTitle = findViewById(R.id.appBarTitle)
+        panelScrim = findViewById(R.id.panelScrim)
+        setupTouchChrome()
         sidePanelTitle = findViewById(R.id.sidePanelTitle)
         sidePanelList = findViewById(R.id.sidePanelList)
+    }
+
+    /**
+     * ✅ The app draws edge to edge (forced from Android 15 anyway), so on a phone the status bar sat
+     * on top of the first row's title and the gesture bar over the last. The bars are added to the
+     * padding each view's layout already declares, on the browse surfaces only: the player keeps the
+     * whole screen, because padding it would letterbox the video.
+     *
+     * A TV reports zero insets, so none of this moves anything there.
+     */
+    private fun setupWindowInsets() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            for (v in listOf(browseColumn, railView, sidePanel)) padForBars(v, bars)
+
+            // ✅ The room panel holds the chat field. The window is adjustNothing so the soft keyboard
+            // can never resize the player out from under the video, which means nothing moves the
+            // field off the keyboard either - so the panel takes the IME's height as padding itself.
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            padForBars(roomPanelView, Insets.of(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom)))
+            // The player keeps the whole screen, but its chrome must clear the bars.
+            playerView.findViewById<View?>(R.id.controller_header)?.let { padForBars(it, bars, bottom = false) }
+            playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, bars, top = false) }
+            insets
+        }
+    }
+
+    /** Layout padding is the baseline; the bars are added to it and re-added on every inset change. */
+    private fun padForBars(view: View, bars: Insets, top: Boolean = true, bottom: Boolean = true) {
+        val base = basePadding.getOrPut(view) {
+            intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        }
+        view.setPadding(
+            base[0] + bars.left,
+            base[1] + (if (top) bars.top else 0),
+            base[2] + bars.right,
+            base[3] + (if (bottom) bars.bottom else 0)
+        )
+    }
+
+    /**
+     * The touch-only chrome: an app bar whose button opens the menu, and a backdrop that dismisses the
+     * option sheet. ✅ Without a button there was no way in at all on a phone - BACK opened the menu,
+     * which left BACK unable to do anything else, so it could never reach Home or exit.
+     */
+    private fun setupTouchChrome() {
+        panelScrim.setOnClickListener {
+            when {
+                isOptionsVisible -> hidePanel()
+                roomPanel.isVisible -> hideRoomPanel()
+                else -> panelScrim.visibility = View.GONE
+            }
+        }
+        if (DeviceProfile.isTv(this)) return
+        appBar.visibility = View.VISIBLE
+        findViewById<View>(R.id.menuButton).setOnClickListener { navRail.focusSelected() }
+
+        // ✅ With a bar above the screens, the content must clip. Every browse list sets
+        // clipChildren=false so a focused card can zoom past its bounds, which on a TV was harmless
+        // (content was the whole screen) - here a scrolled row drew straight over the app bar.
+        // Nothing zooms on touch, so clipping costs nothing.
+        content.clipChildren = true
     }
 
     private fun setupRail() {
@@ -404,22 +525,36 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     // The screen first (Details: episode -> season chips -> Play), then close it.
                     (currentScreen() as? BackAwareScreen)?.onBackPressed() == true -> Unit
                     supportFragmentManager.backStackEntryCount > 0 -> popDetails()
+                    // ✅ Touch: nothing ever takes focus, so the focus-based rule below can't tell an
+                    // open menu from a closed one and BACK kept reopening the menu instead of
+                    // dismissing it - it could never be closed. The menu's own state decides here.
+                    // ✅ Touch: nothing ever takes focus, so the focus rule below can't tell an open
+                    // menu from a closed one. The menu's own state decides, and BACK never opens it -
+                    // the app bar button does - so the chain still reaches Home and then exit.
+                    DeviceProfile.isTouch(this@PlexLibraryActivity) ->
+                        if (navRail.isOpen) navRail.close() else backToHomeOrExit()
                     // From a screen, BACK opens the menu; from the menu it goes Home (closing the menu),
                     // and on Home it asks for a second press to exit.
                     !navRail.contains(currentFocus) -> navRail.focusSelected()
-                    currentTopId != DEST_HOME -> openTop(DEST_HOME, HomeFragment(), focusContent = true)
-                    else -> {
-                        val now = SystemClock.uptimeMillis()
-                        if (now - lastExitBackAtUptime < EXIT_BACK_WINDOW_MS) {
-                            finish()
-                        } else {
-                            lastExitBackAtUptime = now
-                            showMessage("Press BACK again to exit")
-                        }
-                    }
+                    else -> backToHomeOrExit()
                 }
             }
         })
+    }
+
+    /** The tail of the BACK chain: off Home it goes Home, on Home a second press exits. */
+    private fun backToHomeOrExit() {
+        if (currentTopId != DEST_HOME) {
+            openTop(DEST_HOME, HomeFragment(), focusContent = true)
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (now - lastExitBackAtUptime < EXIT_BACK_WINDOW_MS) {
+            finish()
+        } else {
+            lastExitBackAtUptime = now
+            showMessage("Press BACK again to exit")
+        }
     }
 
     private fun setupPlayer() {
@@ -566,7 +701,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val currentAudio = audio.firstOrNull { it.id == playback.audioStreamId }
         val currentSub = subs.firstOrNull { it.id == playback.subtitleChoice.streamId }
         val rows = buildList<Pair<PanelOption, () -> Unit>> {
-            add(PanelOption("Quality", Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()) to { showQualityOptions(meta, advanced = false) })
+            val qualityNote = if (playback.cappedByMobile()) {
+                playback.effectiveQuality().label + " · held down on mobile data · " + playback.streamDescription()
+            } else {
+                Qualities.byId(prefs.qualityId).label + " · " + playback.streamDescription()
+            }
+            add(PanelOption("Quality", qualityNote) to { showQualityOptions(meta, advanced = false) })
             // Only for an HDR title.
             meta.hdrFormat?.let { format ->
                 val state = if (prefs.hdrEnabled) "On · $format" else "Off · played as SDR"
@@ -789,12 +929,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (isOptionsVisible) hidePanel()
         if (!roomPanel.isVisible) panelReturnFocus = currentFocus?.let { WeakReference(it) }
         holdControllerOpen(true)
+        if (DeviceProfile.isTouch(this)) panelScrim.visibility = View.VISIBLE
         roomPanel.show(roomSnapshot())
         applyFocusBlocking()
     }
 
     private fun hideRoomPanel() {
         if (!roomPanel.isVisible) return
+        panelScrim.visibility = View.GONE
         roomPanel.hide()
         applyFocusBlocking()
         holdControllerOpen(false)
@@ -926,8 +1068,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 servers = found
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
                 loadSections(pick, openHome = currentTopId == DEST_HOME)
-                // The menu is hidden, so say once how to reach it.
-                showMessage("Press ◀ or BACK for the menu")
+                // The menu is hidden, so say once how to reach it. Touch has the app bar button in view.
+                if (DeviceProfile.isTv(this@PlexLibraryActivity)) showMessage("Press ◀ or BACK for the menu")
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -1016,6 +1158,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         currentTopId = id
         lastContentFocus = null
         navRail.setSelected(id)
+        appBarTitle.text = navRail.labelFor(id) ?: ""
+
         if (focusContent) focusContentSoon()
     }
 
@@ -1056,6 +1200,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** Move focus into the current screen once it has something focusable (its data may still be loading). */
     private fun focusContentSoon(attempt: Int = 0) {
+        // Touch has no focus to restore, and nothing in the content is focusable in touch mode.
+        if (DeviceProfile.isTouch(this)) return
         content.postDelayed({
             if (isPlayerVisible || isPanelVisible) return@postDelayed
             val focus = currentFocus
@@ -1065,6 +1211,77 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun currentScreen(): Fragment? = supportFragmentManager.findFragmentById(R.id.content)
+
+    /**
+     * ✅ A rotation or a resize doesn't recreate this activity (orientation and screenSize are in
+     * configChanges, so the player and the sync socket survive), which also means nothing re-inflates
+     * and the one-shot doOnLayout that sized each grid never runs again. Tell the screens to re-lay.
+     */
+    // =====================================================================================
+    // Picture in picture (touch only; a TV has nowhere to put it)
+    // =====================================================================================
+
+    /** The home gesture with the player up shrinks to PiP rather than tearing the stream down. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        enterPipIfPlaying()
+    }
+
+    private fun enterPipIfPlaying() {
+        if (DeviceProfile.isTv(this) || inPip) return
+        if (!isPlayerVisible || !::playback.isInitialized || !player.isPlaying) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        try {
+            enterPictureInPictureMode(pipParams())
+        } catch (t: Throwable) {
+            Log.w(TAG, "PiP refused", t)
+        }
+    }
+
+    /**
+     * ✅ Android rejects aspect ratios outside roughly 1:2.39..2.39:1, and throws rather than clamping,
+     * so anything odd (or an unknown video size) falls back to 16:9.
+     */
+    private fun pipParams(): PictureInPictureParams {
+        val builder = PictureInPictureParams.Builder()
+        val size = player.videoSize
+        val ratio = if (size.width > 0 && size.height > 0) {
+            val r = size.width.toFloat() / size.height.toFloat()
+            if (r in 0.42f..2.39f) Rational(size.width, size.height) else Rational(16, 9)
+        } else {
+            Rational(16, 9)
+        }
+        builder.setAspectRatio(ratio)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(true)
+        return builder.build()
+    }
+
+    /** Keep the params current so the system animates into the right shape. */
+    private fun refreshPipParams() {
+        if (DeviceProfile.isTv(this)) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        try {
+            setPictureInPictureParams(pipParams())
+        } catch (_: Throwable) {}
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+        // Nothing but the video in a PiP window: no controls, no panels, no message toasts.
+        playerView.useController = !isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            hideControllerNow()
+            if (isOptionsVisible) hidePanel()
+            if (roomPanel.isVisible) hideRoomPanel()
+            navRail.close()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        supportFragmentManager.fragments.forEach { (it as? ResizeAwareScreen)?.onScreenResized() }
+    }
 
     // =====================================================================================
     // Side panel
@@ -1094,6 +1311,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         holdControllerOpen(true)
         currentPanelPage = page
         panelOnPick = page.onPick
+        if (DeviceProfile.isTouch(this)) panelScrim.visibility = View.VISIBLE
         sidePanelTitle.text = page.title
         panelAdapter.submit(page.options)
         sidePanel.visibility = View.VISIBLE
@@ -1109,6 +1327,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun hidePanel() {
         sidePanel.visibility = View.GONE
+        panelScrim.visibility = View.GONE
         panelOnPick = null
         currentPanelPage = null
         panelStack.clear()
@@ -1301,6 +1520,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     /** Bring the player up over the screens. */
+    /**
+     * A phone watches video sideways. Tablets and TVs are left alone, and the browse screens get the
+     * orientation back when the player closes.
+     */
+    private fun applyPlayerOrientation(playing: Boolean) {
+        if (!DeviceProfile.isPhone(this)) return
+        requestedOrientation = if (playing) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     private fun showPlayerUi() {
         if (isPanelVisible) hidePanel()
         navRail.close()
@@ -1309,6 +1541,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerContainer.visibility = View.VISIBLE
         playerContainer.bringToFront()
         applyFocusBlocking()
+        applyPlayerOrientation(playing = true)
+        refreshPipParams()
 
         playerView.post {
             playerView.requestFocus()
@@ -1321,6 +1555,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** Close the player. [sendStop] reports a deliberate stop to Plex and, when hosting, to the room. */
     private fun stopPlayerOverlay(sendStop: Boolean) {
+        applyPlayerOrientation(playing = false)
         val lastKey = nowPlaying.ratingKey
         clientSync.resetSpeed()
         playback.stopTimeline(sendStop = sendStop)
@@ -1328,6 +1563,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         markers.stop()
         skipBar.hideNow()
+        // ✅ Both panels are torn down directly here rather than through hidePanel/hideRoomPanel, so
+        // their shared backdrop has to go with them - left up, it sat invisible over the browse
+        // screen swallowing every tap.
+        panelScrim.visibility = View.GONE
         if (roomPanel.isVisible) roomPanel.hide()
         if (isOptionsVisible) {
             sidePanel.visibility = View.GONE
@@ -1505,7 +1744,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun onPeer(msg: JSONObject) {
         val event = msg.optString("event")
-        val role = msg.optJSONObject("peer")?.optString("role") ?: ""
+        val peer = msg.optJSONObject("peer")
+        val role = peer?.optString("role") ?: ""
+
+        announcePeer(event, peer, role)
 
         if (session.mode == SyncMode.HOST && role == "client") {
             when (event) {
@@ -1519,6 +1761,29 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (session.mode == SyncMode.CLIENT && role == "host" && event == "leave") {
             clientForceDisconnect("host disconnected")
         }
+    }
+
+    /**
+     * "Alice joined" / "Alice left" over the video, from the server's `peer` events (which reach
+     * everyone in the room, so a client sees other clients come and go too).
+     *
+     * The server may send a null name, hence the fallbacks. Nothing is sent on the wire for this -
+     * it reads an event the room already broadcasts.
+     */
+    private fun announcePeer(event: String, peer: JSONObject?, role: String) {
+        if (session.mode == SyncMode.NONE) return
+        // Our own arrival is not news to us.
+        if (peer?.str("id") == session.selfId) return
+        // A host leaving already ends the session with its own message; don't say it twice.
+        if (session.mode == SyncMode.CLIENT && role == "host" && event == "leave") return
+
+        val verb = when (event) {
+            "join" -> "joined"
+            "leave" -> "left"
+            else -> return
+        }
+        val name = peer?.str("name") ?: if (role == "host") "The host" else "Someone"
+        showMessage("$name $verb")
     }
 
     private fun onControl(msg: JSONObject) {
@@ -1831,6 +2096,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun ensureControllerKeepsFocus() {
+        if (DeviceProfile.isTouch(this)) return
         val controller = playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_controller) ?: return
         // A focused Skip / Up Next prompt is outside the controller but a valid place for focus.
         if (!isDescendant(currentFocus, controller) && !markers.isPromptFocused) focusPlayerControlsNow()

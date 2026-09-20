@@ -35,10 +35,12 @@
         android:paddingStart="@dimen/screen_padding_h"
         android:paddingTop="@dimen/screen_padding_v">
 
+        <!-- ✅ Capped, not fixed: at 640dp flat the title ran off the side of a phone in landscape. -->
         <TextView
             android:id="@+id/detailsTitle"
-            android:layout_width="640dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:maxWidth="640dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:textAppearance="@style/TextAppearance.Plex.Display" />
@@ -52,8 +54,9 @@
 
         <TextView
             android:id="@+id/detailsSummary"
-            android:layout_width="640dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:maxWidth="640dp"
             android:layout_marginTop="12dp"
             android:ellipsize="end"
             android:maxLines="3"

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The A-Z jump strip is 27 equal-weight letters down the side, so its usefulness is purely a
+      question of available height: under ~500dp each letter is a sub-18dp target nobody can hit.
+      Keyed on hNNNdp rather than device class on purpose - it's true on a TV (h540dp) and on a phone
+      held upright (h914dp), false on a phone turned sideways.
+    -->
+    <bool name="show_alpha_strip">false</bool>
+
+    <!--
+      ✅ Cards and list rows are focusable in touch mode only on a D-pad device. On a phone it made
+      the first card take focus by itself and wear the white focus ring, as though it had been
+      selected, and pulled rows into view behind it. Touch uses pressed state, not focus.
+    -->
+    <bool name="focus_in_touch_mode">false</bool>
+</resources>

@@ -17,6 +17,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.DeviceProfile
 import com.example.plexsync.R
 import com.example.plexsync.ResumeMode
 import com.example.plexsync.playback.AudioEffects
@@ -36,7 +37,7 @@ class SettingsFragment : Fragment() {
     private enum class Id {
         CARD_SIZE,
         SKIP_BACK, SKIP_FORWARD, CONTROLS_HIDE, SCREENSAVER,
-        DEFAULT_QUALITY, DIRECT_PLAY, RESUME, AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS,
+        DEFAULT_QUALITY, MOBILE_QUALITY, DIRECT_PLAY, RESUME, AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS,
         AUDIO_LANGUAGE, SUBTITLES_ON, SUBTITLE_LANGUAGE, SUBTITLE_SIZE, PASSTHROUGH,
         AUDIO_SYNC, VOLUME_BOOST, VOCAL_BOOST,
         ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
@@ -90,6 +91,17 @@ class SettingsFragment : Fragment() {
 
         header("Playback")
         row(Id.DEFAULT_QUALITY, "Default quality", Qualities.byId(p.qualityId).label + " · can also be changed while playing")
+        // Only a device that can leave Wi-Fi has mobile data to limit.
+        if (DeviceProfile.isTouch(requireContext())) {
+            row(
+                Id.MOBILE_QUALITY, "Mobile data quality",
+                if (p.limitOnMobile) {
+                    Qualities.byId(p.mobileQualityId).label + " · a ceiling off Wi-Fi; a lower choice is left alone"
+                } else {
+                    "Unlimited · the default quality is used on mobile data too"
+                }
+            )
+        }
         row(Id.DIRECT_PLAY, "Allow direct play", "Play the file itself when this device can (Original / Auto quality)", p.allowDirectPlay)
         row(Id.RESUME, "Partly watched titles", RESUME_MODES.firstOrNull { it.first == p.resumeMode }?.second ?: RESUME_MODES.first().second)
         row(Id.AUTO_NEXT, "Play next episode automatically", "When an episode ends (host or on your own)", p.autoPlayNext)
@@ -154,6 +166,7 @@ class SettingsFragment : Fragment() {
             Id.SCREENSAVER -> p.allowScreensaver = !p.allowScreensaver
 
             Id.DEFAULT_QUALITY -> return pickQuality(advanced = false)
+            Id.MOBILE_QUALITY -> return pickMobileQuality()
             Id.DIRECT_PLAY -> p.allowDirectPlay = !p.allowDirectPlay
             Id.RESUME -> return pick(
                 "Partly watched titles",
@@ -273,6 +286,24 @@ class SettingsFragment : Fragment() {
         browseHost.showOptions(if (advanced) "More qualities" else "Default quality", options) { i ->
             val quality = list.getOrNull(i) ?: return@showOptions pickQuality(advanced = true)
             p.qualityId = quality.id
+            if (view != null) render()
+        }
+    }
+
+    /** The mobile ceiling: the same tiers, plus turning the cap off entirely. */
+    private fun pickMobileQuality() {
+        val p = browseHost.prefs
+        // Original and Auto carry no limit at all, so they can't act as a ceiling.
+        val list = Qualities.tiers.filterNot { Qualities.allowsDirectPlay(it) }
+        val options = list.map { PanelOption(it.label, it.note, checked = p.limitOnMobile && it.id == p.mobileQualityId) } +
+                PanelOption("Unlimited", "Use the default quality on mobile data too", checked = !p.limitOnMobile)
+        browseHost.showOptions("Mobile data quality", options) { i ->
+            if (i == list.size) {
+                p.limitOnMobile = false
+            } else {
+                p.limitOnMobile = true
+                p.mobileQualityId = list[i].id
+            }
             if (view != null) render()
         }
     }

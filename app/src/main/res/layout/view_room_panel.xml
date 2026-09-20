@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Watch-together panel over the player: viewers, chat, reactions, leave -->
+<!--
+  Watch-together panel on TOUCH: the full width of the phone, because it holds chat and a keyboard.
+  The TV version (a 420dp panel down the right) is in layout-television. Same ids either way.
+  Its bottom padding follows the IME - see setupWindowInsets; the window is adjustNothing so the
+  player is never resized out from under the video.
+-->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/roomPanel"
-    android:layout_width="@dimen/side_panel_width"
+    android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_gravity="end"
     android:background="@drawable/side_panel_bg"
     android:elevation="24dp"
     android:orientation="vertical"
-    android:paddingHorizontal="28dp"
+    android:paddingHorizontal="16dp"
     android:paddingTop="@dimen/screen_padding_v"
     android:visibility="gone">
 

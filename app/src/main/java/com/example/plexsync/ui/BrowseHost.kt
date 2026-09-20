@@ -73,4 +73,15 @@ interface SyncAwareScreen {
     fun onSyncChanged()
 }
 
+/**
+ * Screens that have to re-lay themselves when the window changes size or orientation.
+ *
+ * ✅ The activity keeps orientation and screen size in configChanges (it owns the player and the sync
+ * socket, which a recreation would drop), so nothing re-inflates on a phone rotation and the one-shot
+ * doOnLayout that sized each grid never runs again. Screens with a column count recompute it here.
+ */
+interface ResizeAwareScreen {
+    fun onScreenResized()
+}
+
 val Fragment.browseHost: BrowseHost get() = requireActivity() as BrowseHost

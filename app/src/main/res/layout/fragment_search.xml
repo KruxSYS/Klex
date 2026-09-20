@@ -11,8 +11,10 @@
 
     <EditText
         android:id="@+id/searchInput"
-        android:layout_width="520dp"
+        android:layout_width="match_parent"
         android:layout_height="52dp"
+        android:layout_marginEnd="@dimen/screen_padding_h"
+        android:maxWidth="520dp"
         android:background="@drawable/search_field"
         android:drawableStart="@drawable/ic_search"
         android:drawablePadding="12dp"

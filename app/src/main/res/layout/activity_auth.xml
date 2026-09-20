@@ -1,31 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Plex sign-in. Two shapes of the same PIN flow, chosen in AuthActivity:
+    TV    - render the PIN as a QR for a second device to scan (qr visible, signIn gone).
+    touch - open the same auth URL in this device's browser (signIn visible, qr gone), because a
+            phone can't scan its own screen.
+  The PIN code is always shown as text, so plex.tv/link works if neither route does.
+-->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="center_horizontal"
-    android:background="#FF000000"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="#FF000000"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
 
     <TextView
         android:id="@+id/status"
-        android:text="Scan the QR code with your phone to sign in."
-        android:textSize="18sp"
-        android:textColor="#FFFFFFFF"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"/>
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="Signing in to Plex…"
+        android:textAppearance="@style/TextAppearance.Plex.Title" />
 
     <ImageView
         android:id="@+id/qr"
         android:layout_width="320dp"
         android:layout_height="320dp"
         android:layout_marginTop="20dp"
-        android:contentDescription="Plex Sign In QR"/>
+        android:contentDescription="Plex Sign In QR"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/signIn"
+        style="@style/Widget.Plex.Button.Primary"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/button_height"
+        android:layout_marginTop="28dp"
+        android:text="Sign in with Plex"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/fallback"
-        android:textColor="#FFFFFFFF"
-        android:layout_marginTop="12dp"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"/>
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:gravity="center"
+        android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
 </LinearLayout>

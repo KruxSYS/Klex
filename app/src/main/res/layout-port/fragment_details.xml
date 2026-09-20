@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Details in PORTRAIT (phone and tablet). The landscape layout in layout/ stays the TV one — a TV is
+  always land, so it never reaches this file.
+
+  Landscape puts the text in a left column over a full-bleed backdrop; there's no room for that at
+  411dp wide, so here the backdrop is a banner across the top and everything else stacks under it.
+  Every id the fragment binds is present, in the same roles.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:orientation="vertical">
+
+    <!-- Backdrop banner, faded into the background so the title below it reads -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/details_banner_height">
+
+        <ImageView
+            android:id="@+id/backdrop"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:alpha="0.6"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/scrim_bottom" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/screen_padding_h"
+        android:paddingTop="@dimen/screen_padding_v">
+
+        <TextView
+            android:id="@+id/detailsTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.Plex.Display" />
+
+        <TextView
+            android:id="@+id/detailsMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+
+        <TextView
+            android:id="@+id/detailsSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:ellipsize="end"
+            android:maxLines="4"
+            android:textAppearance="@style/TextAppearance.Plex.Body" />
+
+        <!-- Full-width touch targets: with btnSecondary gone, btnPrimary takes the whole row. -->
+        <LinearLayout
+            android:id="@+id/detailsActions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnPrimary"
+                style="@style/Widget.Plex.Button.Primary"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:drawableStart="@drawable/ic_play"
+                android:drawablePadding="8dp"
+                android:drawableTint="@color/btn_text" />
+
+            <TextView
+                android:id="@+id/btnSecondary"
+                style="@style/Widget.Plex.Button"
+                android:layout_width="0dp"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/detailsNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:visibility="gone" />
+
+        <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+            android:id="@+id/seasonChips"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:clipToPadding="false"
+            android:paddingVertical="4dp"
+            android:visibility="gone" />
+
+        <!-- Episodes fill what's left; the column count comes from episode_columns_min/max. -->
+        <FrameLayout
+            android:id="@+id/episodesFrame"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/episodes"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingTop="6dp"
+                android:paddingBottom="8dp" />
+        </FrameLayout>
+
+        <!-- The focused episode. Touch never focuses a card, so this stays empty until a D-pad or
+             keyboard is attached; it costs one gone view. -->
+        <TextView
+            android:id="@+id/episodeInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:paddingBottom="12dp"
+            android:textAppearance="@style/TextAppearance.Plex.Body"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/detailsStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+    </LinearLayout>
+</LinearLayout>

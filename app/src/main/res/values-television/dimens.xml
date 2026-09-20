@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ANDROID TV. These are the original 10-foot values the app shipped with; the SHIELD reports
+  sw540dp-…-television, so it lands here and nothing about the TV build changes.
+
+  The full set is declared (not just the deltas) so the TV numbers can be read in one place and can
+  never drift because a phone default moved.
+-->
+<resources>
+    <!-- TV overscan-safe screen padding -->
+    <dimen name="screen_padding_h">48dp</dimen>
+    <dimen name="screen_padding_v">27dp</dimen>
+
+    <!-- Navigation rail -->
+    <dimen name="rail_expanded">260dp</dimen>
+    <dimen name="rail_item_height">48dp</dimen>
+
+    <!-- Cards -->
+    <dimen name="card_poster_width">132dp</dimen>
+    <dimen name="card_poster_height">198dp</dimen>
+    <dimen name="card_wide_width">256dp</dimen>
+    <dimen name="card_wide_height">144dp</dimen>
+    <dimen name="card_radius">8dp</dimen>
+    <dimen name="focus_stroke">3dp</dimen>
+    <!-- The focus ring sits outside the art: ring width + a 2dp gap, with corners concentric to the art's -->
+    <dimen name="card_ring_inset">5dp</dimen>
+    <dimen name="card_ring_radius">13dp</dimen>
+
+    <!-- Episode grid -->
+    <dimen name="episode_card_min_width">160dp</dimen>
+    <integer name="episode_columns_min">4</integer>
+    <integer name="episode_columns_max">7</integer>
+
+    <!-- A-Z jump strip -->
+    <dimen name="alpha_strip_width">34dp</dimen>
+    <dimen name="alpha_strip_margin_end">20dp</dimen>
+
+    <!-- Spacing -->
+    <dimen name="item_gap">16dp</dimen>
+
+    <!-- Buttons, chips, panels -->
+    <dimen name="button_height">48dp</dimen>
+    <dimen name="chip_height">40dp</dimen>
+    <dimen name="side_panel_width">420dp</dimen>
+
+    <!-- Transport bar icon buttons -->
+    <dimen name="player_button_size">56dp</dimen>
+    <dimen name="player_button_padding">14dp</dimen>
+
+    <!-- Text -->
+    <dimen name="text_display">34sp</dimen>
+    <dimen name="text_display_collapsed">24sp</dimen>
+    <dimen name="text_title">22sp</dimen>
+    <dimen name="text_subtitle">16sp</dimen>
+    <dimen name="text_body">14sp</dimen>
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_overline">12sp</dimen>
+    <dimen name="text_button">16sp</dimen>
+    <dimen name="text_chip">14sp</dimen>
+</resources>

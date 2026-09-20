@@ -1,6 +1,7 @@
 package com.example.plexsync.ui.library
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -22,10 +23,12 @@ import com.example.plexsync.MediaPagingAdapter
 import com.example.plexsync.PlexGenre
 import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexRepository
+import com.example.plexsync.DeviceProfile
 import com.example.plexsync.R
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
+import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
@@ -46,12 +49,15 @@ import kotlinx.coroutines.withContext
  * and Recently Added rows (unfiltered only), then the paged poster grid. The A–Z strip (title sort
  * only) sits fixed on the right.
  */
-class LibraryFragment : Fragment(), PlaybackAwareScreen {
+class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
 
     companion object {
         private const val ARG_KEY = "sectionKey"
         private const val ARG_TITLE = "sectionTitle"
         private const val ARG_TYPE = "sectionType"
+
+        /** How long an A-Z jump keeps re-asserting its position while pages load around it. */
+        private const val JUMP_HOLD_MS = 4000L
 
         fun newInstance(key: String, title: String, type: String) = LibraryFragment().apply {
             arguments = bundleOf(ARG_KEY to key, ARG_TITLE to title, ARG_TYPE to type)
@@ -81,6 +87,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
 
     private lateinit var list: RecyclerView
     private lateinit var alphaStrip: LinearLayout
+    /** The grid position an A-Z jump is holding, and until when. */
+    private var jumpTarget: Int? = null
+    private var jumpHoldUntil = 0L
     private lateinit var status: TextView
     private lateinit var layoutManager: GridLayoutManager
     private lateinit var header: HeaderAdapter
@@ -132,6 +141,18 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         list.itemAnimator = null
         list.tuneForCardGrid()
         list.doOnLayout { layoutManager.spanCount = columnsFor(cardSize) }
+
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                // The user taking hold of the list always wins over a pending jump.
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) jumpTarget = null
+            }
+        })
+
+        grid.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = holdJumpTarget()
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = holdJumpTarget()
+        })
 
         observeLoadState()
         buildAlphaStrip()
@@ -303,6 +324,13 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
         }
     }
 
+    /** The window changed shape: the column count and the A-Z strip both follow the new size. */
+    override fun onScreenResized() {
+        if (view == null) return
+        applyCardSize()
+        renderFilters()
+    }
+
     /** Re-lay the grid and rows at the new size; the header (and the focused chip) stays bound. */
     private fun applyCardSize() {
         header.refresh()
@@ -322,7 +350,10 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
 
     private fun renderFilters() {
         header.refresh()
-        alphaStrip.visibility = if (query.isTitleSort) View.VISIBLE else View.GONE
+        // Title sort is what the strip jumps within; show_alpha_strip drops it where the 27 letters
+        // would be too small to hit (a phone in landscape).
+        val room = resources.getBoolean(R.bool.show_alpha_strip)
+        alphaStrip.visibility = if (query.isTitleSort && room) View.VISIBLE else View.GONE
     }
 
     // ------------------- A–Z -------------------
@@ -338,7 +369,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
                 setTextColor(ContextCompat.getColorStateList(ctx, R.color.list_row_text))
                 setBackgroundResource(R.drawable.list_row)
                 isFocusable = true
-                isFocusableInTouchMode = true
+                // ✅ Single tap. Focusable in touch mode spends the first tap taking focus, so every
+                // letter (and every filter chip) needed pressing twice on a phone.
+                isFocusableInTouchMode = resources.getBoolean(R.bool.focus_in_touch_mode)
                 isClickable = true
                 setOnClickListener { jumpToLetter(letter) }
                 clickOnDpadCenter()
@@ -374,7 +407,19 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
     /** Scroll to and focus grid item [pos] (a position within the grid, not the whole list). */
     private fun focusGridPosition(pos: Int) {
         val absolute = rowsAboveGrid + pos
+        // ✅ Hold the target while the pages around it load. A page landing above the target slides the
+        // viewport up onto it; those rows then sit below the loaded window, Paging asks for another
+        // page, and an A-Z jump walks the whole library back to 0 one request at a time. Re-pinning
+        // after each page breaks that loop. Released as soon as the user scrolls, or after a moment.
+        jumpTarget = absolute
+        jumpHoldUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
         layoutManager.scrollToPositionWithOffset(absolute, 0)
+
+        // ✅ Touch stops here. Nothing in the grid is focusable in touch mode, so the retry below
+        // always fell through to list.requestFocus(), and that reaches TvGridLayoutManager's
+        // requestChildRectangleOnScreen, which smooth-scrolls: an A-Z jump crawled the whole way to
+        // the target, the further the letter the longer the crawl.
+        if (DeviceProfile.isTouch(requireContext())) return
 
         fun tryFocus(attempt: Int) {
             val vh = list.findViewHolderForAdapterPosition(absolute)
@@ -385,6 +430,19 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen {
             }
         }
         list.postOnAnimation { tryFocus(0) }
+    }
+
+    /** Put the viewport back on the letter we jumped to, if a page landing has moved it off. */
+    private fun holdJumpTarget() {
+        val target = jumpTarget ?: return
+        if (SystemClock.uptimeMillis() > jumpHoldUntil) {
+            jumpTarget = null
+            return
+        }
+        if (layoutManager.findFirstVisibleItemPosition() == target) return
+        list.post {
+            if (jumpTarget == target) layoutManager.scrollToPositionWithOffset(target, 0)
+        }
     }
 
     private fun noun(n: Int): String = when (sectionType) {

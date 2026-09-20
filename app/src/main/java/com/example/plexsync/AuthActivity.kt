@@ -1,9 +1,13 @@
 package com.example.plexsync
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -25,8 +29,22 @@ class AuthActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var fallback: TextView
     private lateinit var qrView: ImageView
+    private lateinit var signInButton: TextView
 
     private val productName = "AndroidTV"
+
+    /** The auth URL for the PIN currently being polled, so the button can reopen it. */
+    private var authUrl: String? = null
+
+    /**
+     * ✅ Product, Platform and Device stay "AndroidTV" on every device: they pick Plex's server-side
+     * device profile, and the transcode workarounds elsewhere in the app (the 4K add-limitation
+     * overrides, the HEVC/AC3 client-profile-extra hints) are tuned against exactly that profile.
+     * Only the display name is made honest, so a phone doesn't appear as "AndroidTV" in Plex's
+     * authorized-devices list.
+     */
+    private val deviceName: String
+        get() = if (DeviceProfile.isTv(this)) "AndroidTV" else (Build.MODEL ?: "Android")
 
     private val clientId: String by lazy {
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
@@ -60,6 +78,8 @@ class AuthActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         fallback = findViewById(R.id.fallback)
         qrView = findViewById(R.id.qr)
+        signInButton = findViewById(R.id.signIn)
+        signInButton.clickOnDpadCenter()
 
         // If already signed in, skip
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
@@ -74,44 +94,80 @@ class AuthActivity : AppCompatActivity() {
                         goPlexLibrary()
                     } else {
                         sp.edit().remove("plexToken").apply()
-                        startQrLogin()
+                        startSignIn()
                     }
                 }
             }
         } else {
-            startQrLogin()
+            startSignIn()
         }
     }
 
+    /**
+     * Ask Plex for a PIN, then offer whichever way of authorising it this device can actually do:
+     * a QR for a second device to scan (TV), or a button that opens the same URL in this device's
+     * browser (phone/tablet — ✅ a phone can't scan its own screen, which left it with no way in).
+     * Either way the PIN is polled the same, so the browser round-trip needs no callback or scheme.
+     */
     @SuppressLint("SetTextI18n")
-    private fun startQrLogin() {
+    private fun startSignIn() {
         status.text = "Requesting Plex sign-in code…"
+        signInButton.visibility = View.GONE
+        qrView.visibility = View.GONE
+        fallback.text = ""
 
         thread {
             try {
                 val pin = createPin()
-
-                // Build the URL that the PHONE will open after scanning (Plex's auth app, polling flow).
-                val authUrl = buildPlexAuthUrl(pin.code)
-
-                // Render QR
-                val bmp = makeQrBitmap(authUrl, 800)
+                val url = buildPlexAuthUrl(pin.code)
+                authUrl = url
+                val useBrowser = DeviceProfile.isTouch(this)
+                val bmp = if (useBrowser) null else makeQrBitmap(url, 800)
 
                 runOnUiThread {
-                    qrView.setImageBitmap(bmp)
-                    status.text = "Scan the QR code with your phone to sign in"
-                    // Optional fallback: show URL (or you can show a short hint)
-                    fallback.text = "If scan fails, open Plex and sign in on your phone."
+                    fallback.text = "Or go to plex.tv/link and enter  ${pin.code}"
+                    if (useBrowser) {
+                        status.text = "Sign in to Plex to continue"
+                        signInButton.text = "Sign in with Plex"
+                        signInButton.setOnClickListener { openAuthInBrowser() }
+                        signInButton.visibility = View.VISIBLE
+                        signInButton.requestFocus()
+                    } else {
+                        qrView.setImageBitmap(bmp)
+                        qrView.visibility = View.VISIBLE
+                        status.text = "Scan the QR code with your phone to sign in"
+                    }
                 }
 
-                // Poll for token
                 pollForToken(pin.id, pin.code)
-
             } catch (e: Exception) {
                 android.util.Log.e("PLEX_AUTH", "Auth failed", e)
-                runOnUiThread { status.text = "Auth failed: ${e}" }
+                runOnUiThread { showRetry("Sign-in failed: ${e.message ?: e}") }
             }
         }
+    }
+
+    /** Hand the PIN's auth URL to the browser; the poll running behind us picks the token up. */
+    @SuppressLint("SetTextI18n")
+    private fun openAuthInBrowser() {
+        val url = authUrl ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            status.text = "Finish signing in, then come back here"
+        } catch (_: ActivityNotFoundException) {
+            status.text = "No browser to open. Use plex.tv/link with the code below."
+        }
+    }
+
+    /** Timed out or failed: offer another go rather than leaving a dead screen. */
+    @SuppressLint("SetTextI18n")
+    private fun showRetry(message: String) {
+        status.text = message
+        qrView.visibility = View.GONE
+        signInButton.text = "Try again"
+        signInButton.setOnClickListener { startSignIn() }
+        signInButton.visibility = View.VISIBLE
+        signInButton.requestFocus()
     }
 
     private fun buildPlexAuthUrl(pinCode: String): String {
@@ -135,7 +191,7 @@ class AuthActivity : AppCompatActivity() {
             setRequestProperty("X-Plex-Client-Identifier", clientId)
             setRequestProperty("X-Plex-Platform", "AndroidTV")
             setRequestProperty("X-Plex-Device", "AndroidTV")
-            setRequestProperty("X-Plex-Device-Name", "AndroidTV")
+            setRequestProperty("X-Plex-Device-Name", deviceName)
             setRequestProperty("X-Plex-Version", "1.0")
         }
 
@@ -165,7 +221,9 @@ class AuthActivity : AppCompatActivity() {
         runOnUiThread { status.text = "Waiting for authorization…" }
 
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
-        val deadline = System.currentTimeMillis() + (2 * 60 * 1000) // 2 minutes
+        // ✅ Five minutes, not two: the browser hand-off has to cover typing an email, a password and
+        // a 2FA code, and the old window expired mid sign-in.
+        val deadline = System.currentTimeMillis() + (5 * 60 * 1000)
 
         while (System.currentTimeMillis() < deadline) {
             val token = checkPin(pinId, pinCode)
@@ -180,7 +238,7 @@ class AuthActivity : AppCompatActivity() {
             Thread.sleep(1000)
         }
 
-        runOnUiThread { status.text = "Timed out. Restart sign-in." }
+        runOnUiThread { showRetry("Sign-in timed out.") }
     }
 
     private fun checkPin(pinId: Long, pinCode: String): String? {

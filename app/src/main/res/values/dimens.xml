@@ -1,29 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHONE (the default bucket). Tablets override in values-sw600dp, TV in values-television.
+
+  ✅ Never add a values-swNNNdp bucket below 600dp. smallestScreenWidth outranks the ui-mode
+  qualifier in Android's resource precedence, and the SHIELD reports sw540dp-…-television, so any
+  bucket at or under 540dp would silently beat values-television and hand the TV phone-sized
+  layouts. 600dp is above every TV we care about and below every tablet.
+-->
 <resources>
-    <!-- TV overscan-safe screen padding -->
-    <dimen name="screen_padding_h">48dp</dimen>
-    <dimen name="screen_padding_v">27dp</dimen>
+    <!-- Screen padding: phones have no overscan, so this is just a comfortable gutter -->
+    <dimen name="screen_padding_h">16dp</dimen>
+    <dimen name="screen_padding_v">12dp</dimen>
 
-    <!-- Navigation rail -->
-    <dimen name="rail_expanded">260dp</dimen>
-    <dimen name="rail_item_height">48dp</dimen>
+    <!-- Navigation menu (a drawer on touch) -->
+    <dimen name="rail_expanded">280dp</dimen>
+    <dimen name="rail_item_height">56dp</dimen>
 
-    <!-- Cards -->
-    <dimen name="card_poster_width">132dp</dimen>
-    <dimen name="card_poster_height">198dp</dimen>
-    <dimen name="card_wide_width">256dp</dimen>
-    <dimen name="card_wide_height">144dp</dimen>
+    <!-- Cards. Posters stay 2:3 and wide cards 16:9 in every bucket. -->
+    <dimen name="card_poster_width">104dp</dimen>
+    <dimen name="card_poster_height">156dp</dimen>
+    <dimen name="card_wide_width">200dp</dimen>
+    <dimen name="card_wide_height">113dp</dimen>
     <dimen name="card_radius">8dp</dimen>
+    <!-- Focus ring: inert on touch (nothing takes focus), kept so the shared drawables resolve -->
     <dimen name="focus_stroke">3dp</dimen>
-    <!-- The focus ring sits outside the art: ring width + a 2dp gap, with corners concentric to the art's -->
     <dimen name="card_ring_inset">5dp</dimen>
     <dimen name="card_ring_radius">13dp</dimen>
 
+    <!-- Episode grid: the narrowest card, and how many may sit in a row -->
+    <dimen name="episode_card_min_width">150dp</dimen>
+    <integer name="episode_columns_min">2</integer>
+    <integer name="episode_columns_max">3</integer>
+
+    <!-- A-Z jump strip. ✅ Narrow on a phone: at the TV's 34dp + 20dp it ate 54dp of a 411dp screen,
+         which left the poster grid 3dp short of a third column. -->
+    <dimen name="alpha_strip_width">24dp</dimen>
+    <dimen name="alpha_strip_margin_end">4dp</dimen>
+
+    <!-- Backdrop banner above the stacked Details layout (layout-port) -->
+    <dimen name="details_banner_height">200dp</dimen>
+
     <!-- Spacing -->
-    <dimen name="item_gap">16dp</dimen>
+    <dimen name="item_gap">8dp</dimen>
 
     <!-- Buttons, chips, panels -->
     <dimen name="button_height">48dp</dimen>
     <dimen name="chip_height">40dp</dimen>
-    <dimen name="side_panel_width">420dp</dimen>
+    <!-- Interim: the option list becomes a bottom sheet on touch (Phase 2). Until then it must at
+         least fit a phone, where the TV's 420dp is wider than the screen. -->
+    <dimen name="side_panel_width">320dp</dimen>
+
+    <!-- Touch app bar (the menu button's row). Gone on TV, which navigates with the D-pad. -->
+    <dimen name="app_bar_height">56dp</dimen>
+
+    <!-- Transport bar icon buttons -->
+    <dimen name="player_button_size">48dp</dimen>
+    <dimen name="player_button_padding">12dp</dimen>
+
+    <!-- Text. The styles in values/styles.xml are declared once and read their sizes from here, so
+         only this file varies per device class. -->
+    <dimen name="text_display">24sp</dimen>
+    <!-- The title shrinks to this while a show's seasons/episodes have focus (D-pad only) -->
+    <dimen name="text_display_collapsed">20sp</dimen>
+    <dimen name="text_title">17sp</dimen>
+    <dimen name="text_subtitle">14sp</dimen>
+    <dimen name="text_body">14sp</dimen>
+    <dimen name="text_caption">12sp</dimen>
+    <dimen name="text_overline">11sp</dimen>
+    <dimen name="text_button">15sp</dimen>
+    <dimen name="text_chip">13sp</dimen>
 </resources>

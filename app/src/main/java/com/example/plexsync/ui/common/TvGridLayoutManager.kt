@@ -21,8 +21,17 @@ class TvGridLayoutManager(
     private val gridStart: () -> Int = { 0 }
 ) : GridLayoutManager(context, spanCount) {
 
+    /**
+     * ✅ D-pad only. The extra screen above and below exists so focus search finds a real row; touch
+     * has no focus search, so there it is three times the binding for nothing - and with a paged grid
+     * it is actively harmful: every bound placeholder records a Paging access hint, so the band above
+     * the viewport kept asking for a prepend, and an A-Z jump walked the whole library back to 0.
+     */
+    private val keepRowsOffScreen = context.let { com.example.plexsync.DeviceProfile.isTv(it) }
+
     override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
         super.calculateExtraLayoutSpace(state, extraLayoutSpace)
+        if (!keepRowsOffScreen) return
         extraLayoutSpace[0] = maxOf(extraLayoutSpace[0], height)
         extraLayoutSpace[1] = maxOf(extraLayoutSpace[1], height)
     }

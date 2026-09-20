@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TABLETS (sw600dp and up, touch). Deltas only: everything not named here falls back to the phone
+  defaults in values/dimens.xml, which is the point — a tablet is a big phone, not a small TV.
+
+  See values/dimens.xml for why no bucket may sit below sw600dp.
+-->
+<resources>
+    <dimen name="screen_padding_h">32dp</dimen>
+    <dimen name="screen_padding_v">20dp</dimen>
+
+    <dimen name="rail_expanded">320dp</dimen>
+
+    <dimen name="card_poster_width">124dp</dimen>
+    <dimen name="card_poster_height">186dp</dimen>
+    <dimen name="card_wide_width">240dp</dimen>
+    <dimen name="card_wide_height">135dp</dimen>
+
+    <dimen name="episode_card_min_width">160dp</dimen>
+    <integer name="episode_columns_min">3</integer>
+    <integer name="episode_columns_max">5</integer>
+
+    <dimen name="alpha_strip_width">30dp</dimen>
+    <dimen name="alpha_strip_margin_end">12dp</dimen>
+
+    <!-- A tablet in portrait is ~1112dp tall; the phone's banner looks lost on it -->
+    <dimen name="details_banner_height">320dp</dimen>
+
+    <dimen name="item_gap">12dp</dimen>
+
+    <!-- A tablet has room for the panel as a panel -->
+    <dimen name="side_panel_width">420dp</dimen>
+
+    <dimen name="player_button_size">52dp</dimen>
+
+    <dimen name="text_display">28sp</dimen>
+    <dimen name="text_display_collapsed">22sp</dimen>
+    <dimen name="text_title">19sp</dimen>
+    <dimen name="text_subtitle">15sp</dimen>
+    <dimen name="text_overline">12sp</dimen>
+    <dimen name="text_chip">14sp</dimen>
+</resources>

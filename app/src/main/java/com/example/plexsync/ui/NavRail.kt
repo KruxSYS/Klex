@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.plexsync.R
 import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.isTvDevice
 
 data class RailItem(val id: String, val icon: Int, val label: String, val badge: String? = null)
 
@@ -41,7 +42,11 @@ class NavRail(
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = RailVH(parent).apply {
             itemView.setOnClickListener {
                 val p = bindingAdapterPosition
-                if (p != RecyclerView.NO_POSITION) onSelect(items[p])
+                if (p == RecyclerView.NO_POSITION) return@setOnClickListener
+                // ✅ Touch has no focus move to close the menu for us (onFocusMoved never fires), so
+                // the selection closes it. On a D-pad, focus landing in the screen already does.
+                if (!rail.isTvDevice) close()
+                onSelect(items[p])
             }
             itemView.clickOnDpadCenter()
         }
@@ -72,6 +77,11 @@ class NavRail(
         serverRow.setOnClickListener { onServerClick() }
         serverRow.clickOnDpadCenter()
 
+        // ✅ Tapping the dimmed screen closes the menu, and while it's open the scrim swallows taps
+        // meant for the content behind it. A D-pad can't reach the scrim, so this is inert on TV.
+        scrim.setOnClickListener { close() }
+        scrim.isClickable = false
+
         rail.visibility = View.GONE
         rail.translationX = -railWidth
         scrim.visibility = View.GONE
@@ -99,6 +109,9 @@ class NavRail(
         if (now >= 0) adapter.notifyItemChanged(now)
     }
 
+    /** The menu label for a destination id, for the touch app bar's title. */
+    fun labelFor(id: String?): String? = items.firstOrNull { it.id == id }?.label
+
     fun setServerName(name: String) {
         serverName.text = name
     }
@@ -112,11 +125,13 @@ class NavRail(
         return false
     }
 
-    /** Open the menu with focus on the current destination's row. */
+    /** Open the menu with focus on the current destination's row (touch: just open it). */
     fun focusSelected() {
         open()
         val i = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
         list.scrollToPosition(i)
+        // Nothing in the menu is focusable in touch mode, so there is no focus to place.
+        if (!rail.isTvDevice) return
         list.post {
             (list.findViewHolderForAdapterPosition(i)?.itemView ?: list.getChildAt(0) ?: serverRow).requestFocus()
         }
@@ -152,6 +167,7 @@ class NavRail(
     fun close() {
         if (!isOpen) return
         isOpen = false
+        scrim.isClickable = false
         rail.animate().cancel()
         scrim.animate().cancel()
         rail.animate()
@@ -178,6 +194,7 @@ class NavRail(
         scrim.animate().cancel()
         rail.visibility = View.VISIBLE
         scrim.visibility = View.VISIBLE
+        scrim.isClickable = true
         rail.animate()
             .translationX(0f)
             .setDuration(ANIM_MS)

@@ -28,6 +28,7 @@ import com.example.plexsync.loadPlexImage
 import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
+import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.playPartlyWatched
 import com.example.plexsync.ui.common.tuneForCardGrid
@@ -48,7 +49,7 @@ import kotlinx.coroutines.withContext
  * While a show's seasons or episodes have focus the header shrinks to the title, so the grid gets
  * the screen. BACK steps out one level: episode -> season chips -> Play -> leave.
  */
-class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
+class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, ResizeAwareScreen {
 
     companion object {
         private const val ARG_KEY = "key"               // movie or show ratingKey
@@ -56,8 +57,6 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
         private const val ARG_SEASON = "focusSeason"
         private const val ARG_EPISODE = "focusEpisode"
 
-        /** Narrowest episode card; the grid fits as many columns as it can (4 to 7). */
-        private const val EPISODE_CARD_MIN_DP = 160
 
         fun forItem(item: PlexItem): DetailsFragment {
             val args = when (item.type) {
@@ -156,16 +155,12 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
             onClick = ::onEpisodeClicked,
             onFocused = ::renderEpisodeInfo
         )
-        episodeLayout = TvGridLayoutManager(requireContext(), 4)
+        episodeLayout = TvGridLayoutManager(requireContext(), resources.getInteger(R.integer.episode_columns_min))
         episodesList.layoutManager = episodeLayout
         episodesList.adapter = episodeAdapter
         episodesList.itemAnimator = null
         episodesList.tuneForCardGrid()
-        episodesList.doOnLayout {
-            val card = (EPISODE_CARD_MIN_DP * resources.displayMetrics.density).toInt() +
-                    resources.getDimensionPixelSize(R.dimen.item_gap)
-            episodeLayout.spanCount = ((it.width - it.paddingStart - it.paddingEnd) / card).coerceIn(4, 7)
-        }
+        episodesList.doOnLayout { applyEpisodeColumns() }
 
         // The global focus listener lives on the window's observer, so it follows the view's attachment.
         // ✅ The fragment's view is already attached when onViewCreated runs, so the attach callback
@@ -267,6 +262,23 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
     }
 
     /** Show [index]'s episodes; [force] rebuilds the grid even when that season is already shown. */
+    /** The window changed shape: the episode grid fits a different number of columns. */
+    override fun onScreenResized() {
+        if (view == null) return
+        applyEpisodeColumns()
+    }
+
+    /** ✅ Card width and the column range come from resources: a phone fits 2-3 of these, a TV 4-7. */
+    private fun applyEpisodeColumns() {
+        val card = resources.getDimensionPixelSize(R.dimen.episode_card_min_width) +
+                resources.getDimensionPixelSize(R.dimen.item_gap)
+        val space = episodesList.width - episodesList.paddingStart - episodesList.paddingEnd
+        if (space <= 0) return
+        val min = resources.getInteger(R.integer.episode_columns_min)
+        val max = resources.getInteger(R.integer.episode_columns_max)
+        episodeLayout.spanCount = (space / card).coerceIn(min, max)
+    }
+
     private fun selectSeason(index: Int, focusEpisodes: Boolean, force: Boolean = false) {
         val season = seasons.getOrNull(index) ?: return
         chipAdapter.select(index)
@@ -344,7 +356,12 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen {
     private fun setHeaderCollapsed(collapsed: Boolean) {
         if (collapsed == headerCollapsed) return
         headerCollapsed = collapsed
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (collapsed) 24f else 34f)
+        // ✅ From resources, not hardcoded sp: the expanded size differs per device class, and a flat
+        // 34f would have made a phone's "collapsed" title bigger than its expanded one.
+        title.setTextSize(
+            TypedValue.COMPLEX_UNIT_PX,
+            resources.getDimension(if (collapsed) R.dimen.text_display_collapsed else R.dimen.text_display)
+        )
         val visibility = if (collapsed) View.GONE else View.VISIBLE
         meta.visibility = visibility
         summary.visibility = visibility
