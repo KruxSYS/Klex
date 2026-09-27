@@ -40,6 +40,15 @@
         android:text="Sign in with Plex"
         android:visibility="gone" />
 
+    <!-- "Who's watching?": the Plex Home users, at every start when there's more than one -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/userList"
+        android:layout_width="420dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:descendantFocusability="afterDescendants"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/fallback"
         android:layout_width="wrap_content"

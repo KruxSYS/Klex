@@ -17,7 +17,10 @@ import com.example.plexsync.PlexServer
 import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
-import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.clickOrHoldOnDpadCenter
+import com.example.plexsync.findActivity
+import com.example.plexsync.ui.BrowseHost
+import com.example.plexsync.ui.ItemActionTarget
 import com.example.plexsync.ui.common.formatRuntime
 
 class SeasonChipAdapter(
@@ -121,7 +124,14 @@ class EpisodeAdapter(
             val p = bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(episodes[p])
         }
-        itemView.clickOnDpadCenter()
+        itemView.clickOrHoldOnDpadCenter {
+            val p = bindingAdapterPosition
+            if (p == RecyclerView.NO_POSITION) return@clickOrHoldOnDpadCenter
+            val e = episodes[p]
+            (itemView.context.findActivity() as? BrowseHost)?.showItemActions(
+                ItemActionTarget(e.ratingKey, e.title, "episode", watched = e.isWatched, partlyWatched = e.progress != null)
+            )
+        }
         itemView.setOnFocusChangeListener { v, hasFocus ->
             if (hasFocus) {
                 // ✅ The first column grows to the right: growing both ways, its focus ring was cut off at the left.

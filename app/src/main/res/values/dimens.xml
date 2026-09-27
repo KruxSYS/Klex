@@ -69,4 +69,8 @@
     <dimen name="text_overline">11sp</dimen>
     <dimen name="text_button">15sp</dimen>
     <dimen name="text_chip">13sp</dimen>
+    <!-- Scrubbing preview (Plex "sd" thumbnails are 320 wide) -->
+    <dimen name="seek_thumb_width">240dp</dimen>
+    <dimen name="seek_thumb_height">135dp</dimen>
+    <dimen name="seek_thumb_gap">12dp</dimen>
 </resources>

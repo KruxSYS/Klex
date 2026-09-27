@@ -68,6 +68,12 @@ class MarkersController(
     private var dismissed = false
     private var advancing = false
 
+    // ✅ Auto-skip waits AUTO_SKIP_DELAY_MS (while playing) with a countdown, so BACK can still stop it.
+    private var countdownId: String? = null
+    private var countdownLeftMs = 0L
+    private var countdownText: String? = null
+    private val autoCancelled = HashSet<String>()
+
     // Next episode for the Up Next card: looked up once per item.
     private var nextLookupStarted = false
     private var nextMeta: PlexPlaybackMeta? = null
@@ -130,6 +136,19 @@ class MarkersController(
         advance()
     }
 
+    /** An auto-skip is counting down. */
+    val isAutoSkipPending: Boolean get() = countdownId != null
+
+    /** BACK during an auto-skip countdown: don't auto-skip this marker (Skip stays offered). */
+    fun cancelAutoSkip(): Boolean {
+        val id = countdownId ?: return false
+        autoCancelled.add(id)
+        countdownId = null
+        countdownText = null
+        ui.showMessage("Auto-skip cancelled")
+        return true
+    }
+
     /** BACK on the Up Next card: don't offer or auto-play the next episode for this item. */
     fun dismissUpNext() {
         dismissed = true
@@ -151,39 +170,69 @@ class MarkersController(
 
         val marker = markers.firstOrNull { pos >= it.startMs && pos < it.endMs - 500 }
         activeMarker = marker
-        handleMarker(marker, dur)
+        handleMarker(marker, pos, dur)
 
         updateUpNext(pos, dur, markers)
     }
 
-    private fun handleMarker(marker: PlexMarker?, dur: Long) {
-        if (marker == null) {
+    private fun handleMarker(marker: PlexMarker?, pos: Long, dur: Long) {
+        val id = marker?.let(::markerId)
+        if (id != countdownId) {
+            // Left the marker (or it's a new one): any countdown for another marker is over.
+            countdownId = null
+            countdownText = null
+        }
+        if (marker == null || id == null) {
             hideSkip()
             return
         }
-        val id = markerId(marker)
         val isCredits = marker.type == "credits"
         val rollsOnToNext = isCredits && isFinalCredits(marker, dur) && wantsUpNext()
+        val auto = (marker.type == "intro" && prefs.autoSkipIntro) || (isCredits && prefs.autoSkipCredits)
 
-        if (id !in skipped && ui.canAdvance) {
-            if (marker.type == "intro" && prefs.autoSkipIntro) {
-                skipped.add(id)
-                player.seekTo(marker.endMs)
-                ui.showMessage("Skipped intro")
-                hideSkip()
-                return
+        if (auto && id !in skipped && id !in autoCancelled && ui.canAdvance) {
+            if (countdownId != id) {
+                countdownId = id
+                // ✅ The marker stops being active 500 ms before its end, so a countdown longer than what's
+                // left would never finish and the skip would silently not happen: fit it (0 = skip now).
+                val window = marker.endMs - 500L - pos - TICK_MS
+                countdownLeftMs = AUTO_SKIP_DELAY_MS.coerceAtMost(window).coerceAtLeast(0L)
+            } else if (player.playWhenReady) {
+                countdownLeftMs -= TICK_MS
             }
-            if (isCredits && prefs.autoSkipCredits) {
+            if (countdownLeftMs <= 0L) {
+                countdownId = null
+                countdownText = null
                 skipped.add(id)
-                if (rollsOnToNext) {
-                    advance()
-                } else {
-                    player.seekTo(marker.endMs)
-                    ui.showMessage("Skipped credits")
+                when {
+                    rollsOnToNext -> advance()
+                    isCredits -> {
+                        player.seekTo(marker.endMs)
+                        ui.showMessage("Skipped credits")
+                    }
+                    else -> {
+                        player.seekTo(marker.endMs)
+                        ui.showMessage("Skipped intro")
+                    }
                 }
                 hideSkip()
                 return
             }
+            val seconds = (countdownLeftMs + 999L) / 1000L
+            val what = when {
+                rollsOnToNext -> "Next episode"
+                isCredits -> "Skipping credits"
+                else -> "Skipping intro"
+            }
+            countdownText = "$what in ${seconds}s  ·  BACK to cancel"
+            // With the Up Next card up, the card carries the countdown (updateUpNext).
+            if (rollsOnToNext && isUpNextVisible) {
+                hideSkip()
+            } else {
+                skipPrompt.text = countdownText
+                skipPrompt.visibility = View.VISIBLE
+            }
+            return
         }
 
         // The Up Next card offers "play now" in place of skipping final credits.
@@ -222,7 +271,7 @@ class MarkersController(
             upNextCard.visibility = View.VISIBLE
         }
         val secondsLeft = ((dur - pos) / 1000L).coerceAtLeast(0L)
-        upNextLabel.text = "Up next in ${secondsLeft}s"
+        upNextLabel.text = countdownText?.takeIf { countdownId != null } ?: "Up next in ${secondsLeft}s"
 
         // A transcoded stream can stop a moment short of its duration without ending, so treat
         // the last second as the end.
@@ -265,6 +314,9 @@ class MarkersController(
         nextLookupStarted = false
         nextMeta = null
         activeMarker = null
+        countdownId = null
+        countdownText = null
+        autoCancelled.clear()
         hideAll()
     }
 
@@ -293,6 +345,7 @@ class MarkersController(
 
     private companion object {
         const val TICK_MS = 500L
+        const val AUTO_SKIP_DELAY_MS = 5_000L
         const val UP_NEXT_LEAD_MS = 30_000L  // without a credits marker, offer the next episode this close to the end
         const val PREFETCH_LEAD_MS = 90_000L
     }

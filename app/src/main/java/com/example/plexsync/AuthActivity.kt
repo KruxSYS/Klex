@@ -12,6 +12,14 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.ui.PanelOption
+import com.example.plexsync.ui.common.OptionsAdapter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.media3.common.util.UnstableApi
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -91,7 +99,7 @@ class AuthActivity : AppCompatActivity() {
                 val ok = validatePlexToken(token)
                 runOnUiThread {
                     if (ok) {
-                        goPlexLibrary()
+                        chooseUserThenGo()
                     } else {
                         sp.edit().remove("plexToken").apply()
                         startSignIn()
@@ -210,6 +218,52 @@ class AuthActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * "Who's watching?" at every start when the account has Plex Home users; a protected user needs
+     * their PIN each time, as in Plex's own apps. Otherwise (or if plex.tv can't be reached) straight on.
+     */
+    private fun chooseUserThenGo() {
+        val prefs = AppPrefs(this)
+        status.text = "Checking sign-in…"
+        lifecycleScope.launch {
+            val users = withContext(Dispatchers.IO) { HomeUserSwitch.users(this@AuthActivity, prefs) }
+            if (users.size < 2) {
+                goPlexLibrary()
+                return@launch
+            }
+            status.text = "Who's watching?"
+            qrView.visibility = View.GONE
+            signInButton.visibility = View.GONE
+            fallback.text = ""
+            val list = findViewById<RecyclerView>(R.id.userList)
+            val options = users.map { u ->
+                PanelOption(u.title, u.badge, checked = HomeUserSwitch.isCurrent(prefs, u))
+            }
+            list.layoutManager = LinearLayoutManager(this@AuthActivity)
+            list.adapter = OptionsAdapter(options) { i ->
+                val user = users[i]
+                if (user.protected) HomeUserSwitch.askPin(this@AuthActivity, user) { pin -> switchThenGo(prefs, user, pin) }
+                else switchThenGo(prefs, user, null)
+            }
+            list.visibility = View.VISIBLE
+            // Start on the user watching last time.
+            val last = users.indexOfFirst { HomeUserSwitch.isCurrent(prefs, it) }.coerceAtLeast(0)
+            list.post { list.findViewHolderForAdapterPosition(last)?.itemView?.requestFocus() ?: list.requestFocus() }
+        }
+    }
+
+    private fun switchThenGo(prefs: AppPrefs, user: HomeUser, pin: String?) {
+        lifecycleScope.launch {
+            fallback.text = "Switching to ${user.title}…"
+            val error = HomeUserSwitch.switch(this@AuthActivity, prefs, user, pin)
+            if (error != null) {
+                fallback.text = error
+                return@launch
+            }
+            goPlexLibrary()
+        }
+    }
+
     @OptIn(UnstableApi::class)
     private fun goPlexLibrary() {
         startActivity(Intent(this, PlexLibraryActivity::class.java))
@@ -228,10 +282,12 @@ class AuthActivity : AppCompatActivity() {
         while (System.currentTimeMillis() < deadline) {
             val token = checkPin(pinId, pinCode)
             if (!token.isNullOrBlank() && token != "null") {
+                // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
+                AppPrefs(this).signOut()
                 sp.edit().putString("plexToken", token).apply()
                 runOnUiThread {
                     status.text = "Signed in ✔"
-                    goPlexLibrary()
+                    chooseUserThenGo()
                 }
                 return
             }

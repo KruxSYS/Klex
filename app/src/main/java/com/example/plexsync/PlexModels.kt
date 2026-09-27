@@ -38,7 +38,9 @@ data class PlexItem(
     val grandparentRatingKey: String? = null,
     val addedAt: Long? = null,
     val contentRating: String? = null,
-    val rating: Double? = null
+    val rating: Double? = null,
+    /** Replaces the card's second line (e.g. who's watching, on the Activity screen). */
+    val caption: String? = null
 ) {
     val isWatched: Boolean
         get() = if (leafCount != null && leafCount > 0) {
@@ -106,6 +108,14 @@ data class PlexStream(
 }
 
 /** An intro/credits marker from Plex (includeMarkers=1). */
+/** A chapter in the file (Plex `<Chapter>`), for the Chapters list and the time bar. */
+data class PlexChapter(
+    val index: Int,
+    val title: String?,
+    val startMs: Long,
+    val endMs: Long?
+)
+
 data class PlexMarker(
     val type: String,        // "intro" / "credits"
     val startMs: Long,
@@ -183,7 +193,10 @@ data class PlexPlaybackMeta(
     val videoColorTrc: String? = null,     // transfer: "smpte2084" (HDR10 / PQ), "arib-std-b67" (HLG), "bt709", ...
     val videoBitDepth: Int? = null,
     val markers: List<PlexMarker> = emptyList(),
-    val streams: List<PlexStream> = emptyList()
+    val streams: List<PlexStream> = emptyList(),
+    val chapters: List<PlexChapter> = emptyList(),
+    /** The part has Plex preview thumbnails (`indexes="sd"`), for scrubbing. */
+    val hasPreviewThumbs: Boolean = false
 ) {
     /** The kind of HDR the video has, or null for SDR. */
     val hdrFormat: String?

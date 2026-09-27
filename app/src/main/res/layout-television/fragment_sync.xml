@@ -57,15 +57,23 @@
         android:text="Rooms"
         android:textAppearance="@style/TextAppearance.Plex.Overline" />
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rooms"
+    <!-- ✅ Its own clipping frame: the root doesn't clip (so zoomed buttons keep their edges), and
+         rows scrolled out of the list were drawn over the buttons. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginEnd="@dimen/screen_padding_h"
         android:layout_marginTop="10dp"
-        android:maxWidth="620dp"
         android:layout_weight="1"
-        android:clipToPadding="false"
-        android:descendantFocusability="afterDescendants"
-        android:paddingBottom="@dimen/screen_padding_v" />
+        android:clipChildren="true">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rooms"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:maxWidth="620dp"
+            android:clipToPadding="false"
+            android:descendantFocusability="afterDescendants"
+            android:paddingBottom="@dimen/screen_padding_v" />
+    </FrameLayout>
 </LinearLayout>

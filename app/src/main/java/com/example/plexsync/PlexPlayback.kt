@@ -117,9 +117,14 @@ object PlexPlayback {
                 val videoOut = Regex("""<Stream\b[^>]*>""").findAll(body).map { it.value }
                     .firstOrNull { attr("streamType", it) == "1" }
                     ?.let { s -> listOfNotNull(attr("codec", s), attr("bitDepth", s)?.let { "${it}bit" }, attr("colorTrc", s)).joinToString(" ") }
+                // The output audio (codec, channels): shows whether Plex sent surround or its own stereo downmix.
+                val audioOut = Regex("""<Stream[^>]*>""").findAll(body).map { it.value }
+                    .firstOrNull { attr("streamType", it) == "2" && attr("selected", it) != "0" }
+                    ?.let { s -> listOfNotNull(attr("codec", s), attr("channels", s)?.let { "${it}ch" }).joinToString(" ") }
                 android.util.Log.i(
                     "PlexPlayback",
-                    "Transcode decision $code: video=${decision.videoDecision} (${videoOut ?: "?"}) audio=${decision.audioDecision} " +
+                    "Transcode decision $code: video=${decision.videoDecision} (${videoOut ?: "?"}) " +
+                            "audio=${decision.audioDecision} (${audioOut ?: "?"}) " +
                             listOfNotNull(attr("generalDecisionText"), attr("transcodeDecisionText")).joinToString("; ")
                 )
                 decision

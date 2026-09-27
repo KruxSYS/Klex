@@ -78,6 +78,59 @@
         android:paddingTop="@dimen/screen_padding_v"
         android:visibility="gone">
 
+        <!-- Who's watching (Plex Home), above the server; hidden for an account without Home users -->
+        <LinearLayout
+            android:id="@+id/railUser"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/rail_item_height"
+            android:layout_marginHorizontal="12dp"
+            android:background="@drawable/list_row"
+            android:clickable="true"
+            android:focusable="true"
+            android:focusableInTouchMode="@bool/focus_in_touch_mode"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@null"
+                android:duplicateParentState="true"
+                android:src="@drawable/ic_people"
+                app:tint="@color/list_row_text" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_weight="1"
+                android:duplicateParentState="true"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/railUserName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:duplicateParentState="true"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:singleLine="true"
+                    android:textColor="@color/list_row_text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:duplicateParentState="true"
+                    android:singleLine="true"
+                    android:text="Switch user"
+                    android:textColor="@color/list_row_sub"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <LinearLayout
             android:id="@+id/railServer"
             android:layout_width="match_parent"
@@ -174,6 +227,20 @@
         <include layout="@layout/view_player_skipbar" />
 
         <include layout="@layout/view_player_prompts" />
+
+        <!-- Preview image while scrubbing (SeekThumbnails), placed over the time bar in code. Never focusable. -->
+        <ImageView
+            android:id="@+id/seekThumb"
+            android:layout_width="@dimen/seek_thumb_width"
+            android:layout_height="@dimen/seek_thumb_height"
+            android:background="@drawable/seek_thumb_bg"
+            android:clickable="false"
+            android:contentDescription="@null"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:padding="2dp"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
     </FrameLayout>
 
     <include layout="@layout/view_room_panel" />

@@ -26,6 +26,9 @@ class NavRail(
     private val list: RecyclerView,
     private val serverRow: View,
     private val serverName: TextView,
+    private val userRow: View,
+    private val userName: TextView,
+    private val onUserClick: () -> Unit,
     private val scrim: View,
     private val onSelect: (RailItem) -> Unit,
     private val onServerClick: () -> Unit
@@ -76,6 +79,8 @@ class NavRail(
         list.itemAnimator = null
         serverRow.setOnClickListener { onServerClick() }
         serverRow.clickOnDpadCenter()
+        userRow.setOnClickListener { onUserClick() }
+        userRow.clickOnDpadCenter()
 
         // ✅ Tapping the dimmed screen closes the menu, and while it's open the scrim swallows taps
         // meant for the content behind it. A D-pad can't reach the scrim, so this is inert on TV.
@@ -116,6 +121,12 @@ class NavRail(
         serverName.text = name
     }
 
+    /** The Plex Home user above the server; hidden when null (no Home user picked). */
+    fun setUserName(name: String?) {
+        userName.text = name.orEmpty()
+        userRow.visibility = if (name != null) View.VISIBLE else View.GONE
+    }
+
     fun contains(view: View?): Boolean {
         var v: View? = view
         while (v != null) {
@@ -138,13 +149,21 @@ class NavRail(
     }
 
     /**
-     * UP / DOWN between the server row and the menu items; true when handled here. ✅ From the server row,
+     * UP / DOWN between the user row, the server row and the menu items; true when handled here. ✅ From the server row,
      * Android's search could pick a card on the dimmed screen behind the menu as "below", which the
      * activity then refused, so focus stayed stuck on the server row.
      */
     fun moveVertically(focus: View, down: Boolean): Boolean {
+        // The user row (Plex Home) sits above the server row: UP from the server reaches it, and it's the top.
+        if (focus === userRow) {
+            if (down) serverRow.requestFocus()
+            return true
+        }
         if (focus === serverRow) {
-            if (!down) return true
+            if (!down) {
+                if (userRow.visibility == View.VISIBLE) userRow.requestFocus()
+                return true
+            }
             val first = list.findViewHolderForAdapterPosition(0)?.itemView
             if (first != null && first.isShown && first.requestFocus()) return true
             list.scrollToPosition(0)

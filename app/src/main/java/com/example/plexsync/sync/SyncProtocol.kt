@@ -20,7 +20,14 @@ data class HostRow(
     val serverName: String?,
     val mediaTitle: String?,
     val mediaType: String?,
-    val playing: Boolean
+    val playing: Boolean,
+    /** A server-run live channel (AutoHost) rather than someone's room. */
+    val isChannel: Boolean = false,
+    /** Time left in what's playing when the list was sent, if the server knows the length. */
+    val remainingMs: Long? = null,
+    /** A channel's group heading ("Movies", "Anime", …) and its place in the server's order. */
+    val channelGroup: String? = null,
+    val channelOrder: Int = Int.MAX_VALUE
 )
 
 /** A peer from the `clients` snapshot. */
@@ -175,6 +182,7 @@ object SyncProtocol {
 
     fun parseHosts(msg: JSONObject): List<HostRow> {
         val arr = msg.optJSONArray("hosts") ?: JSONArray()
+        val serverTime = msg.optLong("serverTime", 0L)
         val out = ArrayList<HostRow>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -182,6 +190,14 @@ object SyncProtocol {
             val key = o.str("key") ?: continue
             val source = o.optJSONObject("source")
             val media = o.optJSONObject("media")
+            val playing = o.optBoolean("playing", false)
+            val channel = o.optJSONObject("channel")
+            // Only AutoHost sends media.duration (an app host sends durationMs in its state, not here).
+            val duration = media?.optLong("duration", 0L)?.takeIf { it > 0 }
+            val remaining = duration?.let {
+                val sinceUpdate = if (playing && serverTime > 0) (serverTime - o.optLong("updatedAt", serverTime)).coerceAtLeast(0L) else 0L
+                (it - o.optLong("posMs", 0L) - sinceUpdate).coerceAtLeast(0L)
+            }
             out.add(
                 HostRow(
                     key = key,
@@ -190,7 +206,11 @@ object SyncProtocol {
                     serverName = source?.str("serverName"),
                     mediaTitle = media?.str("title"),
                     mediaType = media?.str("type"),
-                    playing = o.optBoolean("playing", false)
+                    playing = playing,
+                    isChannel = o.optBoolean("isAutoHost", false),
+                    remainingMs = remaining,
+                    channelGroup = channel?.str("group"),
+                    channelOrder = channel?.optInt("order", Int.MAX_VALUE) ?: Int.MAX_VALUE
                 )
             )
         }

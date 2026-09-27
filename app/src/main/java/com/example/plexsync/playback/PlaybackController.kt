@@ -16,6 +16,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.common.Format
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -191,7 +192,8 @@ class PlaybackController(
         }
 
         val builder = ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            // http(s) through the Plex-header factory; file:// for a subtitle file moved by Subtitle sync.
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, httpFactory)))
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
@@ -343,21 +345,30 @@ class PlaybackController(
     fun switchesInstantly(stream: PlexStream): Boolean =
         if (isDirectPlay) DirectPlay.isEmbeddedSubtitle(stream) else sidecarMimeType(stream) != null
 
-    /** The remembered audio language if this file has it, otherwise what Plex marks selected/default. */
+    /** What was picked for this show before, if it's an episode of one. */
+    private fun showTracks(meta: PlexPlaybackMeta) = meta.grandparentRatingKey?.let(prefs::showTracks)
+
+    /**
+     * The show's remembered audio language, else the global one, if this file has it; otherwise what
+     * Plex marks selected/default.
+     */
     private fun pickAudio(meta: PlexPlaybackMeta): PlexStream? {
         val audio = meta.streams.filter { it.streamType == PlexStream.AUDIO }
+        val show = showTracks(meta)?.audioLanguage
         val lang = prefs.audioLanguage
-        return audio.firstOrNull { lang != null && it.matchesLanguage(lang) }
+        return audio.firstOrNull { show != null && it.matchesLanguage(show) }
+            ?: audio.firstOrNull { lang != null && it.matchesLanguage(lang) }
             ?: audio.firstOrNull { it.selected }
             ?: audio.firstOrNull { it.isDefault }
             ?: audio.firstOrNull()
     }
 
-    /** Subtitles only when the viewer turned them on, in their language; otherwise none. */
+    /** Subtitles only when turned on (for this show, else globally), in that language; otherwise none. */
     private fun pickSubtitle(meta: PlexPlaybackMeta): PlexStream? {
-        if (!prefs.subtitlesOn) return null
+        val show = showTracks(meta)
+        if (!(show?.subtitlesOn ?: prefs.subtitlesOn)) return null
         val subs = meta.streams.filter { it.streamType == PlexStream.SUBTITLE }
-        val lang = prefs.subtitleLanguage ?: return subs.firstOrNull { !it.forced }
+        val lang = (if (show != null) show.subtitleLanguage else prefs.subtitleLanguage) ?: return subs.firstOrNull { !it.forced }
         val inLanguage = subs.filter { it.matchesLanguage(lang) }
         return inLanguage.firstOrNull { !it.forced } ?: inLanguage.firstOrNull()
     }
@@ -386,7 +397,9 @@ class PlaybackController(
      * the item is handed to the player once that request returns; a newer load replaces a pending one.
      */
     fun load(uri: Uri, startPosMs: Long, playWhenReady: Boolean) {
-        val item = buildMediaItem(uri)
+        val sidecar = attachedSidecar()
+        val subtitleDelay = currentMeta?.let { prefs.subtitleDelayMs(it.ratingKey) } ?: 0
+        val ratingKey = currentMeta?.ratingKey
         val direct = isDirectPlay
         // Direct play: the text track is chosen once the file's tracks are known (applyDirectPlayTracks).
         val textDisabled = direct || subtitleChoice !is SubtitleChoice.Sidecar
@@ -418,6 +431,7 @@ class PlaybackController(
                 }
                 if (direct) null else PlexPlayback.requestDecision(uri, clientId)
             }
+            val item = buildMediaItem(uri, sidecar, subtitleDelay, ratingKey)
             if (decision != null) {
                 transcodeDecision = decision
                 if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
@@ -447,12 +461,32 @@ class PlaybackController(
         return s.takeIf { stream?.let(DirectPlay::isEmbeddedSubtitle) != true }
     }
 
-    private fun buildMediaItem(uri: Uri): MediaItem {
+    /** Whether the subtitles showing can be moved in time (a subtitle file beside the video). */
+    val canShiftSubtitles: Boolean get() = attachedSidecar() != null
+
+    val subtitleDelayMs: Int get() = currentMeta?.let { prefs.subtitleDelayMs(it.ratingKey) } ?: 0
+
+    /** Subtitle sync for this title; reloads at the same position with the moved file (same transcode session). */
+    fun setSubtitleDelay(ms: Int) {
+        val meta = currentMeta ?: return
+        if (ms == prefs.subtitleDelayMs(meta.ratingKey)) return
+        prefs.setSubtitleDelayMs(meta.ratingKey, ms)
+        if (attachedSidecar() != null) restartStream(newSession = false)
+    }
+
+    /** [sidecar] as loaded: the file itself, or with a subtitle sync a moved copy of it (made here, on IO). */
+    private suspend fun buildMediaItem(uri: Uri, sidecar: SubtitleChoice.Sidecar?, subtitleDelayMs: Int, ratingKey: String?): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
-        attachedSidecar()?.let { s ->
+        sidecar?.let { s ->
+            val source = if (subtitleDelayMs == 0 || ratingKey == null) s.url else withContext(Dispatchers.IO) {
+                val ext = if (s.mimeType == MimeTypes.TEXT_VTT) "vtt" else "srt"
+                runCatching { Uri.fromFile(SubtitleShift.shiftedFile(appContext, s.url, "${ratingKey}_${s.streamId}", ext, subtitleDelayMs)).toString() }
+                    .onFailure { Log.w("PlexPlayback", "Subtitle sync failed; showing them unmoved: ${it.message}") }
+                    .getOrDefault(s.url)
+            }
             builder.setSubtitleConfigurations(
                 listOf(
-                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url))
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(source))
                         .setMimeType(s.mimeType)
                         .setLanguage(s.language)
                         .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)

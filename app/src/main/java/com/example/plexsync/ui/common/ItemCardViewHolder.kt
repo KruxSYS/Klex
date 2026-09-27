@@ -13,7 +13,10 @@ import com.example.plexsync.PlexServer
 import com.example.plexsync.loadPlexImage
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
-import com.example.plexsync.clickOnDpadCenter
+import com.example.plexsync.clickOrHoldOnDpadCenter
+import com.example.plexsync.findActivity
+import com.example.plexsync.ui.BrowseHost
+import com.example.plexsync.ui.ItemActionTarget
 import kotlin.math.roundToInt
 
 /** A poster (portrait) or wide (16:9) card for a [PlexItem]; shared by every grid and row. */
@@ -33,6 +36,9 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     private val baseArtHeight = itemView.resources.getDimensionPixelSize(if (wide) R.dimen.card_wide_height else R.dimen.card_poster_height)
     private var appliedScale = 1f
 
+    /** The item shown, for the hold-OK options; null for a paging placeholder. */
+    private var boundItem: PlexItem? = null
+
     /** Card size (CardSizes.scale): the card's width and its art's height; call before bind. */
     fun setScale(scale: Float) {
         if (scale == appliedScale) return
@@ -42,7 +48,18 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     }
 
     init {
-        itemView.clickOnDpadCenter()
+        itemView.clickOrHoldOnDpadCenter {
+            val item = boundItem ?: return@clickOrHoldOnDpadCenter
+            (itemView.context.findActivity() as? BrowseHost)?.showItemActions(
+                ItemActionTarget(
+                    ratingKey = item.ratingKey,
+                    title = if (item.type == "episode") listOfNotNull(item.grandparentTitle, item.title).joinToString(" · ") else item.title,
+                    type = item.type,
+                    watched = item.isWatched,
+                    partlyWatched = item.progress != null || (item.viewedLeafCount ?: 0) > 0
+                )
+            )
+        }
     }
 
     /** Wire click and focus callbacks by adapter position (resolved when they fire, never at bind time). */
@@ -59,11 +76,12 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     }
 
     fun bind(item: PlexItem, server: PlexServer?) {
+        boundItem = item
         val isEpisode = item.type == "episode"
 
         // Episodes outside their season read as "Show" / "S1 · E2 · Title".
         title.text = if (isEpisode) item.grandparentTitle ?: item.title else item.title
-        subtitle.text = subtitleFor(item)
+        subtitle.text = item.caption ?: subtitleFor(item)
         fallbackTitle.text = title.text
 
         val path = when {
@@ -93,6 +111,7 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
 
     /** A paging placeholder: nothing stale from a recycled item may show. */
     fun bindPlaceholder() {
+        boundItem = null
         title.text = ""
         subtitle.text = ""
         fallbackTitle.text = ""

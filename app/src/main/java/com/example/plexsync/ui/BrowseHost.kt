@@ -32,8 +32,14 @@ interface BrowseHost {
     /** A single-choice list in the right-hand side panel. */
     fun showOptions(title: String, options: List<PanelOption>, onPick: (Int) -> Unit)
 
+    /** A card's options (OK held, or a long press): mark watched / unwatched. */
+    fun showItemActions(target: ItemActionTarget)
+
     fun switchServer(server: PlexServer)
     fun signOut()
+
+    /** Plex Home: pick who's watching (PIN when needed); a switch restarts the library as that user. */
+    fun showUserPicker()
 
     /** Something changed on the Settings screen: apply what's in use right away (player, screen, effects). */
     fun settingsChanged()
@@ -46,6 +52,15 @@ interface BrowseHost {
     fun leaveRoom()
 }
 
+/** What a card's options act on; a show or season covers all its episodes. */
+data class ItemActionTarget(
+    val ratingKey: String,
+    val title: String,
+    val type: String,
+    val watched: Boolean,
+    val partlyWatched: Boolean
+)
+
 /** A row in an options list; [header] makes it a section title that can't be picked or focused. */
 data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false, val header: Boolean = false)
 
@@ -55,7 +70,8 @@ data class SyncStatus(
     val roomKey: String?,
     val statusLine: String,
     val clientCount: Int,
-    val rooms: List<HostRow>
+    val rooms: List<HostRow>,
+    val channelName: String? = null
 )
 
 /** Screens that want to refresh (e.g. progress) or refocus when playback stops. */

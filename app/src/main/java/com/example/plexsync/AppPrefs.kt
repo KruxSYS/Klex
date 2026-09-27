@@ -2,6 +2,7 @@ package com.example.plexsync
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.plexsync.playback.NightMode
 import com.example.plexsync.ui.common.CardSizes
 
 /** Viewer preferences, in the same "plex" SharedPreferences as the sign-in token. */
@@ -151,6 +152,44 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_VOLUME_BOOST, 0)
         set(value) = sp.edit { putInt(KEY_VOLUME_BOOST, value) }
 
+    /** Night mode: how much the picture is darkened while playing, 0 (off) to 90 percent. Subtitles stay bright. */
+    var nightDimPercent: Int
+        get() = sp.getInt(KEY_NIGHT_DIM, 0).coerceIn(0, NightMode.MAX_PERCENT)
+        set(value) = sp.edit { putInt(KEY_NIGHT_DIM, value.coerceIn(0, NightMode.MAX_PERCENT)) }
+
+    /**
+     * The audio and subtitles last picked while watching a show, keyed by the show's ratingKey; an
+     * episode starts with these before the global languages. Null when nothing was picked for it.
+     */
+    fun showTracks(showKey: String): ShowTracks? {
+        val raw = sp.getString(KEY_SHOW_TRACKS_PREFIX + showKey, null) ?: return null
+        val parts = raw.split('|')
+        if (parts.size != 3) return null
+        return ShowTracks(parts[0].ifBlank { null }, parts[1] == "1", parts[2].ifBlank { null })
+    }
+
+    fun setShowTracks(showKey: String, tracks: ShowTracks) = sp.edit {
+        putString(
+            KEY_SHOW_TRACKS_PREFIX + showKey,
+            listOf(tracks.audioLanguage.orEmpty(), if (tracks.subtitlesOn) "1" else "0", tracks.subtitleLanguage.orEmpty()).joinToString("|")
+        )
+    }
+
+    /** Picture fit: 0 fit, 1 zoom, 2 stretch (playback/PictureFit). */
+    var pictureFit: Int
+        get() = sp.getInt(KEY_PICTURE_FIT, 0)
+        set(value) = sp.edit { putInt(KEY_PICTURE_FIT, value) }
+
+    /** Subtitle look for subtitles the player draws: 0 the device's caption style, then playback/SubtitleStyles. */
+    var subtitleStyle: Int
+        get() = sp.getInt(KEY_SUBTITLE_STYLE, 0)
+        set(value) = sp.edit { putInt(KEY_SUBTITLE_STYLE, value) }
+
+    /** Subtitle text colour (playback/SubtitleStyles.COLORS); not used with the device's caption style. */
+    var subtitleColor: Int
+        get() = sp.getInt(KEY_SUBTITLE_COLOR, 0)
+        set(value) = sp.edit { putInt(KEY_SUBTITLE_COLOR, value) }
+
     /** Vocal boost level: 0 off, 1 low, 2 medium, 3 high. */
     var vocalBoost: Int
         get() = sp.getInt(KEY_VOCAL_BOOST, 0)
@@ -167,6 +206,13 @@ class AppPrefs(context: Context) {
         set(value) = sp.edit { putInt(KEY_AUDIO_DELAY_DEFAULT, value) }
 
     /** Audio sync for one title: its own value if one was picked in the player, else the default. */
+    /** Subtitle sync for one title (ms, positive = later); only subtitle files beside the video move. */
+    fun subtitleDelayMs(ratingKey: String): Int = sp.getInt(KEY_SUBTITLE_DELAY_PREFIX + ratingKey, 0)
+
+    fun setSubtitleDelayMs(ratingKey: String, ms: Int) = sp.edit {
+        if (ms == 0) remove(KEY_SUBTITLE_DELAY_PREFIX + ratingKey) else putInt(KEY_SUBTITLE_DELAY_PREFIX + ratingKey, ms)
+    }
+
     fun audioDelayMs(ratingKey: String): Int = sp.getInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, defaultAudioDelayMs)
 
     fun hasTitleAudioDelay(ratingKey: String): Boolean = sp.contains(KEY_AUDIO_DELAY_PREFIX + ratingKey)
@@ -182,12 +228,37 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_LAST_SERVER, null)
         set(value) = sp.edit { putString(KEY_LAST_SERVER, value) }
 
-    fun signOut() = sp.edit { remove("plexToken") }
+    fun signOut() = sp.edit {
+        remove("plexToken")
+        remove(KEY_ACCOUNT_TOKEN)
+        remove(KEY_HOME_USER_ID)
+        remove(KEY_HOME_USER_TITLE)
+    }
+
+    /** The token everything uses: the account owner's, or a Plex Home user's after a switch. */
+    var activeToken: String
+        get() = sp.getString("plexToken", "").orEmpty()
+        set(value) = sp.edit { putString("plexToken", value) }
+
+    /** The account owner's token, kept aside for switching users; null until the first switch. */
+    var accountToken: String?
+        get() = sp.getString(KEY_ACCOUNT_TOKEN, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_ACCOUNT_TOKEN) else putString(KEY_ACCOUNT_TOKEN, value) }
+
+    /** The Plex Home user in use (id and name); null for the account owner. */
+    var homeUserId: String?
+        get() = sp.getString(KEY_HOME_USER_ID, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_HOME_USER_ID) else putString(KEY_HOME_USER_ID, value) }
+
+    var homeUserTitle: String?
+        get() = sp.getString(KEY_HOME_USER_TITLE, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_HOME_USER_TITLE) else putString(KEY_HOME_USER_TITLE, value) }
 
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
         VIEWER_KEYS.forEach(::remove)
-        sp.all.keys.filter { it.startsWith(KEY_AUDIO_DELAY_PREFIX) || it.startsWith(KEY_CARD_SIZE_PREFIX) }.forEach(::remove)
+        sp.all.keys.filter { it.startsWith(KEY_AUDIO_DELAY_PREFIX) || it.startsWith(KEY_CARD_SIZE_PREFIX) || it.startsWith(KEY_SHOW_TRACKS_PREFIX) ||
+                it.startsWith(KEY_SUBTITLE_DELAY_PREFIX) }.forEach(::remove)
     }
 
     private companion object {
@@ -207,6 +278,15 @@ class AppPrefs(context: Context) {
         const val KEY_VOLUME_BOOST = "volumeBoostDb"
         const val KEY_VOCAL_BOOST = "vocalBoost"
         const val KEY_STEREO = "stereoDownmix"
+        const val KEY_NIGHT_DIM = "nightDimPercent"
+        const val KEY_SHOW_TRACKS_PREFIX = "showTracks_"
+        const val KEY_ACCOUNT_TOKEN = "plexAccountToken"
+        const val KEY_HOME_USER_ID = "homeUserId"
+        const val KEY_HOME_USER_TITLE = "homeUserTitle"
+        const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"
+        const val KEY_PICTURE_FIT = "pictureFit"
+        const val KEY_SUBTITLE_STYLE = "subtitleStyle"
+        const val KEY_SUBTITLE_COLOR = "subtitleColor"
         const val KEY_AUDIO_DELAY_PREFIX = "audioDelay_"
         const val KEY_AUDIO_DELAY_DEFAULT = "defaultAudioDelayMs"
         const val KEY_HDR = "hdrEnabled"
@@ -229,7 +309,8 @@ class AppPrefs(context: Context) {
             KEY_PASSTHROUGH, KEY_SKIP_BACK, KEY_SKIP_FORWARD, KEY_VOLUME_BOOST, KEY_VOCAL_BOOST, KEY_STEREO,
             KEY_CONTROLS_HIDE, KEY_SCREENSAVER, KEY_DIRECT_PLAY, KEY_RESUME_MODE, KEY_SUBTITLE_SIZE,
             KEY_ROOM_NAME, KEY_ROOM_CHAT, KEY_STREAM_INFO, KEY_AUDIO_DELAY_DEFAULT, KEY_CARD_SIZE,
-            KEY_IMAGE_CACHE_MB, KEY_LARGE_BUFFER, KEY_HDR, KEY_ROOM_TIMELINE
+            KEY_IMAGE_CACHE_MB, KEY_LARGE_BUFFER, KEY_HDR, KEY_ROOM_TIMELINE, KEY_NIGHT_DIM,
+            KEY_PICTURE_FIT, KEY_SUBTITLE_STYLE, KEY_SUBTITLE_COLOR
         )
     }
 }
@@ -242,3 +323,6 @@ object ResumeMode {
     const val RESUME = "resume"
     const val START = "start"
 }
+
+/** A show's remembered tracks (AppPrefs.showTracks); language keys as PlexStream.languageKey. */
+data class ShowTracks(val audioLanguage: String?, val subtitlesOn: Boolean, val subtitleLanguage: String?)

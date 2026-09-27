@@ -1,7 +1,10 @@
 package com.example.plexsync
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewConfiguration
 
 /**
  * The TV "this is selected" cue: scale up and lift while focused. Any focus listener already set
@@ -46,4 +49,57 @@ fun View.clickOnDpadCenter() {
             false
         }
     }
+}
+
+/** An activity that swallows OK until it's released, so a hold that opened a list doesn't also pick from it. */
+interface HoldKeySink {
+    fun swallowCenterUntilUp()
+}
+
+/**
+ * Like [clickOnDpadCenter], plus holding OK calls [onHold] (a long press on touch). A short press
+ * clicks on release instead of on the press, and only when the press started on this view: an OK
+ * released here after it opened this screen elsewhere must not click.
+ */
+fun View.clickOrHoldOnDpadCenter(onHold: (View) -> Unit) {
+    var pressed = false
+    var held = false
+    setOnKeyListener { v, keyCode, event ->
+        if (keyCode != KeyEvent.KEYCODE_DPAD_CENTER && keyCode != KeyEvent.KEYCODE_ENTER) return@setOnKeyListener false
+        when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    pressed = true
+                    held = false
+                } else if (pressed && !held && event.eventTime - event.downTime >= ViewConfiguration.getLongPressTimeout()) {
+                    held = true
+                    pressed = false
+                    // The repeats and the release now go wherever focus moves; the activity drops them.
+                    (v.context.findActivity() as? HoldKeySink)?.swallowCenterUntilUp()
+                    onHold(v)
+                }
+                true
+            }
+            KeyEvent.ACTION_UP -> {
+                val click = pressed && !event.isCanceled
+                pressed = false
+                if (click) v.performClick()
+                click
+            }
+            else -> false
+        }
+    }
+    setOnLongClickListener { v ->
+        onHold(v)
+        true
+    }
+}
+
+internal fun Context.findActivity(): Context? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

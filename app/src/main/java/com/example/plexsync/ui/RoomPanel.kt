@@ -21,7 +21,8 @@ data class RoomSnapshot(
     val peers: List<PeerRow>,
     val selfId: String?,
     val referencePosMs: Long?,         // the host's position, to show each viewer's drift against
-    val chat: List<String>
+    val chat: List<String>,
+    val channelName: String? = null
 )
 
 /** The watch-together panel over the player: who's here (and how far off), messages, reactions, leave. */
@@ -42,7 +43,11 @@ class RoomPanel(
         NICE("👍  Nice", "👍"),
         HAHA("😂  Haha", "😂"),
         WOW("😮  Wow", "😮"),
+        LOVE("❤️  Love it", "❤️"),
+        SAD("😢  Sad", "😢"),
         SLEEPY("😴  I'm getting sleepy", "i am feeling sleepy"),
+        PAUSE("✋  Pause please?", "can we pause for a moment?"),
+        BRB("🚶  Be right back", "be right back"),
         LEAVE("Leave room"),
         STOP_HOSTING("Stop hosting")
     }
@@ -111,7 +116,7 @@ class RoomPanel(
         val inRoom = s.mode != "none"
         title.text = when (s.mode) {
             "host" -> "Hosting ${s.roomKey ?: ""}".trim()
-            "client" -> "Room ${s.roomKey ?: ""}".trim()
+            "client" -> s.channelName?.let { "Live · $it" } ?: "Room ${s.roomKey ?: ""}".trim()
             else -> "Watch together"
         }
         status.text = if (inRoom) s.statusLine else "Host a room and others can join from their TV or the web player."
@@ -125,8 +130,8 @@ class RoomPanel(
         chat.text = if (s.chat.isEmpty()) "No messages yet" else s.chat.takeLast(7).joinToString("\n")
 
         val newRows = when (s.mode) {
-            "host" -> listOf(Row.SEND, Row.NICE, Row.HAHA, Row.WOW, Row.SLEEPY, Row.STOP_HOSTING)
-            "client" -> listOf(Row.SEND, Row.NICE, Row.HAHA, Row.WOW, Row.SLEEPY, Row.LEAVE)
+            "host" -> listOf(Row.SEND, Row.NICE, Row.HAHA, Row.WOW, Row.LOVE, Row.SAD, Row.SLEEPY, Row.BRB, Row.STOP_HOSTING)
+            "client" -> listOf(Row.SEND, Row.NICE, Row.HAHA, Row.WOW, Row.LOVE, Row.SAD, Row.SLEEPY, Row.PAUSE, Row.BRB, Row.LEAVE)
             else -> listOf(Row.START_HOSTING)
         }
         if (newRows != rows) {
@@ -161,8 +166,18 @@ class RoomPanel(
             Row.START_HOSTING -> actions.startHosting()
             Row.SEND -> openInput()
             Row.LEAVE, Row.STOP_HOSTING -> actions.leave()
-            else -> row.message?.let(actions::sendMessage)
+            else -> row.message?.let(::sendReaction)
         }
+    }
+
+    private var lastReactionAt = 0L
+
+    /** At most one reaction every 2 s, so a held OK doesn't flood the room. */
+    private fun sendReaction(text: String) {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastReactionAt < 2000L) return
+        lastReactionAt = now
+        actions.sendMessage(text)
     }
 
     private fun openInput() {

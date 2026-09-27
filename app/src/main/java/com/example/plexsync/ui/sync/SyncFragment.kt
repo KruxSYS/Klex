@@ -27,7 +27,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
     private lateinit var roomsHeader: TextView
     private lateinit var rooms: RecyclerView
     private lateinit var roomsAdapter: OptionsAdapter
-    private var shownRooms: List<HostRow> = emptyList()
+    private var shownRooms: List<HostRow?> = emptyList()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_sync, container, false)
@@ -69,40 +69,67 @@ class SyncFragment : Fragment(), SyncAwareScreen {
             "host" -> if (s.roomKey != null) {
                 "Hosting room ${s.roomKey} · ${s.clientCount} viewer${if (s.clientCount == 1) "" else "s"}. Play anything and they follow."
             } else s.statusLine
-            "client" -> "In room ${s.roomKey ?: ""}. The host picks what plays."
+            "client" -> s.channelName?.let { "Watching the live channel $it. It plays on its own; leave any time." }
+                ?: "In room ${s.roomKey ?: ""}. The host picks what plays."
             else -> "Host a room so others can watch with you, or join one below."
         }
 
         btnHost.visibility = if (inRoom) View.GONE else View.VISIBLE
         btnRefresh.visibility = if (inRoom) View.GONE else View.VISIBLE
         btnLeave.visibility = if (inRoom) View.VISIBLE else View.GONE
-        btnLeave.text = if (s.mode == "host") "Stop hosting" else "Leave room"
+        btnLeave.text = if (s.mode == "host") "Stop hosting" else if (s.channelName != null) "Leave channel" else "Leave room"
 
-        roomsHeader.visibility = if (inRoom) View.GONE else View.VISIBLE
         rooms.visibility = if (inRoom) View.GONE else View.VISIBLE
 
-        shownRooms = s.rooms
-        roomsAdapter.submit(
-            if (s.rooms.isEmpty()) {
-                listOf(PanelOption("No rooms right now", "Start hosting on another device, then refresh"))
-            } else {
-                s.rooms.map { h ->
-                    PanelOption(
-                        label = "${h.hostName} · ${h.key}",
-                        sub = listOfNotNull(
-                            h.serverName,
-                            "${h.clientCount} watching",
-                            h.mediaTitle?.let { (if (h.playing) "Playing " else "Paused ") + it }
-                        ).joinToString(" · ")
-                    )
-                }
+        // People's rooms first (few, and the ones you were asked to join), then the server's live
+        // channels under their group headings, in the server's order.
+        val (channels, people) = s.rooms.partition { it.isChannel }
+        val shown = mutableListOf<Pair<HostRow?, PanelOption>>()
+        if (channels.isNotEmpty() && people.isNotEmpty()) shown += null to PanelOption("Rooms", header = true)
+        if (people.isEmpty()) {
+            if (channels.isEmpty()) shown += null to PanelOption("No rooms right now", "Start hosting on another device, then refresh")
+        } else {
+            people.forEach { shown += it to roomOption(it) }
+        }
+        channels.sortedBy { it.channelOrder }
+            .groupBy { it.channelGroup ?: "Live channels" } // keeps the order of each group's first channel
+            .forEach { (group, list) ->
+                shown += null to PanelOption("$group · ${list.size}", header = true)
+                list.forEach { shown += it to channelOption(it) }
             }
-        )
+        roomsHeader.visibility = if (inRoom || channels.isNotEmpty()) View.GONE else View.VISIBLE
+        shownRooms = shown.map { it.first }
+        roomsAdapter.submit(shown.map { it.second })
 
         // Keep the remote somewhere sensible when the buttons change under it.
         val focus = activity?.currentFocus
         if (focus != null && !focus.isShown && view?.isShown == true) {
             (if (inRoom) btnLeave else btnHost).requestFocus()
         }
+    }
+
+    private fun roomOption(h: HostRow) = PanelOption(
+        label = "${h.hostName} · ${h.key}",
+        sub = listOfNotNull(
+            h.serverName,
+            "${h.clientCount} watching",
+            h.mediaTitle?.let { (if (h.playing) "Playing " else "Paused ") + it }
+        ).joinToString(" · ")
+    )
+
+    /** A channel is known by its name; the room key means nothing to a viewer. */
+    private fun channelOption(h: HostRow) = PanelOption(
+        // The server's names start with a TV emoji; under a channel heading it's noise.
+        label = h.hostName.removePrefix("📺").trim(),
+        sub = listOfNotNull(
+            h.mediaTitle?.let { (if (h.playing) "Now " else "Paused · ") + it },
+            h.remainingMs?.takeIf { h.mediaTitle != null }?.let { "${formatLeft(it)} left" },
+            "${h.clientCount} watching".takeIf { h.clientCount > 0 }
+        ).joinToString(" · ")
+    )
+
+    private fun formatLeft(ms: Long): String {
+        val min = (ms + 59_999) / 60_000
+        return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
     }
 }

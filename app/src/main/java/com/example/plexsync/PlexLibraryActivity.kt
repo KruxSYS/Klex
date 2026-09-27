@@ -37,6 +37,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.DefaultTimeBar
+import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -49,6 +50,11 @@ import com.example.plexsync.playback.PlaybackController
 import com.example.plexsync.playback.PlaybackController.SubtitleChoice
 import com.example.plexsync.playback.PlayerOverlays
 import com.example.plexsync.playback.SkipBarOverlay
+import com.example.plexsync.playback.NightMode
+import com.example.plexsync.playback.PictureFit
+import com.example.plexsync.playback.SeekThumbnails
+import com.example.plexsync.playback.SubtitleShift
+import com.example.plexsync.playback.SubtitleStyles
 import com.example.plexsync.playback.SubtitleSizes
 import com.example.plexsync.ui.RoomPanel
 import com.example.plexsync.ui.RoomSnapshot
@@ -63,6 +69,7 @@ import com.example.plexsync.sync.SyncSession
 import com.example.plexsync.sync.SyncSocket
 import com.example.plexsync.sync.str
 import com.example.plexsync.ui.BrowseHost
+import com.example.plexsync.ui.ItemActionTarget
 import com.example.plexsync.ui.NavRail
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
@@ -77,8 +84,10 @@ import com.example.plexsync.ui.library.LibraryFragment
 import com.example.plexsync.ui.search.SearchFragment
 import com.example.plexsync.ui.settings.SettingsFragment
 import com.example.plexsync.ui.sync.SyncFragment
+import com.example.plexsync.ui.activity.ActivityFragment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -90,7 +99,7 @@ import java.lang.ref.WeakReference
  * sync in [SyncSocket], [HostSyncController] and [ClientSyncController].
  */
 @UnstableApi
-class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener, ClientSyncController.Ui {
+class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener, ClientSyncController.Ui, HoldKeySink {
 
     companion object {
         private const val TAG = "PlexLibrary"
@@ -101,6 +110,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How long a backgrounded phone keeps its sync room before leaving it. */
         private const val ROOM_HOLD_MS = 60_000L
         private const val SKIP_REPEAT_MS = 300L
+        /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
+        private const val SKIP_THUMB_MS = 1200L
         /** The host's connection dot on the room timeline line. */
         private const val LIVE_COLOR = 0xFF4ADE80.toInt()
         private const val OFFLINE_COLOR = 0xFFF87171.toInt()
@@ -108,6 +119,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val DEST_SEARCH = "search"
         private const val DEST_HOME = "home"
         private const val DEST_SYNC = "sync"
+        private const val DEST_ACTIVITY = "activity"
         private const val DEST_SETTINGS = "settings"
         private const val DEST_LIBRARY_PREFIX = "lib:"
     }
@@ -260,6 +272,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         clientSync = ClientSyncController(lifecycleScope, session, socket, playback, nowPlaying, api, this)
         overlays = PlayerOverlays(root)
         skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
+        seekThumbs = SeekThumbnails(this, lifecycleScope)
+        seekThumbView = findViewById(R.id.seekThumb)
         markers = MarkersController(
             scope = lifecycleScope,
             playback = playback,
@@ -471,11 +485,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             list = findViewById(R.id.railList),
             serverRow = findViewById(R.id.railServer),
             serverName = findViewById(R.id.railServerName),
+            userRow = findViewById(R.id.railUser),
+            userName = findViewById(R.id.railUserName),
+            onUserClick = ::showUserPicker,
             scrim = findViewById(R.id.railScrim),
             onSelect = ::onRailSelect,
             onServerClick = ::showServerPicker
         )
         navRail.setServerName("Connecting…")
+        // Only once a Home user has been picked (an account without other users never shows it).
+        navRail.setUserName(prefs.homeUserTitle)
         rebuildRail()
     }
 
@@ -487,6 +506,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 add(RailItem(DEST_LIBRARY_PREFIX + s.key, if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title))
             }
             add(RailItem(DEST_SYNC, R.drawable.ic_sync, "Watch together", syncBadge()))
+            add(RailItem(DEST_ACTIVITY, R.drawable.ic_activity, "Activity"))
             add(RailItem(DEST_SETTINGS, R.drawable.ic_settings, "Settings"))
         }
         navRail.setItems(items)
@@ -560,11 +580,20 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun setupPlayer() {
         playerView.player = viewPlayer
         applySubtitleSize()
+        NightMode.apply(playerView, prefs.nightDimPercent)
+        PictureFit.apply(playerView, prefs.pictureFit)
+        // The transport panel can grow (room peers), so subtitles are re-raised whenever it lays out.
+        playerView.findViewById<View?>(R.id.controller_panel)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) updateSubtitlePosition()
+        }
 
         playerContainer.setOnClickListener { focusPlayerControlsNow() }
         playerContainer.setOnTouchListener { _, _ -> true }
 
-        playerView.post { wireControllerButtons() }
+        playerView.post {
+            wireControllerButtons()
+            wireSeekThumbs()
+        }
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -639,6 +668,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 updateHeader()
                 updateTimeLeft(player.currentPosition)
             }
+            updateSubtitlePosition()
         })
 
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
@@ -686,8 +716,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         updateRoomTimeline()
         updateStreamInfo()
         val duration = player.duration.takeIf { it > 0 } ?: nowPlaying.meta?.durationMs ?: 0L
-        playerView.findViewById<TextView?>(R.id.player_time_left)?.text =
-            if (duration > 0) "-" + formatClock((duration - positionMs).coerceAtLeast(0L)) else ""
+        val leftMs = (duration - positionMs).coerceAtLeast(0L)
+        playerView.findViewById<TextView?>(R.id.player_time_left)?.text = if (duration > 0) {
+            val endsAt = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(System.currentTimeMillis() + leftMs))
+            // On a second line, so the time bar beside it doesn't change width.
+            "-" + formatClock(leftMs) + "\nends " + endsAt
+        } else ""
         playerView.findViewById<TextView?>(R.id.player_clock)?.text =
             android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
     }
@@ -712,11 +746,150 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val state = if (prefs.hdrEnabled) "On · $format" else "Off · played as SDR"
                 add(PanelOption("HDR", listOfNotNull(state, "this TV doesn't report HDR".takeUnless { displaySupportsHdr() }).joinToString(" · ")) to { showHdrOptions(meta, format) })
             }
+            if (meta.chapters.size > 1) {
+                add(PanelOption("Chapters", currentChapter(meta)?.let(::chapterLabel) ?: "${meta.chapters.size} chapters") to { showChapterOptions(meta) })
+            }
+            // Clients follow the host, so only the host or a solo viewer picks another episode.
+            val seasonKey = meta.parentRatingKey
+            if (nowPlaying.isEpisode && session.mode != SyncMode.CLIENT && seasonKey != null) {
+                val where = listOfNotNull(meta.parentTitle ?: meta.parentIndex?.let { "Season $it" }, meta.index?.let { "episode $it" })
+                add(PanelOption("Episodes", where.joinToString(" · ")) to { showEpisodeOptions(seasonKey, meta.grandparentRatingKey) })
+            }
             add(PanelOption("Audio", currentAudio?.label ?: audio.firstOrNull()?.label ?: "Default") to { showAudioOptions(meta, audio) })
             add(PanelOption("Subtitles", currentSub?.label ?: "Off") to { showSubtitleOptions(meta, subs) })
+            if (playback.canShiftSubtitles) {
+                add(PanelOption("Subtitle sync", SubtitleShift.label(playback.subtitleDelayMs) + " · this title") to { showSubtitleSyncOptions() })
+            }
             add(PanelOption("Audio effects", playback.audioEffectsSummary()) to { showAudioEffects() })
+            add(PanelOption("Picture", PictureFit.label(prefs.pictureFit)) to { showPictureFitOptions() })
+            add(PanelOption("Night mode", NightMode.label(prefs.nightDimPercent) + " · darkens the picture, not subtitles") to { showNightModeOptions() })
         }
         showOptions("Playback settings", rows.map { it.first }) { i -> rows.getOrNull(i)?.second?.invoke() }
+    }
+
+    private fun currentChapter(meta: PlexPlaybackMeta): PlexChapter? {
+        val pos = player.currentPosition
+        return meta.chapters.lastOrNull { it.startMs <= pos }
+    }
+
+    private fun chapterLabel(c: PlexChapter): String = c.title ?: "Chapter ${c.index}"
+
+    /** Jump to a chapter; in a room it's a seek like any other. */
+    private fun showChapterOptions(meta: PlexPlaybackMeta) {
+        val current = currentChapter(meta)
+        val options = meta.chapters.map { c -> PanelOption(chapterLabel(c), formatClock(c.startMs), checked = c == current) }
+        showOptions("Chapters", options) { i ->
+            val c = meta.chapters.getOrNull(i) ?: return@showOptions
+            playback.viewPlayer.seekTo(c.startMs)
+            showMessage(chapterLabel(c))
+        }
+    }
+
+    /** The season's episodes (then the other seasons); picking one plays it from where it was left. */
+    private fun showEpisodeOptions(seasonKey: String, showKey: String?) {
+        val srv = playingServer ?: return
+        val parent = takePanelParent()
+        lifecycleScope.launch {
+            val episodes = try {
+                withContext(Dispatchers.IO) { api.fetchEpisodes(srv.baseUrl, srv.accessToken, seasonKey) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Episodes failed: ${t.message}")
+                showMessage("Couldn't load the episodes")
+                return@launch
+            }
+            val playing = nowPlaying.ratingKey
+            val options = episodes.map { e ->
+                val state = when {
+                    e.ratingKey == playing -> "playing"
+                    e.progress != null -> "${formatClock(e.viewOffsetMs)} watched"
+                    e.isWatched -> "watched"
+                    else -> null
+                }
+                PanelOption(
+                    listOfNotNull(e.episodeIndex?.let { "$it." }, e.title).joinToString(" "),
+                    listOfNotNull(e.durationMs?.let { formatRuntime(it) }, state).joinToString(" · "),
+                    checked = e.ratingKey == playing
+                )
+            } + listOfNotNull(showKey?.let { PanelOption("Other seasons…") })
+            showOptionsLater(parent, "Episodes", options) { i ->
+                val e = episodes.getOrNull(i)
+                if (e == null) {
+                    showKey?.let(::showSeasonOptions)
+                    return@showOptionsLater
+                }
+                if (e.ratingKey == playing) return@showOptionsLater
+                playEpisodeFromPlayer(srv, e.ratingKey, if (e.progress != null) e.viewOffsetMs else 0L)
+            }
+        }
+    }
+
+    private fun showSeasonOptions(showKey: String) {
+        val srv = playingServer ?: return
+        val parent = takePanelParent()
+        lifecycleScope.launch {
+            val seasons = try {
+                withContext(Dispatchers.IO) { api.fetchSeasons(srv.baseUrl, srv.accessToken, showKey) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Seasons failed: ${t.message}")
+                showMessage("Couldn't load the seasons")
+                return@launch
+            }
+            val current = nowPlaying.meta?.parentRatingKey
+            val options = seasons.map { s ->
+                PanelOption(
+                    if (s.index == 0) "Specials" else s.title,
+                    s.leafCount?.let { "$it episode${if (it == 1) "" else "s"}" },
+                    checked = s.ratingKey == current
+                )
+            }
+            showOptionsLater(parent, "Seasons", options) { i ->
+                seasons.getOrNull(i)?.let { showEpisodeOptions(it.ratingKey, showKey) }
+            }
+        }
+    }
+
+    private fun playEpisodeFromPlayer(server: PlexServer, ratingKey: String, startPosMs: Long) {
+        if (nextInProgress) return
+        nextInProgress = true
+        lifecycleScope.launch {
+            try {
+                switchToItem(server, ratingKey, startPosMs)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.e(TAG, "Episode switch failed", t)
+                showMessage("Couldn't play: ${t.message ?: "error"}")
+            } finally {
+                nextInProgress = false
+            }
+        }
+    }
+
+    /** Fit / Zoom / Stretch (remembered); applies at once. */
+    private fun showPictureFitOptions() {
+        val options = PictureFit.LABELS.mapIndexed { i, label -> PanelOption(label, PictureFit.NOTES[i], checked = i == prefs.pictureFit) }
+        showOptions("Picture", options) { i ->
+            prefs.pictureFit = i
+            PictureFit.apply(playerView, i)
+            showMessage("Picture: ${PictureFit.label(i)}")
+        }
+    }
+
+    /** Night mode darkness (remembered); applies at once, only on this device. */
+    private fun showNightModeOptions() {
+        val steps = NightMode.STEPS
+        val options = steps.map { pct ->
+            PanelOption(NightMode.label(pct), if (pct == 0) "The picture as it is" else null, checked = pct == prefs.nightDimPercent)
+        }
+        showOptions("Night mode", options) { i ->
+            prefs.nightDimPercent = steps[i]
+            NightMode.apply(playerView, steps[i])
+            showMessage("Night mode: ${NightMode.label(steps[i])}")
+        }
     }
 
     /** HDR on or off for HDR titles (remembered); a change restarts the stream like a quality change. */
@@ -867,6 +1040,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (pick.id == currentId) return@showOptions
             // Remembered, so the next episode starts in this language too.
             prefs.audioLanguage = pick.languageKey
+            rememberShowTracks(meta, audio = pick, subtitle = subtitleStream(meta, playback.subtitleChoice.streamId))
             applyTrackChange(meta, audioStreamId = pick.id, choice = playback.subtitleChoice)
         }
     }
@@ -883,8 +1057,41 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // Remembered: off stays off, and a language carries over to the next item.
             prefs.subtitlesOn = pick != null
             if (pick != null) prefs.subtitleLanguage = pick.languageKey
+            rememberShowTracks(meta, audio = meta.streams.firstOrNull { it.id == playback.audioStreamId }, subtitle = pick)
             applyTrackChange(meta, audioStreamId = playback.audioStreamId, choice = choice)
         }
+    }
+
+    private fun showSubtitleSyncOptions() {
+        val current = playback.subtitleDelayMs
+        val options = SubtitleShift.STEPS_MS.map { ms ->
+            val note = when {
+                ms > 0 -> "Subtitles later"
+                ms < 0 -> "Subtitles earlier"
+                else -> "As in the file"
+            }
+            PanelOption(SubtitleShift.label(ms), note, checked = ms == current)
+        }
+        showOptions("Subtitle sync", options) { i ->
+            val ms = SubtitleShift.STEPS_MS[i]
+            if (ms == current) return@showOptions
+            // The reload stays local in a room, like a track change.
+            if (session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.setSubtitleDelay(ms)
+            showMessage("Subtitle sync: ${SubtitleShift.label(ms)}")
+        }
+    }
+
+    private fun subtitleStream(meta: PlexPlaybackMeta, id: String?): PlexStream? =
+        id?.let { meta.streams.firstOrNull { s -> s.id == it } }
+
+    /** An episode's picks also become its show's, so the show keeps its own languages. */
+    private fun rememberShowTracks(meta: PlexPlaybackMeta, audio: PlexStream?, subtitle: PlexStream?) {
+        val show = meta.grandparentRatingKey ?: return
+        prefs.setShowTracks(show, ShowTracks(audio?.languageKey, subtitle != null, subtitle?.languageKey))
     }
 
     private fun audioNote(s: PlexStream): String? = listOfNotNull(
@@ -967,9 +1174,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         if (markers) {
             val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-            val onBar = others.filter { it.posMs in 0L..duration }
-            val times = onBar.map { it.posMs }.toLongArray().takeIf { it.isNotEmpty() }
-            val hosts = onBar.map { it.role == "host" }.toBooleanArray().takeIf { it.isNotEmpty() }
+            val times: LongArray?
+            val hosts: BooleanArray?
+            if (session.mode == SyncMode.NONE) {
+                // On your own the time bar's markers show chapters; in a room they show people.
+                val starts = chapterStarts(duration)
+                times = starts.toLongArray().takeIf { it.isNotEmpty() }
+                hosts = BooleanArray(starts.size).takeIf { it.isNotEmpty() }
+            } else {
+                val onBar = others.filter { it.posMs in 0L..duration }
+                times = onBar.map { it.posMs }.toLongArray().takeIf { it.isNotEmpty() }
+                hosts = onBar.map { it.role == "host" }.toBooleanArray().takeIf { it.isNotEmpty() }
+            }
             if (!times.contentEquals(roomMarkerTimes) || !hosts.contentEquals(roomMarkerHosts)) {
                 roomMarkerTimes = times
                 roomMarkerHosts = hosts
@@ -1020,6 +1236,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         line.visibility = View.VISIBLE
     }
 
+    /** Where each chapter after the first starts (the first is always at the beginning). */
+    private fun chapterStarts(durationMs: Long): List<Long> {
+        if (!isPlayerVisible) return emptyList()
+        return nowPlaying.meta?.chapters.orEmpty().map { it.startMs }.filter { it in 1L until durationMs }
+    }
+
     private fun roomSnapshot(): RoomSnapshot {
         val reference = when (session.mode) {
             SyncMode.HOST -> player.currentPosition
@@ -1033,7 +1255,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             peers = session.peers.values.toList(),
             selfId = session.selfId,
             referencePosMs = reference,
-            chat = session.chat.toList()
+            chat = session.chat.toList(),
+            channelName = session.channelName
         )
     }
 
@@ -1119,6 +1342,37 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         loadSections(server, openHome = true)
     }
 
+    override fun showUserPicker() {
+        lifecycleScope.launch {
+            val users = withContext(Dispatchers.IO) { HomeUserSwitch.users(this@PlexLibraryActivity, prefs) }
+            if (users.size < 2) {
+                showMessage("This Plex account has no other Home users")
+                return@launch
+            }
+            val options = users.map { u -> PanelOption(u.title, u.badge, checked = HomeUserSwitch.isCurrent(prefs, u)) }
+            showOptions("Who's watching?", options) { i ->
+                val user = users[i]
+                if (HomeUserSwitch.isCurrent(prefs, user)) return@showOptions
+                if (user.protected) HomeUserSwitch.askPin(this@PlexLibraryActivity, user) { pin -> switchUser(user, pin) }
+                else switchUser(user, null)
+            }
+        }
+    }
+
+    private fun switchUser(user: HomeUser, pin: String?) {
+        lifecycleScope.launch {
+            val error = HomeUserSwitch.switch(this@PlexLibraryActivity, prefs, user, pin)
+            if (error != null) {
+                showMessage(error)
+                return@launch
+            }
+            // Everything (servers, tokens, the room) starts again as the new user.
+            disconnectSync()
+            startActivity(Intent(this@PlexLibraryActivity, PlexLibraryActivity::class.java))
+            finish()
+        }
+    }
+
     override fun signOut() {
         disconnectSync()
         prefs.signOut()
@@ -1140,6 +1394,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             item.id == DEST_SEARCH -> SearchFragment()
             item.id == DEST_HOME -> HomeFragment()
             item.id == DEST_SYNC -> SyncFragment()
+            item.id == DEST_ACTIVITY -> ActivityFragment()
             item.id == DEST_SETTINGS -> SettingsFragment()
             item.id.startsWith(DEST_LIBRARY_PREFIX) -> {
                 val s = sections.firstOrNull { DEST_LIBRARY_PREFIX + it.key == item.id } ?: return
@@ -1287,6 +1542,26 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // Side panel
     // =====================================================================================
 
+    /**
+     * For a list that loads before it opens: takes the "opened by a pick" parent now (it only lasts
+     * during the pick), and [showOptionsLater] opens the list with it, so BACK still returns there.
+     */
+    private fun takePanelParent() = pendingPanelParent.also { pendingPanelParent = null }
+
+    private fun showOptionsLater(
+        parent: Pair<List<PanelPage>, WeakReference<View>?>?,
+        title: String,
+        options: List<PanelOption>,
+        onPick: (Int) -> Unit
+    ) {
+        pendingPanelParent = parent
+        try {
+            showOptions(title, options, onPick)
+        } finally {
+            pendingPanelParent = null
+        }
+    }
+
     override fun showOptions(title: String, options: List<PanelOption>, onPick: (Int) -> Unit) {
         val parent = pendingPanelParent
         pendingPanelParent = null
@@ -1354,21 +1629,71 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun showMessage(text: String) = overlays.showMessage(text)
 
+    private var swallowingCenter = false
+
+    override fun swallowCenterUntilUp() {
+        swallowingCenter = true
+    }
+
+    override fun showItemActions(target: ItemActionTarget) {
+        val srv = server ?: return
+        val group = target.type == "show" || target.type == "season"
+        val actions = buildList {
+            if (!target.watched) add(PanelOption(if (group) "Mark all watched" else "Mark watched") to true)
+            if (target.watched || target.partlyWatched) {
+                val note = if (group) null else "Clears where you stopped".takeIf { target.partlyWatched && !target.watched }
+                add(PanelOption(if (group) "Mark all unwatched" else "Mark unwatched", note) to false)
+            }
+        }
+        showOptions(target.title, actions.map { it.first }) { i ->
+            val watched = actions.getOrNull(i)?.second ?: return@showOptions
+            lifecycleScope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching { api.setWatched(srv.baseUrl, srv.accessToken, target.ratingKey, watched) }
+                        .onFailure { Log.w(TAG, "Marking ${target.ratingKey} failed: ${it.message}") }
+                        .isSuccess
+                }
+                if (!ok) {
+                    showMessage("Couldn't reach the server")
+                    return@launch
+                }
+                showMessage("${target.title}: ${if (watched) "watched" else "unwatched"}")
+                // The same refresh as after playing: progress bars, badges, Continue Watching.
+                (currentScreen() as? PlaybackAwareScreen)?.onPlaybackStopped(target.ratingKey.takeIf { target.type == "episode" })
+            }
+        }
+    }
+
     // ------------------- settings -------------------
 
     override fun settingsChanged() {
         playback.reloadPrefs()
         updateRoomTimeline(markers = true)
         applySubtitleSize()
+        NightMode.apply(playerView, prefs.nightDimPercent)
+        PictureFit.apply(playerView, prefs.pictureFit)
         if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
         updateKeepScreenOn()
     }
 
     /** Subtitles the player draws (sidecar and embedded text); burned-in ones get the size from the transcode. */
     private fun applySubtitleSize() {
-        playerView.subtitleView?.setFractionalTextSize(
-            SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleSizes.textScale(prefs.subtitleSize)
-        )
+        val view = playerView.subtitleView ?: return
+        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleSizes.textScale(prefs.subtitleSize))
+        SubtitleStyles.apply(view, prefs.subtitleStyle, prefs.subtitleColor)
+    }
+
+    /** Subtitles sit just above the transport panel while the controls are up, and back down after. */
+    private fun updateSubtitlePosition() {
+        val view = playerView.subtitleView ?: return
+        val panel = playerView.findViewById<View?>(R.id.controller_panel)
+        val height = playerView.height
+        val fraction = if (isControllerVisible() && panel != null && panel.height > 0 && height > 0) {
+            (panel.height.toFloat() / height + 0.02f).coerceAtMost(0.6f)
+        } else {
+            SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        }
+        view.setBottomPaddingFraction(fraction)
     }
 
     /** The screen stays on in the app, unless Settings allows the screensaver while nothing is playing. */
@@ -1440,6 +1765,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val (uri, _) = playback.streamFor(server, meta)
         playingServer = server
         nowPlaying.set(ratingKey, meta, type)
+        seekThumbs.load(server, meta)
         nextEpisodes.prefetch(server, meta)
         playback.startTimeline(server, meta)
 
@@ -1453,6 +1779,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         hostSync.onPlaybackStarted()
         markers.start()
         updateHeader()
+        updateRoomTimeline(markers = true)
     }
 
     /** A CLIENT starting (or switching to) the host's item. */
@@ -1470,6 +1797,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playingServer = server
         playback.startTimeline(server, meta)
         nowPlaying.set(ratingKey, meta, type)
+        seekThumbs.load(server, meta)
         clientSync.prepareForSyncedItem()
 
         playback.load(uri, startPosMs, startPlaying)
@@ -1497,16 +1825,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     return@launch
                 }
 
-                val nextMeta = withContext(Dispatchers.IO) {
-                    api.fetchPlaybackMeta(server.baseUrl, server.accessToken, nextKey)
-                }
-
-                // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
-                clientSync.applyingRemoteFor(1500)
-                clientSync.resetSpeed()
-                playback.stopAndClear()
-
-                startPlayback(server, nextMeta, nextKey, nextMeta.type, 0L)
+                switchToItem(server, nextKey, 0L)
                 showMessage("Playing next episode")
             } catch (c: CancellationException) {
                 throw c
@@ -1517,6 +1836,62 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 nextInProgress = false
             }
         }
+    }
+
+    // ------------------- scrubbing thumbnails -------------------
+
+    private lateinit var seekThumbs: SeekThumbnails
+    private lateinit var seekThumbView: android.widget.ImageView
+    private var seekThumbJob: Job? = null
+    private val hideSeekThumb = Runnable { seekThumbView.visibility = View.GONE }
+
+    /** While scrubbing the controller's time bar (D-pad or touch), the preview image above the position. */
+    private fun wireSeekThumbs() {
+        val bar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress) ?: return
+        bar.addListener(object : TimeBar.OnScrubListener {
+            override fun onScrubStart(timeBar: TimeBar, position: Long) = showSeekThumb(bar, position)
+            override fun onScrubMove(timeBar: TimeBar, position: Long) = showSeekThumb(bar, position)
+            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                // D-pad scrubbing stops a moment after the last press; leave the image up briefly.
+                seekThumbView.removeCallbacks(hideSeekThumb)
+                seekThumbView.postDelayed(hideSeekThumb, 400L)
+            }
+        })
+    }
+
+    /** The image for [positionMs], centred over that point of [bar] and kept inside the screen. */
+    private fun showSeekThumb(bar: View, positionMs: Long, hideAfterMs: Long = 0L) {
+        if (!seekThumbs.isReady || !isPlayerVisible) return
+        val duration = player.duration.takeIf { it > 0L } ?: return
+        seekThumbView.removeCallbacks(hideSeekThumb)
+        seekThumbJob?.cancel()
+        seekThumbJob = lifecycleScope.launch {
+            val frame = seekThumbs.frameAt(positionMs) ?: return@launch
+            if (!isPlayerVisible) return@launch
+            seekThumbView.setImageBitmap(frame)
+
+            val barLoc = IntArray(2).also(bar::getLocationInWindow)
+            val parentLoc = IntArray(2).also(playerContainer::getLocationInWindow)
+            val w = seekThumbView.layoutParams.width
+            val h = seekThumbView.layoutParams.height
+            val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
+            val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+            val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
+            seekThumbView.translationX = (centreX - w / 2f).coerceIn(gap.toFloat(), (playerContainer.width - w - gap).toFloat())
+            seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
+            seekThumbView.visibility = View.VISIBLE
+            if (hideAfterMs > 0L) seekThumbView.postDelayed(hideSeekThumb, hideAfterMs)
+        }
+    }
+
+    /** Replace what's playing with [ratingKey], keeping the player up (next episode, Episodes list). */
+    private suspend fun switchToItem(server: PlexServer, ratingKey: String, startPosMs: Long) {
+        val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, ratingKey) }
+        // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
+        clientSync.applyingRemoteFor(1500)
+        clientSync.resetSpeed()
+        playback.stopAndClear()
+        startPlayback(server, meta, ratingKey, meta.type, startPosMs)
     }
 
     /** Bring the player up over the screens. */
@@ -1563,6 +1938,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         markers.stop()
         skipBar.hideNow()
+        seekThumbJob?.cancel()
+        seekThumbView.visibility = View.GONE
+        seekThumbs.clear()
         // ✅ Both panels are torn down directly here rather than through hidePanel/hideRoomPanel, so
         // their shared backdrop has to go with them - left up, it sat invisible over the browse
         // screen swallowing every tap.
@@ -1611,6 +1989,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
     private fun handlePlayerBack() {
+        // An auto-skip counting down: BACK stops it (the Skip prompt stays for a manual skip).
+        if (markers.cancelAutoSkip()) return
+
         // BACK on the Up Next card dismisses it (and the auto-play for this episode), nothing more.
         if (!isControllerVisible() && markers.isUpNextVisible) {
             markers.dismissUpNext()
@@ -1847,7 +2228,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             roomKey = session.roomKey,
             statusLine = syncStatusLine(),
             clientCount = session.clientCount,
-            rooms = rooms
+            rooms = rooms,
+            channelName = session.channelName
         )
 
     override fun startHosting() {
@@ -1868,9 +2250,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (session.mode != SyncMode.NONE) return
         session.mode = SyncMode.CLIENT
         session.roomKey = key
+        session.channelName = rooms.firstOrNull { it.key == key && it.isChannel }?.hostName?.removePrefix("📺")?.trim()
         updateSyncUi()
         socket.send(SyncProtocol.helloClient(key, roomDisplayName))
-        showMessage("Joining room $key…")
+        showMessage(session.channelName?.let { "Joining $it…" } ?: "Joining room $key…")
     }
 
     override fun leaveRoom() {
@@ -1907,7 +2290,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             SyncMode.CLIENT -> when {
                 socket.isOpen -> {
-                    val key = session.roomKey ?: "(joining…)"
+                    val key = session.channelName ?: session.roomKey ?: "(joining…)"
                     val hostHasMedia = session.lastHostState?.let { SyncProtocol.extractRatingKey(it) } != null
                     if (hostHasMedia) "In room $key" else "In room $key • Waiting for host…"
                 }
@@ -1940,6 +2323,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val isDown = event.action == KeyEvent.ACTION_DOWN
+
+        // A held OK opened a card's options: its repeats and release must not pick the first one.
+        if (swallowingCenter && (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER)) {
+            if (event.action == KeyEvent.ACTION_UP) swallowingCenter = false
+            // A fresh press means the release was missed; let it through.
+            if (!(isDown && event.repeatCount == 0)) return true
+            swallowingCenter = false
+        }
 
         if (isPanelVisible) {
             // Stay inside the panel (LEFT/RIGHT still move the cursor while typing); BACK closes it.
@@ -2045,6 +2436,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val before = player.currentPosition
         if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
         skipBar.onSkip(player.currentPosition - before)
+        findViewById<View?>(R.id.skipBarTimeBar)?.let { bar -> showSeekThumb(bar, player.currentPosition, hideAfterMs = SKIP_THUMB_MS) }
     }
 
     private fun isDpadKey(keyCode: Int): Boolean =

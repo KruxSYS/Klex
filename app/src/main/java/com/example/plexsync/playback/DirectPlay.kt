@@ -116,6 +116,11 @@ object DirectPlay {
         if (audio.isNotEmpty()) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=${audio.joinToString(",")})"
         }
+        // ✅ Plex's Android profile limits converted AAC to 2 channels, and Plex's own 5.1 -> stereo fold-down is
+        // scaled to avoid clipping, so every transcoded surround film played far quieter than direct play.
+        // Asking for up to 5.1 AAC leaves the fold-down to this device (Android's downmix, or ours), at the
+        // same level as direct play. A stereo source stays stereo.
+        parts += "add-limitation(scope=audioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=6&replace=true)"
         // ✅ Plex's Android profile caps every transcode at 1080p / ~20 Mbps, ignoring videoResolution and
         // maxVideoBitrate, so 4K HDR video that could be copied was re-encoded down. Only replacing the
         // profile's limitations lifts it; done when this device decodes 4K in whichever codec Plex outputs.

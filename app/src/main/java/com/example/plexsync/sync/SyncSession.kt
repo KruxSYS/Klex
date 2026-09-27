@@ -7,6 +7,9 @@ class SyncSession {
     var mode: SyncMode = SyncMode.NONE
     var roomKey: String? = null
 
+    /** CLIENT: the live channel's name when the room joined is a server-run channel, else null. */
+    var channelName: String? = null
+
     /** ✅ HOST: how many clients are in the room. */
     var clientCount = 0
 
@@ -39,6 +42,7 @@ class SyncSession {
     fun reset() {
         mode = SyncMode.NONE
         roomKey = null
+        channelName = null
         clientCount = 0
         lastStateV = -1
         lastHostState = null

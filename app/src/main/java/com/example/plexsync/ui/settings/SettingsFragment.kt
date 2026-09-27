@@ -21,8 +21,11 @@ import com.example.plexsync.DeviceProfile
 import com.example.plexsync.R
 import com.example.plexsync.ResumeMode
 import com.example.plexsync.playback.AudioEffects
+import com.example.plexsync.playback.NightMode
+import com.example.plexsync.playback.PictureFit
 import com.example.plexsync.playback.Qualities
 import com.example.plexsync.playback.SubtitleSizes
+import com.example.plexsync.playback.SubtitleStyles
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.CardSizes
@@ -36,14 +39,14 @@ class SettingsFragment : Fragment() {
 
     private enum class Id {
         CARD_SIZE,
-        SKIP_BACK, SKIP_FORWARD, CONTROLS_HIDE, SCREENSAVER,
+        SKIP_BACK, SKIP_FORWARD, CONTROLS_HIDE, PICTURE_FIT, NIGHT_MODE, SCREENSAVER,
         DEFAULT_QUALITY, MOBILE_QUALITY, DIRECT_PLAY, RESUME, AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS,
-        AUDIO_LANGUAGE, SUBTITLES_ON, SUBTITLE_LANGUAGE, SUBTITLE_SIZE, PASSTHROUGH,
+        AUDIO_LANGUAGE, SUBTITLES_ON, SUBTITLE_LANGUAGE, SUBTITLE_SIZE, SUBTITLE_STYLE, SUBTITLE_COLOR, PASSTHROUGH,
         AUDIO_SYNC, VOLUME_BOOST, VOCAL_BOOST,
         ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
         PLAYBACK_BUFFER,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
-        SERVER, SIGN_OUT,
+        SERVER, HOME_USER, SIGN_OUT,
         STREAM_INFO, RESET, ABOUT
     }
 
@@ -87,6 +90,8 @@ class SettingsFragment : Fragment() {
         row(Id.SKIP_BACK, "Skip back", "${p.skipBackSec} seconds · LEFT while playing, ⏪ and the rewind key")
         row(Id.SKIP_FORWARD, "Skip forward", "${p.skipForwardSec} seconds · RIGHT while playing, ⏩ and the fast-forward key")
         row(Id.CONTROLS_HIDE, "Controls hide after", "${p.controlsHideSec} seconds")
+        row(Id.PICTURE_FIT, "Picture", PictureFit.label(p.pictureFit) + " · also changeable while playing")
+        row(Id.NIGHT_MODE, "Night mode", NightMode.label(p.nightDimPercent) + " · darkens the picture, not subtitles · also changeable while playing")
         row(Id.SCREENSAVER, "Allow the screensaver when not playing", "Off keeps the screen on while the app is open", p.allowScreensaver)
 
         header("Playback")
@@ -118,6 +123,8 @@ class SettingsFragment : Fragment() {
         row(Id.SUBTITLES_ON, "Subtitles on by default", "In the preferred subtitle language when the file has it", p.subtitlesOn)
         row(Id.SUBTITLE_LANGUAGE, "Preferred subtitle language", p.subtitleLanguage?.let(::languageLabel) ?: "Any")
         row(Id.SUBTITLE_SIZE, "Subtitle size", SubtitleSizes.LABELS[p.subtitleSize.coerceIn(0, SubtitleSizes.LABELS.lastIndex)])
+        row(Id.SUBTITLE_STYLE, "Subtitle style", SubtitleStyles.label(p.subtitleStyle) + " · not for subtitles Plex burns into the picture")
+        if (p.subtitleStyle > 0) row(Id.SUBTITLE_COLOR, "Subtitle colour", SubtitleStyles.colorLabel(p.subtitleColor))
         row(
             Id.PASSTHROUGH, "Audio passthrough",
             "Dolby/DTS sent untouched to a receiver. Volume can't be changed on this device while it plays",
@@ -143,6 +150,7 @@ class SettingsFragment : Fragment() {
 
         header("Account")
         row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
+        row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
         row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
 
         header("About & troubleshooting")
@@ -163,6 +171,12 @@ class SettingsFragment : Fragment() {
             Id.SKIP_BACK -> return pickSeconds("Skip back", SKIP_BACK_STEPS, p.skipBackSec) { p.skipBackSec = it }
             Id.SKIP_FORWARD -> return pickSeconds("Skip forward", SKIP_FORWARD_STEPS, p.skipForwardSec) { p.skipForwardSec = it }
             Id.CONTROLS_HIDE -> return pickSeconds("Controls hide after", CONTROLS_HIDE_STEPS, p.controlsHideSec) { p.controlsHideSec = it }
+            Id.PICTURE_FIT -> return pick("Picture", PictureFit.LABELS, p.pictureFit, PictureFit.NOTES) { p.pictureFit = it }
+            Id.NIGHT_MODE -> return pick(
+                "Night mode",
+                NightMode.STEPS.map(NightMode::label),
+                NightMode.STEPS.indexOf(p.nightDimPercent)
+            ) { p.nightDimPercent = NightMode.STEPS[it] }
             Id.SCREENSAVER -> p.allowScreensaver = !p.allowScreensaver
 
             Id.DEFAULT_QUALITY -> return pickQuality(advanced = false)
@@ -182,6 +196,8 @@ class SettingsFragment : Fragment() {
             Id.SUBTITLES_ON -> p.subtitlesOn = !p.subtitlesOn
             Id.SUBTITLE_LANGUAGE -> return pickLanguage("Preferred subtitle language", p.subtitleLanguage) { p.subtitleLanguage = it }
             Id.SUBTITLE_SIZE -> return pick("Subtitle size", SubtitleSizes.LABELS, p.subtitleSize) { p.subtitleSize = it }
+            Id.SUBTITLE_STYLE -> return pick("Subtitle style", SubtitleStyles.LABELS, p.subtitleStyle, SubtitleStyles.NOTES) { p.subtitleStyle = it }
+            Id.SUBTITLE_COLOR -> return pick("Subtitle colour", SubtitleStyles.COLOR_LABELS, p.subtitleColor) { p.subtitleColor = it }
             Id.PASSTHROUGH -> p.audioPassthrough = !p.audioPassthrough
             Id.AUDIO_SYNC -> return pick(
                 "Audio sync (default)",
@@ -236,6 +252,10 @@ class SettingsFragment : Fragment() {
                     "Plex server",
                     servers.map { PanelOption(it.name, checked = it.clientIdentifier == browseHost.server?.clientIdentifier) }
                 ) { i -> browseHost.switchServer(servers[i]) }
+                return
+            }
+            Id.HOME_USER -> {
+                browseHost.showUserPicker()
                 return
             }
             Id.SIGN_OUT -> {

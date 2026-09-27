@@ -518,7 +518,7 @@ class PlexApi(
     // =====================================================================================
 
     fun fetchPlaybackMeta(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexPlaybackMeta {
-        val root = getXml("$serverBaseUrl/library/metadata/$ratingKey?includeMarkers=1", tokenOverride = serverToken)
+        val root = getXml("$serverBaseUrl/library/metadata/$ratingKey?includeMarkers=1&includeChapters=1", tokenOverride = serverToken)
 
         fun firstElement(tag: String): Element? {
             val nodes = root.getElementsByTagName(tag)
@@ -543,6 +543,18 @@ class PlexApi(
             if (endMs <= startMs) return@mapNotNull null
             PlexMarker(type = (m.attr("type") ?: "").lowercase(), startMs = startMs, endMs = endMs, final = m.attrBool("final"))
         }
+
+        val chapterNodes = item.getElementsByTagName("Chapter")
+        val chapters = (0 until chapterNodes.length).mapNotNull { i ->
+            val c = chapterNodes.item(i) as? Element ?: return@mapNotNull null
+            val startMs = c.attrLong("startTimeOffset") ?: return@mapNotNull null
+            PlexChapter(
+                index = c.attrInt("index") ?: (i + 1),
+                title = c.attr("tag")?.takeIf { it.isNotBlank() },
+                startMs = startMs,
+                endMs = c.attrLong("endTimeOffset")
+            )
+        }.sortedBy { it.startMs }
 
         val streamNodes = partEl?.getElementsByTagName("Stream")
         val videoStreamEl = (0 until (streamNodes?.length ?: 0))
@@ -603,7 +615,9 @@ class PlexApi(
             videoColorTrc = videoStreamEl?.attr("colorTrc"),
             videoBitDepth = videoStreamEl?.attrInt("bitDepth"),
             markers = markers,
-            streams = streams
+            streams = streams,
+            chapters = chapters,
+            hasPreviewThumbs = partEl?.attr("indexes")?.split(',')?.contains("sd") == true
         )
     }
 
@@ -631,6 +645,22 @@ class PlexApi(
 
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw HttpStatusException(resp.code, "HTTP ${resp.code} setting streams for part $partId")
+        }
+    }
+
+    /**
+     * Mark [ratingKey] watched or unwatched (a show or season marks every episode in it); unwatched also
+     * clears the resume point. Blocking.
+     */
+    fun setWatched(serverBaseUrl: String, serverToken: String, ratingKey: String, watched: Boolean) {
+        val action = if (watched) "scrobble" else "unscrobble"
+        val req = Request.Builder()
+            .url("$serverBaseUrl/:/$action?key=${enc(ratingKey)}&identifier=com.plexapp.plugins.library")
+            .plexHeaders(serverToken, clientId)
+            .get()
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) throw HttpStatusException(resp.code, "HTTP ${resp.code} marking $ratingKey ${if (watched) "watched" else "unwatched"}")
         }
     }
 
