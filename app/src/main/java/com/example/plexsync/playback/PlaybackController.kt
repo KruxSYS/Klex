@@ -532,6 +532,13 @@ class PlaybackController(
     /** HDR on/off (prefs.hdrEnabled): rebuild the stream, so it direct plays again or Plex converts it to SDR. */
     fun changeHdr() = restartStream(newSession = true)
 
+    /** Subtitle size changed: a burned-in subtitle gets its size when the transcode starts, so rebuild it; true if it restarts. */
+    fun changeSubtitleSize(): Boolean {
+        if (subtitleChoice !is SubtitleChoice.Burn) return false
+        restartStream(newSession = true)
+        return true
+    }
+
     /** A failed direct play gets one retry through the transcoder; true when that took over the error. */
     fun recoverFromError(error: PlaybackException): Boolean {
         if (!isDirectPlay || currentMeta == null) return false

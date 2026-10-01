@@ -42,6 +42,8 @@ class OptionsAdapter(
 
     override fun getItemCount() = options.size
 
+    fun isHeader(position: Int): Boolean = options.getOrNull(position)?.header == true
+
     override fun getItemViewType(position: Int): Int = if (options[position].header) TYPE_HEADER else TYPE_OPTION
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent, viewType == TYPE_HEADER).apply {

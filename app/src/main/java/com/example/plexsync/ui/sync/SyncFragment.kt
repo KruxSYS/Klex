@@ -49,7 +49,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         btnLeave.setOnClickListener { browseHost.leaveRoom() }
 
         roomsAdapter = OptionsAdapter(emptyList()) { i -> shownRooms.getOrNull(i)?.let { browseHost.joinRoom(it.key) } }
-        rooms.layoutManager = LinearLayoutManager(requireContext())
+        rooms.layoutManager = RoomsLayoutManager()
         rooms.adapter = roomsAdapter
         rooms.itemAnimator = null
 
@@ -105,6 +105,30 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         val focus = activity?.currentFocus
         if (focus != null && !focus.isShown && view?.isShown == true) {
             (if (inRoom) btnLeave else btnHost).requestFocus()
+        }
+    }
+
+    /**
+     * ✅ UP walks the list by adapter position, skipping headings, and leaves it for the buttons from
+     * the first row. The default search stopped under a heading scrolled off the top (the channel
+     * group titles): it only scrolled the heading into view and kept focus where it was, so after
+     * scrolling down through the channels the Host / Refresh buttons were out of reach.
+     */
+    private inner class RoomsLayoutManager : LinearLayoutManager(requireContext()) {
+        override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+            if (direction != View.FOCUS_UP) return null
+            val item = rooms.findContainingItemView(focused) ?: return null
+            var p = getPosition(item) - 1
+            while (p >= 0 && roomsAdapter.isHeader(p)) p--
+            if (p < 0) {
+                scrollToPosition(0) // the first heading shows again under the buttons
+                return listOf(btnHost, btnLeave).firstOrNull { it.visibility == View.VISIBLE }
+            }
+            findViewByPosition(p)?.let { return it }
+            // Not laid out yet: bring it in, then focus it; the key press is spent here.
+            scrollToPosition(p)
+            rooms.post { findViewByPosition(p)?.requestFocus() }
+            return focused
         }
     }
 

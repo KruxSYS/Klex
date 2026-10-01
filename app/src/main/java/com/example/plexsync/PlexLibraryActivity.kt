@@ -760,6 +760,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (playback.canShiftSubtitles) {
                 add(PanelOption("Subtitle sync", SubtitleShift.label(playback.subtitleDelayMs) + " · this title") to { showSubtitleSyncOptions() })
             }
+            add(PanelOption("Subtitle look", subtitleLookSummary()) to { showSubtitleLook() })
             add(PanelOption("Audio effects", playback.audioEffectsSummary()) to { showAudioEffects() })
             add(PanelOption("Picture", PictureFit.label(prefs.pictureFit)) to { showPictureFitOptions() })
             add(PanelOption("Night mode", NightMode.label(prefs.nightDimPercent) + " · darkens the picture, not subtitles") to { showNightModeOptions() })
@@ -916,6 +917,65 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     @Suppress("DEPRECATION") // defaultDisplay: fine for reading the HDR capabilities of the one TV screen
     private fun displaySupportsHdr(): Boolean =
         windowManager.defaultDisplay?.hdrCapabilities?.supportedHdrTypes?.isNotEmpty() == true
+
+    // ------------------- subtitle look (the same settings as Settings › Audio & subtitles) -------------------
+
+    private fun subtitleIsBurned() = playback.subtitleChoice is SubtitleChoice.Burn
+
+    private fun subtitleLookSummary(): String = listOfNotNull(
+        SubtitleSizes.LABELS[prefs.subtitleSize.coerceIn(0, SubtitleSizes.LABELS.lastIndex)],
+        SubtitleStyles.label(prefs.subtitleStyle),
+        SubtitleStyles.colorLabel(prefs.subtitleColor).takeIf { prefs.subtitleStyle > 0 }
+    ).joinToString(" · ")
+
+    /** Size, style and colour; remembered for everything, and applied at once. */
+    private fun showSubtitleLook() {
+        // Plex draws a burned-in subtitle into the picture in its own style; only its size can change.
+        val styleNote = "Plex burns this subtitle in: no effect".takeIf { subtitleIsBurned() }
+        val rows = buildList<Pair<PanelOption, () -> Unit>> {
+            add(PanelOption("Size", SubtitleSizes.LABELS[prefs.subtitleSize.coerceIn(0, SubtitleSizes.LABELS.lastIndex)]) to { showSubtitleSizeOptions() })
+            add(PanelOption("Style", listOfNotNull(SubtitleStyles.label(prefs.subtitleStyle), styleNote).joinToString(" · ")) to { showSubtitleStyleOptions() })
+            if (prefs.subtitleStyle > 0) {
+                add(PanelOption("Colour", listOfNotNull(SubtitleStyles.colorLabel(prefs.subtitleColor), styleNote).joinToString(" · ")) to { showSubtitleColorOptions() })
+            }
+        }
+        showOptions("Subtitle look", rows.map { it.first }) { i -> rows.getOrNull(i)?.second?.invoke() }
+    }
+
+    private fun showSubtitleSizeOptions() {
+        val note = "Plex burns this subtitle in: the stream restarts".takeIf { subtitleIsBurned() }
+        val options = SubtitleSizes.LABELS.mapIndexed { i, label -> PanelOption(label, note, checked = i == prefs.subtitleSize) }
+        showOptions("Subtitle size", options) { i ->
+            if (i == prefs.subtitleSize) return@showOptions
+            prefs.subtitleSize = i
+            applySubtitleSize()
+            // A burned-in size is fixed by the transcode; in a room that reload stays local, like a track change.
+            if (subtitleIsBurned() && session.mode == SyncMode.CLIENT) {
+                clientSync.applyingRemoteFor(2500)
+                clientSync.prepareForSyncedItem()
+            }
+            playback.changeSubtitleSize()
+            showMessage("Subtitle size: ${SubtitleSizes.LABELS[i]}")
+        }
+    }
+
+    private fun showSubtitleStyleOptions() {
+        val options = SubtitleStyles.LABELS.mapIndexed { i, label -> PanelOption(label, SubtitleStyles.NOTES[i], checked = i == prefs.subtitleStyle) }
+        showOptions("Subtitle style", options) { i ->
+            prefs.subtitleStyle = i
+            applySubtitleSize()
+            showMessage("Subtitle style: ${SubtitleStyles.label(i)}")
+        }
+    }
+
+    private fun showSubtitleColorOptions() {
+        val options = SubtitleStyles.COLOR_LABELS.mapIndexed { i, label -> PanelOption(label, checked = i == prefs.subtitleColor) }
+        showOptions("Subtitle colour", options) { i ->
+            prefs.subtitleColor = i
+            applySubtitleSize()
+            showMessage("Subtitle colour: ${SubtitleStyles.colorLabel(i)}")
+        }
+    }
 
     // ------------------- audio effects (on the device, never sent to Plex) -------------------
 
