@@ -233,6 +233,7 @@ class AppPrefs(context: Context) {
         remove(KEY_ACCOUNT_TOKEN)
         remove(KEY_HOME_USER_ID)
         remove(KEY_HOME_USER_TITLE)
+        remove(KEY_SEERR_SESSION)
     }
 
     /** The token everything uses: the account owner's, or a Plex Home user's after a switch. */
@@ -253,6 +254,11 @@ class AppPrefs(context: Context) {
     var homeUserTitle: String?
         get() = sp.getString(KEY_HOME_USER_TITLE, null)
         set(value) = sp.edit { if (value == null) remove(KEY_HOME_USER_TITLE) else putString(KEY_HOME_USER_TITLE, value) }
+
+    /** Seerr's session: a tag of the Plex token it was made with, a newline, then its cookies (seerr.SeerrApi). */
+    var seerrSession: String?
+        get() = sp.getString(KEY_SEERR_SESSION, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_SEERR_SESSION) else putString(KEY_SEERR_SESSION, value) }
 
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
@@ -283,6 +289,7 @@ class AppPrefs(context: Context) {
         const val KEY_ACCOUNT_TOKEN = "plexAccountToken"
         const val KEY_HOME_USER_ID = "homeUserId"
         const val KEY_HOME_USER_TITLE = "homeUserTitle"
+        const val KEY_SEERR_SESSION = "seerrSession"
         const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"
         const val KEY_PICTURE_FIT = "pictureFit"
         const val KEY_SUBTITLE_STYLE = "subtitleStyle"

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A Seerr title (Discover) in LANDSCAPE: TV, and phones and tablets held sideways. Two panes over a
+  full-bleed backdrop: the title, its buttons and requests on the left; for a series, its seasons and
+  episodes (what's on Plex, what isn't, what hasn't aired) on the right. A movie has no right pane and
+  the left one takes the width. Portrait is in layout-port, with the same ids.
+
+  Each pane scrolls on its own, so a phone's short landscape screen still reaches everything.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:clipChildren="false">
+
+    <ImageView
+        android:id="@+id/backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.6"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/scrim_left" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="260dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/scrim_bottom" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <ScrollView
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
+
+            <!-- ✅ clipToPadding off, as on Details: a focused (zoomed) button would lose its edge to the padding. -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical"
+                android:paddingStart="@dimen/screen_padding_h"
+                android:paddingTop="@dimen/screen_padding_v"
+                android:paddingEnd="@dimen/screen_padding_h"
+                android:paddingBottom="@dimen/screen_padding_v">
+
+                <TextView
+                    android:id="@+id/seerrTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxWidth="640dp"
+                    android:maxLines="2"
+                    android:textAppearance="@style/TextAppearance.Plex.Display" />
+
+                <TextView
+                    android:id="@+id/seerrMeta"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:maxWidth="640dp"
+                    android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+
+                <TextView
+                    android:id="@+id/seerrSummary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:ellipsize="end"
+                    android:maxWidth="640dp"
+                    android:maxLines="5"
+                    android:textAppearance="@style/TextAppearance.Plex.Body" />
+
+                <!-- Up to three actions (Request / Watch on Plex / Manage), shown and ordered by the fragment. -->
+                <LinearLayout
+                    android:id="@+id/seerrActions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:clipChildren="false"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/seerrAction1"
+                        style="@style/Widget.Plex.Button.Primary"
+                        android:layout_width="wrap_content"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/seerrAction2"
+                        style="@style/Widget.Plex.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/seerrAction3"
+                        style="@style/Widget.Plex.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/seerrNote"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:maxWidth="640dp"
+                    android:textAppearance="@style/TextAppearance.Plex.Caption"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/seerrStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:lineSpacingExtra="4dp"
+                    android:maxWidth="640dp"
+                    android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- A series' seasons (chips) and the chosen season's episodes. -->
+        <LinearLayout
+            android:id="@+id/seerrSeasonsPane"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/screen_padding_v"
+            android:paddingEnd="@dimen/screen_padding_h"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/seerrSeasonSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+            <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+                android:id="@+id/seerrSeasonChips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:descendantFocusability="afterDescendants"
+                android:paddingVertical="6dp" />
+
+            <!-- The frame clips, so the list scrolling up stays under the chips. -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="6dp"
+                android:layout_weight="1">
+
+                <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+                    android:id="@+id/seerrEpisodes"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:descendantFocusability="afterDescendants"
+                    android:paddingBottom="8dp" />
+            </FrameLayout>
+
+            <!-- The focused (or tapped) episode's summary -->
+            <TextView
+                android:id="@+id/seerrEpisodeInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="3"
+                android:paddingBottom="@dimen/screen_padding_v"
+                android:textAppearance="@style/TextAppearance.Plex.Body"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

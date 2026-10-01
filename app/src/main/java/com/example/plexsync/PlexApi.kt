@@ -426,6 +426,11 @@ class PlexApi(
         return out.sortedWith(compareBy<PlexEpisode> { it.episodeIndex ?: Int.MAX_VALUE }.thenBy { it.title })
     }
 
+    /** Every episode of a show in one call (/allLeaves), with parentIndex / index; Discover matches them to Seerr's. */
+    fun fetchShowEpisodes(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexItem> =
+        childItems(getXml("$serverBaseUrl/library/metadata/$showRatingKey/allLeaves", tokenOverride = serverToken))
+            .filter { it.type == "episode" }
+
     // =====================================================================================
     // A–Z jump
     // =====================================================================================

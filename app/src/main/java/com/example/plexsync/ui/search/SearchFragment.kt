@@ -15,28 +15,38 @@ import androidx.core.content.getSystemService
 import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.PlexItem
 import com.example.plexsync.R
+import com.example.plexsync.seerr.MediaStatus
 import com.example.plexsync.ui.browseHost
 import com.example.plexsync.ui.common.CardAdapter
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
 import com.example.plexsync.ui.ResizeAwareScreen
+import com.example.plexsync.ui.seerr.SeerrCards
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Server-side search across movie and TV libraries, as you type. */
+/**
+ * Server-side search across movie and TV libraries, as you type. Under the library's results, titles
+ * Seerr knows that aren't on Plex yet ("Not in your library"), which open their Seerr page to request.
+ */
 class SearchFragment : Fragment(), ResizeAwareScreen {
 
     private lateinit var input: EditText
     private lateinit var results: RecyclerView
     private lateinit var status: TextView
     private lateinit var adapter: CardAdapter
+    private lateinit var seerrHeader: HeaderAdapter
+    private lateinit var seerrAdapter: CardAdapter
     private var searchJob: Job? = null
     private var lastQuery = ""
     private lateinit var layoutManager: GridLayoutManager
@@ -61,7 +71,19 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
             onClick = { browseHost.openDetails(it) },
             scale = { CardSizes.scale(size) }
         )
-        results.adapter = adapter
+        seerrHeader = HeaderAdapter("Not in your library · request it")
+        seerrAdapter = CardAdapter(
+            wide = false,
+            server = { null },
+            onClick = { item -> SeerrCards.titleKey(item)?.let { (type, id) -> browseHost.openSeerrDetails(type, id) } },
+            scale = { CardSizes.scale(size) }
+        )
+        results.adapter = ConcatAdapter(adapter, seerrHeader, seerrAdapter)
+        // The heading spans the grid.
+        layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+            override fun getSpanSize(position: Int) =
+                if (seerrHeader.shown && position == adapter.itemCount) layoutManager.spanCount else 1
+        }
 
         status.text = "Type to search your libraries"
 
@@ -102,23 +124,60 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
         searchJob?.cancel()
         if (q.isEmpty()) {
             adapter.submitList(emptyList())
+            showSeerr(emptyList())
             status.text = "Type to search your libraries"
             return
         }
 
         val server = browseHost.server ?: return
+        val seerr = browseHost.seerr
         searchJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(debounceMs)
             status.text = "Searching…"
+            // Seerr in parallel; quietly nothing when it fails or this user isn't a Seerr user.
+            val requestable = async(Dispatchers.IO) {
+                runCatching { seerr.search(q).items }.getOrNull().orEmpty().filter { seerr.statusOf(it) != MediaStatus.AVAILABLE }
+            }
+            var found = emptyList<PlexItem>()
+            var failed = false
             try {
-                val found = withContext(Dispatchers.IO) { browseHost.api.search(server.baseUrl, server.accessToken, q) }
+                found = withContext(Dispatchers.IO) { browseHost.api.search(server.baseUrl, server.accessToken, q) }
                 adapter.submitList(found)
-                status.text = if (found.isEmpty()) "Nothing matching “$q”" else ""
+                if (found.isNotEmpty()) status.text = ""
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
+                failed = true
                 status.text = "Search failed: ${t.message ?: "error"}"
             }
+            val more = requestable.await()
+            showSeerr(more.map { SeerrCards.item(it, seerr.statusOf(it)) })
+            if (found.isEmpty() && !failed) status.text = if (more.isEmpty()) "Nothing matching “$q”" else ""
+        }
+    }
+
+    private fun showSeerr(items: List<PlexItem>) {
+        seerrHeader.shown = items.isNotEmpty()
+        seerrAdapter.submitList(items)
+    }
+
+    /** The heading above the Seerr results; no row at all while there are none. */
+    private class HeaderAdapter(private val text: String) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var shown = false
+            set(value) {
+                if (field == value) return
+                field = value
+                if (value) notifyItemInserted(0) else notifyItemRemoved(0)
+            }
+
+        override fun getItemCount() = if (shown) 1 else 0
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = object : RecyclerView.ViewHolder(
+            LayoutInflater.from(parent.context).inflate(R.layout.row_grid_header, parent, false)
+        ) {}
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            (holder.itemView as TextView).text = text
         }
     }
 

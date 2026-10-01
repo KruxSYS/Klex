@@ -40,7 +40,15 @@ data class PlexItem(
     val contentRating: String? = null,
     val rating: Double? = null,
     /** Replaces the card's second line (e.g. who's watching, on the Activity screen). */
-    val caption: String? = null
+    val caption: String? = null,
+    /**
+     * Absolute artwork for a title that isn't on the Plex server (Seerr's TMDB posters), used instead of
+     * [thumb]/[art]. Such a card has no Plex options (mark watched).
+     */
+    val imageUrl: String? = null,
+    /** A short label in the card's corner (Seerr: Available / Requested ...), on [badgeColor] (ARGB). */
+    val badge: String? = null,
+    val badgeColor: Int? = null
 ) {
     val isWatched: Boolean
         get() = if (leafCount != null && leafCount > 0) {

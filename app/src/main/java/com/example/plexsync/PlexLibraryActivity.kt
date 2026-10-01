@@ -85,6 +85,10 @@ import com.example.plexsync.ui.search.SearchFragment
 import com.example.plexsync.ui.settings.SettingsFragment
 import com.example.plexsync.ui.sync.SyncFragment
 import com.example.plexsync.ui.activity.ActivityFragment
+import com.example.plexsync.ui.ChecklistRow
+import com.example.plexsync.ui.seerr.DiscoverFragment
+import com.example.plexsync.ui.seerr.SeerrDetailsFragment
+import com.example.plexsync.seerr.SeerrApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,6 +122,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         private const val DEST_SEARCH = "search"
         private const val DEST_HOME = "home"
+        private const val DEST_DISCOVER = "discover"
         private const val DEST_SYNC = "sync"
         private const val DEST_ACTIVITY = "activity"
         private const val DEST_SETTINGS = "settings"
@@ -226,6 +231,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override val isRoomClient: Boolean
         get() = session.mode == SyncMode.CLIENT
+
+    override val seerr: SeerrApi by lazy { SeerrApi(prefs) }
 
     // =====================================================================================
     // Lifecycle
@@ -502,6 +509,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val items = buildList {
             add(RailItem(DEST_SEARCH, R.drawable.ic_search, "Search"))
             add(RailItem(DEST_HOME, R.drawable.ic_home, "Home"))
+            add(RailItem(DEST_DISCOVER, R.drawable.ic_discover, "Discover"))
             for (s in sections) {
                 add(RailItem(DEST_LIBRARY_PREFIX + s.key, if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title))
             }
@@ -1453,6 +1461,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val fragment: Fragment = when {
             item.id == DEST_SEARCH -> SearchFragment()
             item.id == DEST_HOME -> HomeFragment()
+            item.id == DEST_DISCOVER -> DiscoverFragment()
             item.id == DEST_SYNC -> SyncFragment()
             item.id == DEST_ACTIVITY -> ActivityFragment()
             item.id == DEST_SETTINGS -> SettingsFragment()
@@ -1482,13 +1491,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         openTop(DEST_LIBRARY_PREFIX + section.key, LibraryFragment.newInstance(section.key, section.title, section.type), focusContent = true)
     }
 
-    override fun openDetails(item: PlexItem) {
+    override fun openDetails(item: PlexItem) = pushDetails(DetailsFragment.forItem(item))
+
+    override fun openSeerrDetails(mediaType: String, tmdbId: Int) = pushDetails(SeerrDetailsFragment.newInstance(mediaType, tmdbId))
+
+    /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */
+    private fun pushDetails(fragment: Fragment) {
         val fm = supportFragmentManager
         detailsFocusStack.addLast(currentFocus?.let { WeakReference(it) })
         val current = fm.findFragmentById(R.id.content)
         fm.beginTransaction()
             .apply { if (current != null) hide(current) }
-            .add(R.id.content, DetailsFragment.forItem(item))
+            .add(R.id.content, fragment)
             .addToBackStack("details")
             .commit()
     }
@@ -1635,6 +1649,65 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             panelStack.clear()
         }
         showPanelPage(PanelPage(title, options, onPick))
+    }
+
+    override fun showChecklist(
+        title: String,
+        rows: List<ChecklistRow>,
+        selected: Set<Int>,
+        action: (Set<Int>) -> String,
+        onDone: (Set<Int>) -> Unit
+    ) = showChecklistPage(title, rows, selected, action, onDone, focusIndex = 0, toggled = false)
+
+    /**
+     * One state of a checklist. ✅ A tick re-shows the list in place, on the row just picked: the pick
+     * made the old state a parent page, so it's dropped from the stack, or BACK would step back through
+     * every tick instead of leaving the list.
+     */
+    private fun showChecklistPage(
+        title: String,
+        rows: List<ChecklistRow>,
+        selected: Set<Int>,
+        action: (Set<Int>) -> String,
+        onDone: (Set<Int>) -> Unit,
+        focusIndex: Int,
+        toggled: Boolean
+    ) {
+        val enabled = rows.indices.filter { rows[it].enabled }.toSet()
+        val withAll = enabled.size > 1
+        val offset = if (withAll) 2 else 1
+        val options = buildList {
+            add(PanelOption(action(selected), if (selected.isEmpty()) "Tick at least one below" else null))
+            if (withAll) add(PanelOption("All", checked = selected.containsAll(enabled)))
+            rows.forEachIndexed { i, r -> add(PanelOption(r.label, r.sub, checked = i in selected)) }
+        }
+        fun reshow(newSelected: Set<Int>, at: Int) =
+            showChecklistPage(title, rows, newSelected, action, onDone, at, toggled = true)
+
+        val parent = takePanelParent()
+        if (parent != null) {
+            panelStack.clear()
+            panelStack.addAll(if (toggled) parent.first.dropLast(1) else parent.first)
+            if (roomPanel.isVisible) roomPanel.hide()
+            panelReturnFocus = parent.second
+        } else if (!isOptionsVisible) {
+            panelStack.clear()
+        }
+        showPanelPage(PanelPage(title, options, { i ->
+            when {
+                i == 0 -> if (selected.isEmpty()) reshow(selected, 0) else onDone(selected)
+                withAll && i == 1 -> reshow(if (selected.containsAll(enabled)) emptySet() else enabled, 1)
+                else -> {
+                    val r = i - offset
+                    val next = when {
+                        r !in enabled -> selected
+                        r in selected -> selected - r
+                        else -> selected + r
+                    }
+                    reshow(next, i)
+                }
+            }
+        }, focusIndex))
     }
 
     private fun showPanelPage(page: PanelPage) {

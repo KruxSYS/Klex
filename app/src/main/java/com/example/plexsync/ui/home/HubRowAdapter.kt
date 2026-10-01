@@ -21,7 +21,9 @@ class HubRowAdapter(
     private val server: () -> PlexServer?,
     private val onItemClick: (HubRow, PlexItem) -> Unit,
     /** Card size (CardSizes.scale). */
-    private val scale: () -> Float = { 1f }
+    private val scale: () -> Float = { 1f },
+    /** A row was scrolled near its end (to load its next page); may be called again until the row grows. */
+    private val onNearEnd: ((HubRow) -> Unit)? = null
 ) : ListAdapter<HubRow, HubRowAdapter.RowVH>(DIFF) {
 
     // Per row id, kept while rows scroll off screen and their views are recycled.
@@ -43,6 +45,16 @@ class HubRowAdapter(
             // ✅ Coming back to a row focuses the card you left, not the one nearest the row you came from.
             items.selectedPosition = { boundId?.let { focusedByRow[it] } ?: RecyclerView.NO_POSITION }
             items.onChildFocused = { position -> boundId?.let { focusedByRow[it] = position } }
+            // D-pad focus moves scroll the row as well, so this one check covers TV and touch.
+            if (onNearEnd != null) items.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    val p = bindingAdapterPosition
+                    if (dx <= 0 || p == RecyclerView.NO_POSITION) return
+                    val last = (items.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
+                    val count = items.adapter?.itemCount ?: 0
+                    if (last >= count - NEAR_END) onNearEnd.invoke(getItem(p))
+                }
+            })
         }
     }
 
@@ -88,6 +100,7 @@ class HubRowAdapter(
     override fun getItemViewType(position: Int): Int = if (getItem(position).wide) 1 else 0
 
     private companion object {
+        const val NEAR_END = 6
         val DIFF = object : DiffUtil.ItemCallback<HubRow>() {
             override fun areItemsTheSame(oldItem: HubRow, newItem: HubRow) = oldItem.id == newItem.id
             override fun areContentsTheSame(oldItem: HubRow, newItem: HubRow) = oldItem == newItem

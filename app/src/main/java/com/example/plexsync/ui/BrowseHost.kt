@@ -6,6 +6,7 @@ import com.example.plexsync.PlexApi
 import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexSection
 import com.example.plexsync.PlexServer
+import com.example.plexsync.seerr.SeerrApi
 import com.example.plexsync.sync.HostRow
 
 /** What the browse screens (fragments) need from the activity that hosts them. */
@@ -18,11 +19,17 @@ interface BrowseHost {
     val servers: List<PlexServer>
     val sections: List<PlexSection>
 
+    /** Seerr (Discover): requests as whoever is watching. */
+    val seerr: SeerrApi
+
     /** In a room as a client: the host picks what plays. */
     val isRoomClient: Boolean
 
     fun openDetails(item: PlexItem)
     fun openLibrary(section: PlexSection)
+
+    /** A Seerr title's page (Discover), over the current screen like Details. */
+    fun openSeerrDetails(mediaType: String, tmdbId: Int)
 
     /** Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start). */
     fun play(ratingKey: String, startPosMs: Long)
@@ -31,6 +38,19 @@ interface BrowseHost {
 
     /** A single-choice list in the right-hand side panel. */
     fun showOptions(title: String, options: List<PanelOption>, onPick: (Int) -> Unit)
+
+    /**
+     * A list to tick in the side panel: picking a row ticks or unticks it (rows not [ChecklistRow.enabled]
+     * stay as they are), an "All" row ticks every enabled one, and the top row, labelled by [action] for
+     * what's ticked, hands the ticked rows to [onDone]. Starts with [selected] ticked.
+     */
+    fun showChecklist(
+        title: String,
+        rows: List<ChecklistRow>,
+        selected: Set<Int>,
+        action: (Set<Int>) -> String,
+        onDone: (Set<Int>) -> Unit
+    )
 
     /** A card's options (OK held, or a long press): mark watched / unwatched. */
     fun showItemActions(target: ItemActionTarget)
@@ -63,6 +83,9 @@ data class ItemActionTarget(
 
 /** A row in an options list; [header] makes it a section title that can't be picked or focused. */
 data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false, val header: Boolean = false)
+
+/** A row of [BrowseHost.showChecklist]; [sub] says why a row that isn't [enabled] can't be ticked. */
+data class ChecklistRow(val label: String, val sub: String? = null, val enabled: Boolean = true)
 
 /** Snapshot of the sync state for the Sync screen. */
 data class SyncStatus(

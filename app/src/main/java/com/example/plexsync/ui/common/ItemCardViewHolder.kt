@@ -1,16 +1,20 @@
 package com.example.plexsync.ui.common
 
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexServer
 import com.example.plexsync.loadPlexImage
+import com.example.plexsync.loadUrlImage
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOrHoldOnDpadCenter
@@ -50,6 +54,7 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     init {
         itemView.clickOrHoldOnDpadCenter {
             val item = boundItem ?: return@clickOrHoldOnDpadCenter
+            if (item.imageUrl != null) return@clickOrHoldOnDpadCenter // not on Plex: nothing to mark
             (itemView.context.findActivity() as? BrowseHost)?.showItemActions(
                 ItemActionTarget(
                     ratingKey = item.ratingKey,
@@ -93,19 +98,22 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
         val up = maxOf(1f, appliedScale)
         // ✅ The image is rounded itself: clipToOutline on the art frame didn't clip it on a SHIELD, and the
         // square corners showed outside the focus ring.
-        image.loadPlexImage(
-            server, path,
-            ((if (wide) 560 else 300) * up).roundToInt(), ((if (wide) 316 else 450) * up).roundToInt(),
-            cornerRadiusPx = cornerRadiusPx
-        )
+        if (item.imageUrl != null) {
+            image.loadUrlImage(item.imageUrl, cornerRadiusPx = cornerRadiusPx)
+        } else {
+            image.loadPlexImage(
+                server, path,
+                ((if (wide) 560 else 300) * up).roundToInt(), ((if (wide) 316 else 450) * up).roundToInt(),
+                cornerRadiusPx = cornerRadiusPx
+            )
+        }
 
         val pct = item.progress
         progress.visibility = if (pct != null) View.VISIBLE else View.GONE
         if (pct != null) progress.progress = (pct * 1000).toInt()
 
         val unwatched = item.unwatchedCount
-        badgeCount.visibility = if (unwatched != null) View.VISIBLE else View.GONE
-        badgeCount.text = unwatched?.toString() ?: ""
+        bindBadge(item.badge ?: unwatched?.toString(), item.badgeColor.takeIf { item.badge != null })
         badgeWatched.visibility = if (item.isWatched && unwatched == null && pct == null) View.VISIBLE else View.GONE
     }
 
@@ -118,8 +126,17 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
         image.dispose() // a late-arriving image from the previous item must not land here
         image.setImageDrawable(null)
         progress.visibility = View.GONE
-        badgeCount.visibility = View.GONE
+        bindBadge(null, null)
         badgeWatched.visibility = View.GONE
+    }
+
+    /** The corner badge: an unwatched count on the accent, or a status label on its own colour. */
+    private fun bindBadge(text: String?, color: Int?) {
+        badgeCount.visibility = if (text != null) View.VISIBLE else View.GONE
+        badgeCount.text = text.orEmpty()
+        badgeCount.backgroundTintList = color?.let { ColorStateList.valueOf(it) }
+        val dark = color == null || ColorUtils.calculateLuminance(color) > 0.5
+        badgeCount.setTextColor(ContextCompat.getColor(itemView.context, if (dark) R.color.text_on_light else R.color.text_primary))
     }
 
     private fun subtitleFor(item: PlexItem): String = when (item.type) {

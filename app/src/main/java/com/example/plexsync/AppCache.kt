@@ -57,3 +57,19 @@ fun ImageView.loadPlexImage(
         if (cornerRadiusPx > 0f) transformations(RoundedCornersTransformation(cornerRadiusPx))
     }
 }
+
+/** Artwork from an absolute [url] that carries no token (Seerr's TMDB images), or nothing for a blank one. */
+fun ImageView.loadUrlImage(url: String?, cornerRadiusPx: Float = 0f, crossfade: Boolean = true) {
+    if (url.isNullOrBlank()) {
+        dispose()
+        setImageDrawable(null)
+        return
+    }
+    load(url) {
+        crossfade(crossfade)
+        if (cornerRadiusPx > 0f) {
+            memoryCacheKey("$url:r$cornerRadiusPx")
+            transformations(RoundedCornersTransformation(cornerRadiusPx))
+        }
+    }
+}
