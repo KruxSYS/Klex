@@ -31,7 +31,10 @@ object SubtitleShift {
     fun shiftedFile(context: Context, url: String, name: String, extension: String, offsetMs: Int): File {
         val dir = File(context.cacheDir, "subtitles").apply { mkdirs() }
         val target = File(dir, "${name}_$offsetMs.$extension")
-        if (target.exists()) return target
+        if (target.exists()) {
+            target.setLastModified(System.currentTimeMillis())
+            return target
+        }
         val bytes = PlexHttp.client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             resp.body.bytes()
@@ -41,8 +44,17 @@ object SubtitleShift {
         val tmp = File(dir, target.name + ".part")
         tmp.writeBytes(shifted.toByteArray(Charsets.ISO_8859_1))
         if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save")
+        prune(dir, keep = target)
         return target
     }
+
+    /** Keep the most recently used shifted files; this folder used to grow by one per title and offset. */
+    private fun prune(dir: File, keep: File) {
+        val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        files.drop(KEEP_FILES).filter { it != keep && !it.name.endsWith(".part") }.forEach { it.delete() }
+    }
+
+    private const val KEEP_FILES = 40
 
     /** Every cue timing line ("-->") of an srt/vtt [text] moved by [offsetMs]; other lines unchanged. */
     fun shiftText(text: String, offsetMs: Int, vtt: Boolean): String =
