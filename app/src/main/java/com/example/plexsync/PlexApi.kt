@@ -440,11 +440,7 @@ class PlexApi(
         val titles: List<String> // in order
     )
 
-    private fun normLetter(s: String?): Char {
-        if (s.isNullOrBlank()) return '#'
-        val c = s.trim().first().uppercaseChar()
-        return if (c in 'A'..'Z') c else '#'
-    }
+    private fun normLetter(s: String?): Char = LetterSearch.letterOf(s)
 
     private fun fetchTitleWindow(
         serverBaseUrl: String,
@@ -464,8 +460,8 @@ class PlexApi(
         for (i in 0 until nodes.length) {
             val e = nodes.item(i) as? Element ?: continue
             if (e.tagName !in ITEM_TAGS) continue
-            val t = e.getAttribute("titleSort").ifBlank { e.getAttribute("title") }
-            if (t.isNotBlank()) titles.add(t)
+            // Blank titles stay in (as "#") so list positions keep matching container offsets.
+            titles.add(e.getAttribute("titleSort").ifBlank { e.getAttribute("title") })
         }
         return PlexTitleWindow(totalSize = root.attrInt("totalSize") ?: 0, titles = titles)
     }
@@ -485,37 +481,12 @@ class PlexApi(
         pageSize: Int = 120,
         query: LibraryQuery = LibraryQuery()
     ): Int {
-        val target = if (letter == "#") '#' else letter.first().uppercaseChar()
+        val target = if (letter == "#") '#' else letter.firstOrNull()?.uppercaseChar() ?: return 0
 
         val first = fetchTitleWindow(serverBaseUrl, serverToken, sectionKey, start = 0, size = 1, query = query)
-        val total = first.totalSize
-        if (total <= 0) return 0
-
-        var low = 0
-        var high = total - 1
-
-        while (low <= high) {
-            val mid = (low + high) / 2
-            val pageStart = (mid / pageSize) * pageSize
-            val w = fetchTitleWindow(serverBaseUrl, serverToken, sectionKey, start = pageStart, size = pageSize, query = query)
-
-            if (w.titles.isEmpty()) return pageStart.coerceIn(0, total - 1)
-
-            val firstL = normLetter(w.titles.first())
-            val lastL = normLetter(w.titles.last())
-
-            when {
-                target < firstL -> high = pageStart - 1
-                target > lastL -> low = pageStart + pageSize
-                else -> {
-                    var idxInPage = 0
-                    while (idxInPage < w.titles.size && normLetter(w.titles[idxInPage]) < target) idxInPage++
-                    return (pageStart + idxInPage).coerceIn(0, total - 1)
-                }
-            }
+        return LetterSearch.findStart(first.totalSize, pageSize, target, ::normLetter) { start, size ->
+            fetchTitleWindow(serverBaseUrl, serverToken, sectionKey, start = start, size = size, query = query).titles
         }
-
-        return low.coerceIn(0, total - 1)
     }
 
     // =====================================================================================
@@ -744,3 +715,49 @@ private fun Element.attrInt(name: String): Int? = getAttribute(name).toIntOrNull
 private fun Element.attrLong(name: String): Long? = getAttribute(name).toLongOrNull()
 private fun Element.attrDouble(name: String): Double? = getAttribute(name).toDoubleOrNull()
 private fun Element.attrBool(name: String): Boolean = getAttribute(name).let { it == "1" || it.equals("true", ignoreCase = true) }
+
+/** Where a letter starts in a title-sorted list that can only be read a page at a time. */
+object LetterSearch {
+    /** A title's A–Z strip letter; anything else is '#'. */
+    fun letterOf(s: String?): Char {
+        if (s.isNullOrBlank()) return '#'
+        val c = s.trim().first().uppercaseChar()
+        return if (c in 'A'..'Z') c else '#'
+    }
+
+    /**
+     * The offset of the first title whose letter is at or after [target] (the list's end when there
+     * is none), found by a binary search over pages for the first page that reaches the letter.
+     * ✅ It used to stop at the first page whose letters *spanned* the target, so a letter that began
+     * on the page before the one probed (C at 100–150, probe at 120) was entered mid-way.
+     */
+    fun findStart(
+        total: Int,
+        pageSize: Int,
+        target: Char,
+        letterOf: (String?) -> Char,
+        fetch: (start: Int, size: Int) -> List<String>
+    ): Int {
+        if (total <= 0 || pageSize <= 0) return 0
+        var lo = 0
+        var hi = (total - 1) / pageSize
+        var foundPage = -1
+        var foundTitles: List<String> = emptyList()
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            val titles = fetch(mid * pageSize, pageSize)
+            if (titles.isNotEmpty() && letterOf(titles.last()) >= target) {
+                foundPage = mid
+                foundTitles = titles
+                hi = mid - 1
+            } else if (titles.isEmpty()) {
+                hi = mid - 1 // past the real end (the library shrank): look lower
+            } else {
+                lo = mid + 1
+            }
+        }
+        if (foundPage < 0) return total - 1
+        val idx = foundTitles.indexOfFirst { letterOf(it) >= target }.coerceAtLeast(0)
+        return (foundPage * pageSize + idx).coerceIn(0, total - 1)
+    }
+}
