@@ -103,11 +103,12 @@ class HostSyncController(
         val posBucket = player.currentPosition / 1000L // 1s buckets
 
         if (rk == lastSentRatingKey && playing == lastSentPlaying && posBucket == lastSentPosBucket) return
+        // Only record what actually goes out, or a state skipped here would count as sent.
+        val server = currentServer() ?: return
         lastSentRatingKey = rk
         lastSentPlaying = playing
         lastSentPosBucket = posBucket
 
-        val server = currentServer() ?: return
         val media = SyncProtocol.hostMedia(rk, nowPlaying.type, nowPlaying.title, nowPlaying.meta)
         socket.send(
             SyncProtocol.hostState(
