@@ -358,7 +358,8 @@ class SettingsFragment : Fragment() {
             setPadding(pad, pad / 2, pad, 0)
             addView(input)
         }
-        AlertDialog.Builder(context)
+        roomNameDialog?.dismiss()
+        roomNameDialog = AlertDialog.Builder(context)
             .setTitle("Name shown in rooms")
             .setView(frame)
             .setPositiveButton("Save") { _, _ ->
@@ -372,6 +373,15 @@ class SettingsFragment : Fragment() {
             .setNegativeButton("Cancel", null)
             .show()
         input.requestFocus()
+    }
+
+    /** The room-name dialog, dismissed with the view (it outlived it, leaking its window). */
+    private var roomNameDialog: AlertDialog? = null
+
+    override fun onDestroyView() {
+        roomNameDialog?.dismiss()
+        roomNameDialog = null
+        super.onDestroyView()
     }
 
     @Suppress("DEPRECATION") // getPackageInfo(String, Int) is fine for reading our own version name
