@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -597,6 +598,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         applySubtitleSize()
         NightMode.apply(playerView, prefs.nightDimPercent)
         PictureFit.apply(playerView, prefs.pictureFit)
+        // The subtitle size follows the player's height (rotation, PiP, window resizes), and the lift
+        // above the controls follows the picture's frame, which changes with every video's shape.
+        playerView.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) {
+                applySubtitleSize()
+                updateSubtitlePosition()
+            }
+        }
+        playerView.subtitleView?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) updateSubtitlePosition()
+        }
         // The transport panel can grow (room peers), so subtitles are re-raised whenever it lays out.
         playerView.findViewById<View?>(R.id.controller_panel)?.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) updateSubtitlePosition()
@@ -1836,10 +1848,22 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         updateKeepScreenOn()
     }
 
-    /** Subtitles the player draws (sidecar and embedded text); burned-in ones get the size from the transcode. */
+    /**
+     * Subtitles the player draws (sidecar and embedded text); burned-in ones get the size from the transcode.
+     * ✅ A fixed size from the player's height, the same for every video: the SubtitleView lives inside
+     * the video's aspect-ratio frame, so the old fractional size shrank on wide films and grew with
+     * Zoom/Fill. Font sizes set inside the file (SSA/ASS, TTML, WebVTT) are ignored for the same reason.
+     */
     private fun applySubtitleSize() {
         val view = playerView.subtitleView ?: return
-        view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleSizes.textScale(prefs.subtitleSize))
+        val height = playerView.height
+        if (height > 0) {
+            view.setFixedTextSize(TypedValue.COMPLEX_UNIT_PX, SubtitleSizes.textSizePx(prefs.subtitleSize, height))
+        } else {
+            // Not laid out yet: the layout listener in setupPlayer applies it once it has a height.
+            view.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubtitleSizes.textScale(prefs.subtitleSize))
+        }
+        view.setApplyEmbeddedFontSizes(false)
         SubtitleStyles.apply(view, prefs.subtitleStyle, prefs.subtitleColor)
     }
 
@@ -1847,13 +1871,28 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun updateSubtitlePosition() {
         val view = playerView.subtitleView ?: return
         val panel = playerView.findViewById<View?>(R.id.controller_panel)
-        val height = playerView.height
+        val height = view.height.takeIf { it > 0 } ?: playerView.height
         val fraction = if (isControllerVisible() && panel != null && panel.height > 0 && height > 0) {
-            (panel.height.toFloat() / height + 0.02f).coerceAtMost(0.6f)
+            // ✅ The padding is a fraction of the SubtitleView, which is only as tall as the picture.
+            // Measuring against the whole player left subtitles behind the controls on wide films;
+            // the part of the player below the picture (black bar) already counts towards clearing them.
+            val below = (playerView.height - bottomInPlayer(view)).coerceAtLeast(0)
+            ((panel.height - below).toFloat() / height + 0.02f).coerceIn(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, 0.6f)
         } else {
             SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
         }
         view.setBottomPaddingFraction(fraction)
+    }
+
+    /** [view]'s bottom edge in [playerView]'s coordinates. */
+    private fun bottomInPlayer(view: View): Int {
+        var bottom = view.bottom
+        var parent = view.parent as? View
+        while (parent != null && parent !== playerView) {
+            bottom += parent.top
+            parent = parent.parent as? View
+        }
+        return if (parent === playerView) bottom else playerView.height
     }
 
     /** The screen stays on in the app, unless Settings allows the screensaver while nothing is playing. */
