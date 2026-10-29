@@ -100,18 +100,27 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
             scheduleSearch(input.text.toString(), 0)
             hideKeyboard()
             // Hand the remote to the results once the keyboard has gone.
-            results.postDelayed({ results.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }, 250)
+            results.removeCallbacks(focusFirstResult)
+            results.postDelayed(focusFirstResult, 250)
             true
         }
 
         // Open ready to type.
         input.post {
+            // ✅ context, not requireContext(): this can run after the screen was left (it threw).
+            val ctx = context ?: return@post
             input.requestFocus()
-            requireContext().getSystemService<InputMethodManager>()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            ctx.getSystemService<InputMethodManager>()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
     }
 
+    private val focusFirstResult = Runnable {
+        if (view == null) return@Runnable
+        results.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+    }
+
     override fun onDestroyView() {
+        results.removeCallbacks(focusFirstResult)
         hideKeyboard()
         super.onDestroyView()
     }
