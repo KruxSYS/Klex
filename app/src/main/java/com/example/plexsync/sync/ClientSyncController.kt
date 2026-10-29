@@ -86,7 +86,7 @@ class ClientSyncController(
 
     private var stateJob: Job? = null
 
-    fun setSpeed(speed: Float) = playback.setSpeed(speed.coerceIn(1f - NUDGE_MAX, 1f + NUDGE_MAX))
+    fun setSpeed(speed: Float) = playback.setSpeed(speed.coerceIn(1f - DriftPolicy.NUDGE_MAX, 1f + DriftPolicy.NUDGE_MAX))
 
     fun resetSpeed() = setSpeed(1f)
 
@@ -229,27 +229,17 @@ class ClientSyncController(
 
         // Aim at where the host is now, not where it was when the server stamped this sync.
         val target = socket.clock.projectHostPos(posMs, playing)
-        val driftMs = target - player.currentPosition
-        val absDrift = abs(driftMs)
-
-        // Only a large gap justifies a seek, and seeks are rate-limited (webui applyDrift).
-        if (absDrift >= DRIFT_SEEK_MS && now - lastHardSeekAtUptime > SEEK_COOLDOWN_MS) {
-            lastHardSeekAtUptime = now
-            ignoreDriftUntilUptime = now + IGNORE_DRIFT_AFTER_SEEK_MS
-            resetSpeed()
-            applyingRemoteFor(600)
-            player.seekTo(target)
-            return
+        when (val d = DriftPolicy.decide(target, player.currentPosition, playing, now, lastHardSeekAtUptime)) {
+            is DriftPolicy.Decision.Seek -> {
+                lastHardSeekAtUptime = now
+                ignoreDriftUntilUptime = now + IGNORE_DRIFT_AFTER_SEEK_MS
+                resetSpeed()
+                applyingRemoteFor(600)
+                player.seekTo(d.toMs)
+            }
+            is DriftPolicy.Decision.Rate -> setSpeed(d.speed)
+            DriftPolicy.Decision.Hold -> resetSpeed()
         }
-
-        // Small drift: a slight rate change, ramping to full strength at the seek threshold.
-        if (playing && absDrift >= DRIFT_NUDGE_MS) {
-            val mag = (absDrift.toFloat() / DRIFT_SEEK_MS).coerceIn(0f, 1f) * NUDGE_MAX
-            setSpeed(if (driftMs > 0) 1f + mag else 1f - mag)
-            return
-        }
-
-        resetSpeed()
     }
 
     /**
@@ -354,12 +344,37 @@ class ClientSyncController(
     }
 
     private companion object {
-        // Tuned to match the web player (webui/js/config.js)
-        const val DRIFT_SEEK_MS = 1200L
-        const val DRIFT_NUDGE_MS = 300L
-        const val NUDGE_MAX = 0.08f
-        const val SEEK_COOLDOWN_MS = 1500L
         const val IGNORE_DRIFT_AFTER_LOAD_MS = 1200L
         const val IGNORE_DRIFT_AFTER_SEEK_MS = 1000L
+    }
+}
+
+/**
+ * What a client does about drift from the host (webui applyDrift), kept free of the player so it
+ * can be tested: only a large gap justifies a seek, and seeks are rate-limited; a small drift gets
+ * a slight rate change, ramping to full strength at the seek threshold.
+ */
+object DriftPolicy {
+    // Tuned to match the web player (webui/js/config.js)
+    const val DRIFT_SEEK_MS = 1200L
+    const val DRIFT_NUDGE_MS = 300L
+    const val NUDGE_MAX = 0.08f
+    const val SEEK_COOLDOWN_MS = 1500L
+
+    sealed class Decision {
+        data class Seek(val toMs: Long) : Decision()
+        data class Rate(val speed: Float) : Decision()
+        object Hold : Decision()
+    }
+
+    fun decide(targetMs: Long, currentMs: Long, playing: Boolean, nowMs: Long, lastSeekAtMs: Long): Decision {
+        val driftMs = targetMs - currentMs
+        val absDrift = abs(driftMs)
+        if (absDrift >= DRIFT_SEEK_MS && nowMs - lastSeekAtMs > SEEK_COOLDOWN_MS) return Decision.Seek(targetMs)
+        if (playing && absDrift >= DRIFT_NUDGE_MS) {
+            val mag = (absDrift.toFloat() / DRIFT_SEEK_MS).coerceIn(0f, 1f) * NUDGE_MAX
+            return Decision.Rate(if (driftMs > 0) 1f + mag else 1f - mag)
+        }
+        return Decision.Hold
     }
 }
