@@ -145,7 +145,12 @@ class SeerrApi(private val prefs: AppPrefs) {
     fun settings(): SeerrSettings {
         publicSettings?.let { return it }
         val req = Request.Builder().url("$URL/api/v1/settings/public").header("Accept", "application/json").build()
-        val j = PlexHttp.client.newCall(req).execute().use { JSONObject(it.body.string()) }
+        val j = PlexHttp.client.newCall(req).execute().use { resp ->
+            val text = resp.body.string()
+            // An error page (proxy 502, maintenance) isn't JSON; say what happened instead of a parse error.
+            if (!resp.isSuccessful) throw SeerrException(resp.code, errorMessage(text) ?: "Seerr error (HTTP ${resp.code})")
+            JSONObject(text)
+        }
         return SeerrSettings(
             hideAvailable = j.optBoolean("hideAvailable"),
             partialRequests = j.optBoolean("partialRequestsEnabled", true),
