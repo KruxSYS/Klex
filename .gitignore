@@ -16,3 +16,5 @@ local.properties
 .kotlin/
 # Tool caches
 .serena/
+# Release deliverables (attached by the pipeline, not versioned)
+/dist/
