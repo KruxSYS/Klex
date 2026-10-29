@@ -44,6 +44,12 @@ class AuthActivity : AppCompatActivity() {
     /** The auth URL for the PIN currently being polled, so the button can reopen it. */
     private var authUrl: String? = null
 
+    /** Stops the sign-in poll thread once this screen is gone (it used to run on, then open the library). */
+    @Volatile private var destroyed = false
+
+    /** The PIN being polled; a newer sign-in attempt makes an older poll stop. */
+    @Volatile private var pollingPinId = 0L
+
     /**
      * ✅ Product, Platform and Device stay "AndroidTV" on every device: they pick Plex's server-side
      * device profile, and the transcode workarounds elsewhere in the app (the 4K add-limitation
@@ -113,6 +119,7 @@ class AuthActivity : AppCompatActivity() {
             thread {
                 val check = validatePlexToken(token)
                 runOnUiThread {
+                    if (destroyed) return@runOnUiThread
                     if (check == TokenCheck.REJECTED) {
                         sp.edit().remove("plexToken").apply()
                         startSignIn()
@@ -287,6 +294,11 @@ class AuthActivity : AppCompatActivity() {
         finish()
     }
 
+    override fun onDestroy() {
+        destroyed = true
+        super.onDestroy()
+    }
+
     @SuppressLint("SetTextI18n")
     private fun pollForToken(pinId: Long, pinCode: String) {
         runOnUiThread { status.text = "Waiting for authorization…" }
@@ -296,13 +308,17 @@ class AuthActivity : AppCompatActivity() {
         // a 2FA code, and the old window expired mid sign-in.
         val deadline = System.currentTimeMillis() + (5 * 60 * 1000)
 
+        pollingPinId = pinId
         while (System.currentTimeMillis() < deadline) {
+            if (destroyed || pollingPinId != pinId) return
             val token = checkPin(pinId, pinCode)
+            if (destroyed || pollingPinId != pinId) return
             if (!token.isNullOrBlank() && token != "null") {
                 // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
                 AppPrefs(this).signOut()
                 sp.edit().putString("plexToken", token).apply()
                 runOnUiThread {
+                    if (destroyed) return@runOnUiThread
                     status.text = "Signed in ✔"
                     chooseUserThenGo()
                 }
@@ -311,21 +327,33 @@ class AuthActivity : AppCompatActivity() {
             Thread.sleep(1000)
         }
 
-        runOnUiThread { showRetry("Sign-in timed out.") }
+        runOnUiThread { if (!destroyed) showRetry("Sign-in timed out.") }
     }
 
+    /**
+     * The PIN's token once it's authorised, else null. ✅ A failed check (network blip, 429, 5xx)
+     * also returns null so the poll just tries again; it used to throw and abort the sign-in.
+     */
     private fun checkPin(pinId: Long, pinCode: String): String? {
-        val url = URL("https://plex.tv/api/v2/pins/$pinId?code=${URLEncoder.encode(pinCode, "UTF-8")}")
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("X-Plex-Client-Identifier", clientId)
+        var conn: HttpURLConnection? = null
+        return try {
+            val url = URL("https://plex.tv/api/v2/pins/$pinId?code=${URLEncoder.encode(pinCode, "UTF-8")}")
+            conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("X-Plex-Client-Identifier", clientId)
+            }
+            if (conn.responseCode !in 200..299) return null
+            val response = conn.inputStream.bufferedReader().use(BufferedReader::readText)
+            val json = JSONObject(response)
+            if (json.isNull("authToken")) null else json.getString("authToken")
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
         }
-
-        val response = conn.inputStream.bufferedReader().use(BufferedReader::readText)
-        val json = JSONObject(response)
-
-        return if (json.isNull("authToken")) null else json.getString("authToken")
     }
 
     private fun makeQrBitmap(text: String, size: Int): Bitmap {
