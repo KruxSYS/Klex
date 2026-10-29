@@ -10,7 +10,7 @@ import java.util.ArrayDeque
  * rolling median of the low-RTT half of recent samples (medians, so one queued packet can't drag
  * the estimate around).
  */
-class ServerClock {
+class ServerClock(private val now: () -> Long = System::currentTimeMillis) {
     private val samples = ArrayDeque<LongArray>() // [offsetMs, rttMs]
 
     var offsetMs = 0L
@@ -22,7 +22,7 @@ class ServerClock {
     var lastHostClock = 0L
 
     fun addSample(sentTs: Long, serverTime: Long) {
-        val rtt = (System.currentTimeMillis() - sentTs).coerceAtLeast(0L)
+        val rtt = (now() - sentTs).coerceAtLeast(0L)
         // Assume a symmetric path: the server's clock read serverTime at sentTs + rtt/2.
         val offset = serverTime - (sentTs + rtt / 2)
         samples.addLast(longArrayOf(offset, rtt))
@@ -43,8 +43,11 @@ class ServerClock {
     /** Where the host is right now, as opposed to when the server built the sync (webui projectedHostPos). */
     fun projectHostPos(posMs: Long, playing: Boolean): Long {
         if (!playing) return posMs
-        val age = if (lastHostClock > 0L) {
-            System.currentTimeMillis() - (lastHostClock - offsetMs)
+        // ✅ hostClock is on the server's clock, so it needs the offset from at least one pong.
+        // Before that, offset 0 turned any device/server clock skew into a bogus age (up to the
+        // 5 s clamp), and the first syncs after joining seeked to the wrong place.
+        val age = if (lastHostClock > 0L && samples.isNotEmpty()) {
+            now() - (lastHostClock - offsetMs)
         } else {
             rttMs / 2
         }
