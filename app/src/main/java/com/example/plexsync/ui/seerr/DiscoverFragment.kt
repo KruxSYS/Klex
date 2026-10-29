@@ -150,10 +150,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 val (me, s) = withContext(Dispatchers.IO) { seerr.me() to seerr.settings() }
                 user = me
                 settings = s
-                withContext(Dispatchers.IO) {
-                    coroutineScope {
-                        lists.map { list -> async { fetchPage(list) } }.awaitAll()
-                    }
+                coroutineScope {
+                    lists.map { list -> async { fetchPage(list) } }.awaitAll()
                 }
                 render()
                 loadRequests()
@@ -171,17 +169,25 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         }
     }
 
-    /** The next page of [list], added to it; false when it failed. Blocking. */
-    private fun fetchPage(list: DiscoverList): Boolean = try {
-        val page = seerr.discover(list.id, list.page + 1)
+    /**
+     * The next page of [list], added to it; false when it failed. Fetched on IO, added on main.
+     * ✅ It used to add on the IO thread while render() read the same lists on main
+     * (ConcurrentModificationException, half-updated rows); one bad list no longer fails the rest.
+     */
+    private suspend fun fetchPage(list: DiscoverList): Boolean {
+        val page = try {
+            withContext(Dispatchers.IO) { seerr.discover(list.id, list.page + 1) }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            Log.w(TAG, "Discover ${list.id} failed: ${t.message}")
+            return false
+        }
         val known = list.titles.mapTo(HashSet()) { it.key }
         list.titles += page.items.filter { known.add(it.key) }
         list.page = page.page
         list.totalPages = page.totalPages
-        true
-    } catch (e: SeerrException) {
-        Log.w(TAG, "Discover ${list.id} failed: ${e.message}")
-        false
+        return true
     }
 
     private fun loadMore(row: HubRow) {
@@ -190,7 +196,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         list.loading = true
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { runCatching { fetchPage(list) } }
+                fetchPage(list)
                 render()
             } finally {
                 list.loading = false
