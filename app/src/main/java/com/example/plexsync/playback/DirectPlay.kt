@@ -92,7 +92,9 @@ object DirectPlay {
 
         val audioCodec = (audio?.codec ?: meta.audioCodec)?.lowercase(Locale.US)
         if (audioCodec != null && !canPlayAudio(context, audioCodec, passthrough)) {
-            return "$audioCodec audio" + if (!passthrough && AUDIO[audioCodec]?.passthrough != C.ENCODING_INVALID) ", passthrough off" else ""
+            // Mention passthrough only for codecs it could carry (null != INVALID used to add it for unknown codecs).
+            val passthroughWouldHelp = AUDIO[audioCodec]?.let { it.passthrough != C.ENCODING_INVALID } == true
+            return "$audioCodec audio" + if (!passthrough && passthroughWouldHelp) ", passthrough off" else ""
         }
 
         if (subtitle != null && !canShowSubtitle(subtitle)) return "${subtitle.codec ?: "unknown"} subtitles"
