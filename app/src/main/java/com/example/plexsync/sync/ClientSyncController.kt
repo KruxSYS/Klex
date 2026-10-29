@@ -159,11 +159,12 @@ class ClientSyncController(
         when (action) {
             "pause" -> {
                 applyingRemoteFor(600)
-                if (player.isPlaying) player.pause()
+                // Intent, not isPlaying (false while buffering): see HostSyncController.onControl.
+                if (player.playWhenReady) player.pause()
             }
             "play" -> {
                 applyingRemoteFor(600)
-                if (!player.isPlaying) player.play()
+                if (!player.playWhenReady) player.play()
             }
             "seek" -> if (posMs >= 0) {
                 applyingRemoteFor(1200)

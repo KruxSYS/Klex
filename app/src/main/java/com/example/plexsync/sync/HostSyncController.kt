@@ -131,8 +131,10 @@ class HostSyncController(
     /** A viewer's play / pause / seek / stop, relayed by the server. */
     fun onControl(action: String, posMs: Long) {
         when (action) {
-            "pause" -> if (player.isPlaying) player.pause()
-            "play" -> if (!player.isPlaying) player.play()
+            // ✅ Intent, not isPlaying: isPlaying is false while buffering, so a pause that
+            // arrived mid-rebuffer was dropped and playback resumed once the buffer filled.
+            "pause" -> if (player.playWhenReady) player.pause()
+            "play" -> if (!player.playWhenReady) player.play()
             "seek" -> if (posMs >= 0) player.seekTo(posMs)
             "stop" -> onRemoteStop()
         }
