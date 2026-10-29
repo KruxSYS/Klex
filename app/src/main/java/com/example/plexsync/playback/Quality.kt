@@ -1,5 +1,7 @@
 package com.example.plexsync.playback
 
+import java.util.Locale
+
 /**
  * A transcode quality: `videoResolution` + `maxVideoBitrate` (kbps) on the transcode URL.
  * Mirrors webui config.js QUALITY_TIERS / QUALITY_PRESETS, with the same ids.
@@ -112,7 +114,8 @@ object Qualities {
     fun resolutionLabel(height: Int?): String? = height?.let { if (it >= 2160) "4K" else "${it}p" }
 
     fun bitrateLabel(kbps: Int?): String? = kbps?.let {
-        if (it >= 1000) "%.1f Mbps".format(it / 1000.0).replace(".0 ", " ") else "$it kbps"
+        // Locale.ROOT, or a comma locale's "20,0 Mbps" slipped past the ".0" cleanup.
+        if (it >= 1000) String.format(Locale.ROOT, "%.1f Mbps", it / 1000.0).replace(".0 ", " ") else "$it kbps"
     }
 
     private fun preset(id: String, height: Int, resolution: String, kbps: Int) = QualityOption(

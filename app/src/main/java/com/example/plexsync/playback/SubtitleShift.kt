@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.plexsync.PlexHttp
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 
 /**
  * Subtitle sync for subtitle files shown beside the video (srt / vtt): a copy of the file with every
@@ -16,8 +17,8 @@ object SubtitleShift {
 
     fun label(ms: Int): String = when {
         ms == 0 -> "Off"
-        ms > 0 -> "+%.2g s".format(ms / 1000.0)
-        else -> "−%.2g s".format(-ms / 1000.0)
+        ms > 0 -> String.format(Locale.ROOT, "+%.2g s", ms / 1000.0)
+        else -> String.format(Locale.ROOT, "−%.2g s", -ms / 1000.0)
     }
 
     // SRT 00:01:02,345 and VTT [00:]01:02.345, only on cue timing lines ("-->").
@@ -36,15 +37,18 @@ object SubtitleShift {
             resp.body.bytes()
         }
         // Latin-1 maps every byte to one char and back, so the text keeps whatever encoding it had.
-        val text = String(bytes, Charsets.ISO_8859_1)
-        val shifted = text.lineSequence().joinToString("\n") { line ->
-            if ("-->" !in line) line else TIME.replace(line) { m -> format(parse(m) + offsetMs, m, extension == "vtt") }
-        }
+        val shifted = shiftText(String(bytes, Charsets.ISO_8859_1), offsetMs, extension == "vtt")
         val tmp = File(dir, target.name + ".part")
         tmp.writeBytes(shifted.toByteArray(Charsets.ISO_8859_1))
         if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save")
         return target
     }
+
+    /** Every cue timing line ("-->") of an srt/vtt [text] moved by [offsetMs]; other lines unchanged. */
+    fun shiftText(text: String, offsetMs: Int, vtt: Boolean): String =
+        text.lineSequence().joinToString("\n") { line ->
+            if ("-->" !in line) line else TIME.replace(line) { m -> format(parse(m) + offsetMs, m, vtt) }
+        }
 
     private fun parse(m: MatchResult): Long {
         val (h, min, s, _, ms) = m.destructured
@@ -60,7 +64,9 @@ object SubtitleShift {
         val ms = t % 1000
         val sep = m.groupValues[4]
         // VTT may leave the hours out; SRT always has them.
-        return if (vtt && m.groupValues[1].isEmpty() && h == 0L) "%02d:%02d%s%03d".format(min, s, sep, ms)
-        else "%02d:%02d:%02d%s%03d".format(h, min, s, sep, ms)
+        // ✅ Locale.ROOT: with the device locale, Arabic or Persian digits went into the file and the
+        // player could no longer read a single cue.
+        return if (vtt && m.groupValues[1].isEmpty() && h == 0L) String.format(Locale.ROOT, "%02d:%02d%s%03d", min, s, sep, ms)
+        else String.format(Locale.ROOT, "%02d:%02d:%02d%s%03d", h, min, s, sep, ms)
     }
 }
