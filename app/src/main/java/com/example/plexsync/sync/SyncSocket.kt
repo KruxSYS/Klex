@@ -116,6 +116,13 @@ class SyncSocket(
                 events.trySend(Event.Failure(webSocket, t))
             }
 
+            // ✅ Answer the server's close frame. OkHttp only calls onClosed once we have sent ours,
+            // so without this a server close (4001–4003: room over) never reached the terminal
+            // check, and the socket just sat half-closed until a ping failed and we reconnected.
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                try { webSocket.close(code, null) } catch (_: Throwable) { webSocket.cancel() }
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 events.trySend(Event.Closed(webSocket, code, reason))
             }
