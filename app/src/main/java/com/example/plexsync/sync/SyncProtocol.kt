@@ -222,16 +222,17 @@ object SyncProtocol {
         val out = ArrayList<PeerRow>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
-            val id = o.optString("id")
-            if (id.isBlank()) continue
+            val id = o.str("id") ?: continue
+            // str(), not optString(name, fallback): a JSON null name showed as "null".
+            val role = o.str("role") ?: "client"
             out.add(
                 PeerRow(
                     id = id,
-                    name = o.optString("name", if (o.optString("role") == "host") "Host" else "Client"),
-                    role = o.optString("role", "client"),
+                    name = o.str("name") ?: if (role == "host") "Host" else "Client",
+                    role = role,
                     posMs = o.optLong("posMs", 0L).coerceAtLeast(0L),
                     bufferedMs = o.optLong("bufferedMs", 0L).coerceAtLeast(0L),
-                    playbackState = o.optString("playbackState", "unknown"),
+                    playbackState = o.str("playbackState") ?: "unknown",
                     playing = o.optBoolean("playing", false)
                 )
             )
