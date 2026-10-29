@@ -43,6 +43,11 @@ class HostSyncController(
     /** Welcomed as host. A fresh room: the first state must go out even if nothing changed locally. */
     fun onJoined() {
         resetDedupe()
+        // A new room has nobody to wait for yet; don't stay paused for the old room's viewers.
+        if (pausedForCatchup) {
+            pausedForCatchup = false
+            if (isPlayerVisible() && !player.playWhenReady) player.play()
+        }
         startStateLoop()
         startPacingLoop()
         if (isPlayerVisible()) sendStateNow()
@@ -155,45 +160,51 @@ class HostSyncController(
      * struggling (buffering or under-buffered); resume once the lead drops under RESUME_LEAD_MS.
      */
     private fun applyPacing() {
-        if (!player.isPlaying && !pausedForCatchup) return
-        if (session.peers.isEmpty()) return
-
-        val hostPos = player.currentPosition
         val clients = session.peers.values.filter { it.role == "client" }
-        if (clients.isEmpty()) {
-            if (pausedForCatchup && !player.isPlaying) {
+        when (HostPacing.decide(player.isPlaying, pausedForCatchup, player.currentPosition, clients)) {
+            HostPacing.Action.PAUSE -> {
+                pausedForCatchup = true
+                player.pause()
+                Log.i(SyncProtocol.TAG, "PACING: pausing host")
+            }
+            HostPacing.Action.RESUME -> {
                 pausedForCatchup = false
                 player.play()
+                Log.i(SyncProtocol.TAG, "PACING: resuming host")
             }
-            return
-        }
-
-        val worst = clients.maxByOrNull { hostPos - it.posMs } ?: return
-        val worstLead = hostPos - worst.posMs
-
-        val bufferAhead = (worst.bufferedMs - worst.posMs).coerceAtLeast(0L)
-        val struggling = worst.playbackState == "buffering" || bufferAhead < MIN_CLIENT_BUFFER_MS
-
-        if (!pausedForCatchup && player.isPlaying && worstLead > MAX_HOST_LEAD_MS && struggling) {
-            pausedForCatchup = true
-            player.pause()
-            Log.i(SyncProtocol.TAG, "PACING: pausing host (lead=${worstLead}ms, client=${worst.name}, bufAhead=${bufferAhead}ms, state=${worst.playbackState})")
-            return
-        }
-
-        if (pausedForCatchup && !player.isPlaying) {
-            val anyBuffering = clients.any { it.playbackState == "buffering" }
-            if (!anyBuffering && worstLead < RESUME_LEAD_MS) {
-                pausedForCatchup = false
-                player.play()
-                Log.i(SyncProtocol.TAG, "PACING: resuming host (lead=${worstLead}ms)")
-            }
+            HostPacing.Action.NONE -> {}
         }
     }
 
-    private companion object {
-        const val MAX_HOST_LEAD_MS = 8_000L
-        const val RESUME_LEAD_MS = 3_000L
-        const val MIN_CLIENT_BUFFER_MS = 4_000L
+}
+
+/** The host's pacing decision, kept free of the player so it can be tested. */
+object HostPacing {
+    enum class Action { NONE, PAUSE, RESUME }
+
+    const val MAX_HOST_LEAD_MS = 8_000L
+    const val RESUME_LEAD_MS = 3_000L
+    const val MIN_CLIENT_BUFFER_MS = 4_000L
+
+    fun decide(hostPlaying: Boolean, pausedForCatchup: Boolean, hostPosMs: Long, clients: List<PeerRow>): Action {
+        if (!hostPlaying && !pausedForCatchup) return Action.NONE
+
+        // ✅ Nobody left to wait for: a host paused for catch-up resumes. This used to be an early
+        // return on an empty roster, before this check, which left the host paused for good when
+        // the last viewer left mid catch-up.
+        if (clients.isEmpty()) return if (pausedForCatchup && !hostPlaying) Action.RESUME else Action.NONE
+
+        val worst = clients.maxByOrNull { hostPosMs - it.posMs } ?: return Action.NONE
+        val worstLead = hostPosMs - worst.posMs
+        val bufferAhead = (worst.bufferedMs - worst.posMs).coerceAtLeast(0L)
+        val struggling = worst.playbackState == "buffering" || bufferAhead < MIN_CLIENT_BUFFER_MS
+
+        if (!pausedForCatchup && hostPlaying && worstLead > MAX_HOST_LEAD_MS && struggling) return Action.PAUSE
+
+        if (pausedForCatchup && !hostPlaying) {
+            val anyBuffering = clients.any { it.playbackState == "buffering" }
+            if (!anyBuffering && worstLead < RESUME_LEAD_MS) return Action.RESUME
+        }
+        return Action.NONE
     }
 }

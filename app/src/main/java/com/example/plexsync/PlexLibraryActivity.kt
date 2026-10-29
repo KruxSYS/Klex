@@ -2180,6 +2180,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 // The server closes a host's room with its socket, so this asks for a new one.
                 session.roomKey = null
                 session.clientCount = 0
+                // The old room's roster would otherwise keep driving pacing and the room timeline.
+                session.peers.clear()
                 socket.send(SyncProtocol.helloHost(roomDisplayName))
             }
             SyncMode.CLIENT -> {
