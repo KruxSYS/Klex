@@ -8,6 +8,8 @@ import android.content.res.Configuration
 import android.os.Build
 import android.util.Rational
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -399,6 +401,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
         // Closes the preview-thumbnail file (it stayed open until GC).
         if (::seekThumbs.isInitialized) seekThumbs.clear()
+        focusHandler.removeCallbacksAndMessages(null)
+        if (::seekThumbView.isInitialized) seekThumbView.removeCallbacks(hideSeekThumb)
         super.onDestroy()
     }
 
@@ -1547,11 +1551,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     /** Move focus into the current screen once it has something focusable (its data may still be loading). */
+    private val focusHandler = Handler(Looper.getMainLooper())
+
     private fun focusContentSoon(attempt: Int = 0) {
         // Touch has no focus to restore, and nothing in the content is focusable in touch mode.
         if (DeviceProfile.isTouch(this)) return
-        content.postDelayed({
-            if (isPlayerVisible || isPanelVisible) return@postDelayed
+        // Its own handler, so onDestroy can drop the retries still pending.
+        focusHandler.postDelayed({
+            if (isFinishing || isDestroyed || isPlayerVisible || isPanelVisible) return@postDelayed
             val focus = currentFocus
             if (focus != null && isDescendant(focus, content)) return@postDelayed
             if (!content.requestFocus() && attempt < 15) focusContentSoon(attempt + 1)
