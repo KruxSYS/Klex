@@ -1535,10 +1535,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         under?.view?.visibility = View.VISIBLE
         if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) {
             fm.popBackStackImmediate()
+            refreshIfStale(under)
             return
         }
         fm.popBackStack()
         content.post {
+            refreshIfStale(under)
             if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) return@post
             focusContentSoon()
         }
@@ -1809,7 +1811,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 }
                 showMessage("${target.title}: ${if (watched) "watched" else "unwatched"}")
                 // The same refresh as after playing: progress bars, badges, Continue Watching.
-                (currentScreen() as? PlaybackAwareScreen)?.onPlaybackStopped(target.ratingKey.takeIf { target.type == "episode" })
+                notifyPlaybackChanged(target.ratingKey.takeIf { target.type == "episode" })
             }
         }
     }
@@ -2122,7 +2124,32 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val back = focusBeforePlayer?.get()
         focusBeforePlayer = null
         if (back == null || !back.isAttachedToWindow || !back.isShown || !back.requestFocus()) focusContentSoon()
+        notifyPlaybackChanged(lastKey)
+    }
+
+    /**
+     * Screens hidden under Details whose progress/watched state changed meanwhile, with the item
+     * involved ("" = none). Refreshed when Details is popped off them.
+     */
+    private val staleUnderDetails = java.util.WeakHashMap<Fragment, String>()
+
+    /**
+     * Tell the screen showing that watched state or progress changed. ✅ The screens hidden under
+     * Details are marked too: they used to come back with stale Continue Watching rows, progress
+     * bars and watched badges after BACK.
+     */
+    private fun notifyPlaybackChanged(lastKey: String?) {
         (currentScreen() as? PlaybackAwareScreen)?.onPlaybackStopped(lastKey)
+        supportFragmentManager.fragments
+            .filter { it.id == R.id.content && it.isHidden && it is PlaybackAwareScreen }
+            .forEach { staleUnderDetails[it] = lastKey ?: "" }
+    }
+
+    private fun refreshIfStale(screen: Fragment?) {
+        if (screen == null) return
+        val key = staleUnderDetails.remove(screen) ?: return
+        if (screen.view == null || screen.isHidden) return
+        (screen as? PlaybackAwareScreen)?.onPlaybackStopped(key.ifEmpty { null })
     }
 
     private fun stopEverythingFromUi() {
