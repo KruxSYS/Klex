@@ -74,5 +74,5 @@ dependencies {
 
     // JVM unit tests (app/src/test): pure logic only. android.jar's org.json is a stub, so the real one is added.
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20260814")
 }

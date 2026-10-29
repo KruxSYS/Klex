@@ -23,6 +23,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
@@ -222,10 +223,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private var lastExitBackAtUptime = 0L
 
     override val isPlayerVisible: Boolean
-        get() = playerContainer.visibility == View.VISIBLE
+        get() = playerContainer.isVisible
 
     private val isOptionsVisible: Boolean
-        get() = sidePanel.visibility == View.VISIBLE
+        get() = sidePanel.isVisible
 
     /** Either right-hand panel (options or room) is covering the screen. */
     private val isPanelVisible: Boolean

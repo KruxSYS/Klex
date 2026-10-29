@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -12,6 +11,10 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.set
+import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -63,7 +66,7 @@ class AuthActivity : AppCompatActivity() {
     private val clientId: String by lazy {
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
         sp.getString("clientId", null) ?: UUID.randomUUID().toString().also {
-            sp.edit().putString("clientId", it).apply()
+            sp.edit { putString("clientId", it) }
         }
     }
 
@@ -121,7 +124,7 @@ class AuthActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     if (check == TokenCheck.REJECTED) {
-                        sp.edit().remove("plexToken").apply()
+                        sp.edit { remove("plexToken") }
                         startSignIn()
                     } else {
                         // VALID, or plex.tv unreachable: keep the token; the library shows its own
@@ -184,7 +187,7 @@ class AuthActivity : AppCompatActivity() {
     private fun openAuthInBrowser() {
         val url = authUrl ?: return
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
             status.text = "Finish signing in, then come back here"
         } catch (_: ActivityNotFoundException) {
             status.text = "No browser to open. Use plex.tv/link with the code below."
@@ -316,7 +319,7 @@ class AuthActivity : AppCompatActivity() {
             if (!token.isNullOrBlank() && token != "null") {
                 // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
                 AppPrefs(this).signOut()
-                sp.edit().putString("plexToken", token).apply()
+                sp.edit { putString("plexToken", token) }
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     status.text = "Signed in ✔"
@@ -358,11 +361,11 @@ class AuthActivity : AppCompatActivity() {
 
     private fun makeQrBitmap(text: String, size: Int): Bitmap {
         val matrix = MultiFormatWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(size, size)
 
         for (y in 0 until size) {
             for (x in 0 until size) {
-                bmp.setPixel(x, y, if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt())
+                bmp[x, y] = if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
             }
         }
         return bmp

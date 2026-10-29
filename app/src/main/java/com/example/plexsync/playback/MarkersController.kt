@@ -3,6 +3,8 @@ package com.example.plexsync.playback
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
 import androidx.media3.common.util.UnstableApi
 import coil.load
 import com.example.plexsync.AppPrefs
@@ -99,8 +101,8 @@ class MarkersController(
         else -> false
     }
 
-    val isSkipVisible: Boolean get() = skipPrompt.visibility == View.VISIBLE
-    val isUpNextVisible: Boolean get() = upNextCard.visibility == View.VISIBLE
+    val isSkipVisible: Boolean get() = skipPrompt.isVisible
+    val isUpNextVisible: Boolean get() = upNextCard.isVisible
 
     /** The viewer dismissed Up Next for this item: don't roll on when it ends either. */
     val isUpNextDismissed: Boolean get() = dismissed
@@ -336,7 +338,7 @@ class MarkersController(
 
     /** Hide a prompt; if it had focus, focus returns to the controls instead of being lost. */
     private fun hide(prompt: View) {
-        if (prompt.visibility == View.GONE) return
+        if (prompt.isGone) return
         val hadFocus = prompt.hasFocus()
         prompt.visibility = View.GONE
         if (hadFocus) ui.focusControls()
