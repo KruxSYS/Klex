@@ -2023,6 +2023,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
         clientSync.applyingRemoteFor(1500)
         clientSync.resetSpeed()
+        // ✅ Close out the item being left (state=stopped at its position, transcoder released),
+        // as stopPlayerOverlay does. Without it Plex kept a phantom session for the old episode
+        // and its resume point was whatever the last 5 s tick had sent.
+        playback.stopTimeline(sendStop = true)
         playback.stopAndClear()
         startPlayback(server, meta, ratingKey, meta.type, startPosMs)
     }
