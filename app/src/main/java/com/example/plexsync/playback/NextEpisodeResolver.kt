@@ -1,6 +1,8 @@
 package com.example.plexsync.playback
 
 import com.example.plexsync.PlexApi
+import com.example.plexsync.PlexEpisode
+import com.example.plexsync.PlexSeason
 import com.example.plexsync.PlexPlaybackMeta
 import com.example.plexsync.PlexServer
 import kotlinx.coroutines.CancellationException
@@ -40,39 +42,53 @@ class NextEpisodeResolver(
 
     /** The next episode's ratingKey, using the prefetched answer when it belongs to [currentRatingKey]. */
     suspend fun nextFor(server: PlexServer, currentRatingKey: String): String? {
-        val prefetched = resolvedNext.takeIf { resolvedFor == currentRatingKey }
-        return prefetched ?: withContext(Dispatchers.IO) {
+        // A prefetched "none" (series finale) is an answer too; it used to trigger a second lookup.
+        if (resolvedFor == currentRatingKey) return resolvedNext
+        return withContext(Dispatchers.IO) {
             resolve(server, api.fetchPlaybackMeta(server.baseUrl, server.accessToken, currentRatingKey))
         }
     }
 
-    /**
-     * The episode after this one: next in its season, otherwise the first episode of the next
-     * season that has any. Never rolls into specials (season 0). Mirrors webui findNextEpisode.
-     * Blocking; call on Dispatchers.IO.
-     */
-    private fun resolve(server: PlexServer, meta: PlexPlaybackMeta): String? {
-        if (meta.type.lowercase() != "episode") return null
-        val seasonKey = meta.parentRatingKey ?: return null
+    /** Blocking; call on Dispatchers.IO. */
+    private fun resolve(server: PlexServer, meta: PlexPlaybackMeta): String? =
+        nextEpisodeKey(
+            meta,
+            episodesOf = { seasonKey -> api.fetchEpisodes(server.baseUrl, server.accessToken, seasonKey) },
+            seasonsOf = { showKey -> api.fetchSeasons(server.baseUrl, server.accessToken, showKey) }
+        )
 
-        val eps = api.fetchEpisodes(server.baseUrl, server.accessToken, seasonKey)
-        val idx = eps.indexOfFirst { it.ratingKey == meta.ratingKey }
-        if (idx >= 0 && idx + 1 < eps.size) return eps[idx + 1].ratingKey
-        val curIndex = meta.index
-        if (idx < 0 && curIndex != null) {
-            eps.firstOrNull { (it.episodeIndex ?: -1) > curIndex }?.let { return it.ratingKey }
-        }
+    companion object {
+        /**
+         * The episode after this one: next in its season, otherwise the first episode of the next
+         * season that has any. Never rolls into specials (season 0). Mirrors webui findNextEpisode.
+         */
+        fun nextEpisodeKey(
+            meta: PlexPlaybackMeta,
+            episodesOf: (seasonKey: String) -> List<PlexEpisode>,
+            seasonsOf: (showKey: String) -> List<PlexSeason>
+        ): String? {
+            if (meta.type.lowercase() != "episode") return null
+            val seasonKey = meta.parentRatingKey ?: return null
 
-        val showKey = meta.grandparentRatingKey ?: return null
-        val curSeason = meta.parentIndex ?: 0
-        val laterSeasons = api.fetchSeasons(server.baseUrl, server.accessToken, showKey)
-            .filter { s -> (s.index ?: 0) > 0 && (s.index ?: 0) > curSeason }
-            .sortedBy { it.index }
-        for (season in laterSeasons) {
-            api.fetchEpisodes(server.baseUrl, server.accessToken, season.ratingKey)
-                .firstOrNull()
-                ?.let { return it.ratingKey }
+            val eps = episodesOf(seasonKey)
+            val idx = eps.indexOfFirst { it.ratingKey == meta.ratingKey }
+            if (idx >= 0 && idx + 1 < eps.size) return eps[idx + 1].ratingKey
+            val curIndex = meta.index
+            if (idx < 0 && curIndex != null) {
+                eps.firstOrNull { (it.episodeIndex ?: -1) > curIndex }?.let { return it.ratingKey }
+            }
+
+            val showKey = meta.grandparentRatingKey ?: return null
+            val curSeason = meta.parentIndex ?: 0
+            val laterSeasons = seasonsOf(showKey)
+                .filter { s -> (s.index ?: 0) > 0 && (s.index ?: 0) > curSeason }
+                .sortedBy { it.index }
+            for (season in laterSeasons) {
+                episodesOf(season.ratingKey)
+                    .firstOrNull()
+                    ?.let { return it.ratingKey }
+            }
+            return null
         }
-        return null
     }
 }
