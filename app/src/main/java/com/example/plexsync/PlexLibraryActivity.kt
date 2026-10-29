@@ -800,6 +800,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun showEpisodeOptions(seasonKey: String, showKey: String?) {
         val srv = playingServer ?: return
         val parent = takePanelParent()
+        val forItem = nowPlaying.ratingKey
         lifecycleScope.launch {
             val episodes = try {
                 withContext(Dispatchers.IO) { api.fetchEpisodes(srv.baseUrl, srv.accessToken, seasonKey) }
@@ -810,6 +811,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 showMessage("Couldn't load the episodes")
                 return@launch
             }
+            // ✅ The viewer may have closed the list or the player while this loaded; opening it
+            // now would put a player list over the browse screens, and a pick would switch a stopped player.
+            if (!stillWanted(forItem)) return@launch
             val playing = nowPlaying.ratingKey
             val options = episodes.map { e ->
                 val state = when {
@@ -836,9 +840,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
+    /**
+     * A player list that loaded in the background still belongs on screen: same item still playing,
+     * and no other panel opened meanwhile (the pick that started the load already closed its own).
+     */
+    private fun stillWanted(forItem: String?): Boolean =
+        isPlayerVisible && nowPlaying.ratingKey == forItem && !isPanelVisible
+
     private fun showSeasonOptions(showKey: String) {
         val srv = playingServer ?: return
         val parent = takePanelParent()
+        val forItem = nowPlaying.ratingKey
         lifecycleScope.launch {
             val seasons = try {
                 withContext(Dispatchers.IO) { api.fetchSeasons(srv.baseUrl, srv.accessToken, showKey) }
@@ -849,6 +861,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 showMessage("Couldn't load the seasons")
                 return@launch
             }
+            // ✅ The viewer may have closed the list or the player while this loaded; opening it
+            // now would put a player list over the browse screens, and a pick would switch a stopped player.
+            if (!stillWanted(forItem)) return@launch
             val current = nowPlaying.meta?.parentRatingKey
             val options = seasons.map { s ->
                 PanelOption(
