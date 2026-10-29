@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -97,6 +98,9 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
     private fun startPolling() {
         pollJob?.cancel()
         if (isHidden || view == null) return
+        // ✅ Not while the app is in the background: leaving a room in onStop reports a playback
+        // stop, and that restarted this 5 s poll until the app came back.
+        if (!viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         pollJob = viewLifecycleOwner.lifecycleScope.launch {
             var first = reply == null
             while (isActive) {
