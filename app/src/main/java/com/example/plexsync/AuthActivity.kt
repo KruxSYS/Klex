@@ -63,19 +63,34 @@ class AuthActivity : AppCompatActivity() {
 
     private data class Pin(val id: Long, val code: String)
 
-    private fun validatePlexToken(token: String): Boolean {
+    /** What plex.tv said about the saved token. */
+    private enum class TokenCheck { VALID, REJECTED, UNKNOWN }
+
+    /**
+     * ✅ Only an explicit 401/403 means the token is bad. A TV often starts the app before its
+     * network is up; treating "couldn't ask" as "rejected" deleted the token and forced a new
+     * QR sign-in after every such boot.
+     */
+    private fun validatePlexToken(token: String): TokenCheck {
+        var conn: HttpURLConnection? = null
         return try {
-            val url = URL("https://plex.tv/api/v2/user")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (URL("https://plex.tv/api/v2/user").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                connectTimeout = 8000
+                readTimeout = 8000
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("X-Plex-Token", token)
                 setRequestProperty("X-Plex-Client-Identifier", clientId)
             }
-            val code = conn.responseCode
-            code in 200..299
+            when (conn.responseCode) {
+                in 200..299 -> TokenCheck.VALID
+                401, 403 -> TokenCheck.REJECTED
+                else -> TokenCheck.UNKNOWN
+            }
         } catch (_: Exception) {
-            false
+            TokenCheck.UNKNOWN
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -96,13 +111,15 @@ class AuthActivity : AppCompatActivity() {
         if (!token.isNullOrBlank()) {
             status.text = "Checking sign-in…"
             thread {
-                val ok = validatePlexToken(token)
+                val check = validatePlexToken(token)
                 runOnUiThread {
-                    if (ok) {
-                        chooseUserThenGo()
-                    } else {
+                    if (check == TokenCheck.REJECTED) {
                         sp.edit().remove("plexToken").apply()
                         startSignIn()
+                    } else {
+                        // VALID, or plex.tv unreachable: keep the token; the library shows its own
+                        // connection errors and works again once the network is back.
+                        chooseUserThenGo()
                     }
                 }
             }
