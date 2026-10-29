@@ -10,6 +10,8 @@ import com.example.plexsync.PlexServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -39,19 +41,31 @@ class SeekThumbnails(context: Context, private val scope: CoroutineScope) {
     /** Whether images are ready for the item playing. */
     val isReady: Boolean get() = bif != null
 
+    /** Bumped by every load/clear; a load only publishes its file if it is still the latest. */
+    private var generation = 0
+
     /** Start fetching [meta]'s preview images (in the background), dropping the previous item's. */
     fun load(server: PlexServer, meta: PlexPlaybackMeta) {
         clear()
         val partId = meta.partId ?: return
         if (!meta.hasPreviewThumbs) return
+        val gen = synchronized(this) { generation }
         loadJob = scope.launch(Dispatchers.IO) {
             try {
                 val file = File(dir, "${server.clientIdentifier}_$partId.bif")
-                if (!file.exists()) download(server, partId, file)
+                if (!file.exists()) download(server, partId, file) { !isActive }
+                ensureActive()
                 file.setLastModified(System.currentTimeMillis())
                 prune(keep = file)
-                bif = Bif.open(file)
-                Log.i(TAG, "Preview thumbnails ready: ${bif?.count} images for part $partId")
+                val opened = Bif.open(file)
+                // ✅ Cancelling doesn't interrupt the blocking download or open, so a load for the
+                // previous item could finish after the next one started: it put the old item's
+                // images on the new one and leaked the file it replaced. Only the latest load publishes.
+                val published = synchronized(this@SeekThumbnails) {
+                    if (gen == generation) { bif?.close(); bif = opened; true } else false
+                }
+                if (!published) opened.close()
+                else Log.i(TAG, "Preview thumbnails ready: ${opened.count} images for part $partId")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -63,8 +77,10 @@ class SeekThumbnails(context: Context, private val scope: CoroutineScope) {
     fun clear() {
         loadJob?.cancel()
         loadJob = null
-        val old = bif
-        bif = null
+        val old = synchronized(this) {
+            generation++
+            bif.also { bif = null }
+        }
         old?.close()
     }
 
@@ -74,26 +90,43 @@ class SeekThumbnails(context: Context, private val scope: CoroutineScope) {
         return withContext(Dispatchers.IO) { runCatching { b.decode(positionMs) }.getOrNull() }
     }
 
-    private fun download(server: PlexServer, partId: String, target: File) {
+    private fun download(server: PlexServer, partId: String, target: File, cancelled: () -> Boolean) {
         dir.mkdirs()
         val url = server.baseUrl.trimEnd('/') + "/library/parts/$partId/indexes/sd"
         val req = Request.Builder()
             .url(url)
             .header("X-Plex-Token", server.accessToken)
             .build()
-        val tmp = File(dir, target.name + ".part")
-        DOWNLOAD_CLIENT.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-            resp.body.byteStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        // A file of its own, so a load for another item can't write to or delete it.
+        val tmp = File.createTempFile(target.name, ".part", dir)
+        try {
+            DOWNLOAD_CLIENT.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+                resp.body.byteStream().use { input ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            // Stop downloading for an item that is no longer playing.
+                            if (cancelled()) throw kotlinx.coroutines.CancellationException("thumbnails no longer needed")
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+            }
+            if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save")
+        } finally {
+            tmp.delete()
         }
-        if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save")
     }
 
-    /** Keep the few most recently played files. */
+    /** Keep the few most recently played files, and drop downloads left over from an earlier run. */
     private fun prune(keep: File) {
         val files = dir.listFiles { f -> f.name.endsWith(".bif") }?.sortedByDescending { it.lastModified() } ?: return
         files.drop(KEEP_FILES).filter { it != keep }.forEach { it.delete() }
-        dir.listFiles { f -> f.name.endsWith(".part") }?.forEach { it.delete() }
+        val stale = System.currentTimeMillis() - STALE_PART_MS
+        dir.listFiles { f -> f.name.endsWith(".part") && f.lastModified() < stale }?.forEach { it.delete() }
     }
 
     /** An opened BIF: its index in memory, images read from the file on demand. */
@@ -163,6 +196,7 @@ class SeekThumbnails(context: Context, private val scope: CoroutineScope) {
     private companion object {
         const val TAG = "PlexPlayback"
         const val KEEP_FILES = 5
+        const val STALE_PART_MS = 60 * 60 * 1000L
         const val MAX_IMAGES = 100_000
         const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
 

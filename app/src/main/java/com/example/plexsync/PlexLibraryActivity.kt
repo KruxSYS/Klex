@@ -397,6 +397,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             playback.release()
             socket.release()
         }
+        // Closes the preview-thumbnail file (it stayed open until GC).
+        if (::seekThumbs.isInitialized) seekThumbs.clear()
         super.onDestroy()
     }
 
