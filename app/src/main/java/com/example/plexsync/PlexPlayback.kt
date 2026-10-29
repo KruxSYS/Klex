@@ -3,7 +3,6 @@ package com.example.plexsync
 import android.net.Uri
 import android.os.Build
 import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.CoroutineScope
@@ -14,21 +13,14 @@ import kotlinx.coroutines.launch
 object PlexPlayback {
 
     // ✅ sessionId MUST be stable per media (ratingKey) or you'll restart buffering constantly
-    private val sessionByRatingKey = ConcurrentHashMap<String, String>()
+    private val sessionByRatingKey = StableSessionIds(MAX_SESSIONS) { ratingKey ->
+        "androidtv_${ratingKey}_${System.currentTimeMillis()}"
+    }
     private const val TIMELINE_MIN_INTERVAL_MS = 1200L
     @Volatile private var lastTimelineAtMs: Long = 0L
     private const val MAX_SESSIONS = 256
 
-    private fun getStableSessionId(ratingKey: String): String {
-        // simple cap to avoid unbounded growth
-        if (sessionByRatingKey.size > MAX_SESSIONS) {
-            sessionByRatingKey.clear()
-        }
-
-        return sessionByRatingKey.getOrPut(ratingKey) {
-            "androidtv_${ratingKey}_${System.currentTimeMillis()}"
-        }
-    }
+    private fun getStableSessionId(ratingKey: String): String = sessionByRatingKey.getOrCreate(ratingKey)
 
     // Call this when you switch media (optional helper)
     fun clearSession(ratingKey: String) {
@@ -138,7 +130,7 @@ object PlexPlayback {
 
     /** Plex reaps idle transcode sessions; a paused viewer needs this (webui startTranscodeKeepalive). */
     fun pingTranscode(serverBaseUrl: String, token: String, clientId: String, ratingKey: String) {
-        val sessionId = sessionByRatingKey[ratingKey] ?: return
+        val sessionId = sessionByRatingKey.get(ratingKey) ?: return
         bgScope.launch { transcodeRequest(serverBaseUrl, "ping", token, clientId, sessionId) }
     }
 
@@ -409,4 +401,35 @@ object PlexPlayback {
             profileExtra = profileExtra
         ) to "Transcode (HLS)"
     }
+}
+
+/**
+ * Transcode session ids, one per ratingKey, kept while it plays. ✅ Capped by dropping the oldest
+ * entries: clearing the whole map at the cap also dropped the live session, so stopTranscode found
+ * nothing to stop and the transcoder ran on until Plex reaped it.
+ */
+class StableSessionIds(private val max: Int, private val newId: (String) -> String) {
+    // Access order, so the item being played is never the oldest.
+    private val ids = LinkedHashMap<String, String>(16, 0.75f, true)
+
+    @Synchronized
+    fun getOrCreate(ratingKey: String): String {
+        ids[ratingKey]?.let { return it }
+        val id = newId(ratingKey)
+        ids[ratingKey] = id
+        val it = ids.keys.iterator()
+        while (ids.size > max && it.hasNext()) {
+            if (it.next() != ratingKey) it.remove()
+        }
+        return id
+    }
+
+    @Synchronized
+    fun get(ratingKey: String): String? = ids[ratingKey]
+
+    @Synchronized
+    fun remove(ratingKey: String): String? = ids.remove(ratingKey)
+
+    @Synchronized
+    fun size(): Int = ids.size
 }
