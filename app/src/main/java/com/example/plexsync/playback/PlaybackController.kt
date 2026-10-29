@@ -112,6 +112,7 @@ class PlaybackController(
 
     private var timelineJob: Job? = null
     private var timelineSendJob: Job? = null
+    private var timelineTrailingJob: Job? = null
     private var lastTimelineSentAtUptime = 0L
     private var lastTranscodePingAtUptime = 0L
 
@@ -794,6 +795,8 @@ class PlaybackController(
 
         timelineSendJob?.cancel()
         timelineSendJob = null
+        timelineTrailingJob?.cancel()
+        timelineTrailingJob = null
         lastTimelineSentAtUptime = 0L
 
         // Release the transcoder; otherwise it runs on the server until Plex times it out.
@@ -819,9 +822,24 @@ class PlaybackController(
         val ratingKey = timelineRatingKey ?: return
         if (!isPlayerVisible()) return
 
-        // ✅ throttle: don't spam Plex
+        // ✅ throttle: don't spam Plex. A change inside the window is sent once the window ends
+        // (it used to be dropped, e.g. buffering → playing at start, or a pause right after a
+        // seek, leaving Plex on the wrong state until the next 5 s tick).
         val now = SystemClock.uptimeMillis()
-        if (now - lastTimelineSentAtUptime < TIMELINE_MIN_INTERVAL_MS) return
+        val wait = TIMELINE_MIN_INTERVAL_MS - (now - lastTimelineSentAtUptime)
+        if (wait > 0) {
+            if (timelineTrailingJob?.isActive != true) {
+                timelineTrailingJob = scope.launch(Dispatchers.Main.immediate) {
+                    // A little past the window, so PlexPlayback's own throttle (stamped on IO) lets it through.
+                    delay(wait + TIMELINE_TRAILING_SLACK_MS)
+                    timelineTrailingJob = null
+                    reportTimelineNow()
+                }
+            }
+            return
+        }
+        timelineTrailingJob?.cancel()
+        timelineTrailingJob = null
         lastTimelineSentAtUptime = now
 
         // single-flight
@@ -909,6 +927,7 @@ class PlaybackController(
 
     companion object {
         private const val TIMELINE_MIN_INTERVAL_MS = 1200L
+        private const val TIMELINE_TRAILING_SLACK_MS = 150L
         private const val TRANSCODE_KEEPALIVE_MS = 20_000L
 
         /**
