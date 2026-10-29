@@ -187,7 +187,10 @@ class MarkersController(
             return
         }
         val isCredits = marker.type == "credits"
-        val rollsOnToNext = isCredits && isFinalCredits(marker, dur) && wantsUpNext()
+        // ✅ Only roll on when there is a next episode. On a series finale this used to call advance()
+        // anyway: "No next episode", credits not skipped, and `advancing` stuck on, which hid every
+        // prompt for the rest of the item. Without one, the credits are skipped like any others.
+        val rollsOnToNext = isCredits && isFinalCredits(marker, dur) && wantsUpNext() && nextMeta != null
         val auto = (marker.type == "intro" && prefs.autoSkipIntro) || (isCredits && prefs.autoSkipCredits)
 
         if (auto && id !in skipped && id !in autoCancelled && ui.canAdvance) {
@@ -283,9 +286,10 @@ class MarkersController(
 
     private fun ensureNext() {
         if (nextLookupStarted) return
-        nextLookupStarted = true
+        // Only once it can actually start, or a moment without a server meant no lookup at all.
         val key = itemKey ?: return
         val server = ui.playbackServer ?: return
+        nextLookupStarted = true
         scope.launch {
             try {
                 val nextKey = nextEpisodes.nextFor(server, key) ?: return@launch
