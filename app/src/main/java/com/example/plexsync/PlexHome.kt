@@ -61,7 +61,9 @@ object PlexHome {
             .post(FormBody.Builder().build())
             .build()
         val body = PlexHttp.client.newCall(req).execute().use { resp ->
-            if (resp.code == 401 || resp.code == 403) throw WrongPinException()
+            // Only a PIN that was sent can be wrong; otherwise it's the account's sign-in being refused.
+            if ((resp.code == 401 || resp.code == 403) && pin != null) throw WrongPinException()
+            if (resp.code == 401 || resp.code == 403) throw IllegalStateException("plex.tv refused the switch (HTTP ${resp.code}); try signing in again")
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             resp.body.string()
         }
