@@ -316,7 +316,7 @@ class PlaybackController(
             // Only a burned subtitle is the transcoder's job; off and sidecar both mean "none".
             subtitleStreamId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0",
             subtitles = if (subtitleChoice is SubtitleChoice.Burn) "burn" else "none",
-            subtitleSize = SubtitleSizes.burnPercent(prefs.subtitleSize),
+            subtitleSize = SubtitleSizes.burnPercent(prefs.subtitleSize, meta.sourceWidth, meta.sourceHeight),
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
