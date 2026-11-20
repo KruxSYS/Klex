@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.dispose
 import com.example.plexsync.loadPlexImage
@@ -59,19 +60,13 @@ class SeasonChipAdapter(
         if (index == selectedIndex) return
         val old = selectedIndex
         selectedIndex = index
-        // A focus change can arrive while the row is laying out or scrolling to the focused chip
-        // (Android refocuses a chip that scrolls back into view), and notifying then crashes the
-        // app. The chips' activation state can only change after that layout.
-        val rv = recyclerView
-        if (rv != null && (rv.isComputingLayout || rv.isAnimating)) {
-            rv.post {
-                if (old >= 0) notifyItemChanged(old)
-                notifyItemChanged(index)
-            }
-            return
-        }
-        if (old >= 0) notifyItemChanged(old)
-        notifyItemChanged(index)
+        // Never notify on a focus change: notifyItemChanged schedules a layout, and RecyclerView's
+        // focus recovery can then put focus on the first laid-out chip (Season 1) while the user is
+        // scrolling past the visible seasons. That layout was also the source of the original
+        // "computing layout" crash. Flipping the two chips in place needs no layout at all.
+        val rv = recyclerView ?: return
+        if (old >= 0) viewAt(rv, old)?.isActivated = false
+        viewAt(rv, index)?.isActivated = true
     }
 
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
@@ -85,22 +80,20 @@ class SeasonChipAdapter(
     override fun getItemCount() = seasons.size
 
     /**
-     * D-pad LEFT/RIGHT moves focus one chip, scrolling the row first when that chip is off screen.
-     * ✅ RecyclerView's own focus search lays the next chip out but then leaves the focus where it
-     * was (the row even jumped back to its first chip), so a show with more seasons than fit never
-     * got past the last visible one.
+     * D-pad LEFT/RIGHT moves focus one chip, laying the target out first when it is off screen.
+     * ✅ A guessed `scrollBy` plus `requestFocus` left focus on the old chip; the next key then let
+     * RecyclerView put it back on the first season. Scrolling to the exact position is deterministic.
      */
     private fun moveFocus(from: Int, delta: Int): Boolean {
         val rv = recyclerView ?: return false
         if (from == RecyclerView.NO_POSITION) return false
         val target = from + delta
         if (target !in 0 until itemCount) return false
-        if (focusAt(rv, target)) return true
-        val current = viewAt(rv, from) ?: return true
-        val margin = (current.layoutParams as? ViewGroup.MarginLayoutParams)
-            ?.let { if (delta > 0) it.marginEnd else it.marginStart } ?: 0
-        // Off screen: scroll one chip over so the row lays the neighbour out, then focus it.
-        rv.scrollBy(delta * (current.width + margin + 1), 0)
+        if (viewAt(rv, target) == null) {
+            // The neighbour isn't laid out yet; requestFocus on it would silently fail.
+            (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(target, 0)
+                ?: rv.scrollToPosition(target)
+        }
         if (focusAt(rv, target)) return true
         // Laid out a frame later.
         rv.post { if (rv.adapter === this) focusAt(rv, target) }
