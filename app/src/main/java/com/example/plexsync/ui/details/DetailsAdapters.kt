@@ -81,8 +81,10 @@ class SeasonChipAdapter(
 
     /**
      * D-pad LEFT/RIGHT moves focus one chip, laying the target out first when it is off screen.
-     * ✅ A guessed `scrollBy` plus `requestFocus` left focus on the old chip; the next key then let
-     * RecyclerView put it back on the first season. Scrolling to the exact position is deterministic.
+     * ✅ `scrollToPositionWithOffset(target, 0)` scrolled the focused chip off the left edge; it was
+     * recycled while focused, focus recovery scrolled back to the still-selected chip and the row
+     * could never get past Season 9. Scrolling by exactly one chip step keeps the focused chip
+     * attached and lays the target out synchronously (scrollBy fills without a layout pass).
      */
     private fun moveFocus(from: Int, delta: Int): Boolean {
         val rv = recyclerView ?: return false
@@ -91,8 +93,16 @@ class SeasonChipAdapter(
         if (target !in 0 until itemCount) return false
         if (viewAt(rv, target) == null) {
             // The neighbour isn't laid out yet; requestFocus on it would silently fail.
-            (rv.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(target, 0)
-                ?: rv.scrollToPosition(target)
+            val fromView = viewAt(rv, from)
+            val lm = rv.layoutManager
+            if (fromView != null && lm != null) {
+                val lp = fromView.layoutParams as? ViewGroup.MarginLayoutParams
+                val step = lm.getDecoratedMeasuredWidth(fromView) +
+                        (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
+                rv.scrollBy(delta * step, 0)
+            } else {
+                rv.scrollToPosition(target)
+            }
         }
         if (focusAt(rv, target)) return true
         // Laid out a frame later.
