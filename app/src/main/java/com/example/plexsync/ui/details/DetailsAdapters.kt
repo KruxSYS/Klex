@@ -40,6 +40,14 @@ class SeasonChipAdapter(
         val chip = itemView as TextView
     }
 
+    init {
+        // RecyclerView's focus recovery finds a chip by item id first; without stable ids it looks
+        // it up by position, and with no remembered position it falls back to the FIRST chip.
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long = seasons[position].ratingKey.hashCode().toLong()
+
     fun submit(list: List<PlexSeason>, selected: Int) {
         seasons = list
         selectedIndex = selected
