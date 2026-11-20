@@ -76,6 +76,35 @@ class SeasonChipAdapter(
 
     override fun getItemCount() = seasons.size
 
+    /**
+     * D-pad LEFT/RIGHT moves focus one chip, scrolling the row first when that chip is off screen.
+     * ✅ RecyclerView's own focus search lays the next chip out but then leaves the focus where it
+     * was (the row even jumped back to its first chip), so a show with more seasons than fit never
+     * got past the last visible one.
+     */
+    private fun moveFocus(from: Int, delta: Int): Boolean {
+        val rv = recyclerView ?: return false
+        if (from == RecyclerView.NO_POSITION) return false
+        val target = from + delta
+        if (target !in 0 until itemCount) return false
+        if (focusAt(rv, target)) return true
+        val current = viewAt(rv, from) ?: return true
+        val margin = (current.layoutParams as? ViewGroup.MarginLayoutParams)
+            ?.let { if (delta > 0) it.marginEnd else it.marginStart } ?: 0
+        // Off screen: scroll one chip over so the row lays the neighbour out, then focus it.
+        rv.scrollBy(delta * (current.width + margin + 1), 0)
+        if (focusAt(rv, target)) return true
+        // Laid out a frame later.
+        rv.post { if (rv.adapter === this) focusAt(rv, target) }
+        return true
+    }
+
+    private fun viewAt(rv: RecyclerView, position: Int): View? =
+        rv.findViewHolderForAdapterPosition(position)?.itemView
+
+    private fun focusAt(rv: RecyclerView, position: Int): Boolean =
+        viewAt(rv, position)?.requestFocus() == true
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH = VH(parent).apply {
         // Moving focus across the chips switches season (episodes are cached per season).
         itemView.setOnFocusChangeListener { _, hasFocus ->
@@ -86,7 +115,7 @@ class SeasonChipAdapter(
             val p = bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onSelected(p)
         }
-        // One key listener for OK and Up (clickOnDpadCenter would replace it).
+        // One key listener for OK, Up and the sideways moves (clickOnDpadCenter would replace it).
         itemView.setOnKeyListener { v, keyCode, event ->
             if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
             when (keyCode) {
@@ -95,6 +124,13 @@ class SeasonChipAdapter(
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_UP -> onUp()
+                // LEFT at the first chip is left to the screen (it opens the menu). RIGHT is always
+                // consumed: the framework's own search on this row moved focus to the first chip.
+                KeyEvent.KEYCODE_DPAD_LEFT -> moveFocus(bindingAdapterPosition, -1)
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    moveFocus(bindingAdapterPosition, 1)
+                    true
+                }
                 else -> false
             }
         }

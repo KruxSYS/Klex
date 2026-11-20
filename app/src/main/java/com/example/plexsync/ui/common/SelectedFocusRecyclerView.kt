@@ -49,6 +49,17 @@ class SelectedFocusRecyclerView @JvmOverloads constructor(
         if (isComputingLayout) return false
         val selected = selectedView()
         if (selected != null && selected.requestFocus(direction, previouslyFocusedRect)) return true
+        // The selected item is scrolled off screen: lay it out and focus it there. The default
+        // below would have jumped to the first item (the season row snapped back to Season 1).
+        val position = selectedPosition()
+        if (position != NO_POSITION && position < (adapter?.itemCount ?: 0)) {
+            scrollToPosition(position)
+            post {
+                findViewHolderForAdapterPosition(position)?.itemView
+                    ?.requestFocus(direction, previouslyFocusedRect)
+            }
+            return true
+        }
         return super.onRequestFocusInDescendants(View.FOCUS_DOWN, previouslyFocusedRect)
     }
 
