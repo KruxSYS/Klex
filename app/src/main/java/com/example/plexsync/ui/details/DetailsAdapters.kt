@@ -30,6 +30,7 @@ class SeasonChipAdapter(
 ) : RecyclerView.Adapter<SeasonChipAdapter.VH>() {
 
     private var seasons: List<PlexSeason> = emptyList()
+    private var recyclerView: RecyclerView? = null
     var selectedIndex = -1
         private set
 
@@ -50,8 +51,27 @@ class SeasonChipAdapter(
         if (index == selectedIndex) return
         val old = selectedIndex
         selectedIndex = index
+        // A focus change can arrive while the row is laying out or scrolling to the focused chip
+        // (Android refocuses a chip that scrolls back into view), and notifying then crashes the
+        // app. The chips' activation state can only change after that layout.
+        val rv = recyclerView
+        if (rv != null && (rv.isComputingLayout || rv.isAnimating)) {
+            rv.post {
+                if (old >= 0) notifyItemChanged(old)
+                notifyItemChanged(index)
+            }
+            return
+        }
         if (old >= 0) notifyItemChanged(old)
         notifyItemChanged(index)
+    }
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        this.recyclerView = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        this.recyclerView = null
     }
 
     override fun getItemCount() = seasons.size
