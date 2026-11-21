@@ -90,6 +90,11 @@ class NavRail(
         list.layoutManager = LinearLayoutManager(rail.context)
         list.adapter = adapter
         list.itemAnimator = null
+        // Visual only: rows the list has scrolled partly out of view fade by how much is hidden.
+        list.viewTreeObserver.addOnPreDrawListener {
+            fadeEdgeRows()
+            true
+        }
         serverRow.setOnClickListener { onServerClick() }
         serverRow.clickOnDpadCenter()
         userRow.setOnClickListener { onUserClick() }
@@ -131,6 +136,23 @@ class NavRail(
             interpolator = DecelerateInterpolator()
             addUpdateListener { setRailWidth(it.animatedValue as Int) }
             start()
+        }
+    }
+
+    /**
+     * A row cut by the list's top (the divider) or bottom fades with the share of it that's hidden, so
+     * no half icon or label shows. The focused row always stays opaque. Never touches focus or scroll.
+     */
+    private fun fadeEdgeRows() {
+        val top = list.paddingTop
+        val bottom = list.height - list.paddingBottom
+        for (i in 0 until list.childCount) {
+            val c = list.getChildAt(i)
+            val shown = (minOf(c.bottom, bottom) - maxOf(c.top, top)).coerceAtLeast(0)
+            val frac = if (c.height > 0) shown.toFloat() / c.height else 1f
+            val ramp = ((frac - FADE_FROM) / (1f - FADE_FROM)).coerceIn(0f, 1f)
+            val a = if (frac >= 0.99f || c.hasFocus()) 1f else ramp * ramp
+            if (c.alpha != a) c.alpha = a
         }
     }
 
@@ -282,5 +304,7 @@ class NavRail(
 
     private companion object {
         const val ANIM_MS = 180L
+        /** A rail row less than this much on screen is fully faded out. */
+        const val FADE_FROM = 0.65f
     }
 }
