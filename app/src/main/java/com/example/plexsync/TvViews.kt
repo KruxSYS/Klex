@@ -15,6 +15,8 @@ import android.view.ViewConfiguration
  * press with a ripple, not a 10-foot zoom. Guarding here rather than at the call sites keeps every
  * shared adapter device-agnostic.
  */
+private val FOCUS_INTERPOLATOR = android.view.animation.DecelerateInterpolator()
+
 fun View.applyFocusScale(scale: Float = 1.06f) {
     if (!isTvDevice) return
     val previous = onFocusChangeListener
@@ -26,7 +28,8 @@ fun View.applyFocusScale(scale: Float = 1.06f) {
             .scaleX(target)
             .scaleY(target)
             .translationZ(if (hasFocus) lift else 0f)
-            .setDuration(140)
+            .setInterpolator(FOCUS_INTERPOLATOR)
+            .setDuration(150)
             .start()
     }
 }

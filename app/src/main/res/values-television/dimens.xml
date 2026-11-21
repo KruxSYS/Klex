@@ -67,4 +67,6 @@
     <!-- Where screens start their content: on TV clear of the collapsed rail (which sits over the
          screens so backdrops can bleed under it), elsewhere just the gutter. -->
     <dimen name="content_padding_start">104dp</dimen>
+    <!-- Red resume bar along the bottom edge of a card -->
+    <dimen name="card_progress_height">4dp</dimen>
 </resources>

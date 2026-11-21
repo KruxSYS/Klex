@@ -77,7 +77,8 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
             val p = bindingAdapterPosition
             if (hasFocus && p != RecyclerView.NO_POSITION) onFocused?.invoke(p)
         }
-        itemView.applyFocusScale()
+        // Netflix-style: the focused card grows about 10% with its white ring (card_focus).
+        itemView.applyFocusScale(CARD_FOCUS_SCALE)
     }
 
     fun bind(item: PlexItem, server: PlexServer?) {
@@ -153,6 +154,9 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
         else -> listOfNotNull(item.year?.toString(), item.durationMs?.let { formatRuntime(it) }).joinToString(" · ")
     }
 }
+
+/** How much a focused card grows. */
+const val CARD_FOCUS_SCALE = 1.1f
 
 /** "1h 42m" / "48m". */
 fun formatRuntime(ms: Long): String {

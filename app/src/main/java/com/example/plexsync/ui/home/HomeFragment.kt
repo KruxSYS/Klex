@@ -88,7 +88,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
                     if (cw.isNotEmpty() && id.contains("continue", ignoreCase = true)) continue
                     val items = hub.items.filter { it.type in BROWSABLE }
                     if (items.isEmpty()) continue
-                    out.add(HubRow(id, hub.title, items, wide = items.first().type == "episode"))
+                    out.add(HubRow(id, hub.title, items, wide = true))
                 }
 
                 adapter.submitList(out) {
