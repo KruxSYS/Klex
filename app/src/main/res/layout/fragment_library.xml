@@ -22,7 +22,7 @@
             android:clipChildren="false"
             android:clipToPadding="false"
             android:descendantFocusability="afterDescendants"
-            android:paddingStart="@dimen/screen_padding_h"
+            android:paddingStart="@dimen/content_padding_start"
             android:paddingTop="@dimen/screen_padding_v"
             android:paddingEnd="8dp"
             android:paddingBottom="@dimen/screen_padding_v" />

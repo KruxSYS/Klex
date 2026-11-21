@@ -57,7 +57,7 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
     private var sessionByItem: Map<PlexItem, TautulliSession> = emptyMap()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(R.layout.fragment_home, container, false)
+        inflater.inflate(R.layout.fragment_rows, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         rows = view.findViewById(R.id.rows)

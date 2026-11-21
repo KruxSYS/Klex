@@ -29,6 +29,7 @@
 
     <!-- Gradient stops over backdrops (bg at full / partial / zero alpha) -->
     <color name="bg_scrim_full">#FF141414</color>
+    <color name="bg_scrim_strong">#F2141414</color>
     <color name="bg_scrim_mid">#B3141414</color>
     <color name="bg_scrim_none">#00141414</color>
 </resources>

@@ -1795,7 +1795,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun applyFocusBlocking() {
         val blockBrowse = isPlayerVisible || isPanelVisible
         content.descendantFocusability = if (blockBrowse) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
-        railView.descendantFocusability = if (blockBrowse) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+        railView.descendantFocusability = if (blockBrowse || !navRail.acceptsFocus) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
         playerContainer.descendantFocusability = if (isPanelVisible) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
     }
 

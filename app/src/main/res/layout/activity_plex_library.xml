@@ -66,17 +66,24 @@
         android:focusable="false"
         android:visibility="gone" />
 
-    <!-- Navigation menu: hidden until opened (see NavRail) -->
-    <LinearLayout
+    <!-- Navigation menu (see NavRail). TV: always there, collapsed to icons (rail_collapsed) over the
+         screens' left edge, and widened to rail_expanded with labels while it has focus. The outer
+         frame's width is what animates; the column inside keeps the expanded width and is clipped, so
+         nothing re-lays out mid-animation. Touch: a drawer, hidden until opened. -->
+    <FrameLayout
         android:id="@+id/navRail"
         android:layout_width="@dimen/rail_expanded"
         android:layout_height="match_parent"
         android:background="@color/surface"
         android:clipChildren="true"
         android:elevation="8dp"
-        android:orientation="vertical"
-        android:paddingTop="@dimen/screen_padding_v"
         android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="@dimen/rail_expanded"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="@dimen/screen_padding_v">
 
         <!-- Who's watching (Plex Home), above the server; hidden for an account without Home users -->
         <LinearLayout
@@ -104,7 +111,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
+                android:layout_marginStart="32dp"
                 android:layout_weight="1"
                 android:duplicateParentState="true"
                 android:orientation="vertical">
@@ -155,7 +162,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
+                android:layout_marginStart="32dp"
                 android:layout_weight="1"
                 android:duplicateParentState="true"
                 android:orientation="vertical">
@@ -197,6 +204,7 @@
             android:descendantFocusability="afterDescendants"
             android:overScrollMode="never" />
     </LinearLayout>
+    </FrameLayout>
 
     <!-- Player container. ✅ Elevation keeps it above the menu (8dp): elevation outranks
          bringToFront, so without it the menu drew over the video. The side panel (24dp) and

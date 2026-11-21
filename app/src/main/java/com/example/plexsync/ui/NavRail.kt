@@ -2,6 +2,7 @@ package com.example.plexsync.ui
 
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,9 +18,15 @@ import com.example.plexsync.isTvDevice
 data class RailItem(val id: String, val icon: Int, val label: String, val badge: String? = null)
 
 /**
- * The navigation menu. ✅ Hidden while browsing so screens use the whole TV; it slides in over a
- * dimmed screen when opened (LEFT at a screen's edge, or BACK) and slides away as soon as focus
- * leaves it. Selecting an item opens its screen.
+ * The navigation menu.
+ *
+ * TV (Netflix-style): always on screen as a collapsed strip of icons over the screens' left edge
+ * (they start their content at `content_padding_start`, clear of it). Opening it (LEFT at a screen's
+ * edge, or BACK) widens it to show the labels over a dark gradient, and it collapses as soon as focus
+ * leaves it. ✅ While collapsed its rows are blocked from focus, so the only ways in are the same as
+ * when it was hidden; nothing about key routing changed.
+ *
+ * Touch: a drawer that slides in over a dimmed screen. Selecting an item opens its screen.
  */
 class NavRail(
     private val rail: ViewGroup,
@@ -34,11 +41,17 @@ class NavRail(
     private val onServerClick: () -> Unit
 ) {
     private val railWidth = rail.resources.getDimensionPixelSize(R.dimen.rail_expanded).toFloat()
+    private val collapsedWidth = rail.resources.getDimensionPixelSize(R.dimen.rail_collapsed)
+    private val tv = rail.isTvDevice
+    private var widthAnim: ValueAnimator? = null
     private var items: List<RailItem> = emptyList()
     private var selectedId: String? = null
 
     var isOpen = false
         private set
+
+    /** Whether the rail's rows may take focus now (a collapsed TV rail may not). */
+    val acceptsFocus: Boolean get() = !tv || isOpen
 
     private val adapter = object : RecyclerView.Adapter<RailVH>() {
         override fun getItemCount() = items.size
@@ -87,10 +100,38 @@ class NavRail(
         scrim.setOnClickListener { close() }
         scrim.isClickable = false
 
-        rail.visibility = View.GONE
-        rail.translationX = -railWidth
         scrim.visibility = View.GONE
         scrim.alpha = 0f
+        if (tv) {
+            rail.background = null
+            scrim.setBackgroundResource(R.drawable.rail_scrim)
+            rail.visibility = View.VISIBLE
+            setRailWidth(collapsedWidth)
+            blockFocus(true)
+        } else {
+            rail.visibility = View.GONE
+            rail.translationX = -railWidth
+        }
+    }
+
+    private fun setRailWidth(w: Int) {
+        rail.layoutParams = rail.layoutParams.apply { width = w }
+    }
+
+    /** Collapsed, the rows can't take focus (they'd be found by UP/DOWN/LEFT searches from the screen). */
+    private fun blockFocus(block: Boolean) {
+        rail.descendantFocusability = if (block) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+    }
+
+    /** TV: widen (open) or narrow (close) the rail; the inner column is clipped, never re-laid out. */
+    private fun animateWidth(to: Int) {
+        widthAnim?.cancel()
+        widthAnim = ValueAnimator.ofInt(rail.layoutParams.width.coerceAtLeast(collapsedWidth), to).apply {
+            duration = ANIM_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { setRailWidth(it.animatedValue as Int) }
+            start()
+        }
     }
 
     fun setItems(newItems: List<RailItem>) {
@@ -180,7 +221,8 @@ class NavRail(
     /** Called on every focus change: the menu closes once focus has moved somewhere else. */
     fun onFocusMoved(newFocus: View?) {
         // A null focus is transient (a row rebinding); only a real move elsewhere closes the menu.
-        if (isOpen && newFocus != null && !contains(newFocus)) close()
+        if (newFocus == null || contains(newFocus)) return
+        if (isOpen) close() else if (tv) blockFocus(true)
     }
 
     fun close() {
@@ -189,6 +231,14 @@ class NavRail(
         scrim.isClickable = false
         rail.animate().cancel()
         scrim.animate().cancel()
+        if (tv) {
+            // ✅ Blocked before it narrows: focus has already left, and it must not come back by a search.
+            if (!contains(rail.findFocus())) blockFocus(true)
+            animateWidth(collapsedWidth)
+            scrim.animate().alpha(0f).setDuration(ANIM_MS)
+                .withEndAction { if (!isOpen) scrim.visibility = View.GONE }.start()
+            return
+        }
         rail.animate()
             .translationX(-railWidth)
             .setDuration(ANIM_MS)
@@ -211,6 +261,13 @@ class NavRail(
         isOpen = true
         rail.animate().cancel()
         scrim.animate().cancel()
+        if (tv) {
+            blockFocus(false)
+            scrim.visibility = View.VISIBLE
+            animateWidth(railWidth.toInt())
+            scrim.animate().alpha(1f).setDuration(ANIM_MS).start()
+            return
+        }
         rail.visibility = View.VISIBLE
         scrim.visibility = View.VISIBLE
         scrim.isClickable = true

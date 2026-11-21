@@ -39,4 +39,7 @@
     <dimen name="text_subtitle">15sp</dimen>
     <dimen name="text_overline">12sp</dimen>
     <dimen name="text_chip">14sp</dimen>
+    <!-- Where screens start their content: on TV clear of the collapsed rail (which sits over the
+         screens so backdrops can bleed under it), elsewhere just the gutter. -->
+    <dimen name="content_padding_start">@dimen/screen_padding_h</dimen>
 </resources>
