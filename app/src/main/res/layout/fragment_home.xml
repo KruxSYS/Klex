@@ -39,7 +39,7 @@
         <LinearLayout
             android:layout_width="@dimen/hero_text_width"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/content_padding_start"
+            android:layout_marginStart="@dimen/hero_text_start"
             android:layout_marginTop="@dimen/hero_text_top"
             android:clipChildren="false"
             android:clipToPadding="false"
@@ -95,16 +95,23 @@
         </LinearLayout>
     </FrameLayout>
 
+    <!-- ✅ This frame clips the rows at the hero's bottom edge: the list itself doesn't clip (so focused
+         cards can grow), and without the frame rows scrolled up drew over the billboard. -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/hero_height">
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rows"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="@dimen/hero_height"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:paddingStart="@dimen/content_padding_start"
         android:paddingBottom="@dimen/screen_padding_v" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/status"

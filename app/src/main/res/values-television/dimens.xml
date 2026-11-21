@@ -82,4 +82,7 @@
     <dimen name="profile_size">136dp</dimen>
     <dimen name="profile_gap">14dp</dimen>
     <dimen name="profile_initial">56sp</dimen>
+    <!-- ✅ The hero's text and buttons start a little right of the first card in the rows (rows padding +
+         hubItems' 4dp), so LEFT from that card finds no button "to the left" and opens the rail. -->
+    <dimen name="hero_text_start">112dp</dimen>
 </resources>
