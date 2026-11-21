@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TV: a Netflix-style episode row - 16:9 still with its resume bar on the left, then "N. Title",
+  runtime and a short synopsis. Same ids as layout/card_episode.xml (the touch grid card), plus
+  epSummary, which only this layout has. One column (values-television episode_columns_*).
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/episodeCard"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/episode_row_bg"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="@bool/focus_in_touch_mode"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="6dp">
+
+    <FrameLayout
+        android:layout_width="@dimen/episode_thumb_width"
+        android:layout_height="@dimen/episode_thumb_height"
+        android:duplicateParentState="true"
+        android:foreground="@drawable/card_focus"
+        android:padding="@dimen/card_ring_inset">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/card_bg"
+            android:clipToOutline="true">
+
+            <ImageView
+                android:id="@+id/epStill"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+
+            <ImageView
+                android:id="@+id/epWatched"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|end"
+                android:layout_margin="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/badge_watched"
+                android:visibility="gone" />
+
+            <ProgressBar
+                android:id="@+id/epProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/card_progress_height"
+                android:layout_gravity="bottom"
+                android:max="1000"
+                android:progressDrawable="@drawable/card_progress"
+                android:visibility="gone" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/epTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/epCode"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Meta" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/epSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.Plex.Body" />
+    </LinearLayout>
+</LinearLayout>

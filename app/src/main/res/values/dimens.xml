@@ -92,4 +92,8 @@
     <dimen name="hero_text_width">320dp</dimen>
     <dimen name="hero_text_top">16dp</dimen>
     <integer name="hero_summary_lines">2</integer>
+    <!-- Episode rows (TV layout only; kept here so every bucket resolves them) -->
+    <dimen name="episode_thumb_width">160dp</dimen>
+    <dimen name="episode_thumb_height">90dp</dimen>
+    <dimen name="details_text_width">560dp</dimen>
 </resources>

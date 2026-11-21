@@ -28,8 +28,8 @@
 
     <!-- Episode grid -->
     <dimen name="episode_card_min_width">160dp</dimen>
-    <integer name="episode_columns_min">4</integer>
-    <integer name="episode_columns_max">7</integer>
+    <integer name="episode_columns_min">1</integer>
+    <integer name="episode_columns_max">1</integer>
 
     <!-- A-Z jump strip -->
     <dimen name="alpha_strip_width">34dp</dimen>
@@ -48,7 +48,7 @@
     <dimen name="player_button_padding">14dp</dimen>
 
     <!-- Text -->
-    <dimen name="text_display">34sp</dimen>
+    <dimen name="text_display">40sp</dimen>
     <dimen name="text_display_collapsed">24sp</dimen>
     <dimen name="text_title">22sp</dimen>
     <dimen name="text_subtitle">16sp</dimen>
@@ -75,4 +75,7 @@
     <dimen name="hero_scrim_bottom">180dp</dimen>
     <dimen name="hero_text_width">460dp</dimen>
     <dimen name="hero_text_top">36dp</dimen>
+    <!-- Episode rows (one column on TV): the still on the left -->
+    <dimen name="episode_thumb_width">192dp</dimen>
+    <dimen name="episode_thumb_height">108dp</dimen>
 </resources>

@@ -221,7 +221,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 status.text = ""
                 seasonChips.visibility = View.VISIBLE
                 episodesFrame.visibility = View.VISIBLE
-                episodeInfo.visibility = View.VISIBLE
+                episodeInfo.visibility = if (resources.getBoolean(R.bool.episode_info_line)) View.VISIBLE else View.GONE
 
                 // Which season to show: the requested one, the one holding the episode to refocus,
                 // or the first with something unwatched.

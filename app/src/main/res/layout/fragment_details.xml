@@ -9,7 +9,7 @@
         android:id="@+id/backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.6"
+        android:alpha="0.9"
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
@@ -50,17 +50,18 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+            android:textAppearance="@style/TextAppearance.Plex.Meta" />
 
         <TextView
             android:id="@+id/detailsSummary"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:maxWidth="640dp"
+            android:maxWidth="@dimen/details_text_width"
             android:layout_marginTop="12dp"
             android:ellipsize="end"
             android:maxLines="3"
-            android:textAppearance="@style/TextAppearance.Plex.Body" />
+            android:textAppearance="@style/TextAppearance.Plex.Body"
+            android:textColor="@color/text_primary" />
 
         <LinearLayout
             android:id="@+id/detailsActions"
@@ -76,7 +77,7 @@
                 android:layout_width="wrap_content"
                 android:drawableStart="@drawable/ic_play"
                 android:drawablePadding="8dp"
-                android:drawableTint="@color/btn_text" />
+                android:drawableTint="@color/btn_primary_text" />
 
             <TextView
                 android:id="@+id/btnSecondary"

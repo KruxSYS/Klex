@@ -81,7 +81,7 @@
                 android:layout_weight="1"
                 android:drawableStart="@drawable/ic_play"
                 android:drawablePadding="8dp"
-                android:drawableTint="@color/btn_text" />
+                android:drawableTint="@color/btn_primary_text" />
 
             <TextView
                 android:id="@+id/btnSecondary"

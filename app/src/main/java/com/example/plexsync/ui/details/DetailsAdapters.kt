@@ -176,6 +176,8 @@ class EpisodeAdapter(
         val progress: ProgressBar = itemView.findViewById(R.id.epProgress)
         val code: TextView = itemView.findViewById(R.id.epCode)
         val title: TextView = itemView.findViewById(R.id.epTitle)
+        /** Only the TV row layout has a synopsis. */
+        val summary: TextView? = itemView.findViewById(R.id.epSummary)
     }
 
     fun submit(list: List<PlexEpisode>) {
@@ -209,16 +211,26 @@ class EpisodeAdapter(
             val p = bindingAdapterPosition
             if (hasFocus && p != RecyclerView.NO_POSITION) onFocused(episodes[p])
         }
-        itemView.applyFocusScale(1.05f)
+        // TV rows highlight with their background and grow only slightly (a full-width row has no room).
+        itemView.applyFocusScale(if (itemView.findViewById<View>(R.id.epSummary) != null) 1.02f else 1.05f)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val e = episodes[position]
-        holder.code.text = listOfNotNull(
-            e.episodeIndex?.let { "Episode $it" },
-            e.durationMs?.let { formatRuntime(it) }
-        ).joinToString(" · ")
-        holder.title.text = e.title
+        val summary = holder.summary
+        if (summary != null) {
+            // TV row: "3. Title", runtime on the right, synopsis below.
+            holder.title.text = listOfNotNull(e.episodeIndex?.let { "$it." }, e.title).joinToString(" ")
+            holder.code.text = e.durationMs?.let { formatRuntime(it) }.orEmpty()
+            summary.text = e.summary.orEmpty()
+            summary.visibility = if (e.summary.isNullOrBlank()) View.GONE else View.VISIBLE
+        } else {
+            holder.code.text = listOfNotNull(
+                e.episodeIndex?.let { "Episode $it" },
+                e.durationMs?.let { formatRuntime(it) }
+            ).joinToString(" · ")
+            holder.title.text = e.title
+        }
 
         // Rounded in the bitmap too: clipToOutline alone left square corners on a SHIELD.
         holder.still.loadPlexImage(
