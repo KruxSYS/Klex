@@ -17,7 +17,7 @@
             android:id="@+id/libraryTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textAppearance="@style/TextAppearance.Plex.Title" />
+            android:textAppearance="@style/TextAppearance.Plex.Display" />
 
         <TextView
             android:id="@+id/libraryCount"

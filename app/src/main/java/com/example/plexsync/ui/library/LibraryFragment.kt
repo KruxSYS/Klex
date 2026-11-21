@@ -233,7 +233,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
                             id = hub.identifier.ifBlank { hub.key ?: hub.title },
                             title = hub.title,
                             items = items,
-                            wide = items.first().type == "episode"
+                            wide = true
                         )
                     }
                 if (query == LibraryQuery()) hubs.submitList(rows)
@@ -366,8 +366,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
                 text = letter
                 gravity = Gravity.CENTER
                 textSize = 11f
-                setTextColor(ContextCompat.getColorStateList(ctx, R.color.list_row_text))
-                setBackgroundResource(R.drawable.list_row)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColorStateList(ctx, R.color.alpha_letter_text))
+                setBackgroundResource(R.drawable.alpha_letter)
                 isFocusable = true
                 // ✅ Single tap. Focusable in touch mode spends the first tap taking focus, so every
                 // letter (and every filter chip) needed pressing twice on a phone.
