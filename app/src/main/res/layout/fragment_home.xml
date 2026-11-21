@@ -1,18 +1,109 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Home: a Netflix-style billboard (hero) above the hub rows. The hero shows the focused card's item
+  (HomeFragment, debounced) over its backdrop; the rows scroll in the area below it.
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipChildren="false">
 
+    <!-- Backdrop, full-bleed to the top and right, fading into the page on the left and bottom -->
+    <FrameLayout
+        android:id="@+id/hero"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/hero_backdrop_height"
+        android:visibility="invisible">
+
+        <ImageView
+            android:id="@+id/heroBackdrop"
+            android:layout_width="@dimen/hero_backdrop_width"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+
+        <!-- Over the picture only, so its left edge starts fully faded into the page -->
+        <View
+            android:layout_width="@dimen/hero_backdrop_width"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="@drawable/scrim_left" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/hero_scrim_bottom"
+            android:layout_gravity="bottom"
+            android:background="@drawable/scrim_bottom" />
+
+        <LinearLayout
+            android:layout_width="@dimen/hero_text_width"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/content_padding_start"
+            android:layout_marginTop="@dimen/hero_text_top"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/heroTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="@style/TextAppearance.Plex.Hero" />
+
+            <TextView
+                android:id="@+id/heroMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.Plex.Meta" />
+
+            <TextView
+                android:id="@+id/heroSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:ellipsize="end"
+                android:maxLines="@integer/hero_summary_lines"
+                android:textAppearance="@style/TextAppearance.Plex.Body"
+                android:textColor="@color/text_primary" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:clipChildren="false"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/heroPlay"
+                    style="@style/Widget.Plex.Button.Primary"
+                    android:layout_width="wrap_content"
+                    android:layout_marginEnd="12dp"
+                    android:drawablePadding="8dp"
+                    android:text="Play" />
+
+                <TextView
+                    android:id="@+id/heroInfo"
+                    style="@style/Widget.Plex.Button"
+                    android:layout_width="wrap_content"
+                    android:text="More Info" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rows"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/hero_height"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:descendantFocusability="afterDescendants"
         android:paddingStart="@dimen/content_padding_start"
-        android:paddingTop="@dimen/screen_padding_v"
         android:paddingBottom="@dimen/screen_padding_v" />
 
     <TextView

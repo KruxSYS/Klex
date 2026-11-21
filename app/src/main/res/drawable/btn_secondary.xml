@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Secondary action: translucent grey, white when focused -->
+<!-- Secondary action: translucent grey, red when focused (like the primary) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/focus_ring" />
+            <solid android:color="@color/accent" />
             <corners android:radius="4dp" />
         </shape>
     </item>

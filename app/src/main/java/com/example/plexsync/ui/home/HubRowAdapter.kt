@@ -23,7 +23,9 @@ class HubRowAdapter(
     /** Card size (CardSizes.scale). */
     private val scale: () -> Float = { 1f },
     /** A row was scrolled near its end (to load its next page); may be called again until the row grows. */
-    private val onNearEnd: ((HubRow) -> Unit)? = null
+    private val onNearEnd: ((HubRow) -> Unit)? = null,
+    /** A card took focus (Home's hero follows it). */
+    private val onItemFocused: ((HubRow, PlexItem) -> Unit)? = null
 ) : ListAdapter<HubRow, HubRowAdapter.RowVH>(DIFF) {
 
     // Per row id, kept while rows scroll off screen and their views are recycled.
@@ -71,6 +73,13 @@ class HubRowAdapter(
             onClick = { item ->
                 val p = holder.bindingAdapterPosition
                 if (p != RecyclerView.NO_POSITION) onItemClick(getItem(p), item)
+            },
+            onFocused = onItemFocused?.let { cb ->
+                { pos ->
+                    val p = holder.bindingAdapterPosition
+                    val item = holder.cards?.currentList?.getOrNull(pos)
+                    if (p != RecyclerView.NO_POSITION && item != null) cb(getItem(p), item)
+                }
             },
             scale = scale
         ).also {

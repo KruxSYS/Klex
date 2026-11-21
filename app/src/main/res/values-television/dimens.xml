@@ -59,9 +59,8 @@
     <dimen name="text_chip">14sp</dimen>
 
     <!-- Netflix-style chrome -->
-    <dimen name="text_hero">44sp</dimen>
+    <dimen name="text_hero">38sp</dimen>
     <!-- Home billboard: the part of the screen above the rows -->
-    <dimen name="hero_height">300dp</dimen>
     <!-- Collapsed nav rail (icons only); expands to rail_expanded on focus -->
     <dimen name="rail_collapsed">72dp</dimen>
     <!-- Where screens start their content: on TV clear of the collapsed rail (which sits over the
@@ -69,4 +68,11 @@
     <dimen name="content_padding_start">104dp</dimen>
     <!-- Red resume bar along the bottom edge of a card -->
     <dimen name="card_progress_height">4dp</dimen>
+    <!-- Home billboard: rows start at hero_height; the backdrop runs under their top -->
+    <dimen name="hero_height">300dp</dimen>
+    <dimen name="hero_backdrop_height">400dp</dimen>
+    <dimen name="hero_backdrop_width">720dp</dimen>
+    <dimen name="hero_scrim_bottom">180dp</dimen>
+    <dimen name="hero_text_width">460dp</dimen>
+    <dimen name="hero_text_top">36dp</dimen>
 </resources>
