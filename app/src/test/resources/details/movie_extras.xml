@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="30" identifier="com.plexapp.plugins.library">
+  <Video ratingKey="40379" key="/library/metadata/40379" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(558005)" type="clip" title="Trolls" summary="" index="1" thumb="/library/metadata/40379/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" art="/library/metadata/40378/art/1790110451" subtype="trailer" duration="152000" addedAt="1707147298" extraType="1">
+    <Media id="72612" duration="152000" bitrate="2500" width="1280" height="544" aspectRatio="2.35" audioCodec="aac" videoCodec="h264" videoResolution="720" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73482" duration="152000" container="mp4" key="/services/iva/assets/558005/video.mp4?fmt=4&amp;bitrate=2500">
+</Part>
+    </Media>
+  </Video>
+  <Video ratingKey="40380" key="/library/metadata/40380" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(334377)" type="clip" title="Trolls (Trailer 1)" summary="" index="2" thumb="/library/metadata/40380/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" art="/library/metadata/40378/art/1790110451" subtype="trailer" duration="71000" addedAt="1707147298" extraType="1">
+    <Media id="72615" duration="71000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73485" duration="71000" container="mp4" key="/services/iva/assets/334377/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+    </Media>
+  </Video>
+  <Video ratingKey="40381" key="/library/metadata/40381" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(724432)" type="clip" title="Trolls (Trailer 2)" summary="" index="3" thumb="/library/metadata/40381/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" art="/library/metadata/40378/art/1790110451" subtype="trailer" duration="129000" addedAt="1707147298" extraType="1">
+    <Media id="72618" duration="129000" bitrate="2500" width="1280" height="720" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="720" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73488" duration="129000" container="mp4" key="/services/iva/assets/724432/video.mp4?fmt=4&amp;bitrate=2500">
+</Part>
+    </Media>
+  </Video>
+  <Video ratingKey="40382" key="/library/metadata/40382" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(14447)" type="clip" title="Trolls (Home Ent. Trailer)" summary="" index="4" thumb="/library/metadata/40382/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" art="/library/metadata/40378/art/1790110451" subtype="trailer" duration="34000" addedAt="1707147298" extraType="1">
+    <Media id="72621" duration="34000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73491" duration="34000" container="mp4" key="/services/iva/assets/14447/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+    </Media>
+  </Video>
+  <Video ratingKey="40383" key="/library/metadata/40383" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(706875)" type="clip" title="Gina Shay On 'Poppy'" titleSort="Trolls: Gina Shay On 'Poppy'" summary="" index="5" thumb="/library/metadata/40383/thumb/1734644503" art="/library/metadata/40378/art/1790110451" subtype="behindTheScenes" duration="65000" addedAt="1707147298" updatedAt="1734644503" extraType="5">
+    <Media id="72624" duration="65000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73494" duration="65000" container="mp4" key="/services/iva/assets/706875/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+    </Media>
+  </Video>
+  <Video ratingKey="40384" key="/library/metadata/40384" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(155798)" type="clip" title="Ron Funches On The Script" titleSort="Trolls: Ron Funches On The Script" summary="" index="6" thumb="/library/metadata/40384/thumb/1734644503" art="/library/metadata/40378/art/1790110451" subtype="behindTheScenes" duration="13000" addedAt="1707147298" updatedAt="1734644503" extraType="5">
+    <Media id="72627" duration="13000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+      <Part id="73497" duration="13000" container="mp4" key="/services/iva/assets/155798/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+    </Media>
+  </Video>
+</MediaContainer>

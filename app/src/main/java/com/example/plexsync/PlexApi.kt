@@ -33,7 +33,6 @@ class PlexApi(
         // probes, and sharing one pool could starve it of threads to run the probes on.
         private val SERVER_EXEC = Executors.newFixedThreadPool(4)
 
-        private val ITEM_TAGS = setOf("Video", "Directory", "Track")
         private val SEARCHABLE_TYPES = setOf("movie", "show", "season", "episode")
     }
 
@@ -459,7 +458,7 @@ class PlexApi(
         val nodes = root.childNodes
         for (i in 0 until nodes.length) {
             val e = nodes.item(i) as? Element ?: continue
-            if (e.tagName !in ITEM_TAGS) continue
+            if (e.tagName !in PLEX_ITEM_TAGS) continue
             // Blank titles stay in (as "#") so list positions keep matching container offsets.
             titles.add(e.getAttribute("titleSort").ifBlank { e.getAttribute("title") })
         }
@@ -641,68 +640,53 @@ class PlexApi(
     }
 
     // =====================================================================================
+    // Details page
+    // =====================================================================================
+
+    /** The Details page's metadata (cast, genres, ratings, media), without extras or related hubs. */
+    fun fetchDetails(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexDetails {
+        val root = getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}", tokenOverride = serverToken)
+        return PlexDetailsParser.parseDetails(root) ?: throw RuntimeException("No item for ratingKey=$ratingKey")
+    }
+
+    /** Trailers, behind the scenes, scenes... */
+    fun fetchExtras(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexExtra> =
+        PlexDetailsParser.parseExtras(getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}/extras", tokenOverride = serverToken))
+
+    /**
+     * Plex's related hubs (collection, "More with <actor>", "Related Shows"...), in server order; when
+     * there are none, `/similar` as one row. `/similar` isn't paged unless asked (2 MB for a show).
+     */
+    fun fetchRelated(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexHub> {
+        val hubs = PlexDetailsParser.parseHubs(
+            getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}/related", tokenOverride = serverToken)
+        )
+        if (hubs.isNotEmpty()) return hubs
+        val similar = getXml(
+            "$serverBaseUrl/library/metadata/${enc(ratingKey)}/similar?${containerParams(0, PlexDetailsParser.MAX_HUB_ITEMS)}",
+            tokenOverride = serverToken
+        )
+        return listOfNotNull(PlexDetailsParser.parseSimilar(similar))
+    }
+
+    /** An actor's titles in one library section (a Role's `id`, as in its `filter="actor=ID"`). */
+    fun fetchActorItems(serverBaseUrl: String, serverToken: String, sectionId: String, actorId: String, size: Int = 60): List<PlexItem> {
+        val root = getXml(
+            "$serverBaseUrl/library/sections/${enc(sectionId)}/all?actor=${enc(actorId)}&sort=year:desc&${containerParams(0, size)}",
+            tokenOverride = serverToken
+        )
+        return childItems(root)
+    }
+
+    // =====================================================================================
     // XML helpers
     // =====================================================================================
 
-    private fun parseItem(e: Element): PlexItem? {
-        val ratingKey = e.attr("ratingKey") ?: return null
-        return PlexItem(
-            ratingKey = ratingKey,
-            title = e.attr("title") ?: "(untitled)",
-            type = e.attr("type") ?: e.tagName.lowercase(),
-            year = e.attrInt("year"),
-            thumb = e.attr("thumb"),
-            art = e.attr("art"),
-            summary = e.attr("summary"),
-            durationMs = e.attrLong("duration"),
-            viewOffsetMs = e.attrLong("viewOffset") ?: 0L,
-            viewCount = e.attrInt("viewCount") ?: 0,
-            leafCount = e.attrInt("leafCount"),
-            viewedLeafCount = e.attrInt("viewedLeafCount"),
-            grandparentTitle = e.attr("grandparentTitle"),
-            grandparentThumb = e.attr("grandparentThumb"),
-            parentIndex = e.attrInt("parentIndex"),
-            index = e.attrInt("index"),
-            parentRatingKey = e.attr("parentRatingKey"),
-            grandparentRatingKey = e.attr("grandparentRatingKey"),
-            addedAt = e.attrLong("addedAt"),
-            contentRating = e.attr("contentRating"),
-            rating = e.attrDouble("rating") ?: e.attrDouble("audienceRating")
-        )
-    }
+    private fun parseItem(e: Element): PlexItem? = parsePlexItem(e)
 
-    /** Items directly under [parent], in server order (not nested Media/Genre/... nodes). */
-    private fun childItems(parent: Element): List<PlexItem> {
-        val out = ArrayList<PlexItem>()
-        val nodes = parent.childNodes
-        for (i in 0 until nodes.length) {
-            val e = nodes.item(i) as? Element ?: continue
-            if (e.tagName !in ITEM_TAGS) continue
-            parseItem(e)?.let(out::add)
-        }
-        return out
-    }
+    private fun childItems(parent: Element): List<PlexItem> = plexChildItems(parent)
 
-    private fun parseHubs(root: Element): List<PlexHub> {
-        val hubs = root.getElementsByTagName("Hub")
-        val out = ArrayList<PlexHub>()
-        for (i in 0 until hubs.length) {
-            val h = hubs.item(i) as? Element ?: continue
-            val items = childItems(h)
-            if (items.isEmpty()) continue
-            out.add(
-                PlexHub(
-                    identifier = h.attr("hubIdentifier") ?: "",
-                    key = h.attr("key"),
-                    title = h.attr("title") ?: "",
-                    type = h.attr("type") ?: "",
-                    more = h.attrBool("more"),
-                    items = items
-                )
-            )
-        }
-        return out
-    }
+    private fun parseHubs(root: Element): List<PlexHub> = parsePlexHubs(root)
 
     private fun containerParams(start: Int, size: Int): String =
         "X-Plex-Container-Start=$start&X-Plex-Container-Size=$size"
@@ -710,11 +694,75 @@ class PlexApi(
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 }
 
-private fun Element.attr(name: String): String? = getAttribute(name).takeIf { it.isNotBlank() }
-private fun Element.attrInt(name: String): Int? = getAttribute(name).toIntOrNull()
-private fun Element.attrLong(name: String): Long? = getAttribute(name).toLongOrNull()
-private fun Element.attrDouble(name: String): Double? = getAttribute(name).toDoubleOrNull()
-private fun Element.attrBool(name: String): Boolean = getAttribute(name).let { it == "1" || it.equals("true", ignoreCase = true) }
+private val PLEX_ITEM_TAGS = setOf("Video", "Directory", "Track")
+
+/** One library item (Video/Directory/Track) as a card. */
+internal fun parsePlexItem(e: Element): PlexItem? {
+    val ratingKey = e.attr("ratingKey") ?: return null
+    return PlexItem(
+        ratingKey = ratingKey,
+        title = e.attr("title") ?: "(untitled)",
+        type = e.attr("type") ?: e.tagName.lowercase(),
+        year = e.attrInt("year"),
+        thumb = e.attr("thumb"),
+        art = e.attr("art"),
+        summary = e.attr("summary"),
+        durationMs = e.attrLong("duration"),
+        viewOffsetMs = e.attrLong("viewOffset") ?: 0L,
+        viewCount = e.attrInt("viewCount") ?: 0,
+        leafCount = e.attrInt("leafCount"),
+        viewedLeafCount = e.attrInt("viewedLeafCount"),
+        grandparentTitle = e.attr("grandparentTitle"),
+        grandparentThumb = e.attr("grandparentThumb"),
+        parentIndex = e.attrInt("parentIndex"),
+        index = e.attrInt("index"),
+        parentRatingKey = e.attr("parentRatingKey"),
+        grandparentRatingKey = e.attr("grandparentRatingKey"),
+        addedAt = e.attrLong("addedAt"),
+        contentRating = e.attr("contentRating"),
+        rating = e.attrDouble("rating") ?: e.attrDouble("audienceRating")
+    )
+}
+
+/** Items directly under [parent], in server order (not nested Media/Genre/... nodes). */
+internal fun plexChildItems(parent: Element): List<PlexItem> {
+    val out = ArrayList<PlexItem>()
+    val nodes = parent.childNodes
+    for (i in 0 until nodes.length) {
+        val e = nodes.item(i) as? Element ?: continue
+        if (e.tagName !in PLEX_ITEM_TAGS) continue
+        parsePlexItem(e)?.let(out::add)
+    }
+    return out
+}
+
+/** Every non-empty `<Hub>` under [root], in server order. */
+internal fun parsePlexHubs(root: Element): List<PlexHub> {
+    val hubs = root.getElementsByTagName("Hub")
+    val out = ArrayList<PlexHub>()
+    for (i in 0 until hubs.length) {
+        val h = hubs.item(i) as? Element ?: continue
+        val items = plexChildItems(h)
+        if (items.isEmpty()) continue
+        out.add(
+            PlexHub(
+                identifier = h.attr("hubIdentifier") ?: "",
+                key = h.attr("key"),
+                title = h.attr("title") ?: "",
+                type = h.attr("type") ?: "",
+                more = h.attrBool("more"),
+                items = items
+            )
+        )
+    }
+    return out
+}
+
+internal fun Element.attr(name: String): String? = getAttribute(name).takeIf { it.isNotBlank() }
+internal fun Element.attrInt(name: String): Int? = getAttribute(name).toIntOrNull()
+internal fun Element.attrLong(name: String): Long? = getAttribute(name).toLongOrNull()
+internal fun Element.attrDouble(name: String): Double? = getAttribute(name).toDoubleOrNull()
+internal fun Element.attrBool(name: String): Boolean = getAttribute(name).let { it == "1" || it.equals("true", ignoreCase = true) }
 
 /** Where a letter starts in a title-sorted list that can only be read a page at a time. */
 object LetterSearch {

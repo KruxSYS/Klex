@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="1" allowSync="1" identifier="com.plexapp.plugins.library" librarySectionID="1" librarySectionTitle="Movies" librarySectionUUID="REDACTED">
+  <Video ratingKey="40378" key="/library/metadata/40378" guid="plex://movie/5d7769a17a53e9001e6ebab2" slug="trolls" studio="DreamWorks Animation" type="movie" title="Trolls" librarySectionTitle="Movies" librarySectionID="1" librarySectionKey="/library/sections/1" contentRating="PG" contentRatingAge="6" summary="After the monstrous Bergens invade Troll Village, Princess Poppy, the happiest Troll ever born, and overly-cautious, curmudgeonly outcast Branch set off on a journey to rescue her friends. Their missi" rating="7.6" audienceRating="6.7" viewOffset="2069711" lastViewedAt="1795301277" year="2016" tagline="Find your happy place." thumb="/library/metadata/40378/thumb/1790110451" art="/library/metadata/40378/art/1790110451" duration="5546560" originallyAvailableAt="2016-10-12" addedAt="1707147296" updatedAt="1790110451" audienceRatingImage="rottentomatoes://image.rating.upright" chapterSource="media" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/40379" ratingImage="rottentomatoes://image.rating.ripe">
+    <Media id="72611" duration="5546560" bitrate="13037" width="3840" height="1632" aspectRatio="2.35" audioChannels="8" audioCodec="eac3" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" videoProfile="main 10" hasVoiceActivity="0">
+      <Part id="73481" key="/library/parts/73481/1702617477/file.mkv" duration="5546560" file="/movies/Trolls (2016)/Trolls.2016.2160p.UHD.BluRay.x265.HDR.DDP.7.1.English.DiscoD.HONE.mkv" size="9039120265" container="mkv" indexes="sd" videoProfile="main 10">
+        <Stream id="201966" streamType="1" default="1" codec="hevc" index="0" bitrate="12615" language="English" languageTag="en" languageCode="eng" bitDepth="10" chromaLocation="topleft" chromaSubsampling="4:2:0" codedHeight="1632" codedWidth="3840" colorPrimaries="bt2020" colorRange="tv" colorSpace="bt2020nc" colorTrc="smpte2084" frameRate="23.976" height="1632" level="153" profile="main 10" refFrames="1" width="3840" displayTitle="4K HDR10" extendedDisplayTitle="4K HDR10 (HEVC Main 10)">
+</Stream>
+        <Stream id="201967" streamType="2" canNormalizeLoudness="1" selected="1" default="1" codec="eac3" index="1" channels="8" bitrate="422" language="English" languageTag="en" languageCode="eng" audioChannelLayout="7.1" gainOffset="0.43" loudness="-22.47" loudnessAnalysisVersion="0.02" lra="17.40" peak="0.19" samplingRate="48000" threshold="-33.97" title="DDP 7.1" displayTitle="English (EAC3 7.1)" extendedDisplayTitle="DDP 7.1 (English EAC3)">
+</Stream>
+        <Stream id="201968" streamType="3" canAutoSync="0" selected="1" codec="pgs" index="2" bitrate="51" language="English" languageTag="en" languageCode="eng" title="English (SDH)" displayTitle="English" extendedDisplayTitle="English (SDH) (PGS)">
+</Stream>
+        <Stream id="201969" streamType="3" canAutoSync="0" codec="pgs" index="3" bitrate="35" language="Español" languageTag="es" languageCode="spa" title="Spanish (Latin American)" displayTitle="Español" extendedDisplayTitle="Spanish (Latin American) (Español PGS)">
+</Stream>
+        <Stream id="201970" streamType="3" canAutoSync="0" codec="pgs" index="4" bitrate="37" language="Français" languageTag="fr" languageCode="fra" title="French" displayTitle="Français" extendedDisplayTitle="French (Français PGS)">
+</Stream>
+      </Part>
+    </Media>
+    <Genre id="4" filter="genre=4" tag="Comedy" />
+    <Genre id="52" filter="genre=52" tag="Animation" />
+    <Genre id="54" filter="genre=54" tag="Adventure" />
+    <Genre id="53" filter="genre=53" tag="Family" />
+    <Genre id="55" filter="genre=55" tag="Fantasy" />
+    <Genre id="4125" filter="genre=4125" tag="Music" />
+    <Genre id="57" filter="genre=57" tag="Musical" />
+    <Guid id="imdb://tt1679335" />
+    <Guid id="tmdb://136799" />
+    <Guid id="tvdb://841" />
+    <Rating image="imdb://image.rating" value="6.4" type="audience" />
+    <Rating image="rottentomatoes://image.rating.ripe" value="7.6" type="critic" />
+    <Rating image="rottentomatoes://image.rating.upright" value="6.7" type="audience" />
+    <Rating image="themoviedb://image.rating" value="6.6" type="audience" />
+    <Director id="196362" filter="director=196362" tag="Mike Mitchell" tagKey="5d77683554f42c001f8c46a0" thumb="https://metadata-static.plex.tv/d/people/d3020967d3eeffdb108c08696a75bd9d.jpg" />
+    <Writer id="140362" filter="writer=140362" tag="Nelson Yokota" tagKey="5e16457cd92d86003d3607ad" />
+    <Writer id="199682" filter="writer=199682" tag="Thomas Dam" tagKey="5dce6e6de417fc001fd7b645" />
+    <Writer id="143538" filter="writer=143538" tag="Erica Rivinoja" tagKey="5d77692696b655001fdcb857" thumb="https://metadata-static.plex.tv/c/people/c79b1cbc9dcafec6c6448e28ddcfe1d3.jpg" />
+    <Writer id="199680" filter="writer=199680" tag="Glenn Berger" tagKey="5d7768333c3c2a001fbcdb6a" thumb="https://metadata-static.plex.tv/a/people/a2ada07e8cb3651a312b16c4e876688f.jpg" />
+    <Writer id="199681" filter="writer=199681" tag="Jonathan Aibel" tagKey="5d7768333c3c2a001fbcdb6b" thumb="https://metadata-static.plex.tv/people/5d7768333c3c2a001fbcdb6b.jpg" />
+    <Role id="21667" filter="actor=21667" tag="Anna Kendrick" tagKey="5d776833eb5d26001f1e0245" role="Poppy (voice)" thumb="https://metadata-static.plex.tv/c/people/c66b1e7d64c1f8edfc1277d7df51a4ad.jpg" />
+    <Role id="8765" filter="actor=8765" tag="Justin Timberlake" tagKey="5d7768283c3c2a001fbcb645" role="Branch (voice)" thumb="https://metadata-static.plex.tv/f/people/f582d99ff4cf6a37131b14b2fc9106df.jpg" />
+    <Role id="6874" filter="actor=6874" tag="Zooey Deschanel" tagKey="5d776829e6d55c002040b362" role="Bridget (voice)" thumb="https://metadata-static.plex.tv/0/people/0cd7ba80f3463c5716892fb46e67efaf.jpg" />
+    <Role id="141031" filter="actor=141031" tag="Christopher Mintz-Plasse" tagKey="5d7768327228e5001f1de14d" role="King Gristle (voice)" thumb="https://metadata-static.plex.tv/6/people/6b1f118e485e38edb146dd2ab8178c2a.jpg" />
+    <Role id="44667" filter="actor=44667" tag="Christine Baranski" tagKey="5d776828151a60001f24af12" role="Chef (voice)" thumb="https://metadata-static.plex.tv/9/people/90ee4985d5ca7f397916c3c74eaaec2f.jpg" />
+    <Role id="41244" filter="actor=41244" tag="Russell Brand" tagKey="5d7768312e80df001ebddd99" role="Creek (voice)" thumb="https://metadata-static.plex.tv/9/people/927703484710602e3417f88c3db935cf.jpg" />
+    <Role id="140693" filter="actor=140693" tag="James Corden" tagKey="5d77683a5af944001f1fb237" role="Biggie (voice)" thumb="https://metadata-static.plex.tv/e/people/e3c97b64f79767c225a0eb3aa9fc5b8d.jpg" />
+    <Role id="141066" filter="actor=141066" tag="Jeffrey Tambor" tagKey="5d7768258718ba001e311902" role="King Peppy (voice)" thumb="https://metadata-static.plex.tv/e/people/e2c66261db408ac5ee649154e27d76fb.jpg" />
+    <Role id="188199" filter="actor=188199" tag="Ron Funches" tagKey="5d7769a17a53e9001e6ebafa" role="Cooper (voice)" thumb="https://metadata-static.plex.tv/f/people/f0d6e7413b9c894bfd20a02eff5be6ca.jpg" />
+    <Role id="199683" filter="actor=199683" tag="Aino Jawo" tagKey="5d7769a17a53e9001e6ebaf8" role="Satin (voice)" thumb="https://metadata-static.plex.tv/a/people/a90a70788047cbcf07f7b7bdf1c13f32.jpg" />
+    <Extras size="30">
+      <Video ratingKey="40379" key="/library/metadata/40379" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(558005)" type="clip" title="Trolls" summary="" index="1" thumb="/library/metadata/40379/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" subtype="trailer" duration="152000" addedAt="1707147298" extraType="1">
+        <Media id="72612" duration="152000" bitrate="2500" width="1280" height="544" aspectRatio="2.35" audioCodec="aac" videoCodec="h264" videoResolution="720" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73482" duration="152000" container="mp4" key="/services/iva/assets/558005/video.mp4?fmt=4&amp;bitrate=2500">
+</Part>
+        </Media>
+      </Video>
+      <Video ratingKey="40380" key="/library/metadata/40380" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(334377)" type="clip" title="Trolls (Trailer 1)" summary="" index="2" thumb="/library/metadata/40380/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" subtype="trailer" duration="71000" addedAt="1707147298" extraType="1">
+        <Media id="72615" duration="71000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73485" duration="71000" container="mp4" key="/services/iva/assets/334377/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+        </Media>
+      </Video>
+      <Video ratingKey="40381" key="/library/metadata/40381" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(724432)" type="clip" title="Trolls (Trailer 2)" summary="" index="3" thumb="/library/metadata/40381/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" subtype="trailer" duration="129000" addedAt="1707147298" extraType="1">
+        <Media id="72618" duration="129000" bitrate="2500" width="1280" height="720" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="720" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73488" duration="129000" container="mp4" key="/services/iva/assets/724432/video.mp4?fmt=4&amp;bitrate=2500">
+</Part>
+        </Media>
+      </Video>
+      <Video ratingKey="40382" key="/library/metadata/40382" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(14447)" type="clip" title="Trolls (Home Ent. Trailer)" summary="" index="4" thumb="/library/metadata/40382/thumb/1707147298" primaryGuid="plex://movie/5d7769a17a53e9001e6ebab2" subtype="trailer" duration="34000" addedAt="1707147298" extraType="1">
+        <Media id="72621" duration="34000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73491" duration="34000" container="mp4" key="/services/iva/assets/14447/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+        </Media>
+      </Video>
+      <Video ratingKey="40383" key="/library/metadata/40383" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(706875)" type="clip" title="Gina Shay On 'Poppy'" titleSort="Trolls: Gina Shay On 'Poppy'" summary="" index="5" thumb="/library/metadata/40383/thumb/1734644503" subtype="behindTheScenes" duration="65000" addedAt="1707147298" updatedAt="1734644503" extraType="5">
+        <Media id="72624" duration="65000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73494" duration="65000" container="mp4" key="/services/iva/assets/706875/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+        </Media>
+      </Video>
+      <Video ratingKey="40384" key="/library/metadata/40384" guid="iva://api.internetvideoarchive.com/2.0/DataService/VideoAssets(155798)" type="clip" title="Ron Funches On The Script" titleSort="Trolls: Ron Funches On The Script" summary="" index="6" thumb="/library/metadata/40384/thumb/1734644503" subtype="behindTheScenes" duration="13000" addedAt="1707147298" updatedAt="1734644503" extraType="5">
+        <Media id="72627" duration="13000" bitrate="5000" width="1920" height="1080" aspectRatio="1.78" audioCodec="aac" videoCodec="h264" videoResolution="1080" container="mp4" optimizedForStreaming="1" protocol="mp4" premium="1" hasVoiceActivity="0">
+          <Part id="73497" duration="13000" container="mp4" key="/services/iva/assets/155798/video.mp4?fmt=4&amp;bitrate=5000">
+</Part>
+        </Media>
+      </Video>
+    </Extras>
+    <Related>
+      <Hub hubKey="/library/metadata/40378,91496,47387" key="/library/sections/1/all?type=1&amp;tagId=134991&amp;sort=originallyAvailableAt,year:nullsLast" title="The Trolls Collection" type="movie" hubIdentifier="collection.related.1.1" context="hub.collection.related" size="3" more="0" style="shelf">
+        <Video ratingKey="40378" key="/library/metadata/40378" guid="plex://movie/5d7769a17a53e9001e6ebab2" slug="trolls" studio="DreamWorks Animation" type="movie" title="Trolls" contentRating="PG" contentRatingAge="6" summary="After the monstrous Bergens invade Troll Village, Princess Poppy, the happiest Troll ever born, and overly-cautious, cur" rating="7.6" audienceRating="6.7" viewOffset="2069711" lastViewedAt="1795301277" year="2016" tagline="Find your happy place." thumb="/library/metadata/40378/thumb/1790110451" art="/library/metadata/40378/art/1790110451" duration="5546560" originallyAvailableAt="2016-10-12" addedAt="1707147296" updatedAt="1790110451" audienceRatingImage="rottentomatoes://image.rating.upright" chapterSource="media" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/40379" ratingImage="rottentomatoes://image.rating.ripe">
+          <Media id="72611" duration="5546560" bitrate="13037" width="3840" height="1632" aspectRatio="2.35" audioChannels="8" audioCodec="eac3" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="73481" key="/library/parts/73481/1702617477/file.mkv" duration="5546560" file="/movies/Trolls (2016)/Trolls.2016.2160p.UHD.BluRay.x265.HDR.DDP.7.1.English.DiscoD.HONE.mkv" size="9039120265" container="mkv" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="91496" key="/library/metadata/91496" guid="plex://movie/5d776cc0fb0d55001f591ca8" slug="trolls-world-tour" studio="DreamWorks Animation" type="movie" title="Trolls World Tour" contentRating="PG" contentRatingAge="6" summary="Queen Poppy and Branch make a surprising discovery — there are other Troll worlds beyond their own, and their distinct d" rating="7.2" audienceRating="5.7" year="2020" tagline="Happiest. Movie. Ever." thumb="/library/metadata/91496/thumb/1789822152" art="/library/metadata/91496/art/1789822152" duration="5443980" originallyAvailableAt="2020-03-12" addedAt="1770840477" updatedAt="1789822152" audienceRatingImage="rottentomatoes://image.rating.spilled" chapterSource="media" primaryExtraKey="/library/metadata/91497" ratingImage="rottentomatoes://image.rating.ripe">
+          <Media id="158306" duration="5443980" bitrate="15168" width="3840" height="1632" aspectRatio="2.35" audioChannels="6" audioCodec="eac3" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" audioProfile="dolby digital plus + dolby atmos" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="160152" key="/library/parts/160152/1770840398/file.mkv" duration="5443980" file="/movies/Trolls World Tour (2020)/Trolls World Tour (2020) Bluray-2160p.mkv" size="10321749099" audioProfile="dolby digital plus + dolby atmos" container="mkv" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="47387" key="/library/metadata/47387" guid="plex://movie/60670591a4950e002d635094" slug="trolls-band-together" studio="DreamWorks Animation" type="movie" title="Trolls Band Together" contentRating="PG" contentRatingAge="6" summary="As they grow closer, Poppy discovers that Branch was once part of her favorite boy band phenomenon, BroZone, with his fo" rating="6.4" audienceRating="9.2" year="2023" tagline="There are some new trolls on the block." thumb="/library/metadata/47387/thumb/1785934408" art="/library/metadata/47387/art/1785934408" duration="5489504" originallyAvailableAt="2023-10-12" addedAt="1714777466" updatedAt="1785934408" audienceRatingImage="rottentomatoes://image.rating.upright" chapterSource="media" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/47388" ratingImage="rottentomatoes://image.rating.ripe">
+          <Media id="88354" duration="5489504" bitrate="7846" width="3840" height="1608" aspectRatio="2.35" audioChannels="8" audioCodec="eac3" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="89226" key="/library/parts/89226/1706217607/file.mkv" duration="5489504" file="/movies/Trolls Band Together (2023)/Trolls.Band.Together.2023.2160p.UHD.BluRay.x265.HDR.mkv" size="5383797153" container="mkv" hasThumbnail="1" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+      </Hub>
+      <Hub hubKey="/library/metadata/60834,45755,39146,69849,55427" key="/library/sections/1/all?director=196362&amp;id!=40378" title="More by Mike Mitchell" type="movie" hubIdentifier="movie.same.director" context="hub.movie.same.director" size="5" more="0" style="shelf">
+        <Video ratingKey="60834" key="/library/metadata/60834" guid="plex://movie/5d7768357e9a3c0020c6cbac" slug="deuce-bigalow-male-gigolo" studio="Quinta Communications" type="movie" title="Deuce Bigalow: Male Gigolo" contentRating="R" contentRatingAge="18" summary="Deuce Bigalow is a less than attractive, down on his luck aquarium cleaner. One day he wrecks the house of a gigolo and " rating="2.3" audienceRating="4.2" year="1999" tagline="He charges $10 but he’s willing to negotiate." thumb="/library/metadata/60834/thumb/1763490464" art="/library/metadata/60834/art/1763490464" duration="5308555" originallyAvailableAt="1999-12-10" addedAt="1720844215" updatedAt="1763490464" audienceRatingImage="rottentomatoes://image.rating.spilled" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/60835" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="106661" duration="5308555" bitrate="1968" width="1904" height="1024" aspectRatio="1.85" audioChannels="6" audioCodec="aac" videoCodec="hevc" videoResolution="1080" container="mkv" videoFrameRate="24p" audioProfile="lc" videoProfile="main" hasVoiceActivity="0">
+            <Part id="107782" key="/library/parts/107782/1720844208/file.mkv" duration="5308555" file="/movies/Deuce Bigalow Male Gigolo (1999)/Deuce Bigalow Male Gigolo (1999) [1080p] [WEBRip] [5.1] [YTS.MX].mkv" size="1305721808" audioProfile="lc" container="mkv" indexes="sd" videoProfile="main" />
+          </Media>
+        </Video>
+        <Video ratingKey="45755" key="/library/metadata/45755" guid="plex://movie/62f7fa559cfa6d4d6ff07649" slug="kung-fu-panda-4-2024" studio="DreamWorks Animation" type="movie" title="Kung Fu Panda 4" contentRating="PG" contentRatingAge="6" summary="After Po is tapped to become the Spiritual Leader of the Valley of Peace, he needs to find and train a new Dragon Warrio" audienceRating="6.3" viewCount="1" skipCount="1" lastViewedAt="1731993951" year="2024" tagline="The “Dragon” returns." thumb="/library/metadata/45755/thumb/1785846918" art="/library/metadata/45755/art/1785846918" duration="5618634" originallyAvailableAt="2024-03-06" addedAt="1712637238" updatedAt="1785846918" audienceRatingImage="imdb://image.rating" chapterSource="media" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/45756">
+          <Media id="98641" duration="5618634" bitrate="3981" width="3840" height="1608" aspectRatio="2.35" audioChannels="8" audioCodec="aac" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" audioProfile="he-aac" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="99671" key="/library/parts/99671/1716965326/file.mkv" duration="5618634" file="/movies/Kung Fu Panda 4 (2024)/Kung.Fu.Panda.4.2024.2160p.10bit.HDR.DV.BluRay.8CH.x265.HEVC-PSA-xpost.mkv" size="2795898334" audioProfile="he-aac" container="mkv" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="39146" key="/library/metadata/39146" guid="plex://movie/5d776cca7a53e9001e74c43f" slug="the-lego-movie-2-the-second-part" studio="Vertigo Entertainment" type="movie" title="The Lego Movie 2: The Second Part" titleSort="Lego Movie 2: The Second Part" originalTitle="The LEGO Movie 2: The Second Part" contentRating="PG" contentRatingAge="6" summary="It's been five years since everything was awesome and the citizens are facing the huge new threat of Lego Duplo, invader" rating="8.4" audienceRating="6.7" year="2019" tagline="They come in pieces." thumb="/library/metadata/39146/thumb/1789822131" art="/library/metadata/39146/art/1789822131" duration="6429472" originallyAvailableAt="2019-02-06" addedAt="1707061633" updatedAt="1789822131" audienceRatingImage="rottentomatoes://image.rating.upright" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/39147" ratingImage="rottentomatoes://image.rating.ripe">
+          <Media id="69529" duration="6429472" bitrate="6155" width="3840" height="1606" aspectRatio="2.35" audioChannels="6" audioCodec="ac3" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="70399" key="/library/parts/70399/1556434159/file.mkv" duration="6429472" file="/movies/The Lego Movie 2 The Second Part (2019)/The.Lego.Movie.2.The.Second.Part.2019.NORDIC.2160p.UHD.BluRay.x265-RCDiVX-xpost.mkv" size="4946692909" container="mkv" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+      </Hub>
+      <Hub hubKey="/library/metadata/76656,27200,47917,90760,85680" key="/library/sections/1/all?actor=21667&amp;id!=40378" title="More with Anna Kendrick" type="movie" hubIdentifier="movie.same.actor.0" context="hub.movie.same.actor" size="5" more="1" style="shelf">
+        <Video ratingKey="76656" key="/library/metadata/76656" guid="plex://movie/5d776b417a53e9001e71f6d1" slug="the-accountant-2016" studio="Zero Gravity Management" type="movie" title="The Accountant" titleSort="Accountant" contentRating="R" contentRatingAge="16" summary="As a math savant uncooks the books for a new client, the treasury department closes in on his activities and the body co" rating="5.3" audienceRating="7.7" skipCount="1" year="2016" tagline="Calculate your choices." thumb="/library/metadata/76656/thumb/1784292526" art="/library/metadata/76656/art/1784292526" duration="7674250" originallyAvailableAt="2016-10-13" addedAt="1740259139" updatedAt="1784292526" audienceRatingImage="rottentomatoes://image.rating.upright" chapterSource="media" primaryExtraKey="/library/metadata/76657" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="134622" duration="7674250" bitrate="10945" width="3840" height="1600" aspectRatio="2.35" audioChannels="8" audioCodec="dca-ma" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" audioProfile="ma" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="136460" key="/library/parts/136460/1685164328/file.mkv" duration="7674250" file="/movies/The Accountant (2016)/The Accountant (2016) Bluray-2160p.mkv" size="10499665647" audioProfile="ma" container="mkv" hasThumbnail="1" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="27200" key="/library/metadata/27200" guid="plex://movie/5d776a5aad5437001f77b230" slug="into-the-woods-2014" studio="Walt Disney Pictures" type="movie" title="Into the Woods" contentRating="PG" contentRatingAge="10" summary="Into the Woods is a modern twist on the beloved Brothers Grimm fairy tales in a musical format that follows the classic " rating="7.1" audienceRating="4.9" year="2014" tagline="Be careful what you wish for..." thumb="/library/metadata/27200/thumb/1787054964" art="/library/metadata/27200/art/1787054964" duration="7485611" originallyAvailableAt="2014-12-24" addedAt="1701461389" updatedAt="1787054964" audienceRatingImage="rottentomatoes://image.rating.spilled" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/27201" ratingImage="rottentomatoes://image.rating.ripe">
+          <Media id="48704" duration="7485611" bitrate="2231" width="1920" height="804" aspectRatio="2.35" audioChannels="6" audioCodec="aac" videoCodec="hevc" videoResolution="1080" container="mp4" videoFrameRate="24p" optimizedForStreaming="0" audioProfile="lc" has64bitOffsets="0" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="49294" key="/library/parts/49294/1699612874/file.mp4" duration="7485611" file="/movies/Into the Woods (2014)/Into.The.Woods.2014.1080p.BluRay.x265.mp4" size="2087836733" audioProfile="lc" container="mp4" has64bitOffsets="0" indexes="sd" optimizedForStreaming="0" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="47917" key="/library/metadata/47917" guid="plex://movie/5d776a87f617c9002016e145" slug="life-after-beth-2014" studio="Abbolita Productions" type="movie" title="Life After Beth" contentRating="R" contentRatingAge="17" summary="Zach is devastated by the unexpected death of his girlfriend until she comes back to life, but the new Beth isn’t quite " rating="4.6" audienceRating="3.1" viewCount="2" lastViewedAt="1714881673" year="2014" tagline="Boy meets girl. Girl eats boy." thumb="/library/metadata/47917/thumb/1795066002" art="/library/metadata/47917/art/1795066002" duration="5340168" originallyAvailableAt="2014-07-15" addedAt="1714876917" updatedAt="1795066002" audienceRatingImage="rottentomatoes://image.rating.spilled" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/47918" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="89381" duration="5340168" bitrate="688" width="1920" height="1080" aspectRatio="1.78" audioChannels="2" audioCodec="aac" videoCodec="hevc" videoResolution="1080" container="mp4" videoFrameRate="24p" optimizedForStreaming="1" audioProfile="lc" has64bitOffsets="0" videoProfile="main" hasVoiceActivity="0">
+            <Part id="90327" key="/library/parts/90327/1501956670/file.mp4" duration="5340168" file="/movies/Life After Beth (2014)/Life.After.Beth.2014.BluRay.1080p.H265-20-40.mp4" size="459077224" audioProfile="lc" container="mp4" has64bitOffsets="0" indexes="sd" optimizedForStreaming="1" videoProfile="main" />
+          </Media>
+        </Video>
+      </Hub>
+      <Hub hubKey="/library/metadata/35843,30047,40044,40192,94352" key="/library/sections/1/all?actor=8765&amp;id!=40378" title="More with Justin Timberlake" type="movie" hubIdentifier="movie.same.actor.1" context="hub.movie.same.actor" size="5" more="1" style="shelf">
+        <Video ratingKey="35843" key="/library/metadata/35843" guid="plex://movie/5d77689151dd69001fe0e1a2" slug="bad-teacher" studio="Columbia Pictures" type="movie" title="Bad Teacher" contentRating="R" contentRatingAge="17" summary="A lazy, incompetent middle school teacher who hates her job, her students, and her co-workers is forced to return to tea" rating="4.6" audienceRating="3.6" year="2011" tagline="She doesn't give an &quot;F.&quot;" thumb="/library/metadata/35843/thumb/1790012149" art="/library/metadata/35843/art/1790012149" duration="5858386" originallyAvailableAt="2011-06-17" addedAt="1706922216" updatedAt="1790012149" audienceRatingImage="rottentomatoes://image.rating.spilled" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/35844" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="107122" duration="5858386" bitrate="1346" width="1920" height="1040" aspectRatio="1.85" audioChannels="2" audioCodec="aac" videoCodec="hevc" videoResolution="1080" container="mkv" videoFrameRate="24p" audioProfile="lc" videoProfile="main" hasVoiceActivity="0">
+            <Part id="108244" key="/library/parts/108244/1720880053/file.mkv" duration="5858386" file="/movies/Bad Teacher (2011)/Bad.Teacher.2011.1080p.BluRay.x264-WOW-xpost.mkv" size="985754430" audioProfile="lc" container="mkv" indexes="sd" videoProfile="main" />
+          </Media>
+        </Video>
+        <Video ratingKey="30047" key="/library/metadata/30047" guid="plex://movie/5d77688996b655001fdbaee3" slug="in-time" studio="New Regency Pictures" type="movie" title="In Time" contentRating="PG-13" contentRatingAge="14" summary="In a future where people stop aging at 25, but are engineered to live only one more year, having the means to buy your w" rating="3.5" audienceRating="5.1" year="2011" tagline="Live forever or die trying." thumb="/library/metadata/30047/thumb/1781704026" art="/library/metadata/30047/art/1781704026" duration="6556810" originallyAvailableAt="2011-10-26" addedAt="1702078316" updatedAt="1781704026" audienceRatingImage="rottentomatoes://image.rating.spilled" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/30048" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="61931" duration="6556810" bitrate="2231" width="1920" height="816" aspectRatio="2.35" audioChannels="6" audioCodec="aac" videoCodec="hevc" videoResolution="1080" container="mp4" videoFrameRate="24p" optimizedForStreaming="1" audioProfile="lc" has64bitOffsets="0" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="62800" key="/library/parts/62800/1677387339/file.mp4" duration="6556810" file="/movies/In Time (2011)/In.Time.2011.1080p.BluRay.x265-LAMA.mp4" size="1828345349" audioProfile="lc" container="mp4" has64bitOffsets="0" indexes="sd" optimizedForStreaming="1" videoProfile="main 10" />
+          </Media>
+        </Video>
+        <Video ratingKey="40044" key="/library/metadata/40044" guid="plex://movie/5d7768273c3c2a001fbcb521" slug="shrek-the-third" studio="DreamWorks Animation" type="movie" title="Shrek the Third" contentRating="PG" contentRatingAge="6" summary="Reluctantly designated as the heir to the land of Far, Far Away, Shrek hatches a plan to install the rebellious Artie as" rating="4.1" audienceRating="5.2" viewOffset="1512657" lastViewedAt="1747697906" year="2007" tagline="He's in for the royal treatment." thumb="/library/metadata/40044/thumb/1790012159" art="/library/metadata/40044/art/1790012159" duration="5586763" originallyAvailableAt="2007-05-17" addedAt="1707137683" updatedAt="1790012159" audienceRatingImage="rottentomatoes://image.rating.spilled" chapterSource="media" loudnessAnalysisVersion="0.02" primaryExtraKey="/library/metadata/40045" ratingImage="rottentomatoes://image.rating.rotten">
+          <Media id="71777" duration="5586763" bitrate="12704" width="3840" height="2076" aspectRatio="1.85" audioChannels="8" audioCodec="dca" videoCodec="hevc" videoResolution="4k" container="mkv" videoFrameRate="24p" audioProfile="ma + dts:x" videoProfile="main 10" hasVoiceActivity="0">
+            <Part id="72647" key="/library/parts/72647/1694692908/file.mkv" duration="5586763" file="/movies/Shrek the Third (2007)/Shrek.the.Third.2007.2160p.UHD.BluRay.x265-B0MBARDiERS.mkv" size="8871464149" audioProfile="ma + dts:x" container="mkv" indexes="sd" videoProfile="main 10" />
+          </Media>
+        </Video>
+      </Hub>
+    </Related>
+  </Video>
+</MediaContainer>

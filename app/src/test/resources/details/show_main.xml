@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="1" allowSync="1" identifier="com.plexapp.plugins.library" librarySectionID="3" librarySectionTitle="Anime Series (Dual)" librarySectionUUID="REDACTED">
+  <Directory ratingKey="51899" key="/library/metadata/51899/children" guid="net.fribbtastic.coding.plex.myanimelist://21?lang=en" slug="one-piece" studio="Toei Animation" type="show" title="One Piece" librarySectionTitle="Anime Series (Dual)" librarySectionID="3" librarySectionKey="/library/sections/3" originalTitle="ワンピース" contentRating="PG-13 - Teens 13 or older" summary="Barely surviving in a barrel after passing through a terrible whirlpool at sea, carefree Monkey D. Luffy ends up aboard a ship under attack by fearsome pirates. Despite being a naive-looking teenager," index="1" rating="8.7" viewCount="1" lastViewedAt="1795304702" year="1999" thumb="/library/metadata/51899/thumb/1739839259" art="/library/metadata/51899/art/1739839259" duration="1440000" originallyAvailableAt="1999-10-20" leafCount="578" viewedLeafCount="1" childCount="15" addedAt="1731384272" updatedAt="1739839259" audienceRatingImage="themoviedb://image.rating">
+    <Genre id="326" filter="genre=326" tag="Action" />
+    <Genre id="54" filter="genre=54" tag="Adventure" />
+    <Genre id="55" filter="genre=55" tag="Fantasy" />
+    <Genre id="317566" filter="genre=317566" tag="Shounen" />
+    <Guid id="imdb://tt0388629" />
+    <Guid id="tmdb://37854" />
+    <Guid id="tvdb://81797" />
+    <Rating image="imdb://image.rating" value="9.0" type="audience" />
+    <Rating image="rottentomatoes://image.rating.upright" value="10.0" type="audience" />
+    <Rating image="themoviedb://image.rating" value="8.7" type="audience" />
+    <Role id="317738" filter="actor=317738" tag="Sinclair, Ian" role="Brook" thumb="https://cdn.myanimelist.net/images/characters/8/82489.jpg?s=ed352cf8e06783791ca45b688cbb923c" />
+    <Role id="317621" filter="actor=317621" tag="Seitz, Patrick" role="Franky" thumb="https://cdn.myanimelist.net/images/characters/9/510611.jpg?s=72a5a948d58a4a0bbeffa2719ab1e593" />
+    <Role id="318120" filter="actor=318120" tag="Baugh, Daniel" role="Jinbe" thumb="https://cdn.myanimelist.net/images/characters/15/307148.jpg?s=20f8bf1d3a9854be84b67367849b1322" />
+    <Role id="317639" filter="actor=317639" tag="Clinkenbeard, Colleen" role="Monkey D., Luffy" thumb="https://cdn.myanimelist.net/images/characters/11/508294.jpg?s=6793b5e0585a08c33a0a3122f32afdfa" />
+    <Role id="317650" filter="actor=317650" tag="Christian, Luci" role="Nami" thumb="https://cdn.myanimelist.net/images/characters/3/146395.jpg?s=2e93f9c825ee4426d581ba4c2b0e0a48" />
+    <Role id="317642" filter="actor=317642" tag="Young, Stephanie" role="Nico, Robin" thumb="https://cdn.myanimelist.net/images/characters/7/373960.jpg?s=af153b826a73eb6795bb4eb16a442fce" />
+    <Role id="317736" filter="actor=317736" tag="Sabat, Christopher" role="Roronoa, Zoro" thumb="https://cdn.myanimelist.net/images/characters/16/142991.jpg?s=c98db9eee11812f67b8683014bf0732f" />
+    <Role id="317694" filter="actor=317694" tag="Vale, Eric" role="Sanji" thumb="https://cdn.myanimelist.net/images/characters/10/509852.jpg?s=875c873cc6f333e4077a2ea6cd54c959" />
+    <Role id="317646" filter="actor=317646" tag="Palencia, Brina" role="Tony Tony, Chopper" thumb="https://cdn.myanimelist.net/images/characters/6/47586.jpg?s=fa271ae799c81d5f636f3c0709a2d787" />
+    <Role id="317641" filter="actor=317641" tag="Strait, Sonny" role="Usopp" thumb="https://cdn.myanimelist.net/images/characters/16/292080.jpg?s=42441cc3e8d0cca3108910b69fa19a46" />
+    <Role id="317950" filter="actor=317950" tag="Fickert, Mark" role="A.O" thumb="https://cdn.myanimelist.net/images/characters/9/494912.jpg?s=4e308a317bbe85d894921cadca6bc981" />
+    <Role id="318121" filter="actor=318121" tag="O'Connor, Sean" role="Abdullah" thumb="https://cdn.myanimelist.net/images/characters/8/250459.jpg?s=a07765798861c812cbe1af27264c6532" />
+  </Directory>
+</MediaContainer>
