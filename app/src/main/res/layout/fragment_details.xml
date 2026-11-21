@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Details, landscape (TV and touch): a fixed backdrop behind one vertical page (detailsPage) holding
+  the header, the season chips, the episodes and the Cast / Extras / related rows. Scrolling into the
+  rows moves the header away; compactBar then keeps the title at the top (it is never focusable).
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -24,144 +29,23 @@
         android:layout_gravity="bottom"
         android:background="@drawable/scrim_bottom" />
 
-    <!-- ✅ clipToPadding off as well: with it on, a focused (zoomed) Play button or episode card lost its
-         left edge to this column's padding. -->
-    <LinearLayout
+    <!-- Darkens the backdrop as the page scrolls into the rows -->
+    <View
+        android:id="@+id/pageDim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="@color/bg_scrim_mid" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/detailsPage"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:orientation="vertical"
+        android:descendantFocusability="afterDescendants"
         android:paddingStart="@dimen/content_padding_start"
-        android:paddingTop="@dimen/screen_padding_v">
+        android:paddingBottom="@dimen/details_page_bottom" />
 
-        <!-- ✅ Capped, not fixed: at 640dp flat the title ran off the side of a phone in landscape. -->
-        <TextView
-            android:id="@+id/detailsTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxWidth="640dp"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textAppearance="@style/TextAppearance.Plex.Display" />
-
-        <TextView
-            android:id="@+id/detailsMeta"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textAppearance="@style/TextAppearance.Plex.Meta" />
-
-        <TextView
-            android:id="@+id/detailsSummary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxWidth="@dimen/details_text_width"
-            android:layout_marginTop="12dp"
-            android:ellipsize="end"
-            android:maxLines="3"
-            android:textAppearance="@style/TextAppearance.Plex.Body"
-            android:textColor="@color/text_primary" />
-
-        <LinearLayout
-            android:id="@+id/detailsActions"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:clipChildren="false"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnPrimary"
-                style="@style/Widget.Plex.Button.Primary"
-                android:layout_width="wrap_content"
-                android:drawableStart="@drawable/ic_play"
-                android:drawablePadding="8dp"
-                android:drawableTint="@color/btn_primary_text" />
-
-            <TextView
-                android:id="@+id/btnSecondary"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/detailsNote"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textAppearance="@style/TextAppearance.Plex.Caption"
-            android:visibility="gone" />
-
-        <!--
-          ✅ The lists are wrapped because this column doesn't clip its children (for focus effects):
-          bare, the episodes scrolled up over the season chips and the chips past the screen edge.
-        -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <com.example.plexsync.ui.common.SelectedFocusRecyclerView
-                android:id="@+id/seasonChips"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:descendantFocusability="afterDescendants"
-                android:paddingVertical="6dp"
-                android:paddingEnd="@dimen/screen_padding_h"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <!--
-          Episode grid; the padding inside the clip leaves room for the focused card's zoom and ring.
-          ✅ The list doesn't clip its children (the frame does): with it clipping, the first card's
-          focus ring was cut off at the left.
-        -->
-        <FrameLayout
-            android:id="@+id/episodesFrame"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginStart="-24dp"
-            android:layout_marginTop="4dp"
-            android:layout_weight="1"
-            android:visibility="gone">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/episodes"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipChildren="false"
-                android:clipToPadding="false"
-                android:descendantFocusability="afterDescendants"
-                android:paddingStart="24dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="@dimen/screen_padding_h"
-                android:paddingBottom="8dp" />
-        </FrameLayout>
-
-        <!-- The focused episode: code, title, runtime and summary -->
-        <TextView
-            android:id="@+id/episodeInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:minLines="2"
-            android:paddingEnd="@dimen/screen_padding_h"
-            android:paddingBottom="16dp"
-            android:textAppearance="@style/TextAppearance.Plex.Body"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/detailsStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
-    </LinearLayout>
+    <include layout="@layout/view_details_compact_bar" />
 </FrameLayout>

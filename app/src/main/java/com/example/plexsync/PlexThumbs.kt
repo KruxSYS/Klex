@@ -29,7 +29,8 @@ object PlexThumbs {
         height: Int = 360
     ): String {
         val base = serverBaseUrl.trimEnd('/')
-        val path = if (thumbPath.startsWith("/")) thumbPath else "/$thumbPath"
+        // Absolute URLs (cast photos on metadata-static.plex.tv) go through the transcoder as they are.
+        val path = if (thumbPath.startsWith("/") || thumbPath.startsWith("http")) thumbPath else "/$thumbPath"
         val enc = URLEncoder.encode(path, "UTF-8")
 
         return "$base/photo/:/transcode" +

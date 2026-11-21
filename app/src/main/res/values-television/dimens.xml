@@ -85,4 +85,12 @@
     <!-- ✅ The hero's text and buttons start a little right of the first card in the rows (rows padding +
          hubItems' 4dp), so LEFT from that card finds no button "to the left" and opens the rail. -->
     <dimen name="hero_text_start">112dp</dimen>
+
+    <dimen name="details_header_bottom">28dp</dimen>
+    <dimen name="details_page_bottom">120dp</dimen>
+    <dimen name="details_keyline">76dp</dimen>
+    <dimen name="details_compact_bar_height">110dp</dimen>
+    <dimen name="details_progress_width">200dp</dimen>
+    <dimen name="person_photo_size">112dp</dimen>
+    <dimen name="person_card_width">144dp</dimen>
 </resources>

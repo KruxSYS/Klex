@@ -180,10 +180,30 @@ class EpisodeAdapter(
         val summary: TextView? = itemView.findViewById(R.id.epSummary)
     }
 
+    init {
+        setHasStableIds(true)
+    }
+
+    override fun getItemId(position: Int): Long = episodes[position].ratingKey.hashCode().toLong()
+
+    /**
+     * A whole season replaces the list. ✅ Range notifications, not notifyDataSetChanged: the episodes
+     * are part of the Details page, and a data-set change there rebinds the header and the season
+     * chips too (focus recovery then landed on the first chip). Never call this while the page is
+     * computing a layout.
+     */
     fun submit(list: List<PlexEpisode>) {
+        val old = episodes.size
         episodes = list
-        @Suppress("NotifyDataSetChanged") // a whole season replaces the list
-        notifyDataSetChanged()
+        if (old > 0) notifyItemRangeRemoved(0, old)
+        if (list.isNotEmpty()) notifyItemRangeInserted(0, list.size)
+    }
+
+    /** The same episodes with fresh progress / watched state, bound in place. */
+    fun refresh(list: List<PlexEpisode>) {
+        if (list.map { it.ratingKey } != episodes.map { it.ratingKey }) return submit(list)
+        episodes = list
+        notifyItemRangeChanged(0, list.size)
     }
 
     override fun getItemCount() = episodes.size

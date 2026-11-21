@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The season chips as one page item. ✅ Wrapped: the page doesn't clip its children (for focus
+  effects), so bare the chips scrolled past the screen edge.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+        android:id="@+id/seasonChips"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:descendantFocusability="afterDescendants"
+        android:paddingVertical="6dp"
+        android:paddingEnd="@dimen/screen_padding_h" />
+</FrameLayout>

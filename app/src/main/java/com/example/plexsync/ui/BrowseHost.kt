@@ -31,6 +31,9 @@ interface BrowseHost {
     /** A Seerr title's page (Discover), over the current screen like Details. */
     fun openSeerrDetails(mediaType: String, tmdbId: Int)
 
+    /** Titles with a cast member (a Role's [actorId]), else a search for [name]; over the current screen like Details. */
+    fun openPersonSearch(name: String, actorId: String?)
+
     /** Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start). */
     fun play(ratingKey: String, startPosMs: Long)
 

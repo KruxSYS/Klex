@@ -1529,6 +1529,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun openSeerrDetails(mediaType: String, tmdbId: Int) = pushDetails(SeerrDetailsFragment.newInstance(mediaType, tmdbId))
 
+    override fun openPersonSearch(name: String, actorId: String?) = pushDetails(SearchFragment.forPerson(name, actorId))
+
     /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */
     private fun pushDetails(fragment: Fragment) {
         val fm = supportFragmentManager

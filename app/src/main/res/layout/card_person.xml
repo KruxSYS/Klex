@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cast/crew member: round photo (initial when there's none), name, character. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/personCard"
+    android:layout_width="@dimen/person_card_width"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/item_gap"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="@bool/focus_in_touch_mode"
+    android:gravity="center_horizontal"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="@dimen/person_photo_size"
+        android:layout_height="@dimen/person_photo_size"
+        android:duplicateParentState="true"
+        android:foreground="@drawable/person_focus">
+
+        <TextView
+            android:id="@+id/personInitial"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/person_photo_bg"
+            android:gravity="center"
+            android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+        <ImageView
+            android:id="@+id/personPhoto"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/personName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:textAppearance="@style/TextAppearance.Plex.Subtitle"
+        android:textColor="@color/text_primary" />
+
+    <TextView
+        android:id="@+id/personRole"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center_horizontal"
+        android:maxLines="1"
+        android:textAppearance="@style/TextAppearance.Plex.Caption"
+        android:textColor="@color/text_secondary" />
+</LinearLayout>

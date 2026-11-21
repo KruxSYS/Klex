@@ -2,25 +2,27 @@ package com.example.plexsync.ui.details
 
 import android.os.Bundle
 import android.util.Log
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import coil.load
+import com.example.plexsync.PlexDetails
+import com.example.plexsync.PlexDetailsParser
 import com.example.plexsync.PlexEpisode
+import com.example.plexsync.PlexExtra
+import com.example.plexsync.PlexHub
 import com.example.plexsync.PlexItem
-import com.example.plexsync.PlexPlaybackMeta
+import com.example.plexsync.PlexPerson
 import com.example.plexsync.PlexSeason
-import com.example.plexsync.PlexThumbs
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
@@ -30,33 +32,49 @@ import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
-import com.example.plexsync.ui.common.playPartlyWatched
-import com.example.plexsync.ui.common.tuneForCardGrid
+import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.SelectedFocusRecyclerView
-import com.example.plexsync.ui.common.TvGridLayoutManager
 import com.example.plexsync.ui.common.formatClock
 import com.example.plexsync.ui.common.formatRuntime
+import com.example.plexsync.ui.common.playPartlyWatched
+import com.example.plexsync.ui.home.HubRow
+import com.example.plexsync.ui.home.HubRowAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * A movie (Resume / Play from start) or a show (season chips + an episode grid, focused on what to
- * watch next). Opening an episode or season shows its show with that episode/season selected.
+ * A movie or show as one vertical page (detailsPage, a ConcatAdapter):
+ *  header (title, meta, ratings, tagline, summary, credits, progress, buttons)
+ *  → season chips → episodes (shows) → Cast & Crew → Extras → one row per Plex related hub.
+ * Opening an episode or season shows its show with that episode/season selected.
  *
- * While a show's seasons or episodes have focus the header shrinks to the title, so the grid gets
- * the screen. BACK steps out one level: episode -> season chips -> Play -> leave.
+ * The header renders as soon as the metadata arrives; extras and related hubs load in parallel and
+ * fill in below without touching focus (a failure only hides that row, logged under PlexDetails).
+ * Focus moves scroll the page (DetailsPageLayoutManager): into the chips, episodes or rows the header
+ * scrolls away and compactTitle keeps the title at the top.
+ *
+ * BACK steps out one level: rows → episodes (show) or Play → season chips → Play → leave.
  */
 class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, ResizeAwareScreen {
 
     companion object {
+        private const val TAG = "PlexDetails"
         private const val ARG_KEY = "key"               // movie or show ratingKey
         private const val ARG_KIND = "kind"             // "movie" or "show"
         private const val ARG_SEASON = "focusSeason"
         private const val ARG_EPISODE = "focusEpisode"
+        private const val EXTRAS_ROW = "extras"
 
+        /**
+         * Plex Pass online extras (Part key /services/iva/...) are offered like local ones as long as
+         * they play through the normal path.
+         */
+        private const val OFFER_ONLINE_EXTRAS = true
 
         fun forItem(item: PlexItem): DetailsFragment {
             val args = when (item.type) {
@@ -83,116 +101,164 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     private val isShow get() = requireArguments().getString(ARG_KIND) == "show"
 
     private lateinit var backdrop: ImageView
-    private lateinit var title: TextView
-    private lateinit var meta: TextView
-    private lateinit var summary: TextView
-    private lateinit var actions: View
-    private lateinit var btnPrimary: TextView
-    private lateinit var btnSecondary: TextView
-    private lateinit var note: TextView
-    private lateinit var status: TextView
-    private lateinit var seasonChips: SelectedFocusRecyclerView
-    private lateinit var episodesFrame: View
-    private lateinit var episodesList: RecyclerView
-    private lateinit var episodeInfo: TextView
-    private lateinit var episodeLayout: TvGridLayoutManager
+    private lateinit var pageDim: View
+    private lateinit var compactTitle: TextView
+    private lateinit var page: RecyclerView
+    private lateinit var pageLayout: DetailsPageLayoutManager
+
+    private lateinit var headerAdapter: SingleViewAdapter
+    private lateinit var chipsRow: SingleViewAdapter
     private lateinit var chipAdapter: SeasonChipAdapter
     private lateinit var episodeAdapter: EpisodeAdapter
+    private lateinit var infoRow: SingleViewAdapter
+    private lateinit var castAdapter: CastRowAdapter
+    private lateinit var rowsAdapter: HubRowAdapter
 
-    private var itemMeta: PlexPlaybackMeta? = null
+    private var details: PlexDetails? = null
+    private var statusText: String? = null
+    private var extras: List<PlexExtra> = emptyList()
+    private var related: List<PlexHub> = emptyList()
     private var seasons: List<PlexSeason> = emptyList()
     private val episodesBySeason = HashMap<String, List<PlexEpisode>>()
     private var seasonJob: Job? = null
     private var pendingFocusEpisode: String? = null
-    private var headerCollapsed = false
-    /** The season whose episodes are in the grid. */
+    /** The season whose episodes are on the page. */
     private var shownSeasonKey: String? = null
-
-    /** Shrinks the header while the seasons/episodes have focus, restores it on the buttons. */
-    private val focusListener = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
-        if (!isShow || newFocus == null || view == null) return@OnGlobalFocusChangeListener
-        when {
-            isInside(newFocus, seasonChips) || isInside(newFocus, episodesList) -> setHeaderCollapsed(true)
-            isInside(newFocus, actions) -> setHeaderCollapsed(false)
-        }
-    }
+    /** The episode the Play button starts (shows). */
+    private var nextEpisode: PlexEpisode? = null
+    /** Index of the last focused episode, for BACK from the rows. */
+    private var lastEpisodeIndex = RecyclerView.NO_POSITION
+    private var episodeInfoText: CharSequence = ""
+    private var wantPrimaryFocus = true
+    private var compactShown = false
+    private var watchedBusy = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_details, container, false)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         backdrop = view.findViewById(R.id.backdrop)
-        title = view.findViewById(R.id.detailsTitle)
-        meta = view.findViewById(R.id.detailsMeta)
-        summary = view.findViewById(R.id.detailsSummary)
-        actions = view.findViewById(R.id.detailsActions)
-        btnPrimary = view.findViewById(R.id.btnPrimary)
-        btnSecondary = view.findViewById(R.id.btnSecondary)
-        note = view.findViewById(R.id.detailsNote)
-        status = view.findViewById(R.id.detailsStatus)
-        seasonChips = view.findViewById(R.id.seasonChips)
-        episodesFrame = view.findViewById(R.id.episodesFrame)
-        episodesList = view.findViewById(R.id.episodes)
-        episodeInfo = view.findViewById(R.id.episodeInfo)
+        pageDim = view.findViewById(R.id.pageDim)
+        compactTitle = view.findViewById(R.id.compactTitle)
+        page = view.findViewById(R.id.detailsPage)
 
-        for (b in listOf(btnPrimary, btnSecondary)) {
-            b.clickOnDpadCenter()
-            b.applyFocusScale(1.04f)
-        }
-
+        headerAdapter = SingleViewAdapter(R.layout.item_details_header, 1, ::setupHeader, ::bindHeader)
         chipAdapter = SeasonChipAdapter(
             onSelected = { index -> selectSeason(index, focusEpisodes = false) },
             onUp = ::focusPlay
         )
-        seasonChips.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
-        seasonChips.adapter = chipAdapter
-        seasonChips.itemAnimator = null
-        // Entering the chips from Play or the episodes lands on the season being shown.
-        seasonChips.selectedPosition = { chipAdapter.selectedIndex }
-
+        chipsRow = SingleViewAdapter(R.layout.item_details_chips, 2, ::setupChips, ::bindChips)
         episodeAdapter = EpisodeAdapter(
             server = { browseHost.server },
             onClick = ::onEpisodeClicked,
-            onFocused = ::renderEpisodeInfo
+            onFocused = { e ->
+                lastEpisodeIndex = episodeAdapter.episodes.indexOf(e)
+                renderEpisodeInfo(e)
+            }
         )
-        episodeLayout = TvGridLayoutManager(requireContext(), resources.getInteger(R.integer.episode_columns_min))
-        episodesList.layoutManager = episodeLayout
-        episodesList.adapter = episodeAdapter
-        episodesList.itemAnimator = null
-        episodesList.tuneForCardGrid()
-        episodesList.doOnLayout { applyEpisodeColumns() }
+        infoRow = SingleViewAdapter(R.layout.item_details_episode_info, 3, onBind = { (it as TextView).text = episodeInfoText })
+        castAdapter = CastRowAdapter({ browseHost.server }, getString(R.string.details_cast), ::onPersonClicked)
+        val cardSize = browseHost.prefs.cardSize
+        rowsAdapter = HubRowAdapter(
+            server = { browseHost.server },
+            onItemClick = ::onRowItemClicked,
+            scale = { CardSizes.scale(cardSize) }
+        )
 
-        // The global focus listener lives on the window's observer, so it follows the view's attachment.
-        // ✅ The fragment's view is already attached when onViewCreated runs, so the attach callback
-        // alone never fired and the header never shrank.
-        if (view.isAttachedToWindow) view.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
-        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnGlobalFocusChangeListener(focusListener)
-            override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnGlobalFocusChangeListener(focusListener)
+        pageLayout = DetailsPageLayoutManager(
+            requireContext(),
+            resources.getInteger(R.integer.episode_columns_min),
+            gridStart = ::gridStart,
+            gridEnd = { gridStart() + episodeAdapter.itemCount },
+            keylinePx = resources.getDimensionPixelSize(R.dimen.details_keyline)
+        )
+        page.layoutManager = pageLayout
+        page.itemAnimator = null
+        page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, infoRow, castAdapter, rowsAdapter)
+        page.addItemDecoration(EpisodeGridInset(resources.getDimensionPixelSize(R.dimen.screen_padding_h)) { pos ->
+            pos >= gridStart() && pos < gridStart() + episodeAdapter.itemCount
         })
+        // The header and chips keep their state when scrolled off; keep a few extra holders bound.
+        page.setItemViewCacheSize(6)
+        page.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = updateScrollChrome()
+        })
+        page.doOnLayout { applyEpisodeColumns() }
 
+        headerAdapter.setShown(true)
         pendingFocusEpisode = requireArguments().getString(ARG_EPISODE)
-        btnPrimary.visibility = View.INVISIBLE
-        status.text = "Loading…"
+        statusText = "Loading…"
         load(initial = true)
     }
 
     override fun onPlaybackStopped(lastRatingKey: String?) {
-        // Progress and watched state changed: reload, then land on the episode that just played.
-        if (isShow && lastRatingKey != null) pendingFocusEpisode = lastRatingKey
+        // Progress and watched state changed: reload the header (in place) and, for a show, the
+        // episodes, landing on the one that just played. The rows stay as they are.
+        if (view == null) return
+        // An extra that played (Trailer, the Extras row) leaves focus where it was.
+        if (isShow && lastRatingKey != null && extras.none { it.item.ratingKey == lastRatingKey }) {
+            pendingFocusEpisode = lastRatingKey
+        }
         episodesBySeason.clear()
         load(initial = false)
     }
 
-    /** BACK from an episode goes to the season chips, from the chips to Play; then the screen closes. */
+    /** rows → episodes (show) or Play; episodes → season chips; chips → Play; then the screen closes. */
     override fun onBackPressed(): Boolean {
-        if (!isShow) return false
         val focus = view?.findFocus() ?: return false
-        return when {
-            isInside(focus, episodesList) -> focusSelectedSeason()
-            isInside(focus, seasonChips) -> focusPlay()
+        return when (sectionOf(focus)) {
+            Section.ROWS -> if (isShow && episodeAdapter.itemCount > 0) focusEpisode(currentEpisodeIndex()) else focusPlay()
+            Section.EPISODES -> focusSelectedSeason()
+            Section.CHIPS -> focusPlay()
             else -> false
         }
+    }
+
+    override fun onScreenResized() {
+        if (view == null) return
+        applyEpisodeColumns()
+    }
+
+    // ------------------- page structure -------------------
+
+    private enum class Section { HEADER, CHIPS, EPISODES, ROWS }
+
+    private fun gridStart() = headerAdapter.itemCount + chipsRow.itemCount
+
+    private fun sectionOf(focus: View): Section? {
+        val holder = page.findContainingViewHolder(focus) ?: return null
+        val pos = holder.absoluteAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: holder.layoutPosition
+        val start = gridStart()
+        return when {
+            pos < headerAdapter.itemCount -> Section.HEADER
+            pos < start -> Section.CHIPS
+            pos < start + episodeAdapter.itemCount -> Section.EPISODES
+            else -> Section.ROWS
+        }
+    }
+
+    /** ✅ Card width and the column range come from resources: a phone fits 2-3 episodes, a TV one row each. */
+    private fun applyEpisodeColumns() {
+        val card = resources.getDimensionPixelSize(R.dimen.episode_card_min_width) +
+                resources.getDimensionPixelSize(R.dimen.item_gap)
+        val space = page.width - page.paddingStart - resources.getDimensionPixelSize(R.dimen.screen_padding_h)
+        if (space <= 0) return
+        val min = resources.getInteger(R.integer.episode_columns_min)
+        val max = resources.getInteger(R.integer.episode_columns_max)
+        val columns = (space / card).coerceIn(min, max)
+        if (pageLayout.spanCount != columns) pageLayout.spanCount = columns
+    }
+
+    /** The compact title fades in once the header's title has scrolled away; the backdrop darkens. */
+    private fun updateScrollChrome() {
+        val header = page.findViewHolderForAdapterPosition(0)?.itemView?.takeIf { headerAdapter.shown }
+        val title = header?.findViewById<View>(R.id.detailsTitle)
+        val collapsed = header == null || title == null || header.top + title.bottom < page.paddingTop + title.height / 3
+        if (collapsed != compactShown) {
+            compactShown = collapsed
+            compactTitle.animate().alpha(if (collapsed) 1f else 0f).setDuration(150).start()
+        }
+        pageDim.alpha = if (header == null) 1f else (-header.top.toFloat() / header.height.coerceAtLeast(1)).coerceIn(0f, 1f)
     }
 
     // ------------------- loading -------------------
@@ -202,43 +268,114 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val api = browseHost.api
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val m = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, key) }
-                itemMeta = m
-                renderHeader(m)
-
-                if (!isShow) {
-                    status.text = ""
-                    renderMovieActions(m)
-                    if (initial) btnPrimary.post { btnPrimary.requestFocus() }
-                    return@launch
+                val d = withContext(Dispatchers.IO) { api.fetchDetails(server.baseUrl, server.accessToken, key) }
+                details = d
+                statusText = null
+                compactTitle.text = d.title
+                if (initial) {
+                    backdrop.loadPlexImage(browseHost.server, d.art ?: d.thumb, 1280, 720)
+                    castAdapter.submit(castAndCrew(d))
+                    loadExtras()
+                    loadRelated()
                 }
+                headerAdapter.refresh()
+                if (!isShow) return@launch
 
                 seasons = withContext(Dispatchers.IO) { api.fetchSeasons(server.baseUrl, server.accessToken, key) }
                 if (seasons.isEmpty()) {
-                    status.text = "No episodes"
+                    statusText = "No episodes"
+                    headerAdapter.refresh()
                     return@launch
                 }
-                status.text = ""
-                seasonChips.visibility = View.VISIBLE
-                episodesFrame.visibility = View.VISIBLE
-                episodeInfo.visibility = if (resources.getBoolean(R.bool.episode_info_line)) View.VISIBLE else View.GONE
-
                 // Which season to show: the requested one, the one holding the episode to refocus,
                 // or the first with something unwatched.
                 val focusKey = pendingFocusEpisode
                 val seasonIndex = pickSeasonIndex(focusKey)
                 chipAdapter.submit(seasons, seasonIndex)
+                chipsRow.setShown(true)
+                infoRow.setShown(resources.getBoolean(R.bool.episode_info_line))
                 // The selected chip must be laid out to take focus when the row is entered.
-                seasonChips.scrollToPosition(seasonIndex)
+                chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips)?.scrollToPosition(seasonIndex)
                 selectSeason(seasonIndex, focusEpisodes = focusKey != null || !initial, force = true)
-                if (initial && focusKey == null) btnPrimary.post { btnPrimary.requestFocus() }
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                Log.e("PlexDetails", "Details load failed", t)
-                status.text = "Couldn't load: ${t.message ?: "error"}"
+                Log.e(TAG, "Details load failed", t)
+                statusText = "Couldn't load: ${t.message ?: "error"}"
+                headerAdapter.refresh()
             }
         }
+    }
+
+    /** Cast first, then directors and writers (labelled by job). */
+    private fun castAndCrew(d: PlexDetails): List<PlexPerson> =
+        d.roles + d.directors.map { it.copy(role = "Director") } + d.writers.map { it.copy(role = "Writer") }
+
+    private fun loadExtras() {
+        val server = browseHost.server ?: return
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val all = withContext(Dispatchers.IO) { browseHost.api.fetchExtras(server.baseUrl, server.accessToken, key) }
+                extras = all.filter { OFFER_ONLINE_EXTRAS || !it.isOnline }
+                Log.i(TAG, "Extras for $key: ${all.size} (${all.count { it.isOnline }} online), offered ${extras.size}")
+                headerAdapter.refresh() // the Trailer button
+                submitRows()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Extras for $key failed", t)
+            }
+        }
+    }
+
+    /** `/related` hubs (or `/similar`); hubs Plex cut short are fetched in full, each on its own. */
+    private fun loadRelated() {
+        val server = browseHost.server ?: return
+        val api = browseHost.api
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val hubs = withContext(Dispatchers.IO) { api.fetchRelated(server.baseUrl, server.accessToken, key) }
+                related = hubs
+                submitRows()
+                Log.i(TAG, "Related for $key: ${hubs.joinToString { "'${it.title}' (${it.items.size}${if (it.more) "+" else ""})" }}")
+                if (hubs.none(PlexDetailsParser::needsMore)) return@launch
+                related = withContext(Dispatchers.IO) {
+                    hubs.map { hub ->
+                        async {
+                            if (!PlexDetailsParser.needsMore(hub)) return@async hub
+                            try {
+                                val full = api.fetchHubItems(server.baseUrl, server.accessToken, hub.key!!, 0, PlexDetailsParser.MAX_HUB_ITEMS).items
+                                PlexDetailsParser.withMore(hub, full)
+                            } catch (c: CancellationException) {
+                                throw c
+                            } catch (t: Throwable) {
+                                Log.w(TAG, "Hub '${hub.title}' in full failed; keeping its ${hub.items.size} items", t)
+                                hub
+                            }
+                        }
+                    }.awaitAll()
+                }
+                submitRows()
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Related for $key failed", t)
+            }
+        }
+    }
+
+    /** Extras, then the related hubs in server order; an empty row isn't shown. */
+    private fun submitRows() {
+        val rows = ArrayList<HubRow>()
+        if (extras.isNotEmpty()) {
+            rows += HubRow(EXTRAS_ROW, getString(R.string.details_extras), extras.map { x ->
+                x.item.copy(caption = DetailsFormat.join(DetailsFormat.extraKind(x.extraType, x.subtype), x.item.durationMs?.let(::formatRuntime)))
+            }, wide = true)
+        }
+        related.forEachIndexed { i, hub ->
+            rows += HubRow("related:${hub.identifier.ifEmpty { "$i" }}", hub.title, hub.items, wide = false)
+        }
+        rowsAdapter.submitList(rows)
     }
 
     private suspend fun pickSeasonIndex(focusEpisodeKey: String?): Int {
@@ -261,30 +398,13 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         return (regular.firstOrNull { (_, s) -> (s.viewedLeafCount ?: 0) < (s.leafCount ?: 1) } ?: regular.firstOrNull())?.index ?: 0
     }
 
-    /** Show [index]'s episodes; [force] rebuilds the grid even when that season is already shown. */
-    /** The window changed shape: the episode grid fits a different number of columns. */
-    override fun onScreenResized() {
-        if (view == null) return
-        applyEpisodeColumns()
-    }
-
-    /** ✅ Card width and the column range come from resources: a phone fits 2-3 of these, a TV 4-7. */
-    private fun applyEpisodeColumns() {
-        val card = resources.getDimensionPixelSize(R.dimen.episode_card_min_width) +
-                resources.getDimensionPixelSize(R.dimen.item_gap)
-        val space = episodesList.width - episodesList.paddingStart - episodesList.paddingEnd
-        if (space <= 0) return
-        val min = resources.getInteger(R.integer.episode_columns_min)
-        val max = resources.getInteger(R.integer.episode_columns_max)
-        episodeLayout.spanCount = (space / card).coerceIn(min, max)
-    }
-
+    /** Show [index]'s episodes; [force] rebuilds the list even when that season is already shown. */
     private fun selectSeason(index: Int, focusEpisodes: Boolean, force: Boolean = false) {
         val season = seasons.getOrNull(index) ?: return
         chipAdapter.select(index)
-        // ✅ Focusing the chip of the season already on screen must not rebuild the grid. Android
-        // refocuses that chip when the grid recycles the focused card mid-layout, and rebuilding
-        // the grid from inside its own layout crashed.
+        // ✅ Focusing the chip of the season already on screen must not rebuild the list. Android
+        // refocuses that chip when the page recycles the focused card mid-layout, and rebuilding
+        // the list from inside its own layout crashed.
         if (!force && season.ratingKey == shownSeasonKey) return
 
         val cached = episodesBySeason[season.ratingKey]
@@ -305,145 +425,289 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                status.text = "Couldn't load episodes"
+                Log.w(TAG, "Episodes of ${season.ratingKey} failed", t)
+                browseHost.showMessage("Couldn't load episodes")
             }
         }
     }
 
     private fun showEpisodes(seasonKey: String, eps: List<PlexEpisode>, focusEpisodes: Boolean) {
-        // A focus change can arrive while the grid is laying out; its data can only change afterwards.
-        if (episodesList.isComputingLayout) {
-            episodesList.post { if (view != null) showEpisodes(seasonKey, eps, focusEpisodes) }
+        // A focus change can arrive while the page is laying out; its data can only change afterwards.
+        if (page.isComputingLayout) {
+            page.post { if (view != null) showEpisodes(seasonKey, eps, focusEpisodes) }
             return
         }
+        if (seasonKey == shownSeasonKey) episodeAdapter.refresh(eps) else episodeAdapter.submit(eps)
         shownSeasonKey = seasonKey
-        episodeAdapter.submit(eps)
-        renderShowActions(eps)
+        lastEpisodeIndex = RecyclerView.NO_POSITION
+        nextEpisode = nextToWatch(eps)
+        headerAdapter.refresh()
 
         val focusKey = pendingFocusEpisode
         val pos = focusKey?.let { k -> eps.indexOfFirst { it.ratingKey == k } }?.takeIf { it >= 0 }
         if (pos != null) pendingFocusEpisode = null
-        (pos?.let { eps[it] } ?: nextToWatch(eps))?.let(::renderEpisodeInfo) ?: run { episodeInfo.text = "" }
-        episodesList.scrollToPosition(pos ?: 0)
+        (pos?.let { eps[it] } ?: nextEpisode)?.let(::renderEpisodeInfo) ?: run {
+            episodeInfoText = ""
+            infoRow.refresh()
+        }
         if (pos != null || (focusEpisodes && focusKey != null)) {
-            episodesList.post { episodesList.findViewHolderForAdapterPosition(pos ?: 0)?.itemView?.requestFocus() }
+            wantPrimaryFocus = false
+            focusEpisode(pos ?: 0)
         }
     }
 
     // ------------------- focus -------------------
 
-    /** From the seasons: bring the header back and focus Play. */
-    private fun focusPlay(): Boolean {
-        setHeaderCollapsed(false)
-        if (btnPrimary.visibility != View.VISIBLE) return false
-        // Posted: the buttons were just shown again and need a layout pass before taking focus.
-        btnPrimary.post { btnPrimary.requestFocus() }
+    private fun currentEpisodeIndex(): Int =
+        lastEpisodeIndex.takeIf { it in 0 until episodeAdapter.itemCount }
+            ?: nextEpisode?.let { n -> episodeAdapter.episodes.indexOfFirst { it.ratingKey == n.ratingKey } }?.takeIf { it >= 0 }
+            ?: 0
+
+    /** Focus episode [index], laying it out first when it is off screen. */
+    private fun focusEpisode(index: Int): Boolean {
+        if (index !in 0 until episodeAdapter.itemCount) return false
+        val position = gridStart() + index
+        if (page.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() == true) return true
+        page.scrollToPosition(position)
+        page.post { if (view != null) page.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() }
         return true
     }
 
-    /** From the episodes: back to the selected season chip, with the grid back at the top. */
+    /** Back to the header: the first visible button (Play, normally). */
+    private fun focusPlay(): Boolean {
+        fun target(): View? {
+            val header = headerAdapter.current ?: return null
+            return listOf(R.id.btnPrimary, R.id.btnSecondary, R.id.btnTrailer, R.id.btnWatched)
+                .map { header.findViewById<View>(it) }
+                .firstOrNull { it.visibility == View.VISIBLE }
+        }
+        val now = target()
+        if (now != null && now.requestFocus()) return true
+        page.scrollToPosition(0)
+        page.post { if (view != null) target()?.requestFocus() }
+        return now != null || details != null
+    }
+
+    /** From the episodes: back to the selected season chip. */
     private fun focusSelectedSeason(): Boolean {
         val index = chipAdapter.selectedIndex.takeIf { it >= 0 } ?: return false
-        val chip = seasonChips.findViewHolderForAdapterPosition(index)?.itemView
-        if (chip == null || !chip.requestFocus()) {
-            seasonChips.scrollToPosition(index)
-            seasonChips.post { seasonChips.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
+        val chips = chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips)
+        val chip = chips?.findViewHolderForAdapterPosition(index)?.itemView
+        if (chip != null && chip.requestFocus()) return true
+        page.scrollToPosition(headerAdapter.itemCount)
+        page.post {
+            val rv = chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips) ?: return@post
+            val v = rv.findViewHolderForAdapterPosition(index)?.itemView
+            if (v == null || !v.requestFocus()) {
+                rv.scrollToPosition(index)
+                rv.post { rv.findViewHolderForAdapterPosition(index)?.itemView?.requestFocus() }
+            }
         }
-        episodesList.scrollToPosition(0)
         return true
     }
 
-    private fun setHeaderCollapsed(collapsed: Boolean) {
-        if (collapsed == headerCollapsed) return
-        headerCollapsed = collapsed
-        // ✅ From resources, not hardcoded sp: the expanded size differs per device class, and a flat
-        // 34f would have made a phone's "collapsed" title bigger than its expanded one.
-        title.setTextSize(
-            TypedValue.COMPLEX_UNIT_PX,
-            resources.getDimension(if (collapsed) R.dimen.text_display_collapsed else R.dimen.text_display)
-        )
-        val visibility = if (collapsed) View.GONE else View.VISIBLE
-        meta.visibility = visibility
-        summary.visibility = visibility
-        actions.visibility = visibility
-        note.visibility = if (!collapsed && browseHost.isRoomClient) View.VISIBLE else View.GONE
-    }
+    // ------------------- header -------------------
 
-    private fun isInside(child: View?, parent: View): Boolean {
-        var v: View? = child
-        while (v != null) {
-            if (v === parent) return true
-            v = v.parent as? View
+    private fun setupHeader(v: View) {
+        for (id in listOf(R.id.btnPrimary, R.id.btnSecondary, R.id.btnTrailer, R.id.btnWatched)) {
+            val b = v.findViewById<View>(id)
+            b.clickOnDpadCenter()
+            b.applyFocusScale(1.04f)
         }
-        return false
+        v.findViewById<View>(R.id.btnTrailer).setOnClickListener { trailer()?.let { play(it.item.ratingKey, 0L) } }
+        v.findViewById<View>(R.id.btnWatched).setOnClickListener { toggleWatched() }
     }
 
-    // ------------------- rendering -------------------
+    /** Renders the header from the fragment's state; called on bind and to update it in place. */
+    private fun bindHeader(v: View) {
+        val d = details
+        val title = v.findViewById<TextView>(R.id.detailsTitle)
+        val meta = v.findViewById<TextView>(R.id.detailsMeta)
+        val ratings = v.findViewById<TextView>(R.id.detailsRatings)
+        val tagline = v.findViewById<TextView>(R.id.detailsTagline)
+        val summary = v.findViewById<TextView>(R.id.detailsSummary)
+        val credits = v.findViewById<TextView>(R.id.detailsCredits)
+        val status = v.findViewById<TextView>(R.id.detailsStatus)
+        val actions = v.findViewById<View>(R.id.detailsActionsScroll)
 
-    private fun renderHeader(m: PlexPlaybackMeta) {
-        title.text = m.title
-        summary.text = m.summary ?: ""
-        meta.text = listOfNotNull(
-            m.year?.toString(),
-            m.durationMs?.takeIf { !isShow }?.let { formatRuntime(it) },
-            m.contentRating,
-            m.rating?.let { "★ %.1f".format(it) },
-            m.videoResolution?.let { if (it.all(Char::isDigit)) "${it}p" else it.uppercase() }
-        ).joinToString("  ·  ")
+        status.text = statusText.orEmpty()
+        status.visibility = if (statusText.isNullOrEmpty()) View.GONE else View.VISIBLE
+        v.findViewById<View>(R.id.detailsNote).visibility = if (browseHost.isRoomClient && d != null) View.VISIBLE else View.GONE
+        if (d == null) {
+            actions.visibility = View.INVISIBLE
+            return
+        }
+        actions.visibility = View.VISIBLE
 
-        backdrop.loadPlexImage(browseHost.server, m.art ?: m.thumb, 1280, 720)
+        title.text = d.title
+        meta.text = DetailsFormat.join(
+            d.year?.toString(),
+            if (d.isShow) DetailsFormat.seasonCount(d.childCount) else d.durationMs?.let(::formatRuntime),
+            d.contentRating,
+            DetailsFormat.resolutionBadge(d.videoResolution, d.hdrFormat),
+            DetailsFormat.audioBadge(d.audioCodec, d.audioChannels),
+            if (d.isShow) d.studio else null
+        )
+        setText(ratings, (DetailsFormat.ratingLabels(d.ratings) + listOfNotNull(DetailsFormat.userRatingLabel(d.userRating)))
+            .joinToString("   "))
+        setText(tagline, d.tagline)
+        summary.text = d.summary.orEmpty()
+        summary.visibility = if (d.summary.isNullOrBlank()) View.GONE else View.VISIBLE
+        setText(credits, listOfNotNull(
+            DetailsFormat.namesLine("Genres", d.genres),
+            DetailsFormat.peopleLine(if (d.directors.size > 1) "Directors" else "Director", d.directors, 2),
+            DetailsFormat.peopleLine("Starring", d.roles)
+        ).joinToString("\n"))
 
-        val client = browseHost.isRoomClient
-        note.visibility = if (client && !headerCollapsed) View.VISIBLE else View.GONE
-        note.text = "You're in a room: the host picks what plays"
+        // A partly watched movie: a thin bar and the time left.
+        val left = if (d.isShow) null else DetailsFormat.timeLeft(d.viewOffsetMs, d.durationMs)
+        v.findViewById<View>(R.id.detailsProgress).visibility = if (left != null) View.VISIBLE else View.GONE
+        if (left != null) {
+            v.findViewById<TextView>(R.id.detailsTimeLeft).text = left
+            v.findViewById<ProgressBar>(R.id.detailsProgressBar).progress =
+                ((DetailsFormat.progress(d.viewOffsetMs, d.durationMs) ?: 0f) * 1000).toInt()
+        }
+
+        bindActions(v, d)
+        if (wantPrimaryFocus && pendingFocusEpisode == null) {
+            val primary = v.findViewById<View>(R.id.btnPrimary)
+            if (primary.visibility == View.VISIBLE) {
+                wantPrimaryFocus = false
+                primary.post { if (view != null) primary.requestFocus() }
+            }
+        }
     }
 
-    /** The focused (or next) episode under the grid: code, title, runtime, then its summary. */
+    private fun setText(view: TextView, text: String?) {
+        view.text = text.orEmpty()
+        view.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    private fun bindActions(v: View, d: PlexDetails) {
+        val primary = v.findViewById<TextView>(R.id.btnPrimary)
+        val secondary = v.findViewById<TextView>(R.id.btnSecondary)
+        if (d.isShow) {
+            val next = nextEpisode
+            if (next == null) {
+                // Still loading the episodes (or none): keep the button's place without offering it.
+                primary.visibility = if (seasons.isEmpty() && statusText == null) View.INVISIBLE else View.GONE
+                secondary.visibility = View.GONE
+            } else {
+                val code = listOfNotNull(next.seasonIndex?.let { "S$it" }, next.episodeIndex?.let { "E$it" }).joinToString(" ")
+                val resume = resumePoint(next.viewOffsetMs, next.durationMs)
+                primary.visibility = View.VISIBLE
+                primary.text = if (resume != null) "Resume $code" else "Play $code"
+                primary.setOnClickListener { play(next.ratingKey, resume ?: 0L) }
+                secondary.visibility = if (resume != null) View.VISIBLE else View.GONE
+                secondary.text = "From start"
+                secondary.setOnClickListener { play(next.ratingKey, 0L) }
+            }
+        } else {
+            val resume = resumePoint(d.viewOffsetMs, d.durationMs)
+            primary.visibility = View.VISIBLE
+            if (resume != null) {
+                primary.text = "Resume from ${formatClock(resume)}"
+                primary.setOnClickListener { play(d.ratingKey, resume) }
+                secondary.visibility = View.VISIBLE
+                secondary.text = "Play from start"
+                secondary.setOnClickListener { play(d.ratingKey, 0L) }
+            } else {
+                primary.text = "Play"
+                primary.setOnClickListener { play(d.ratingKey, 0L) }
+                secondary.visibility = View.GONE
+            }
+        }
+
+        v.findViewById<View>(R.id.btnTrailer).visibility = if (trailer() != null) View.VISIBLE else View.GONE
+
+        val watched = v.findViewById<TextView>(R.id.btnWatched)
+        watched.visibility = if (browseHost.isRoomClient) View.GONE else View.VISIBLE
+        watched.text = if (d.isWatched) "Mark unwatched" else "Mark watched"
+        watched.setCompoundDrawablesRelativeWithIntrinsicBounds(if (d.isWatched) R.drawable.ic_check else 0, 0, 0, 0)
+    }
+
+    private fun trailer(): PlexExtra? = extras.firstOrNull { it.isTrailer }
+
+    // ------------------- actions -------------------
+
+    private fun toggleWatched() {
+        val d = details ?: return
+        if (watchedBusy || browseHost.isRoomClient) return
+        val target = !d.isWatched
+        val verb = if (target) "watched" else "unwatched"
+        if (d.isShow) {
+            val n = d.leafCount?.let { " all $it episodes" } ?: " every episode"
+            browseHost.showOptions("Mark$n of ${d.title} $verb?", listOf(PanelOption("Mark $verb"), PanelOption("Cancel"))) {
+                if (it == 0) setWatched(d, target)
+            }
+        } else {
+            setWatched(d, target)
+        }
+    }
+
+    private fun setWatched(d: PlexDetails, watched: Boolean) {
+        val server = browseHost.server ?: return
+        val api = browseHost.api
+        watchedBusy = true
+        viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { api.setWatched(server.baseUrl, server.accessToken, d.ratingKey, watched) }
+                browseHost.showMessage(if (watched) "Marked watched" else "Marked unwatched")
+                // Re-read the header; a show's episodes change too.
+                episodesBySeason.clear()
+                pendingFocusEpisode = null
+                load(initial = false)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Marking ${d.ratingKey} watched=$watched failed", t)
+                browseHost.showMessage("Couldn't mark it ${if (watched) "watched" else "unwatched"}")
+            } finally {
+                watchedBusy = false
+            }
+        }
+    }
+
+    private fun onPersonClicked(p: PlexPerson) {
+        // Only cast ids work with ?actor=; crew members are searched by name.
+        val isCast = details?.roles?.any { it === p } == true
+        browseHost.openPersonSearch(p.name, if (isCast) p.id else null)
+    }
+
+    private fun onRowItemClicked(row: HubRow, item: PlexItem) {
+        if (row.id == EXTRAS_ROW) play(item.ratingKey, 0L) else browseHost.openDetails(item)
+    }
+
+    // ------------------- episodes -------------------
+
+    private fun setupChips(v: View) {
+        val rv = v.findViewById<SelectedFocusRecyclerView>(R.id.seasonChips)
+        rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        rv.itemAnimator = null
+        // Entering the chips from Play or the episodes lands on the season being shown.
+        rv.selectedPosition = { chipAdapter.selectedIndex }
+    }
+
+    private fun bindChips(v: View) {
+        val rv = v.findViewById<RecyclerView>(R.id.seasonChips)
+        if (rv.adapter !== chipAdapter) {
+            rv.adapter = chipAdapter
+            if (chipAdapter.selectedIndex >= 0) rv.scrollToPosition(chipAdapter.selectedIndex)
+        }
+    }
+
+    /** The focused (or next) episode under the grid on touch: code, title, runtime, then its summary. */
     private fun renderEpisodeInfo(e: PlexEpisode) {
+        if (!infoRow.shown) return
         val code = listOfNotNull(e.seasonIndex?.let { "S$it" }, e.episodeIndex?.let { "E$it" }).joinToString(" ")
         val head = listOfNotNull(code.ifBlank { null }, e.title, e.durationMs?.let { formatRuntime(it) })
             .joinToString("  ·  ")
-        episodeInfo.text = if (e.summary.isNullOrBlank()) head else "$head\n${e.summary}"
-    }
-
-    private fun renderMovieActions(m: PlexPlaybackMeta) {
-        val resume = resumePoint(m.viewOffsetMs ?: 0L, m.durationMs)
-        btnPrimary.visibility = View.VISIBLE
-        if (resume != null) {
-            btnPrimary.text = "Resume from ${formatClock(resume)}"
-            btnPrimary.setOnClickListener { play(m.ratingKey, resume) }
-            btnSecondary.visibility = View.VISIBLE
-            btnSecondary.text = "Play from start"
-            btnSecondary.setOnClickListener { play(m.ratingKey, 0L) }
-        } else {
-            btnPrimary.text = "Play"
-            btnPrimary.setOnClickListener { play(m.ratingKey, 0L) }
-            btnSecondary.visibility = View.GONE
-        }
+        episodeInfoText = if (e.summary.isNullOrBlank()) head else "$head\n${e.summary}"
+        infoRow.refresh()
     }
 
     private fun nextToWatch(eps: List<PlexEpisode>): PlexEpisode? =
         eps.firstOrNull { it.progress != null } ?: eps.firstOrNull { !it.isWatched } ?: eps.firstOrNull()
-
-    /** For a show: play the next episode to watch in the season on screen. */
-    private fun renderShowActions(eps: List<PlexEpisode>) {
-        val next = nextToWatch(eps)
-        if (next == null) {
-            btnPrimary.visibility = View.INVISIBLE
-            btnSecondary.visibility = View.GONE
-            return
-        }
-        val code = listOfNotNull(next.seasonIndex?.let { "S$it" }, next.episodeIndex?.let { "E$it" }).joinToString(" ")
-        val resume = resumePoint(next.viewOffsetMs, next.durationMs)
-
-        btnPrimary.visibility = View.VISIBLE
-        btnPrimary.text = if (resume != null) "Resume $code" else "Play $code"
-        btnPrimary.setOnClickListener { play(next.ratingKey, resume ?: 0L) }
-
-        btnSecondary.visibility = if (resume != null) View.VISIBLE else View.GONE
-        btnSecondary.text = "From start"
-        btnSecondary.setOnClickListener { play(next.ratingKey, 0L) }
-    }
 
     private fun onEpisodeClicked(e: PlexEpisode) {
         val resume = resumePoint(e.viewOffsetMs, e.durationMs)

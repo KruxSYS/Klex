@@ -1,5 +1,6 @@
 package com.example.plexsync.ui.search
 
+import android.util.Log
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -31,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,6 +107,13 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
             true
         }
 
+        // From a cast card: that person's titles, without the keyboard.
+        val person = arguments?.getString(ARG_PERSON)
+        if (person != null) {
+            if (savedInstanceState == null || adapter.itemCount == 0) showPerson(person, arguments?.getString(ARG_ACTOR))
+            return
+        }
+
         // Open ready to type.
         input.post {
             // ✅ context, not requireContext(): this can run after the screen was left (it threw).
@@ -165,6 +174,40 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
         }
     }
 
+    /**
+     * [name]'s titles in the movie and TV libraries (`?actor=` with the Role's id), newest first; a
+     * plain search for the name when there's no id or nothing comes back.
+     */
+    private fun showPerson(name: String, actorId: String?) {
+        lastQuery = name
+        input.setText(name)
+        input.setSelection(name.length)
+        val server = browseHost.server ?: return
+        val sections = browseHost.sections.filter { it.type == "movie" || it.type == "show" }
+        searchJob?.cancel()
+        searchJob = viewLifecycleOwner.lifecycleScope.launch {
+            status.text = "Searching…"
+            val found = if (actorId == null) emptyList() else withContext(Dispatchers.IO) {
+                sections.map { s ->
+                    async {
+                        runCatching { browseHost.api.fetchActorItems(server.baseUrl, server.accessToken, s.key, actorId) }
+                            .onFailure { Log.w("PlexDetails", "Titles with $name in section ${s.key} failed", it) }
+                            .getOrNull().orEmpty()
+                    }
+                }.awaitAll().flatten().distinctBy { it.ratingKey }.sortedByDescending { it.year ?: 0 }
+            }
+            if (found.isEmpty()) {
+                lastQuery = ""
+                scheduleSearch(name, 0)
+            } else {
+                adapter.submitList(found)
+                status.text = "Titles with $name"
+            }
+            results.removeCallbacks(focusFirstResult)
+            results.postDelayed(focusFirstResult, 250)
+        }
+    }
+
     private fun showSeerr(items: List<PlexItem>) {
         seerrHeader.shown = items.isNotEmpty()
         seerrAdapter.submitList(items)
@@ -206,7 +249,14 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
         context?.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(input.windowToken, 0)
     }
 
-    private companion object {
-        const val SEARCH_DEBOUNCE_MS = 300L
+    companion object {
+        private const val SEARCH_DEBOUNCE_MS = 300L
+        private const val ARG_PERSON = "person"
+        private const val ARG_ACTOR = "actorId"
+
+        /** Search opened from a cast card (pushed over Details, so BACK returns to it). */
+        fun forPerson(name: String, actorId: String?) = SearchFragment().apply {
+            arguments = androidx.core.os.bundleOf(ARG_PERSON to name, ARG_ACTOR to actorId)
+        }
     }
 }

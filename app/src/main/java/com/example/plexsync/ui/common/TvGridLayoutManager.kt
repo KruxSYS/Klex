@@ -15,10 +15,12 @@ import androidx.recyclerview.widget.RecyclerView
  * [gridStart] is the adapter position of the first grid cell; anything before it (a header, hub
  * rows) is full width and uses the normal focus search.
  */
-class TvGridLayoutManager(
+open class TvGridLayoutManager(
     context: Context,
     spanCount: Int,
-    private val gridStart: () -> Int = { 0 }
+    private val gridStart: () -> Int = { 0 },
+    /** Adapter position just past the last grid cell; full-width items after it use the normal search. */
+    private val gridEnd: (() -> Int)? = null
 ) : GridLayoutManager(context, spanCount) {
 
     /**
@@ -71,10 +73,15 @@ class TvGridLayoutManager(
         val gridPos = getPosition(item) - first
         if (gridPos < 0) return null
 
-        val gridCount = itemCount - first
+        val end = gridEnd?.invoke() ?: itemCount
+        if (first + gridPos >= end) return null
+        val gridCount = end - first
         val row = gridPos / spanCount
         return if (direction == View.FOCUS_DOWN) {
-            if (row >= (gridCount - 1) / spanCount) return focused // last row: stay put
+            if (row >= (gridCount - 1) / spanCount) {
+                // Last row: down into what follows the grid, else stay put.
+                return if (end < itemCount) null else focused
+            }
             findViewByPosition(first + minOf(gridPos + spanCount, gridCount - 1))
         } else {
             if (row == 0) return null // up out of the grid: normal search

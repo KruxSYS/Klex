@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The title kept at the top once the header has scrolled away (faded in by DetailsFragment). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/compactTitle"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/details_compact_bar_height"
+    android:alpha="0"
+    android:background="@drawable/scrim_top"
+    android:ellipsize="end"
+    android:focusable="false"
+    android:gravity="top"
+    android:importantForAccessibility="no"
+    android:maxLines="1"
+    android:paddingStart="@dimen/content_padding_start"
+    android:paddingTop="@dimen/screen_padding_v"
+    android:paddingEnd="@dimen/screen_padding_h"
+    android:textAppearance="@style/TextAppearance.Plex.Display"
+    android:textSize="@dimen/text_display_collapsed" />

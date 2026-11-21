@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portrait (phones/tablets only: a TV is always landscape). -->
+<resources>
+    <!-- The header starts low enough to leave the backdrop banner above the title -->
+    <dimen name="details_header_top">150dp</dimen>
+</resources>
