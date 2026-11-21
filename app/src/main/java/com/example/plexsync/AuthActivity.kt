@@ -152,14 +152,21 @@ class AuthActivity : AppCompatActivity() {
 
         thread {
             try {
-                val pin = createPin()
+                // ✅ Two PINs: the strong one (a ~25-character code) is what app.plex.tv/auth takes in
+                // the QR / browser link, but plex.tv/link only accepts the short 4-character code of a
+                // non-strong PIN, so that one is shown as text. Both are polled; either signs in.
+                val pin = createPin(strong = true)
+                val linkPin = try { createPin(strong = false) } catch (e: Exception) {
+                    android.util.Log.w("PLEX_AUTH", "No plex.tv/link code", e)
+                    null
+                }
                 val url = buildPlexAuthUrl(pin.code)
                 authUrl = url
                 val useBrowser = DeviceProfile.isTouch(this)
                 val bmp = if (useBrowser) null else makeQrBitmap(url, 800)
 
                 runOnUiThread {
-                    fallback.text = "Or go to plex.tv/link and enter  ${pin.code}"
+                    fallback.text = linkPin?.let { "Or go to plex.tv/link and enter  ${it.code}" }.orEmpty()
                     if (useBrowser) {
                         status.text = "Sign in to Plex to continue"
                         signInButton.text = "Sign in with Plex"
@@ -173,7 +180,7 @@ class AuthActivity : AppCompatActivity() {
                     }
                 }
 
-                pollForToken(pin.id, pin.code)
+                pollForToken(listOfNotNull(pin, linkPin))
             } catch (e: Exception) {
                 android.util.Log.e("PLEX_AUTH", "Auth failed", e)
                 runOnUiThread { showRetry("Sign-in failed: ${e.message ?: e}") }
@@ -213,8 +220,8 @@ class AuthActivity : AppCompatActivity() {
                 "&$ctxKey=" + URLEncoder.encode(productName, "UTF-8")
     }
 
-    private fun createPin(): Pin {
-        val url = URL("https://plex.tv/api/v2/pins?strong=true")
+    private fun createPin(strong: Boolean): Pin {
+        val url = URL("https://plex.tv/api/v2/pins?strong=$strong")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             // No request body needed for this endpoint
@@ -299,7 +306,8 @@ class AuthActivity : AppCompatActivity() {
     }
 
     @SuppressLint("SetTextI18n")
-    private fun pollForToken(pinId: Long, pinCode: String) {
+    private fun pollForToken(pins: List<Pin>) {
+        val pinId = pins.first().id
         runOnUiThread { status.text = "Waiting for authorization…" }
 
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
@@ -310,7 +318,7 @@ class AuthActivity : AppCompatActivity() {
         pollingPinId = pinId
         while (System.currentTimeMillis() < deadline) {
             if (destroyed || pollingPinId != pinId) return
-            val token = checkPin(pinId, pinCode)
+            val token = pins.firstNotNullOfOrNull { p -> checkPin(p.id, p.code)?.takeIf { it.isNotBlank() && it != "null" } }
             if (destroyed || pollingPinId != pinId) return
             if (!token.isNullOrBlank() && token != "null") {
                 // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
