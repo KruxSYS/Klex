@@ -54,12 +54,12 @@
             android:focusable="false"
             android:focusableInTouchMode="false"
             app:bar_height="4dp"
-            app:buffered_color="#66FFFFFF"
+            app:buffered_color="@color/timebar_buffered"
             app:played_color="@color/accent"
             app:scrubber_color="@color/accent"
             app:scrubber_enabled_size="14dp"
             app:touch_target_height="36dp"
-            app:unplayed_color="#33FFFFFF" />
+            app:unplayed_color="@color/timebar_unplayed" />
 
         <TextView
             android:id="@+id/skipBarTimeLeft"

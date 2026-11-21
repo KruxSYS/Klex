@@ -96,4 +96,8 @@
     <dimen name="episode_thumb_width">160dp</dimen>
     <dimen name="episode_thumb_height">90dp</dimen>
     <dimen name="details_text_width">560dp</dimen>
+    <!-- "Who's watching?" profile tiles -->
+    <dimen name="profile_size">96dp</dimen>
+    <dimen name="profile_gap">8dp</dimen>
+    <dimen name="profile_initial">40sp</dimen>
 </resources>

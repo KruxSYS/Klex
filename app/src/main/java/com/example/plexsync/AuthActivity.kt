@@ -18,8 +18,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.example.plexsync.ui.PanelOption
-import com.example.plexsync.ui.common.OptionsAdapter
+import com.example.plexsync.ui.common.ProfileAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -263,11 +262,8 @@ class AuthActivity : AppCompatActivity() {
             signInButton.visibility = View.GONE
             fallback.text = ""
             val list = findViewById<RecyclerView>(R.id.userList)
-            val options = users.map { u ->
-                PanelOption(u.title, u.badge, checked = HomeUserSwitch.isCurrent(prefs, u))
-            }
-            list.layoutManager = LinearLayoutManager(this@AuthActivity)
-            list.adapter = OptionsAdapter(options) { i ->
+            list.layoutManager = LinearLayoutManager(this@AuthActivity, LinearLayoutManager.HORIZONTAL, false)
+            list.adapter = ProfileAdapter(users) { i ->
                 val user = users[i]
                 if (user.protected) HomeUserSwitch.askPin(this@AuthActivity, user) { pin -> switchThenGo(prefs, user, pin) }
                 else switchThenGo(prefs, user, null)

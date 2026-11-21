@@ -78,4 +78,8 @@
     <!-- Episode rows (one column on TV): the still on the left -->
     <dimen name="episode_thumb_width">192dp</dimen>
     <dimen name="episode_thumb_height">108dp</dimen>
+    <!-- "Who's watching?" profile tiles -->
+    <dimen name="profile_size">136dp</dimen>
+    <dimen name="profile_gap">14dp</dimen>
+    <dimen name="profile_initial">56sp</dimen>
 </resources>

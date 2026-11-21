@@ -10,7 +10,7 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF000000"
+    android:background="@color/bg"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="24dp">
@@ -21,7 +21,7 @@
         android:layout_height="wrap_content"
         android:gravity="center"
         android:text="Signing in to Plex…"
-        android:textAppearance="@style/TextAppearance.Plex.Title" />
+        android:textAppearance="@style/TextAppearance.Plex.Display" />
 
     <ImageView
         android:id="@+id/qr"
@@ -43,9 +43,12 @@
     <!-- "Who's watching?": the Plex Home users, at every start when there's more than one -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/userList"
-        android:layout_width="420dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="36dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:padding="12dp"
         android:descendantFocusability="afterDescendants"
         android:visibility="gone" />
 

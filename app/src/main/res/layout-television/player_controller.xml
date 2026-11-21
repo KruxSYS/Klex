@@ -122,17 +122,17 @@
                 android:focusableInTouchMode="true"
                 android:nextFocusDown="@id/exo_play_pause"
                 android:nextFocusUp="@id/exo_progress"
-                app:ad_marker_color="#FF4FD1C5"
+                app:ad_marker_color="@color/room_peer"
                 app:ad_marker_width="6dp"
                 app:bar_height="4dp"
-                app:buffered_color="#66FFFFFF"
-                app:played_ad_marker_color="#FFFFFFFF"
+                app:buffered_color="@color/timebar_buffered"
+                app:played_ad_marker_color="@color/text_primary"
                 app:played_color="@color/accent"
                 app:scrubber_color="@color/accent"
                 app:scrubber_dragged_size="20dp"
                 app:scrubber_enabled_size="14dp"
                 app:touch_target_height="36dp"
-                app:unplayed_color="#33FFFFFF" />
+                app:unplayed_color="@color/timebar_unplayed" />
 
             <TextView
                 android:id="@+id/player_time_left"

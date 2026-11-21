@@ -32,4 +32,23 @@
     <color name="bg_scrim_strong">#F2141414</color>
     <color name="bg_scrim_mid">#B3141414</color>
     <color name="bg_scrim_none">#00141414</color>
+
+    <!-- Profile avatar colours, picked per user -->
+    <color name="profile_1">#FFE50914</color>
+    <color name="profile_2">#FF2E86DE</color>
+    <color name="profile_3">#FFF5B700</color>
+    <color name="profile_4">#FF16A085</color>
+    <color name="profile_5">#FF8E44AD</color>
+    <color name="profile_6">#FFE67E22</color>
+
+    <!-- Player -->
+    <color name="timebar_buffered">#66FFFFFF</color>
+    <color name="timebar_unplayed">#33FFFFFF</color>
+    <color name="fill_subtle">#33FFFFFF</color>
+    <color name="fill_faint">#26FFFFFF</color>
+    <color name="room_peer">#FF4FD1C5</color>
+    <color name="overlay_surface">#E61A1A1A</color>
+    <color name="prompt_surface">#F22A2A2A</color>
+    <color name="seek_thumb_stroke">#E6FFFFFF</color>
+    <color name="panel_surface">#F21A1A1A</color>
 </resources>

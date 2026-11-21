@@ -3,7 +3,7 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="#F21E2128" />
+            <solid android:color="@color/prompt_surface" />
             <stroke android:width="3dp" android:color="@color/focus_ring" />
             <corners android:radius="12dp" />
         </shape>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Who's watching?": one profile - a large square avatar (initial on a colour) and the name -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/profile_gap"
+    android:clickable="true"
+    android:focusable="true"
+    android:focusableInTouchMode="@bool/focus_in_touch_mode"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="8dp">
+
+    <FrameLayout
+        android:layout_width="@dimen/profile_size"
+        android:layout_height="@dimen/profile_size"
+        android:duplicateParentState="true"
+        android:foreground="@drawable/profile_focus">
+
+        <TextView
+            android:id="@+id/profileAvatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/profile_avatar"
+            android:fontFamily="sans-serif-black"
+            android:gravity="center"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/profile_initial" />
+
+        <ImageView
+            android:id="@+id/profileLock"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="8dp"
+            android:contentDescription="Needs a PIN"
+            android:src="@drawable/ic_lock"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/profileName"
+        android:layout_width="@dimen/profile_size"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:duplicateParentState="true"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textColor="@color/profile_name"
+        android:textSize="18sp" />
+
+    <TextView
+        android:id="@+id/profileBadge"
+        android:layout_width="@dimen/profile_size"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Plex.Caption" />
+</LinearLayout>
