@@ -21,7 +21,6 @@
     <color name="accent">#FFE50914</color>
     <color name="accent_dim">#33E50914</color>
     <color name="accent_dark">#FFB20710</color>
-    <color name="match_green">#FF46D369</color>
 
     <color name="focus_ring">#FFFFFFFF</color>
     <color name="scrim">#CC000000</color>
