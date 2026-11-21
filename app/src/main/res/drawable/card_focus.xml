@@ -15,7 +15,7 @@
     <!-- Tapped: a wash over the art, since a phone has no focus ring to brighten. -->
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="#40FFFFFF" />
+            <solid android:color="@color/fill_pressed" />
             <corners android:radius="@dimen/card_ring_radius" />
         </shape>
     </item>

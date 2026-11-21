@@ -57,4 +57,11 @@
     <dimen name="text_overline">12sp</dimen>
     <dimen name="text_button">16sp</dimen>
     <dimen name="text_chip">14sp</dimen>
+
+    <!-- Netflix-style chrome -->
+    <dimen name="text_hero">44sp</dimen>
+    <!-- Home billboard: the part of the screen above the rows -->
+    <dimen name="hero_height">300dp</dimen>
+    <!-- Collapsed nav rail (icons only); expands to rail_expanded on focus -->
+    <dimen name="rail_collapsed">72dp</dimen>
 </resources>

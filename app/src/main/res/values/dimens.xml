@@ -73,4 +73,11 @@
     <dimen name="seek_thumb_width">240dp</dimen>
     <dimen name="seek_thumb_height">135dp</dimen>
     <dimen name="seek_thumb_gap">12dp</dimen>
+
+    <!-- Netflix-style chrome -->
+    <dimen name="text_hero">30sp</dimen>
+    <!-- Home billboard: the part of the screen above the rows -->
+    <dimen name="hero_height">240dp</dimen>
+    <!-- Collapsed nav rail (icons only); expands to rail_expanded on focus -->
+    <dimen name="rail_collapsed">56dp</dimen>
 </resources>

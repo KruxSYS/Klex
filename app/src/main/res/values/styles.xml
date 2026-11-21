@@ -5,13 +5,40 @@
     <style name="TextAppearance.Plex.Display" parent="">
         <item name="android:textSize">@dimen/text_display</item>
         <item name="android:textColor">@color/text_primary</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Billboard title on Home: the biggest, heaviest text in the app -->
+    <style name="TextAppearance.Plex.Hero" parent="">
+        <item name="android:textSize">@dimen/text_hero</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:shadowColor">#99000000</item>
+        <item name="android:shadowRadius">6</item>
+        <item name="android:shadowDy">2</item>
+    </style>
+
+    <!-- Row headings ("Continue Watching") -->
+    <style name="TextAppearance.Plex.RowTitle" parent="">
+        <item name="android:textSize">@dimen/text_title</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Meta line under a title: "2021 · 16+ · 2h 4m" -->
+    <style name="TextAppearance.Plex.Meta" parent="">
+        <item name="android:textSize">@dimen/text_subtitle</item>
+        <item name="android:textColor">@color/text_secondary</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
 
     <style name="TextAppearance.Plex.Title" parent="">
         <item name="android:textSize">@dimen/text_title</item>
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="TextAppearance.Plex.Subtitle" parent="">
@@ -49,7 +76,8 @@
         <item name="android:paddingEnd">24dp</item>
         <item name="android:gravity">center</item>
         <item name="android:textSize">@dimen/text_button</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/btn_text</item>
         <item name="android:background">@drawable/btn_secondary</item>
         <item name="android:focusable">true</item>
@@ -60,6 +88,7 @@
 
     <style name="Widget.Plex.Button.Primary">
         <item name="android:background">@drawable/btn_primary</item>
+        <item name="android:textColor">@color/btn_primary_text</item>
     </style>
 
     <style name="Widget.Plex.Chip" parent="">
