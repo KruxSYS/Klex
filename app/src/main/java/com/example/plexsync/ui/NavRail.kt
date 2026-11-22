@@ -3,6 +3,7 @@ package com.example.plexsync.ui
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Rect
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -87,7 +88,16 @@ class NavRail(
     }
 
     init {
-        list.layoutManager = LinearLayoutManager(rail.context)
+        list.layoutManager = object : LinearLayoutManager(rail.context) {
+            // ✅ One row of look-ahead: a focused row used to scroll flush to the edge, hiding that more
+            // rows (Watch together, Activity, Settings) follow. RecyclerView clamps the scroll at the ends.
+            override fun requestChildRectangleOnScreen(
+                parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean
+            ): Boolean {
+                val withNeighbours = Rect(rect).apply { top -= child.height; bottom += child.height }
+                return super.requestChildRectangleOnScreen(parent, child, withNeighbours, immediate, focusedChildVisible)
+            }
+        }
         list.adapter = adapter
         list.itemAnimator = null
         // Visual only: rows the list has scrolled partly out of view fade by how much is hidden.
