@@ -110,7 +110,7 @@
     <dimen name="details_page_bottom">48dp</dimen>
     <!-- Focused rows line up just under the compact title -->
     <dimen name="details_keyline">48dp</dimen>
-    <dimen name="details_compact_bar_height">72dp</dimen>
+    <dimen name="details_compact_bar_height">58dp</dimen>
     <dimen name="details_progress_width">120dp</dimen>
     <dimen name="person_photo_size">72dp</dimen>
     <dimen name="person_card_width">96dp</dimen>

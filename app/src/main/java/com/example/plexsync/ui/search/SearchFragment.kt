@@ -201,7 +201,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
                 scheduleSearch(name, 0)
             } else {
                 adapter.submitList(found)
-                status.text = "Titles with $name"
+                status.text = "" // the field shows whose titles these are
             }
             results.removeCallbacks(focusFirstResult)
             results.postDelayed(focusFirstResult, 250)
