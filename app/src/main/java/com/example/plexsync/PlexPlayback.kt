@@ -65,7 +65,16 @@ object PlexPlayback {
     }
 
     /** What Plex decided to do with a transcode request: HTTP status (-1 = failed), and "copy"/"transcode" per track type. */
-    data class TranscodeDecision(val httpCode: Int, val videoDecision: String? = null, val audioDecision: String? = null)
+    data class TranscodeDecision(
+        val httpCode: Int,
+        val videoDecision: String? = null,
+        val audioDecision: String? = null,
+        /** `generalDecisionCode` / `transcodeDecisionCode`: 1xxx = fine, 2xxx and up = Plex can't (DecisionCheck). */
+        val generalCode: Int? = null,
+        val transcodeCode: Int? = null,
+        /** Plex's explanation: `transcodeDecisionText`, else `generalDecisionText`. */
+        val reasonText: String? = null
+    )
 
     /**
      * Ask Plex for the transcode decision for [startUrl]'s session. ✅ Required before start.m3u8:
@@ -100,7 +109,10 @@ object PlexPlayback {
                 val decision = TranscodeDecision(
                     code,
                     attr("videoDecision") ?: streamDecision(1),
-                    attr("audioDecision") ?: streamDecision(2)
+                    attr("audioDecision") ?: streamDecision(2),
+                    generalCode = attr("generalDecisionCode")?.toIntOrNull(),
+                    transcodeCode = attr("transcodeDecisionCode")?.toIntOrNull(),
+                    reasonText = attr("transcodeDecisionText") ?: attr("generalDecisionText")
                 )
                 if (code in 200..299 && decision.videoDecision == null && decision.audioDecision == null) {
                     android.util.Log.i("PlexPlayback", "Decision without track decisions: " + body.substringAfter("<Media", body).take(600))

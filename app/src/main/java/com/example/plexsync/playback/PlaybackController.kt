@@ -256,6 +256,18 @@ class PlaybackController(
     private var transcodeDecision: PlexPlayback.TranscodeDecision? = null
     private var directPlayFailedFor: String? = null
 
+    /**
+     * The item direct playing with HDR although HDR is off in Settings, because Plex said it can't
+     * convert it (DecisionCheck.DirectPlayInstead). Reset when the item changes.
+     */
+    private var hdrOverrideFor: String? = null
+
+    /** A short note for the viewer about a change the controller made by itself. */
+    var onNotice: ((String) -> Unit)? = null
+
+    /** Plex can't make a stream for this item and the device can't play the file: nothing will start. */
+    var onUnplayable: ((String) -> Unit)? = null
+
     /** Called before the controller restarts the stream by itself (direct play fallback), so a room client can guard it. */
     var beforeAutomaticRestart: (() -> Unit)? = null
 
@@ -263,6 +275,7 @@ class PlaybackController(
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
         if (meta.ratingKey != currentMeta?.ratingKey) {
             directPlayFailedFor = null
+            hdrOverrideFor = null
             // Audio sync is remembered per title.
             audioDelayMs = prefs.audioDelayMs(meta.ratingKey)
             videoOffsetUs = audioDelayMs * 1000L
@@ -297,7 +310,7 @@ class PlaybackController(
             directPlayFailedFor == meta.ratingKey -> "it failed on this device"
             else -> DirectPlay.blocker(
                 appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn(),
-                hdr = prefs.hdrEnabled
+                hdr = hdrAllowed(meta)
             )
         }
         isDirectPlay = canTryDirect && directPlayBlocker == null
@@ -324,12 +337,31 @@ class PlaybackController(
         )
     }
 
+    /** HDR may reach the screen: on in Settings, or this item needs it because Plex can't convert it. */
+    private fun hdrAllowed(meta: PlexPlaybackMeta): Boolean = prefs.hdrEnabled || hdrOverrideFor == meta.ratingKey
+
+    /**
+     * Whether only HDR off kept [meta] from direct playing: the device decodes it with HDR allowed,
+     * at a quality that allows direct play, and it hasn't already failed here.
+     */
+    private fun directPlayableWithHdr(meta: PlexPlaybackMeta): Boolean {
+        if (prefs.hdrEnabled || !meta.isHdr) return false
+        if (!Qualities.allowsDirectPlay(effectiveQuality()) || !prefs.allowDirectPlay) return false
+        if (directPlayFailedFor == meta.ratingKey) return false
+        val blocker = DirectPlay.blocker(
+            appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn(),
+            hdr = true
+        )
+        if (blocker != null) Log.i("PlexPlayback", "With HDR allowed ${meta.ratingKey} still can't direct play: $blocker")
+        return blocker == null
+    }
+
     private fun streamById(meta: PlexPlaybackMeta, id: String?): PlexStream? =
         id?.let { meta.streams.firstOrNull { s -> s.id == it } }
 
     /** How the current item reaches the screen, for the playback settings. */
     fun streamDescription(): String {
-        if (isDirectPlay) return "Direct play"
+        if (isDirectPlay) return if (hdrOverrideFor == currentMeta?.ratingKey) "Direct play · HDR (Plex can't convert it)" else "Direct play"
         val d = transcodeDecision
         return listOfNotNull(
             when (d?.videoDecision) {
@@ -436,6 +468,29 @@ class PlaybackController(
             if (decision != null) {
                 transcodeDecision = decision
                 if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
+                val meta = currentMeta
+                val outcome = DecisionCheck.outcome(
+                    decision.httpCode, decision.generalCode, decision.transcodeCode, decision.reasonText,
+                    directIfHdrAllowed = meta != null && directPlayableWithHdr(meta)
+                )
+                when (outcome) {
+                    DecisionCheck.Outcome.Transcode -> Unit
+                    DecisionCheck.Outcome.DirectPlayInstead -> {
+                        // ✅ Plex can't convert it (e.g. Dolby Vision 5 to SDR): play the original rather than nothing.
+                        Log.w("PlexPlayback", "Plex can't convert ${meta?.ratingKey} (${decision.reasonText}); direct playing with HDR")
+                        hdrOverrideFor = meta?.ratingKey
+                        onNotice?.invoke("Playing original – conversion unavailable")
+                        beforeAutomaticRestart?.invoke()
+                        // Last thing in this job: the restart replaces it with a new load.
+                        restartStream(newSession = true)
+                        return@launch
+                    }
+                    is DecisionCheck.Outcome.Fail -> {
+                        Log.w("PlexPlayback", "Not starting ${meta?.ratingKey}: ${decision.reasonText}")
+                        onUnplayable?.invoke(outcome.reason)
+                        return@launch
+                    }
+                }
             }
 
             directTracksApplied = !direct
@@ -517,7 +572,7 @@ class PlaybackController(
         if (wasDirect && meta != null && attachedSidecar() == oldSidecar &&
             DirectPlay.blocker(
                 appContext, meta, streamById(meta, audioStreamId), streamById(meta, choice.streamId), passthroughOn(),
-                hdr = prefs.hdrEnabled
+                hdr = hdrAllowed(meta)
             ) == null
         ) {
             // A load still waiting to start applies the new choice when its tracks arrive.

@@ -45,7 +45,8 @@ class PlayerOverlays(root: ViewGroup) {
         root.addView(messageTv, lp)
     }
 
-    fun showMessage(text: String, fromName: String? = null) {
+    /** [visibleMs]: how long it stays up (errors get longer to be read). */
+    fun showMessage(text: String, fromName: String? = null, visibleMs: Long = MESSAGE_VISIBLE_MS) {
         // ✅ The hide is posted on the view itself, not a lifecycle-cancelled job: onStop used to
         // cancel it and leave the message up for good.
         messageTv.removeCallbacks(hideMessage)
@@ -56,14 +57,15 @@ class PlayerOverlays(root: ViewGroup) {
         messageTv.alpha = 1f
         messageTv.visibility = View.VISIBLE
         messageTv.bringToFront()
-        messageTv.postDelayed(hideMessage, MESSAGE_VISIBLE_MS)
+        messageTv.postDelayed(hideMessage, visibleMs)
     }
 
     fun release() {
         messageTv.removeCallbacks(hideMessage)
     }
 
-    private companion object {
-        const val MESSAGE_VISIBLE_MS = 2500L
+    companion object {
+        private const val MESSAGE_VISIBLE_MS = 2500L
+        const val ERROR_VISIBLE_MS = 8000L
     }
 }

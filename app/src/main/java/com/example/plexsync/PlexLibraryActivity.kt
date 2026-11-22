@@ -268,6 +268,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 clientSync.prepareForSyncedItem()
             }
         }
+        playback.onNotice = { showMessage(it) }
+        playback.onUnplayable = { showPlaybackError(it) }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         socket = SyncSocket(SyncProtocol.URL, lifecycleScope, this)
         hostSync = HostSyncController(
@@ -636,6 +638,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (isPlayerVisible) playback.reportTimelineNow()
+                if (playbackState == Player.STATE_READY) releaseErrorHold()
                 // Clients follow the host to the next item; they never advance on their own.
                 if (playbackState == Player.STATE_ENDED && session.mode != SyncMode.CLIENT &&
                     prefs.autoPlayNext && !markers.isUpNextDismissed
@@ -652,14 +655,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     showMessage("Can't direct play this here, transcoding instead")
                     return
                 }
-                showMessage("Playback failed (${error.errorCodeName}). Try another track, or Stop.")
-                // Never leave the remote with nothing to control: bring the controls up on Stop.
-                if (isPanelVisible) return
-                playerView.showController()
-                playerView.post {
-                    val stop = playerView.findViewById<View?>(R.id.player_stop)
-                    if (stop == null || !stop.requestFocus()) focusPlayerControlsNow()
-                }
+                showPlaybackError("Playback failed (${error.errorCodeName}). Try another track, or Stop.")
             }
 
             override fun onPositionDiscontinuity(
@@ -1362,10 +1358,36 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         )
     }
 
+    /** Nothing is playing because of an error: the controls stay up until something plays or the player closes. */
+    private var errorHold = false
+
+    /**
+     * A playback error: say so for longer than a notice and bring the controls up on Stop.
+     * ✅ Never leave the remote with nothing to control, and never let the controls hide over a black screen.
+     */
+    private fun showPlaybackError(message: String) {
+        overlays.showMessage(message, visibleMs = PlayerOverlays.ERROR_VISIBLE_MS)
+        if (!isPlayerVisible) return
+        errorHold = true
+        playerView.controllerShowTimeoutMs = 0
+        if (isPanelVisible) return
+        playerView.showController()
+        playerView.post {
+            val stop = playerView.findViewById<View?>(R.id.player_stop)
+            if (stop == null || !stop.requestFocus()) focusPlayerControlsNow()
+        }
+    }
+
+    private fun releaseErrorHold() {
+        if (!errorHold) return
+        errorHold = false
+        if (isPlayerVisible && !isPanelVisible) playerView.controllerShowTimeoutMs = controllerTimeoutMs
+    }
+
     /** Keep the controls up while a panel is open over the player, so focus has somewhere to return. */
     private fun holdControllerOpen(hold: Boolean) {
         if (!isPlayerVisible) return
-        playerView.controllerShowTimeoutMs = if (hold) 0 else controllerTimeoutMs
+        playerView.controllerShowTimeoutMs = if (hold || errorHold) 0 else controllerTimeoutMs
         if (hold) playerView.showController()
     }
 
@@ -1972,6 +1994,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         playerView.useController = true
         playerView.controllerAutoShow = false
+        errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
 
         playback.load(uri, startPosMs, playWhenReady = true)
@@ -2161,6 +2184,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.stopAndClear()
         val wasVisible = isPlayerVisible
         playerContainer.visibility = View.GONE
+        errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         hostSync.onPlaybackStopped()
         applyFocusBlocking()
