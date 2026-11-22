@@ -30,6 +30,7 @@ import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
 import com.example.plexsync.ui.common.playPartlyWatched
@@ -90,7 +91,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
     /** The grid position an A-Z jump is holding, and until when. */
     private var jumpTarget: Int? = null
     private var jumpHoldUntil = 0L
-    private lateinit var status: TextView
+    private lateinit var status: StatusView
     private lateinit var layoutManager: GridLayoutManager
     private lateinit var header: HeaderAdapter
     private lateinit var hubs: HubRowAdapter
@@ -176,7 +177,11 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
                 .collectLatest { state ->
                     when (val r = state.refresh) {
                         is LoadState.Loading -> if (grid.itemCount == 0) status.text = "Loading…"
-                        is LoadState.Error -> status.text = "Couldn't load: ${r.error.message ?: "error"}"
+                        is LoadState.Error -> status.showError("Couldn't load this library: ${r.error.message ?: "error"}") {
+                            status.text = "Loading…"
+                            focusFirstAfterLoad = true
+                            grid.retry()
+                        }
                         is LoadState.NotLoading -> {
                             val n = grid.itemCount
                             countText = if (n > 0) "$n ${noun(n)}" else ""

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- StatusView's content: a loading / empty / error line and, for errors, a Retry button. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <TextView
+        android:id="@+id/statusMessage"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:maxWidth="640dp"
+        android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+
+    <TextView
+        android:id="@+id/statusRetry"
+        style="@style/Widget.Plex.Button"
+        android:layout_width="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/status_retry"
+        android:visibility="gone" />
+</merge>

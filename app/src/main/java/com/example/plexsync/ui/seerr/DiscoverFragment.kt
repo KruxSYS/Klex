@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.TextView
 import androidx.core.content.getSystemService
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -28,6 +27,7 @@ import com.example.plexsync.seerr.SeerrTitle
 import com.example.plexsync.seerr.SeerrUser
 import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.home.HubRow
 import com.example.plexsync.ui.home.HubRowAdapter
@@ -58,7 +58,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
 
     private lateinit var input: EditText
     private lateinit var rows: RecyclerView
-    private lateinit var status: TextView
+    private lateinit var status: StatusView
     private lateinit var adapter: HubRowAdapter
 
     private val lists = listOf(
@@ -161,10 +161,10 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 input.visibility = View.GONE
                 status.text = e.message
             } catch (e: SeerrException) {
-                status.text = "Seerr said: ${e.message}"
+                status.showError("Seerr said: ${e.message}") { load() }
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
-                status.text = "Couldn't reach Seerr (${t.message ?: t.javaClass.simpleName})"
+                status.showError("Couldn't reach Seerr (${t.message ?: t.javaClass.simpleName})") { load() }
             }
         }
     }

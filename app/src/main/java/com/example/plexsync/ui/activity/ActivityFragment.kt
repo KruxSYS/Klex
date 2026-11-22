@@ -6,7 +6,6 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +23,7 @@ import com.example.plexsync.tautulli.TautulliStatus
 import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.formatClock
 import com.example.plexsync.ui.home.HubRow
@@ -45,7 +45,7 @@ import java.util.Locale
 class ActivityFragment : Fragment(), PlaybackAwareScreen {
 
     private lateinit var rows: RecyclerView
-    private lateinit var status: TextView
+    private lateinit var status: StatusView
     private lateinit var adapter: HubRowAdapter
     private var pollJob: Job? = null
 
@@ -112,6 +112,13 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         }
     }
 
+    /** Retry after an error: poll again from scratch (the first good reply takes focus). */
+    private fun retry() {
+        status.text = "Loading…"
+        reply = null
+        startPolling()
+    }
+
     private suspend fun load(withHistory: Boolean, first: Boolean) {
         val token = browseHost.prefs.activeToken
         try {
@@ -127,14 +134,17 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         } catch (c: CancellationException) {
             throw c
         } catch (e: TautulliException) {
-            status.text = when (e.code) {
-                401, 403 -> "Activity is only for people who use this server.\n${e.message}"
-                else -> "Couldn't load activity: ${e.message}"
-            }
+            status.showError(
+                when (e.code) {
+                    401, 403 -> "Activity is only for people who use this server.\n${e.message}"
+                    else -> "Couldn't load activity: ${e.message}"
+                },
+                ::retry
+            )
             adapter.submitList(emptyList())
         } catch (t: Throwable) {
             Log.w("PlexActivity", "Activity failed", t)
-            if (reply == null) status.text = "Couldn't reach the activity service"
+            if (reply == null) status.showError("Couldn't reach the activity service", ::retry)
         }
     }
 

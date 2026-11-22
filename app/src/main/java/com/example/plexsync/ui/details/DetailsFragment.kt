@@ -32,6 +32,7 @@ import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.SelectedFocusRecyclerView
 import com.example.plexsync.ui.common.formatClock
@@ -116,6 +117,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private var details: PlexDetails? = null
     private var statusText: String? = null
+
+    /** [statusText] is a load error: the header offers Retry. */
+    private var statusIsError = false
     private var extras: List<PlexExtra> = emptyList()
     private var related: List<PlexHub> = emptyList()
     private var seasons: List<PlexSeason> = emptyList()
@@ -304,6 +308,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 val d = withContext(Dispatchers.IO) { api.fetchDetails(server.baseUrl, server.accessToken, key) }
                 details = d
                 statusText = null
+                statusIsError = false
                 compactTitle.text = d.title
                 if (initial) {
                     backdrop.loadPlexImage(browseHost.server, d.art ?: d.thumb, 1280, 720)
@@ -335,6 +340,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             } catch (t: Throwable) {
                 Log.e(TAG, "Details load failed", t)
                 statusText = "Couldn't load: ${t.message ?: "error"}"
+                statusIsError = true
                 headerAdapter.refresh()
             }
         }
@@ -560,11 +566,20 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val tagline = v.findViewById<TextView>(R.id.detailsTagline)
         val summary = v.findViewById<TextView>(R.id.detailsSummary)
         val credits = v.findViewById<TextView>(R.id.detailsCredits)
-        val status = v.findViewById<TextView>(R.id.detailsStatus)
+        val status = v.findViewById<StatusView>(R.id.detailsStatus)
         val actions = v.findViewById<View>(R.id.detailsActionsScroll)
 
-        status.text = statusText.orEmpty()
-        status.visibility = if (statusText.isNullOrEmpty()) View.GONE else View.VISIBLE
+        val message = statusText
+        if (statusIsError && message != null) {
+            status.showError(message) {
+                statusIsError = false
+                statusText = "Loading…"
+                headerAdapter.refresh()
+                load(initial = details == null)
+            }
+        } else {
+            status.text = message
+        }
         v.findViewById<View>(R.id.detailsNote).visibility = if (browseHost.isRoomClient && d != null) View.VISIBLE else View.GONE
         if (d == null) {
             actions.visibility = View.INVISIBLE

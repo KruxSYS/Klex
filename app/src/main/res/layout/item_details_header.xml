@@ -165,11 +165,10 @@
         android:textAppearance="@style/TextAppearance.Plex.Caption"
         android:visibility="gone" />
 
-    <TextView
+    <com.example.plexsync.ui.common.StatusView
         android:id="@+id/detailsStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:textAppearance="@style/TextAppearance.Plex.Subtitle"
         android:visibility="gone" />
 </LinearLayout>
