@@ -53,6 +53,7 @@ import com.example.plexsync.playback.NextEpisodeResolver
 import com.example.plexsync.playback.NowPlaying
 import com.example.plexsync.playback.PlaybackController
 import com.example.plexsync.playback.PlaybackController.SubtitleChoice
+import com.example.plexsync.playback.PlaybackErrors
 import com.example.plexsync.playback.PlayerOverlays
 import com.example.plexsync.playback.SkipBarOverlay
 import com.example.plexsync.playback.NightMode
@@ -665,7 +666,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     showMessage("Can't direct play this here, transcoding instead")
                     return
                 }
-                showPlaybackError("Playback failed (${error.errorCodeName}). Try another track, or Stop.")
+                showPlaybackError(PlaybackErrors.message(error.errorCode, PlaybackErrors.httpStatus(error)))
             }
 
             override fun onPositionDiscontinuity(
