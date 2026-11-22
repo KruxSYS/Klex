@@ -162,10 +162,10 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 input.visibility = View.GONE
                 status.text = e.message
             } catch (e: SeerrException) {
-                status.showError("Seerr said: ${e.message}") { load() }
+                showLoadError("Seerr said: ${e.message}")
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
-                status.showError("Couldn't reach Seerr (${ErrorText.describe(t)})") { load() }
+                showLoadError("Couldn't reach Seerr (${ErrorText.describe(t)})")
             }
         }
     }
@@ -328,6 +328,15 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             val list = rowView.findViewById<RecyclerView>(R.id.hubItems) ?: return@post
             list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
         }
+    }
+
+    /**
+     * ✅ The field had focus (keyboard up) when the screen opened; on an error nothing else moves focus,
+     * so the keyboard stayed over the message and Retry. It goes, and Retry takes focus.
+     */
+    private fun showLoadError(message: String) {
+        hideKeyboard()
+        status.showError(message) { load() }
     }
 
     private fun hideKeyboard() {
