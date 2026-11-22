@@ -17,10 +17,10 @@
     <color name="text_muted">#FF808080</color>
     <color name="text_on_light">#FF141414</color>
 
-    <!-- Red accent: focus, primary buttons, progress -->
-    <color name="accent">#FFE50914</color>
-    <color name="accent_dim">#33E50914</color>
-    <color name="accent_dark">#FFB20710</color>
+    <!-- Violet accent: focus, primary buttons, progress -->
+    <color name="accent">#FFA78BFA</color>
+    <color name="accent_dim">#33A78BFA</color>
+    <color name="accent_dark">#FF7C3AED</color>
 
     <color name="focus_ring">#FFFFFFFF</color>
     <color name="scrim">#CC000000</color>
@@ -33,7 +33,7 @@
     <color name="bg_scrim_none">#00141414</color>
 
     <!-- Profile avatar colours, picked per user -->
-    <color name="profile_1">#FFE50914</color>
+    <color name="profile_1">#FFA78BFA</color>
     <color name="profile_2">#FF2E86DE</color>
     <color name="profile_3">#FFF5B700</color>
     <color name="profile_4">#FF16A085</color>

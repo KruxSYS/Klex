@@ -66,7 +66,7 @@ Two activities; everything after sign-in is fragments inside `PlexLibraryActivit
 
 ### Look and feel (Netflix-style)
 
-- **Theme tokens live in `res/values/colors.xml`, `themes.xml`, `styles.xml`, `dimens.xml`** (TV sizes in `values-television/dimens.xml`): `bg` #141414, `accent` #E50914 (focus, primary buttons, progress, A–Z focus, selected rail item), white/grey text, bold type scale (`TextAppearance.Plex.Hero` / `Display` / `RowTitle` / `Title` / `Meta` / `Body`). Use these, not hex values, in new layouts.
+- **Theme tokens live in `res/values/colors.xml`, `themes.xml`, `styles.xml`, `dimens.xml`** (TV sizes in `values-television/dimens.xml`): `bg` #141414, `accent` #A78BFA (violet) (focus, primary buttons, progress, A–Z focus, selected rail item), white/grey text, bold type scale (`TextAppearance.Plex.Hero` / `Display` / `RowTitle` / `Title` / `Meta` / `Body`). Use these, not hex values, in new layouts.
 - **Buttons:** `Widget.Plex.Button.Primary` is filled white and turns red on focus (`btn_primary`, text `btn_primary_text`); `Widget.Plex.Button` is translucent grey, red on focus. Chips are outlined pills, white on focus, red outline when activated. Dialogs use `ThemeOverlay.PlexSync.Dialog`.
 - **Screens start at `content_padding_start`** (TV: clear of the collapsed rail, which sits over the screens so backdrops bleed under it), not `screen_padding_h` (still the right/edge gutter and the player's padding).
 - **Home hero** (`fragment_home.xml`): shows the first Continue Watching (else hub) item, then follows card focus after `HERO_DEBOUNCE_MS` (300 ms) via `HubRowAdapter.onItemFocused`; one fixed-size backdrop per settled focus. Play/Resume uses `playPartlyWatched`, More Info `openDetails`. The Activity screen has its own `fragment_rows.xml`.
