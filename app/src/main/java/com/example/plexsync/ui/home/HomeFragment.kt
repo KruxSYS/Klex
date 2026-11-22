@@ -248,7 +248,11 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private fun focusFirstCard(rowView: View) {
         val list = rowView.findViewById<RecyclerView>(R.id.hubItems) ?: return
         // Only take focus when nothing on screen has it yet (e.g. first open), not after a refresh.
-        if (activity?.currentFocus != null && activity?.currentFocus?.isShown == true) return
+        // ✅ The hero's buttons count as nothing: the window's default focus landed on Resume at the
+        // first launch but on the first card when Home was opened from the menu. Always the card now.
+        val focus = activity?.currentFocus
+        val heroFocused = focus != null && focus.parent === heroPlay.parent
+        if (focus != null && focus.isShown && !heroFocused) return
         list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
     }
 
