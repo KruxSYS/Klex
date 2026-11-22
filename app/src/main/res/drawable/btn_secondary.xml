@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Secondary action: translucent grey, red when focused (like the primary) -->
+<!-- Secondary action: translucent grey, accent violet when focused (like the primary) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">

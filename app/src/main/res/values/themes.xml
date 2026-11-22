@@ -10,7 +10,7 @@
         <item name="alertDialogTheme">@style/ThemeOverlay.PlexSync.Dialog</item>
     </style>
 
-    <!-- Dialogs: dark surface, red buttons -->
+    <!-- Dialogs: dark surface, accent buttons -->
     <style name="ThemeOverlay.PlexSync.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="colorAccent">@color/accent</item>

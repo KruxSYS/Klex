@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Row in rail, side panels and lists: white when focused, red bar when selected (activated) -->
+<!-- Row in rail, side panels and lists: white when focused, accent bar when selected (activated) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
