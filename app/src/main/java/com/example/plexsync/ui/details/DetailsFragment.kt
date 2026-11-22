@@ -32,6 +32,7 @@ import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.ErrorText
 import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.SelectedFocusRecyclerView
@@ -339,7 +340,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 throw c
             } catch (t: Throwable) {
                 Log.e(TAG, "Details load failed", t)
-                statusText = "Couldn't load: ${t.message ?: "error"}"
+                statusText = "Couldn't load: ${ErrorText.describe(t)}"
                 statusIsError = true
                 headerAdapter.refresh()
             }

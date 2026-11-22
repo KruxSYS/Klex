@@ -259,7 +259,19 @@ class AuthActivity : AppCompatActivity() {
         val prefs = AppPrefs(this)
         status.text = "Checking sign-in…"
         lifecycleScope.launch {
-            val users = withContext(Dispatchers.IO) { HomeUserSwitch.users(this@AuthActivity, prefs) }
+            val users = withContext(Dispatchers.IO) { HomeUserSwitch.usersOrNull(this@AuthActivity, prefs) }
+            if (users == null) {
+                // Offline at start: say so and offer Retry here, before the library has nothing to show.
+                status.text = "Can't reach plex.tv. Check the network, then try again."
+                qrView.visibility = View.GONE
+                fallback.text = ""
+                signInButton.text = "Try again"
+                signInButton.setOnClickListener { chooseUserThenGo() }
+                signInButton.visibility = View.VISIBLE
+                signInButton.requestFocus()
+                return@launch
+            }
+            signInButton.visibility = View.GONE
             if (users.size < 2) {
                 goPlexLibrary()
                 return@launch

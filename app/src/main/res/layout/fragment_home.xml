@@ -113,11 +113,9 @@
         android:paddingBottom="@dimen/screen_padding_v" />
     </FrameLayout>
 
-    <TextView
+    <com.example.plexsync.ui.common.StatusView
         android:id="@+id/status"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+        android:layout_gravity="center" />
 </FrameLayout>

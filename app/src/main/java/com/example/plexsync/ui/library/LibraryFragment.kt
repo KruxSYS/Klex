@@ -30,6 +30,7 @@ import com.example.plexsync.ui.PanelOption
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.ResizeAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.ErrorText
 import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
@@ -177,7 +178,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
                 .collectLatest { state ->
                     when (val r = state.refresh) {
                         is LoadState.Loading -> if (grid.itemCount == 0) status.text = "Loading…"
-                        is LoadState.Error -> status.showError("Couldn't load this library: ${r.error.message ?: "error"}") {
+                        is LoadState.Error -> status.showError("Couldn't load this library: ${ErrorText.describe(r.error)}") {
                             status.text = "Loading…"
                             focusFirstAfterLoad = true
                             grid.retry()

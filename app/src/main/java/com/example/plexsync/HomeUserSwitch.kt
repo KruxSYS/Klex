@@ -68,6 +68,17 @@ object HomeUserSwitch {
     }
 
     /** The household, or an empty list when it can't be read. Blocking; call on IO. */
-    fun users(context: Context, prefs: AppPrefs): List<HomeUser> =
-        runCatching { PlexHome.users(accountToken(prefs), PlexClientId.get(context)) }.getOrDefault(emptyList())
+    fun users(context: Context, prefs: AppPrefs): List<HomeUser> = usersOrNull(context, prefs).orEmpty()
+
+    /**
+     * The Home users, or null when plex.tv can't be reached at all (no network, DNS, timeout) so the
+     * caller can offer Retry. Any other failure (e.g. an account without Plex Home) is no users.
+     */
+    fun usersOrNull(context: Context, prefs: AppPrefs): List<HomeUser>? = try {
+        PlexHome.users(accountToken(prefs), PlexClientId.get(context))
+    } catch (_: java.io.IOException) {
+        null
+    } catch (_: Exception) {
+        emptyList()
+    }
 }

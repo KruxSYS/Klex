@@ -18,9 +18,12 @@ import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.loadPlexImage
+import com.example.plexsync.ui.ConnectionAwareScreen
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.ErrorText
 import com.example.plexsync.ui.common.CardSizes
+import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.formatRuntime
 import com.example.plexsync.ui.common.playPartlyWatched
 import kotlinx.coroutines.CancellationException
@@ -35,10 +38,10 @@ import kotlinx.coroutines.withContext
  * Netflix-style billboard: the hero shows the first Continue Watching (else first hub) item, then
  * follows the focused card after [HERO_DEBOUNCE_MS], so a fast scroll loads one backdrop, not one per card.
  */
-class HomeFragment : Fragment(), PlaybackAwareScreen {
+class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen {
 
     private lateinit var rows: RecyclerView
-    private lateinit var status: TextView
+    private lateinit var status: StatusView
     private lateinit var adapter: HubRowAdapter
     private var loadJob: Job? = null
 
@@ -87,6 +90,11 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
     }
 
     override fun onPlaybackStopped(lastRatingKey: String?) = load(quiet = true)
+
+    /** The connection failed or is being retried: show that (or the rows, once a server is back). */
+    override fun onConnectionChanged() {
+        if (view != null) load()
+    }
 
     override fun onDestroyView() {
         pendingHero?.let(heroHandler::removeCallbacks)
@@ -164,7 +172,9 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
 
     private fun load(quiet: Boolean = false) {
         val server = browseHost.server ?: run {
-            status.text = "Loading Plex servers…"
+            val error = browseHost.connectionError
+            if (error != null) status.showError(error) { browseHost.retryConnection() }
+            else status.text = "Loading Plex servers…"
             return
         }
         val api = browseHost.api
@@ -174,9 +184,13 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
             if (!quiet) status.text = "Loading…"
             try {
                 val (continuing, hubs) = withContext(Dispatchers.IO) {
-                    val cw = async { runCatching { api.fetchContinueWatching(server.baseUrl, server.accessToken) }.getOrDefault(emptyList()) }
-                    val hb = async { runCatching { api.fetchHomeHubs(server.baseUrl, server.accessToken) }.getOrDefault(emptyList()) }
-                    cw.await() to hb.await()
+                    val cw = async { runCatching { api.fetchContinueWatching(server.baseUrl, server.accessToken) } }
+                    val hb = async { runCatching { api.fetchHomeHubs(server.baseUrl, server.accessToken) } }
+                    val cwResult = cw.await()
+                    val hbResult = hb.await()
+                    // ✅ One row failing still shows the other; both failing is an error, not "Nothing here yet".
+                    hbResult.exceptionOrNull()?.takeIf { cwResult.isFailure }?.let { throw it }
+                    cwResult.getOrDefault(emptyList()) to hbResult.getOrDefault(emptyList())
                 }
 
                 val out = ArrayList<HubRow>()
@@ -206,7 +220,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen {
                 throw c
             } catch (t: Throwable) {
                 Log.e("PlexHome", "Home load failed", t)
-                if (!quiet) status.text = "Couldn't load Home: ${t.message ?: "error"}"
+                if (!quiet || adapter.itemCount == 0) status.showError("Couldn't load Home: ${ErrorText.describe(t)}") { load() }
             }
         }
     }

@@ -59,6 +59,12 @@ interface BrowseHost {
     fun showItemActions(target: ItemActionTarget)
 
     fun switchServer(server: PlexServer)
+
+    /** Why there's no server to browse (plex.tv or the server unreachable); null while connecting or connected. */
+    val connectionError: String?
+
+    /** Try plex.tv, or the chosen server, again after [connectionError]. */
+    fun retryConnection()
     fun signOut()
 
     /** Plex Home: pick who's watching (PIN when needed); a switch restarts the library as that user. */
@@ -108,6 +114,11 @@ interface PlaybackAwareScreen {
 /** Screens that handle BACK themselves before being closed (e.g. stepping focus up a level); true when consumed. */
 interface BackAwareScreen {
     fun onBackPressed(): Boolean
+}
+
+/** Screens that show the connection state while there's no server (Home): called when it fails or retries. */
+interface ConnectionAwareScreen {
+    fun onConnectionChanged()
 }
 
 /** Screens that refresh when the sync state or room list changes. */

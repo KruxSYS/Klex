@@ -27,6 +27,9 @@ class StatusView @JvmOverloads constructor(
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
+        setBackgroundResource(R.drawable.status_panel)
+        val pad = resources.getDimensionPixelSize(R.dimen.status_panel_padding)
+        setPadding(pad, pad, pad, pad)
         LayoutInflater.from(context).inflate(R.layout.view_status, this, true)
         message = findViewById(R.id.statusMessage)
         retry = findViewById(R.id.statusRetry)

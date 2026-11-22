@@ -116,4 +116,5 @@
     <dimen name="person_card_width">96dp</dimen>
     <integer name="details_summary_lines">4</integer>
     <dimen name="details_compact_fade">10dp</dimen>
+    <dimen name="status_panel_padding">24dp</dimen>
 </resources>

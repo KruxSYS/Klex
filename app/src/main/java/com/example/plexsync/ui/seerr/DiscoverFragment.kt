@@ -27,6 +27,7 @@ import com.example.plexsync.seerr.SeerrTitle
 import com.example.plexsync.seerr.SeerrUser
 import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.browseHost
+import com.example.plexsync.ui.common.ErrorText
 import com.example.plexsync.ui.common.StatusView
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.home.HubRow
@@ -164,7 +165,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 status.showError("Seerr said: ${e.message}") { load() }
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
-                status.showError("Couldn't reach Seerr (${t.message ?: t.javaClass.simpleName})") { load() }
+                status.showError("Couldn't reach Seerr (${ErrorText.describe(t)})") { load() }
             }
         }
     }

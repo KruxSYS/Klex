@@ -35,6 +35,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import com.example.plexsync.ui.BackAwareScreen
+import com.example.plexsync.ui.ConnectionAwareScreen
 import com.example.plexsync.playback.AudioEffects
 import com.example.plexsync.playback.Qualities
 import androidx.media3.common.Player
@@ -62,6 +63,7 @@ import com.example.plexsync.playback.SubtitleStyles
 import com.example.plexsync.playback.SubtitleSizes
 import com.example.plexsync.ui.RoomPanel
 import com.example.plexsync.ui.RoomSnapshot
+import com.example.plexsync.ui.common.ErrorText
 import com.example.plexsync.ui.common.formatClock
 import com.example.plexsync.ui.common.formatRuntime
 import com.example.plexsync.sync.ClientSyncController
@@ -98,6 +100,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -112,6 +115,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     companion object {
         private const val TAG = "PlexLibrary"
         private const val SEEK_STEP_MS = 30_000L
+        /** How long to wait for plex.tv or the server before offering Retry. */
+        private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
         private const val EXIT_BACK_WINDOW_MS = 2000L
 
@@ -177,6 +182,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override var servers: List<PlexServer> = emptyList()
         private set
     private var selectedServer: PlexServer? = null
+
+    /** The server whose sections failed to load, tried again by retryConnection. */
+    private var pendingServer: PlexServer? = null
+    override var connectionError: String? = null
+        private set
     override val server: PlexServer? get() = selectedServer
     override var sections: List<PlexSection> = emptyList()
         private set
@@ -1406,10 +1416,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun loadServers() {
         lifecycleScope.launch {
             try {
-                val found = withContext(Dispatchers.IO) { api.fetchServers() }
+                // ✅ Bounded: offline, Home used to say "Loading Plex servers…" for good.
+                val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { api.fetchServers() } }
+                if (found == null) {
+                    navRail.setServerName("Offline")
+                    failConnection("No Plex server reachable. Check the network, then Retry.")
+                    return@launch
+                }
                 if (found.isEmpty()) {
                     navRail.setServerName("No servers")
-                    showMessage("No Plex servers found")
+                    failConnection("No Plex server reachable on this account. Check the server is on, then Retry.")
                     return@launch
                 }
                 servers = found
@@ -1422,7 +1438,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed loading servers", t)
                 navRail.setServerName("Offline")
-                showMessage("Couldn't load Plex servers: ${t.message ?: "error"}")
+                failConnection("Couldn't reach plex.tv (${ErrorText.describe(t)}). Check the network, then Retry.")
             }
         }
     }
@@ -1432,8 +1448,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lifecycleScope.launch {
             try {
                 // ✅ Race every connection at once instead of waiting out each dead one in turn.
-                val (updated, list) = withContext(Dispatchers.IO) { api.fetchSectionsWithFallback(target) }
+                val (updated, list) = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) { api.fetchSectionsWithFallback(target) }
+                } ?: throw java.io.IOException("timed out")
                 selectedServer = updated
+                pendingServer = null
+                connectionError = null
                 prefs.lastServerId = updated.clientIdentifier
                 // Keep the working URL for sync lookups by server id as well.
                 servers = servers.map { if (it.clientIdentifier == updated.clientIdentifier) updated else it }
@@ -1444,9 +1464,24 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 throw c
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed loading sections", t)
-                showMessage("Couldn't reach ${target.name}: ${t.message ?: "error"}")
+                pendingServer = target
+                failConnection("Couldn't reach ${target.name} (${ErrorText.describe(t)}). Retry, or pick another server from the menu.")
             }
         }
+    }
+
+    /** No server to browse: Home shows [message] with Retry; any other screen gets a toast. */
+    private fun failConnection(message: String) {
+        connectionError = message
+        val screen = currentScreen()
+        if (screen is ConnectionAwareScreen) screen.onConnectionChanged() else showMessage(message)
+    }
+
+    override fun retryConnection() {
+        connectionError = null
+        (currentScreen() as? ConnectionAwareScreen)?.onConnectionChanged()
+        val target = pendingServer
+        if (target != null && servers.isNotEmpty()) loadSections(target, openHome = currentTopId == DEST_HOME) else loadServers()
     }
 
     private fun showServerPicker() {
@@ -1460,6 +1495,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun switchServer(server: PlexServer) {
         if (server.clientIdentifier == selectedServer?.clientIdentifier) return
         selectedServer = null
+        connectionError = null
         sections = emptyList()
         rebuildRail()
         openTop(DEST_HOME, HomeFragment(), focusContent = false)
