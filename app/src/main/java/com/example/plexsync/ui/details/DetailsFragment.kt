@@ -218,6 +218,35 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         }
     }
 
+    /**
+     * Shown again after a Details pushed over this one closes (BACK from a related or cast card).
+     * ✅ The activity puts focus back before this page has laid out again, so the layout manager's
+     * focus scroll never runs and the restored row could sit half off screen. Line it up explicitly.
+     */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && view != null) page.post { if (view != null) alignFocusedItem() }
+    }
+
+    /** Scroll the page so the item holding focus sits where focus moves would have put it. */
+    private fun alignFocusedItem() {
+        val focus = page.findFocus() ?: return
+        val holder = page.findContainingViewHolder(focus) ?: return
+        val item = holder.itemView
+        val keyline = resources.getDimensionPixelSize(R.dimen.details_keyline)
+        val dy = when (sectionOf(focus)) {
+            Section.HEADER -> item.top - page.paddingTop
+            Section.EPISODES -> when {
+                item.top < keyline -> item.top - keyline
+                item.bottom > page.height - page.paddingBottom -> item.bottom - (page.height - page.paddingBottom)
+                else -> 0
+            }
+            else -> item.top - keyline
+        }
+        if (dy != 0) page.scrollBy(0, dy)
+        if (!focus.hasFocus()) focus.requestFocus()
+    }
+
     override fun onScreenResized() {
         if (view == null) return
         applyEpisodeColumns()

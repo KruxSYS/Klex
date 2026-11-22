@@ -115,4 +115,5 @@
     <dimen name="person_photo_size">72dp</dimen>
     <dimen name="person_card_width">96dp</dimen>
     <integer name="details_summary_lines">4</integer>
+    <dimen name="details_compact_fade">10dp</dimen>
 </resources>
