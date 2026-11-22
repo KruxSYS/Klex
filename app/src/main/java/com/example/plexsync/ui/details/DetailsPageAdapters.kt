@@ -183,8 +183,19 @@ class DetailsPageLayoutManager(
     spanCount: Int,
     private val gridStart: () -> Int,
     private val gridEnd: () -> Int,
-    private val keylinePx: Int
+    private val keylinePx: Int,
+    /** UP from the grid's first row lands here (the selected season chip), not on a header button. */
+    private val upFromGrid: () -> View? = { null }
 ) : TvGridLayoutManager(context, spanCount, gridStart, gridEnd) {
+
+    override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+        super.onInterceptFocusSearch(focused, direction)?.let { return it }
+        if (direction != View.FOCUS_UP) return null
+        val item = findContainingItemView(focused) ?: return null
+        val gridPos = getPosition(item) - gridStart()
+        if (gridPos < 0 || gridPos >= spanCount || getPosition(item) >= gridEnd()) return null
+        return upFromGrid()
+    }
 
     init {
         spanSizeLookup = object : SpanSizeLookup() {
@@ -204,15 +215,24 @@ class DetailsPageLayoutManager(
         val top = getDecoratedTop(child)
         val bottom = getDecoratedBottom(child)
         val viewBottom = height - paddingBottom
-        val tall = bottom - top > viewBottom - keylinePx
+        // Taller than the screen (a phone's header): the default keeps the focused view visible.
+        // ✅ The header is measured against the whole page, not the space under the keyline: a TV
+        // header is taller than that, and BACK to Play then left it half scrolled away.
+        val tall = if (pos == 0) bottom - top > height - paddingTop else bottom - top > viewBottom - keylinePx
         val dy = when {
-            // Taller than the screen (a phone's header): the default keeps the focused view visible.
             tall -> return super.requestChildRectangleOnScreen(parent, child, rect, immediate, focusedChildVisible)
             pos == 0 -> top - paddingTop
-            pos >= gridStart() && pos < gridEnd() -> when {
-                top < keylinePx -> top - keylinePx
-                bottom > viewBottom -> bottom - viewBottom
-                else -> 0
+            pos >= gridStart() && pos < gridEnd() -> {
+                val minimal = when {
+                    top < keylinePx -> top - keylinePx
+                    bottom > viewBottom -> bottom - viewBottom
+                    else -> 0
+                }
+                // While the episodes have focus the header stays scrolled away (only the compact
+                // title shows), as the old screen shrank it to the title.
+                val header = findViewByPosition(0)
+                val hideHeader = if (header != null && gridStart() > 0) getDecoratedBottom(header) - keylinePx else 0
+                if (minimal < 0) minimal else maxOf(minimal, hideHeader)
             }
             else -> top - keylinePx
         }

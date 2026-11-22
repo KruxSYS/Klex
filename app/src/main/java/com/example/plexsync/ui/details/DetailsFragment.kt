@@ -170,7 +170,11 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             resources.getInteger(R.integer.episode_columns_min),
             gridStart = ::gridStart,
             gridEnd = { gridStart() + episodeAdapter.itemCount },
-            keylinePx = resources.getDimensionPixelSize(R.dimen.details_keyline)
+            keylinePx = resources.getDimensionPixelSize(R.dimen.details_keyline),
+            upFromGrid = {
+                chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips)
+                    ?.findViewHolderForAdapterPosition(chipAdapter.selectedIndex)?.itemView
+            }
         )
         page.layoutManager = pageLayout
         page.itemAnimator = null
@@ -369,7 +373,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val rows = ArrayList<HubRow>()
         if (extras.isNotEmpty()) {
             rows += HubRow(EXTRAS_ROW, getString(R.string.details_extras), extras.map { x ->
-                x.item.copy(caption = DetailsFormat.join(DetailsFormat.extraKind(x.extraType, x.subtype), x.item.durationMs?.let(::formatRuntime)))
+                x.item.copy(caption = DetailsFormat.join(DetailsFormat.extraKind(x.extraType, x.subtype), x.item.durationMs?.let(::formatClock)))
             }, wide = true)
         }
         related.forEachIndexed { i, hub ->
@@ -670,7 +674,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun onPersonClicked(p: PlexPerson) {
         // Only cast ids work with ?actor=; crew members are searched by name.
-        val isCast = details?.roles?.any { it === p } == true
+        // ✅ By value: a header reload (Mark watched, playback) replaces the details, not the cast row.
+        val isCast = details?.roles?.any { it.id == p.id && it.name == p.name && it.role == p.role } == true
         browseHost.openPersonSearch(p.name, if (isCast) p.id else null)
     }
 
