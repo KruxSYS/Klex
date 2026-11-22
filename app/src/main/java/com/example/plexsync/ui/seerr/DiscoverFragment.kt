@@ -319,6 +319,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     private fun focusFirstCard(force: Boolean) {
         val focus = activity?.currentFocus
         if (!force && focus != null && focus.isShown && !(focus === input && input.text.isNullOrEmpty())) return
+        // ✅ The field had focus when the screen opened and brought the keyboard up: it must go with
+        // the focus, or it stays over the rows while the remote moves between cards.
+        hideKeyboard()
         rows.scrollToPosition(0)
         rows.post {
             val rowView = rows.findViewHolderForAdapterPosition(0)?.itemView ?: return@post
