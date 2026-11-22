@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.DeviceProfile
 import com.example.plexsync.PlexItem
 import com.example.plexsync.R
 import com.example.plexsync.seerr.MediaStatus
@@ -27,6 +28,7 @@ import com.example.plexsync.ui.common.CardAdapter
 import com.example.plexsync.ui.common.CardSizes
 import com.example.plexsync.ui.common.tuneForCardGrid
 import com.example.plexsync.ui.ResizeAwareScreen
+import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.seerr.SeerrCards
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +43,7 @@ import kotlinx.coroutines.withContext
  * Server-side search across movie and TV libraries, as you type. Under the library's results, titles
  * Seerr knows that aren't on Plex yet ("Not in your library"), which open their Seerr page to request.
  */
-class SearchFragment : Fragment(), ResizeAwareScreen {
+class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
 
     private lateinit var input: EditText
     private lateinit var results: RecyclerView
@@ -121,6 +123,21 @@ class SearchFragment : Fragment(), ResizeAwareScreen {
             input.requestFocus()
             ctx.getSystemService<InputMethodManager>()?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
         }
+    }
+
+    /**
+     * BACK below the first row of results goes back up to the first result before the menu opens
+     * (or, for a person's titles, before returning to Details).
+     */
+    override fun onBackPressed(): Boolean {
+        if (DeviceProfile.isTouch(requireContext())) return false
+        val focus = view?.findFocus() ?: return false
+        val item = results.findContainingItemView(focus) ?: return false
+        if (results.getChildAdapterPosition(item) < layoutManager.spanCount) return false
+        results.scrollToPosition(0)
+        results.removeCallbacks(focusFirstResult)
+        results.post(focusFirstResult)
+        return true
     }
 
     private val focusFirstResult = Runnable {

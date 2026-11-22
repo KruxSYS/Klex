@@ -13,11 +13,13 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.plexsync.DeviceProfile
 import com.example.plexsync.PlexItem
 import com.example.plexsync.R
 import com.example.plexsync.applyFocusScale
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.loadPlexImage
+import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.ui.ConnectionAwareScreen
 import com.example.plexsync.ui.PlaybackAwareScreen
 import com.example.plexsync.ui.browseHost
@@ -38,7 +40,7 @@ import kotlinx.coroutines.withContext
  * Netflix-style billboard: the hero shows the first Continue Watching (else first hub) item, then
  * follows the focused card after [HERO_DEBOUNCE_MS], so a fast scroll loads one backdrop, not one per card.
  */
-class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen {
+class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, BackAwareScreen {
 
     private lateinit var rows: RecyclerView
     private lateinit var status: StatusView
@@ -90,6 +92,24 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen {
     }
 
     override fun onPlaybackStopped(lastRatingKey: String?) = load(quiet = true)
+
+    /**
+     * BACK below the first row goes back up to its first card (the hero follows) before the menu
+     * opens; on the first row or the hero it does what it always did.
+     */
+    override fun onBackPressed(): Boolean {
+        if (DeviceProfile.isTouch(requireContext())) return false
+        val focus = view?.findFocus() ?: return false
+        val rowView = rows.findContainingItemView(focus) ?: return false
+        if (rows.getChildAdapterPosition(rowView) <= 0) return false
+        rows.scrollToPosition(0)
+        rows.post {
+            val list = rows.findViewHolderForAdapterPosition(0)?.itemView?.findViewById<RecyclerView>(R.id.hubItems) ?: return@post
+            list.scrollToPosition(0)
+            list.post { list.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus() }
+        }
+        return true
+    }
 
     /** The connection failed or is being retried: show that (or the rows, once a server is back). */
     override fun onConnectionChanged() {

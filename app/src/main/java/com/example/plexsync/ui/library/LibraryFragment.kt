@@ -24,6 +24,7 @@ import com.example.plexsync.PlexGenre
 import com.example.plexsync.PlexItem
 import com.example.plexsync.PlexRepository
 import com.example.plexsync.DeviceProfile
+import com.example.plexsync.ui.BackAwareScreen
 import com.example.plexsync.R
 import com.example.plexsync.clickOnDpadCenter
 import com.example.plexsync.ui.PanelOption
@@ -51,7 +52,7 @@ import kotlinx.coroutines.withContext
  * and Recently Added rows (unfiltered only), then the paged poster grid. The A–Z strip (title sort
  * only) sits fixed on the right.
  */
-class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
+class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, BackAwareScreen {
 
     companion object {
         private const val ARG_KEY = "sectionKey"
@@ -409,6 +410,21 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen {
                 Log.e("PlexLibrary", "A-Z jump failed", t)
             }
         }
+    }
+
+    /**
+     * BACK in the rows or the grid goes back up to the Sort chip before the menu opens; from the
+     * chips or the A–Z strip it does what it always did.
+     */
+    override fun onBackPressed(): Boolean {
+        if (DeviceProfile.isTouch(requireContext())) return false
+        val focus = view?.findFocus() ?: return false
+        val item = list.findContainingItemView(focus) ?: return false
+        if (list.getChildAdapterPosition(item) <= 0) return false
+        jumpTarget = null
+        list.scrollToPosition(0)
+        list.post { (list.findViewHolderForAdapterPosition(0) as? HeaderAdapter.VH)?.chipSort?.requestFocus() }
+        return true
     }
 
     /** Scroll to and focus grid item [pos] (a position within the grid, not the whole list). */
