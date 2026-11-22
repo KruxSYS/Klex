@@ -49,6 +49,8 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
     private lateinit var results: RecyclerView
     private lateinit var status: TextView
     private lateinit var adapter: CardAdapter
+    private lateinit var episodesHeader: HeaderAdapter
+    private lateinit var episodeAdapter: CardAdapter
     private lateinit var seerrHeader: HeaderAdapter
     private lateinit var seerrAdapter: CardAdapter
     private var searchJob: Job? = null
@@ -75,6 +77,13 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             onClick = { browseHost.openDetails(it) },
             scale = { CardSizes.scale(size) }
         )
+        episodesHeader = HeaderAdapter("Episodes")
+        episodeAdapter = CardAdapter(
+            wide = false,
+            server = { browseHost.server },
+            onClick = { browseHost.openDetails(it) },
+            scale = { CardSizes.scale(size) }
+        )
         seerrHeader = HeaderAdapter("Not in your library · request it")
         seerrAdapter = CardAdapter(
             wide = false,
@@ -82,11 +91,15 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             onClick = { item -> SeerrCards.titleKey(item)?.let { (type, id) -> browseHost.openSeerrDetails(type, id) } },
             scale = { CardSizes.scale(size) }
         )
-        results.adapter = ConcatAdapter(adapter, seerrHeader, seerrAdapter)
-        // The heading spans the grid.
+        results.adapter = ConcatAdapter(adapter, episodesHeader, episodeAdapter, seerrHeader, seerrAdapter)
+        // The headings span the grid.
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int) =
-                if (seerrHeader.shown && position == adapter.itemCount) layoutManager.spanCount else 1
+            override fun getSpanSize(position: Int): Int {
+                val episodesAt = adapter.itemCount
+                val seerrAt = episodesAt + episodesHeader.itemCount + episodeAdapter.itemCount
+                val heading = (episodesHeader.shown && position == episodesAt) || (seerrHeader.shown && position == seerrAt)
+                return if (heading) layoutManager.spanCount else 1
+            }
         }
 
         status.text = "Type to search your libraries"
@@ -142,7 +155,17 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
 
     private val focusFirstResult = Runnable {
         if (view == null) return@Runnable
-        results.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        // The first card: position 0, or just past the Episodes heading when only episodes matched.
+        (0..1).firstNotNullOfOrNull { results.findViewHolderForAdapterPosition(it)?.itemView?.takeIf { v -> v.isFocusable } }
+            ?.requestFocus()
+    }
+
+    /** Movies and shows first, then the episodes under their own heading (SearchResults). */
+    private fun showResults(found: List<PlexItem>) {
+        val grouped = SearchResults.group(found)
+        adapter.submitList(grouped.titles)
+        episodesHeader.shown = grouped.episodes.isNotEmpty()
+        episodeAdapter.submitList(grouped.episodes)
     }
 
     override fun onDestroyView() {
@@ -158,7 +181,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
 
         searchJob?.cancel()
         if (q.isEmpty()) {
-            adapter.submitList(emptyList())
+            showResults(emptyList())
             showSeerr(emptyList())
             status.text = "Type to search your libraries"
             return
@@ -177,7 +200,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             var failed = false
             try {
                 found = withContext(Dispatchers.IO) { browseHost.api.search(server.baseUrl, server.accessToken, q) }
-                adapter.submitList(found)
+                showResults(found)
                 if (found.isNotEmpty()) status.text = ""
             } catch (c: CancellationException) {
                 throw c
@@ -217,7 +240,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
                 lastQuery = ""
                 scheduleSearch(name, 0)
             } else {
-                adapter.submitList(found)
+                showResults(found)
                 status.text = "" // the field shows whose titles these are
             }
             results.removeCallbacks(focusFirstResult)
