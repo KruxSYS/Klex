@@ -51,11 +51,13 @@
             android:paddingTop="18dp"
             android:paddingBottom="@dimen/screen_padding_v" />
 
+        <!-- At the top, not centred: the on-screen keyboard covers the lower half while typing. -->
         <TextView
             android:id="@+id/searchStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="@dimen/search_status_top"
             android:gravity="center"
             android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
     </FrameLayout>
