@@ -528,15 +528,17 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         return now != null || details != null
     }
 
+    private fun seasonChipList(): RecyclerView? = chipsRow.current?.findViewById(R.id.seasonChips)
+
     /** From the episodes: back to the selected season chip. */
     private fun focusSelectedSeason(): Boolean {
         val index = chipAdapter.selectedIndex.takeIf { it >= 0 } ?: return false
-        val chips = chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips)
-        val chip = chips?.findViewHolderForAdapterPosition(index)?.itemView
+        val chip = seasonChipList()?.findViewHolderForAdapterPosition(index)?.itemView
         if (chip != null && chip.requestFocus()) return true
         page.scrollToPosition(headerAdapter.itemCount)
         page.post {
-            val rv = chipsRow.current?.findViewById<RecyclerView>(R.id.seasonChips) ?: return@post
+            // Looked up again: the chips row may only now be laid out.
+            val rv = seasonChipList() ?: return@post
             val v = rv.findViewHolderForAdapterPosition(index)?.itemView
             if (v == null || !v.requestFocus()) {
                 rv.scrollToPosition(index)

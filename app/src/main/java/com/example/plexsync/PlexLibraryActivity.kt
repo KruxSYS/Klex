@@ -1,5 +1,6 @@
 package com.example.plexsync
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
@@ -626,6 +627,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         playerContainer.setOnClickListener { focusPlayerControlsNow() }
+        // Only swallows touches so they never reach the screen behind the player; there's no click to perform.
+        @SuppressLint("ClickableViewAccessibility")
         playerContainer.setOnTouchListener { _, _ -> true }
 
         playerView.post {
@@ -1639,11 +1642,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun currentScreen(): Fragment? = supportFragmentManager.findFragmentById(R.id.content)
 
-    /**
-     * ✅ A rotation or a resize doesn't recreate this activity (orientation and screenSize are in
-     * configChanges, so the player and the sync socket survive), which also means nothing re-inflates
-     * and the one-shot doOnLayout that sized each grid never runs again. Tell the screens to re-lay.
-     */
     // =====================================================================================
     // Picture in picture (touch only; a TV has nowhere to put it)
     // =====================================================================================
@@ -1705,6 +1703,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
+    /**
+     * ✅ A rotation or a resize doesn't recreate this activity (orientation and screenSize are in
+     * configChanges, so the player and the sync socket survive), which also means nothing re-inflates
+     * and the one-shot doOnLayout that sized each grid never runs again. Tell the screens to re-lay.
+     */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         supportFragmentManager.fragments.forEach { (it as? ResizeAwareScreen)?.onScreenResized() }
@@ -1975,11 +1978,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 v.frameRate.takeIf { it > 0f }?.let { "%.3g fps".format(it) },
                 v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
                 // What actually reaches the screen, so HDR off can be checked.
-                when (v.colorInfo?.colorTransfer) {
-                    C.COLOR_TRANSFER_ST2084 -> "HDR10"
-                    C.COLOR_TRANSFER_HLG -> "HLG"
-                    null, Format.NO_VALUE -> null
-                    else -> "SDR"
+                v.colorInfo?.colorTransfer?.let { transfer ->
+                    when (transfer) {
+                        C.COLOR_TRANSFER_ST2084 -> "HDR10"
+                        C.COLOR_TRANSFER_HLG -> "HLG"
+                        Format.NO_VALUE -> null
+                        else -> "SDR"
+                    }
                 }
             ).joinToString(" ")
         }
