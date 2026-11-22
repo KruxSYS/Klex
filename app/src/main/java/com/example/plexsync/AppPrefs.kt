@@ -223,6 +223,17 @@ class AppPrefs(context: Context) {
         sp.edit { if (ms == default) remove(KEY_AUDIO_DELAY_PREFIX + ratingKey) else putInt(KEY_AUDIO_DELAY_PREFIX + ratingKey, ms) }
     }
 
+    /**
+     * True for the first [MENU_HINT_LAUNCHES] launches (counting this one): the "Press ◀ or BACK for
+     * the menu" hint. The rail is always on screen, so after that it's noise over the hero.
+     */
+    fun takeMenuHint(): Boolean {
+        val shown = sp.getInt(KEY_MENU_HINTS, 0)
+        if (shown >= MENU_HINT_LAUNCHES) return false
+        sp.edit { putInt(KEY_MENU_HINTS, shown + 1) }
+        return true
+    }
+
     /** clientIdentifier of the server to open at start. */
     var lastServerId: String?
         get() = sp.getString(KEY_LAST_SERVER, null)
@@ -272,6 +283,8 @@ class AppPrefs(context: Context) {
         const val KEY_SKIP_INTRO = "autoSkipIntro"
         const val KEY_SKIP_CREDITS = "autoSkipCredits"
         const val KEY_LAST_SERVER = "lastServerId"
+        const val KEY_MENU_HINTS = "menuHintsShown"
+        const val MENU_HINT_LAUNCHES = 3
         const val KEY_SUBS_ON = "subtitlesOn"
         const val KEY_SUBS_LANG = "subtitleLanguage"
         const val KEY_AUDIO_LANG = "audioLanguage"

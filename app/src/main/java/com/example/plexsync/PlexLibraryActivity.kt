@@ -1433,7 +1433,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
                 loadSections(pick, openHome = currentTopId == DEST_HOME)
                 // The menu is hidden, so say once how to reach it. Touch has the app bar button in view.
-                if (DeviceProfile.isTv(this@PlexLibraryActivity)) showMessage("Press ◀ or BACK for the menu")
+                if (DeviceProfile.isTv(this@PlexLibraryActivity) && prefs.takeMenuHint()) showMessage("Press ◀ or BACK for the menu")
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
