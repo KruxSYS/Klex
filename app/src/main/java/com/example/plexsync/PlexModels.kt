@@ -46,7 +46,7 @@ data class PlexItem(
      * [thumb]/[art]. Such a card has no Plex options (mark watched).
      */
     val imageUrl: String? = null,
-    /** A short label in the card's corner (Seerr: Available / Requested ...), on [badgeColor] (ARGB). */
+    /** A short label in the card's corner (Seerr: Available / Requested ...), on [badgeColor] (a colour resource). */
     val badge: String? = null,
     val badgeColor: Int? = null
 ) {

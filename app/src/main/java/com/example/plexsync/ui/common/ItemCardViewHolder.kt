@@ -132,7 +132,8 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
     }
 
     /** The corner badge: an unwatched count on the accent, or a status label on its own colour. */
-    private fun bindBadge(text: String?, color: Int?) {
+    private fun bindBadge(text: String?, colorRes: Int?) {
+        val color = colorRes?.let { ContextCompat.getColor(itemView.context, it) }
         badgeCount.visibility = if (text != null) View.VISIBLE else View.GONE
         badgeCount.text = text.orEmpty()
         badgeCount.backgroundTintList = color?.let { ColorStateList.valueOf(it) }

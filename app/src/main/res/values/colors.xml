@@ -50,4 +50,14 @@
     <color name="prompt_surface">#F22A2A2A</color>
     <color name="seek_thumb_stroke">#E6FFFFFF</color>
     <color name="panel_surface">#F21A1A1A</color>
+    <color name="overlay_text">#FFF2F4F7</color>
+    <!-- Room status on the time bar: live / reconnecting -->
+    <color name="room_live">#FF4ADE80</color>
+    <color name="room_offline">#FFF87171</color>
+
+    <!-- Seerr badges: on Plex, on its way, waiting for approval, refused -->
+    <color name="status_available">#FF2E9E5B</color>
+    <color name="status_requested">#FF3B7DDD</color>
+    <color name="status_pending">#FFE5A00D</color>
+    <color name="status_refused">#FFD1453B</color>
 </resources>

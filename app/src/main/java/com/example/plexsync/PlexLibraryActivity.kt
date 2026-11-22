@@ -127,8 +127,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
         private const val SKIP_THUMB_MS = 1200L
         /** The host's connection dot on the room timeline line. */
-        private const val LIVE_COLOR = 0xFF4ADE80.toInt()
-        private const val OFFLINE_COLOR = 0xFFF87171.toInt()
 
         private const val DEST_SEARCH = "search"
         private const val DEST_HOME = "home"
@@ -1314,7 +1312,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (hosting) {
             val live = socket.isOpen
             val dot = if (live) "●" else "○"
-            text.append(dot, ForegroundColorSpan(if (live) LIVE_COLOR else OFFLINE_COLOR), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append(dot, ForegroundColorSpan(getColor(if (live) R.color.room_live else R.color.room_offline)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append(
                 if (live) {
                     " Live · Hosting ${session.roomKey ?: "…"} · You ${formatClock(me)}" +

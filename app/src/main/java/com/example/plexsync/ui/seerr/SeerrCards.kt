@@ -2,6 +2,7 @@ package com.example.plexsync.ui.seerr
 
 import android.text.format.DateUtils
 import com.example.plexsync.PlexItem
+import com.example.plexsync.R
 import com.example.plexsync.seerr.MediaStatus
 import com.example.plexsync.seerr.RequestStatus
 import com.example.plexsync.seerr.SeerrApi
@@ -13,11 +14,11 @@ import java.time.Instant
 object SeerrCards {
     private const val KEY_PREFIX = "seerr:"
 
-    // Badge colours: green on Plex, blue on its way, amber waiting for approval, red refused.
-    private const val GREEN = 0xFF2E9E5B.toInt()
-    private const val BLUE = 0xFF3B7DDD.toInt()
-    private const val AMBER = 0xFFE5A00D.toInt()
-    private const val RED = 0xFFD1453B.toInt()
+    // Badge colours (colour resources): green on Plex, blue on its way, amber waiting for approval, red refused.
+    private val GREEN = R.color.status_available
+    private val BLUE = R.color.status_requested
+    private val AMBER = R.color.status_pending
+    private val RED = R.color.status_refused
 
     /** A card for [t]; [status] is the title's current MediaStatus (SeerrApi.statusOf). */
     fun item(t: SeerrTitle, status: Int = t.status, caption: String? = null): PlexItem {

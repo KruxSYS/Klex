@@ -18,7 +18,7 @@ class PlayerOverlays(root: ViewGroup) {
         textSize = 15f
         val pad = (14 * resources.displayMetrics.density).toInt()
         setPadding(pad * 3 / 2, pad, pad * 3 / 2, pad)
-        setTextColor(0xFFF2F4F7.toInt())
+        setTextColor(context.getColor(R.color.overlay_text))
         setBackgroundResource(R.drawable.pill_overlay)
         elevation = 40 * resources.displayMetrics.density
     }
