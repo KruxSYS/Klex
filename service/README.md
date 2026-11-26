@@ -57,6 +57,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `CHANNEL_PREFIX` | `📺` | Put in front of channel names in room lists; blank for none |
 | `AUTH_TTL_MS` | `300000` | How long a verified token's server list is cached in memory before it is checked again |
 | `AUTH_TIMEOUT_MS` | `60000` | A connection that hasn't sent `auth` by then is closed (4008) |
+| `AUTH_RATE_PER_MIN` | `30` | plex.tv checks per client address per minute (each connection may also try 5 per minute) |
 | `PLEX_TIMEOUT_MS` | `8000` | Timeout for each plex.tv request |
 | `MAX_ROOMS` / `MAX_CLIENTS_PER_ROOM` | `200` / `50` | Room limits |
 | `MAX_CONNS_PER_IP` / `CONN_RATE_PER_MIN` | `20` / `30` | Open connections, and new connections per minute, per client address |
@@ -136,7 +137,7 @@ So every viewer lands on the same item at the same second, after restarts too. V
 
 ```bash
 cd service/sync && npm ci
-node --test test/*.test.js     # 65 tests: scoping, schedule, channels, store, controls, sync
+node --test test/*.test.js     # 66 tests: scoping, schedule, channels, store, controls, sync
 npm run smoke                  # a host and two clients over a real server (plex.tv mocked)
 
 # The whole stack with plex.tv mocked (TEST ONLY), then the scripted two-client check over nginx:
