@@ -85,6 +85,9 @@ const ITEMS = Array.from({ length: 6 }, (_, i) => ({
   parentIndex: 1, index: i + 1, durationMs: (20 + i) * 60000,
 }));
 
+let createdId = null;
+let createdKey = null;
+
 async function main() {
   console.log(`Krex two-client check against ${URL_WS}`);
 
@@ -121,15 +124,19 @@ async function main() {
     bobHost.close();
 
     // 3. a channel
+    const before = await alice.ask({ t: "channelList", serverId: SERVER_X }, (m) => m.t === "channels");
+    const oldIds = new Set(before.channels.map((c) => c.id));
     const saved = await alice.ask(
       { t: "channelSave", serverId: SERVER_X, channel: { name: "Krex check", group: "Checks", mode: "shuffle", items: ITEMS } },
       (m) => m.t === "channels" && m.channels.some((c) => c.name === "Krex check")
     );
-    ok(!!saved, "channel created by the owner");
+    createdId = saved.channels.find((c) => !oldIds.has(c.id))?.id;
+    createdKey = saved.channels.find((c) => c.id === createdId)?.roomKey;
+    ok(!!createdId, "channel created by the owner");
   }
 
   const list = await carol.ask({ t: "listHosts" }, (m) => m.t === "hosts");
-  const chRow = list.hosts.find((h) => h.isAutoHost && h.hostName.endsWith("Krex check"));
+  const chRow = list.hosts.find((h) => h.isAutoHost && h.hostName.endsWith("Krex check") && (!createdKey || h.key === createdKey));
   ok(!!chRow, "channel listed to X's shared user");
   ok(chRow?.channel?.group === "Checks", "channel {group, order} in hosts", JSON.stringify(chRow?.channel));
   const bl2 = await bob.ask({ t: "listHosts" }, (m) => m.t === "hosts");
@@ -150,8 +157,7 @@ async function main() {
   console.log(`  info  on air: ${s1.state.media.title}, ${Math.round(s1.state.posMs / 1000)} s in`);
 
   if (!KEEP && !EXPECT) {
-    const id = (await alice.ask({ t: "channelList", serverId: SERVER_X }, (m) => m.t === "channels")).channels.find((c) => c.name === "Krex check")?.id;
-    await alice.ask({ t: "channelDelete", serverId: SERVER_X, id }, (m) => m.t === "channels" && !m.channels.some((c) => c.name === "Krex check"));
+    await alice.ask({ t: "channelDelete", serverId: SERVER_X, id: createdId }, (m) => m.t === "channels" && !m.channels.some((c) => c.id === createdId));
     ok(true, "channel deleted again");
   }
   for (const c of [alice, bob, carol, v1, v2]) c.close();

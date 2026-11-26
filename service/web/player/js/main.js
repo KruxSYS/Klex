@@ -384,14 +384,16 @@ function renderRooms(hosts, servers = []) {
       heading(`Rooms · ${userRooms.length}`);
       for (const h of userRooms) renderRoomRow(h);
     }
-    let lastGroup = null;
+    // Each group once, in the order of its first channel (as the TV app lists them).
+    const groups = new Map();
     for (const h of channels) {
       const group = h.channel?.group || "Channels";
-      if (group !== lastGroup) {
-        heading(`${group} · ${channels.filter((c) => (c.channel?.group || "Channels") === group).length}`);
-        lastGroup = group;
-      }
-      renderRoomRow(h);
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(h);
+    }
+    for (const [group, list] of groups) {
+      heading(`${group} · ${list.length}`);
+      for (const h of list) renderRoomRow(h);
     }
   }
 }

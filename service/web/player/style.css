@@ -1559,7 +1559,8 @@ body:has(.mediaModal[open]){ overflow: hidden; }
   #pillViewers{ display: none !important; }
 
   .appbar__inner{ padding: 0 var(--s3); }
-  .brand__name{ display: none; }
+  /* Keep the product name; the "by KruxSYS" block goes (it is in the footer). */
+  .brand__by{ display: none; }
   .setup{ padding: 0 var(--s3); margin-top: var(--s3); }
   .shell{ padding: var(--s3) var(--s3) var(--s6); gap: var(--s3); }
 
