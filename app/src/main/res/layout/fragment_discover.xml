@@ -48,7 +48,7 @@
             android:paddingTop="12dp"
             android:paddingBottom="@dimen/screen_padding_v" />
 
-        <com.example.plexsync.ui.common.StatusView
+        <com.kruxsys.klex.ui.common.StatusView
             android:id="@+id/status"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

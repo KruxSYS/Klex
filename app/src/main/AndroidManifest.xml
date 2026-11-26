@@ -11,7 +11,7 @@
         android:required="false" />
 
     <application
-        android:name=".PlexSyncApp"
+        android:name=".KlexApp"
         android:allowBackup="false"
         android:banner="@drawable/tv_banner"
         android:icon="@mipmap/ic_launcher"
@@ -19,7 +19,7 @@
         android:label="@string/app_name"
         android:resizeableActivity="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PlexSync">
+        android:theme="@style/Theme.Klex">
         <!--
           ✅ orientation|screenSize stays in configChanges on phones too: this activity owns the
           ExoPlayer and the sync socket, so letting a rotation recreate it would drop the stream

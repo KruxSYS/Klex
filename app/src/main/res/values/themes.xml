@@ -1,17 +1,17 @@
 <resources>
 
-    <style name="Theme.PlexSync" parent="Theme.AppCompat.DayNight.NoActionBar" >
+    <style name="Theme.Klex" parent="Theme.AppCompat.DayNight.NoActionBar" >
         <item name="android:windowBackground">@color/bg</item>
         <item name="colorPrimary">@color/accent</item>
         <item name="colorAccent">@color/accent</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
-        <item name="alertDialogTheme">@style/ThemeOverlay.PlexSync.Dialog</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Klex.Dialog</item>
     </style>
 
     <!-- Dialogs: dark surface, accent buttons -->
-    <style name="ThemeOverlay.PlexSync.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+    <style name="ThemeOverlay.Klex.Dialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="colorAccent">@color/accent</item>
         <item name="android:textColorPrimary">@color/text_primary</item>

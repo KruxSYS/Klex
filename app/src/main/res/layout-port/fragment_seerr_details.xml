@@ -125,7 +125,7 @@
                     android:layout_height="wrap_content"
                     android:textAppearance="@style/TextAppearance.Plex.Title" />
 
-                <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+                <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
                     android:id="@+id/seerrSeasonChips"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -141,7 +141,7 @@
                     android:textAppearance="@style/TextAppearance.Plex.Body"
                     android:visibility="gone" />
 
-                <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+                <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
                     android:id="@+id/seerrEpisodes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

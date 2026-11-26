@@ -3,14 +3,14 @@ plugins {
 }
 
 android {
-    namespace = "com.example.plexsync"
+    namespace = "com.kruxsys.klex"
     compileSdk {
         version = release(36)
     }
 
     defaultConfig {
-        // The installed app's ID. The Kotlin packages (namespace) stay com.example.plexsync; a different
-        // applicationId installs as a separate app, so devices with the old ID need it uninstalled.
+        // The installed app's ID, the same as the namespace. Changing it installs a separate app
+        // (devices with an older ID need that one uninstalled and a new sign-in).
         applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36

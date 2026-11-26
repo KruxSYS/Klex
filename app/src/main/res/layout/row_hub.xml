@@ -14,7 +14,7 @@
         android:textAppearance="@style/TextAppearance.Plex.RowTitle" />
 
     <!-- Re-entering the row focuses the card last focused in it (see SelectedFocusRecyclerView) -->
-    <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+    <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
         android:id="@+id/hubItems"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

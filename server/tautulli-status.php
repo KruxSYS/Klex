@@ -1,6 +1,6 @@
 <?php
 /**
- * 209 Plex Sync — Tautulli status proxy.
+ * Klex (KruxSYS) — Tautulli status proxy.
  *
  * The app never sees the Tautulli API key: it calls this script, which asks Tautulli and returns only
  * what the status screen needs, as JSON.
@@ -178,7 +178,7 @@ function require_plex_user(): array
             'Accept: application/json',
             'X-Plex-Token: ' . $token,
             'X-Plex-Client-Identifier: plexsync-tautulli-proxy',
-            'X-Plex-Product: PlexSync',
+            'X-Plex-Product: Klex',
         ],
     ]);
     $body = curl_exec($ch);

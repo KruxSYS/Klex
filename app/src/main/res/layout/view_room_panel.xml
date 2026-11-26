@@ -66,7 +66,7 @@
         android:maxLines="7"
         android:textAppearance="@style/TextAppearance.Plex.Body" />
 
-    <com.example.plexsync.BackAwareEditText
+    <com.kruxsys.klex.BackAwareEditText
         android:id="@+id/roomInput"
         android:layout_width="match_parent"
         android:layout_height="48dp"

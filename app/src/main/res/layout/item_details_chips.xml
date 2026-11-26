@@ -7,7 +7,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
 
-    <com.example.plexsync.ui.common.SelectedFocusRecyclerView
+    <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
         android:id="@+id/seasonChips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

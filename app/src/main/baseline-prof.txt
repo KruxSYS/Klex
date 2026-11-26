@@ -4,8 +4,8 @@
 # Packed into the release APK by AGP; androidx.profileinstaller installs it on first launch.
 
 # The app: browse screens, cards, player, sync.
-HSPLcom/example/plexsync/**->**(**)**
-Lcom/example/plexsync/**;
+HSPLcom/kruxsys/klex/**->**(**)**
+Lcom/kruxsys/klex/**;
 
 # Lists, paging and images: run on every scroll.
 HSPLandroidx/recyclerview/widget/**->**(**)**

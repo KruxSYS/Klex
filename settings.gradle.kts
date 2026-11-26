@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "209 Plex Sync"
+rootProject.name = "KruxSYS Klex"
 include(":app")
  
