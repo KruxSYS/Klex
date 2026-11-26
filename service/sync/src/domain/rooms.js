@@ -1,0 +1,285 @@
+"use strict";
+
+/**
+ * Peers, rooms, and the registry that owns them.
+ *
+ * There is exactly one way a room loses its host (`handleHostLoss`). The old
+ * code had two: one path kicked the clients with a reason, the other silently
+ * nulled the host and left viewers waiting out a ten minute idle timer with no
+ * idea the stream was over.
+ */
+
+const { config } = require("../config");
+const { wallNow, monoMs } = require("../lib/clock");
+const { makePeerId, makeRoomKey, normalizeRoomKey } = require("../lib/ids");
+const { logI, logD, logW } = require("../lib/log");
+const { send, sendRaw, broadcastRoom } = require("../ws/transport");
+const proto = require("../ws/protocol");
+
+/** @type {Map<string, Room>} */
+const rooms = new Map();
+/** @type {Map<import("ws"), Peer>} */
+const peers = new Map();
+/** @type {Map<string, number>} connection count per remote address */
+const connsByIp = new Map();
+
+/**
+ * @typedef {Object} Peer
+ * @property {string} id
+ * @property {string|null} name
+ * @property {"host"|"client"|null} role
+ * @property {import("ws")|null} ws
+ * @property {string|null} roomKey
+ * @property {number} lastSeen
+ * @property {number} lastControlAt
+ * @property {number} lastNotifyAt
+ * @property {Object|null} clientState
+ * @property {boolean} isAuto
+ * @property {boolean} alive      heartbeat: did we see a pong since the last ping
+ * @property {number} missedPings
+ */
+
+/**
+ * @typedef {Object} Room
+ * @property {string} key
+ * @property {Peer|null} host
+ * @property {Set<Peer>} clients
+ * @property {number} createdAt
+ * @property {number} updatedAt
+ * @property {Object|null} state
+ * @property {number} hostClock     wall-clock stamp of the current posMs (on the wire)
+ * @property {number} advanceMono   monotonic stamp of the last playhead advance
+ * @property {number} stateV
+ * @property {number} controlSeq
+ * @property {number} lastSemanticV stateV at the last non-positional change
+ * @property {string|null} lastAnnouncedMediaKey
+ * @property {number} lastDiscordAnnounceAt
+ * @property {Object|null} autoHostMeta
+ */
+
+function newPeer(ws) {
+  return {
+    id: makePeerId(),
+    name: null,
+    role: null,
+    ws,
+    roomKey: null,
+    lastSeen: wallNow(),
+    lastControlAt: 0,
+    lastNotifyAt: 0,
+    clientState: null,
+    isAuto: false,
+    alive: true,
+    missedPings: 0,
+  };
+}
+
+function makeAutoHostPeer(name) {
+  const p = newPeer(null);
+  p.id = "AUTOHOST_" + p.id.slice(0, 6);
+  p.name = name;
+  p.role = "host";
+  p.isAuto = true;
+  return p;
+}
+
+// --- labels for logging ----------------------------------------------------
+
+function wsLabel(ws) {
+  try {
+    const sock = ws?._socket;
+    return `${sock?.remoteAddress || "?"}:${sock?.remotePort || "?"}`;
+  } catch {
+    return "?";
+  }
+}
+
+function peerLabel(peer) {
+  if (!peer) return "(none)";
+  const n = peer.name ? `"${peer.name}"` : "(no-name)";
+  const r = peer.role || "(no-role)";
+  return `${peer.id} ${r}${peer.isAuto ? ":AUTO" : ""} ${n}`;
+}
+
+function roomLabel(room) {
+  return `${room.key} host=${peerLabel(room.host)} clients=${room.clients.size}`;
+}
+
+// --- registry --------------------------------------------------------------
+
+function roomCount() {
+  return rooms.size;
+}
+
+function getRoom(key) {
+  return rooms.get(normalizeRoomKey(key)) || null;
+}
+
+function allRooms() {
+  return rooms.values();
+}
+
+/** @returns {Room} */
+function createRoom(hostPeer) {
+  const key = makeRoomKey((k) => rooms.has(k));
+  const t = wallNow();
+  const room = {
+    key,
+    host: hostPeer,
+    clients: new Set(),
+    createdAt: t,
+    updatedAt: t,
+    state: null,
+    hostClock: t,
+    advanceMono: monoMs(),
+    stateV: 0,
+    controlSeq: 0,
+    lastSemanticV: 0,
+    lastAnnouncedMediaKey: null,
+    lastDiscordAnnounceAt: 0,
+    autoHostMeta: null,
+  };
+  rooms.set(key, room);
+  logI("ROOM create", key, "by", peerLabel(hostPeer));
+  return room;
+}
+
+function deleteRoom(room, why) {
+  rooms.delete(room.key);
+  logI("ROOM delete", room.key, `(${why})`);
+}
+
+function maybeDeleteRoom(room) {
+  if (!room.host && room.clients.size === 0) {
+    deleteRoom(room, "empty");
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The single host-loss path: tell every client why, close their sockets, and
+ * drop the room.
+ */
+function handleHostLoss(room, code = "HOST_DISCONNECTED", message = "Host disconnected. Room closed.") {
+  // The player leaves the room on a host "leave" event, so send it first.
+  broadcastRoom(room, proto.peerEvent("leave", { ...(room.host || {}), role: "host" }));
+
+  const errText = JSON.stringify(proto.error(code, message));
+  for (const c of room.clients) {
+    sendRaw(c.ws, errText);
+    try {
+      c.ws.close(4001, code);
+    } catch {
+      /* socket already gone */
+    }
+    c.roomKey = null;
+  }
+
+  room.clients.clear();
+  room.host = null;
+  room.state = null;
+  room.updatedAt = wallNow();
+  deleteRoom(room, `host lost: ${code}`);
+}
+
+/** Remove a peer from whatever room it is in. */
+function removePeerFromRoom(peer, reason = "leave") {
+  if (!peer.roomKey) return;
+
+  const room = getRoom(peer.roomKey);
+  const oldKey = peer.roomKey;
+  peer.roomKey = null;
+
+  if (!room) {
+    logD("ROOM missing on removePeerFromRoom", oldKey, peerLabel(peer));
+    return;
+  }
+
+  if (peer.role === "host" && room.host && room.host.id === peer.id) {
+    logI("ROOM host disconnected", room.key, "peer", peerLabel(peer), "reason", reason);
+    handleHostLoss(room, "HOST_DISCONNECTED");
+    return;
+  }
+
+  if (room.clients.delete(peer)) {
+    room.updatedAt = wallNow();
+    logI("ROOM client left", room.key, "peer", peerLabel(peer), "reason", reason);
+    broadcastRoom(room, proto.peerEvent("leave", peer));
+  }
+
+  maybeDeleteRoom(room);
+}
+
+/** Close rooms whose host has been gone longer than ROOM_IDLE_MS. */
+function sweepIdleRooms() {
+  const t = wallNow();
+  for (const room of [...rooms.values()]) {
+    if (room.host) continue;
+    if (t - room.updatedAt <= config.ROOM_IDLE_MS) continue;
+
+    logI("ROOM idle close", room.key, `clients=${room.clients.size}`);
+    const errText = JSON.stringify(proto.error("ROOM_CLOSED", "Room closed due to no host."));
+    for (const c of room.clients) {
+      sendRaw(c.ws, errText);
+      try {
+        c.ws.close(4002, "ROOM_CLOSED");
+      } catch {
+        /* socket already gone */
+      }
+      c.roomKey = null;
+    }
+    room.clients.clear();
+    deleteRoom(room, "idle");
+  }
+}
+
+// --- connection accounting ------------------------------------------------
+
+function ipOf(ws) {
+  try {
+    return ws?._socket?.remoteAddress || "?";
+  } catch {
+    return "?";
+  }
+}
+
+/** @returns {boolean} false when this IP is over its connection limit */
+function trackConnection(ws) {
+  const ip = ipOf(ws);
+  const n = (connsByIp.get(ip) || 0) + 1;
+  connsByIp.set(ip, n);
+  if (n > config.MAX_CONNS_PER_IP) {
+    logW("CONN limit exceeded", ip, `conns=${n}`);
+    return false;
+  }
+  return true;
+}
+
+function untrackConnection(ws) {
+  const ip = ipOf(ws);
+  const n = (connsByIp.get(ip) || 1) - 1;
+  if (n <= 0) connsByIp.delete(ip);
+  else connsByIp.set(ip, n);
+}
+
+module.exports = {
+  rooms,
+  peers,
+  newPeer,
+  makeAutoHostPeer,
+  createRoom,
+  getRoom,
+  allRooms,
+  roomCount,
+  deleteRoom,
+  maybeDeleteRoom,
+  handleHostLoss,
+  removePeerFromRoom,
+  sweepIdleRooms,
+  trackConnection,
+  untrackConnection,
+  wsLabel,
+  peerLabel,
+  roomLabel,
+};

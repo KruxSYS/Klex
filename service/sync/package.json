@@ -1,0 +1,19 @@
+{
+  "name": "krex-sync",
+  "version": "3.0.0",
+  "description": "Krex watch-party sync server, scoped by Plex server",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/smoke.js"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "8.23.0"
+  }
+}

@@ -1,0 +1,177 @@
+"use strict";
+
+/**
+ * All environment parsing and validation lives here. Nothing else reads
+ * process.env. Invalid values are collected and reported at boot by
+ * validateOrExit(), so a typo stops the server with a clear message.
+ *
+ * Krex holds no Plex token of its own: viewers prove their access with their
+ * own token (see plex/verify.js), and live channels are described by item
+ * metadata that the owner's browser sends (see channels/).
+ */
+
+const errors = [];
+const warnings = [];
+
+function str(name, fallback = null) {
+  const v = process.env[name];
+  if (v == null) return fallback;
+  const s = String(v).trim();
+  return s === "" ? fallback : s;
+}
+
+function int(name, fallback, { min = -Infinity, max = Infinity } = {}) {
+  const raw = str(name);
+  if (raw == null) return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) {
+    errors.push(`${name} must be a number, got ${JSON.stringify(raw)}`);
+    return fallback;
+  }
+  const v = Math.floor(n);
+  if (v < min || v > max) {
+    errors.push(`${name} must be between ${min} and ${max}, got ${v}`);
+    return fallback;
+  }
+  return v;
+}
+
+/** Strict boolean: only "1"/"true"/"yes"/"on" enable. */
+function bool(name, fallback = false) {
+  const raw = str(name);
+  if (raw == null) return fallback;
+  return ["1", "true", "yes", "on"].includes(raw.toLowerCase());
+}
+
+function list(name, fallback = []) {
+  const raw = str(name);
+  if (raw == null) return fallback;
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+// --- server ----------------------------------------------------------------
+
+const PORT = int("PORT", 8765, { min: 1, max: 65535 });
+const LOG_LEVEL = (str("LOG_LEVEL", "info") || "info").toLowerCase();
+if (!["quiet", "info", "debug"].includes(LOG_LEVEL)) {
+  errors.push(`LOG_LEVEL must be quiet|info|debug, got ${JSON.stringify(LOG_LEVEL)}`);
+}
+const DATA_DIR = str("DATA_DIR", "/data");
+
+const TICK_MS = int("TICK_MS", 1000, { min: 100, max: 10000 });
+const ROOM_IDLE_MS = int("ROOM_IDLE_MS", 10 * 60 * 1000);
+const CONTROL_COOLDOWN_MS = int("CONTROL_COOLDOWN_MS", 350);
+
+// WebSocket liveness: a peer missing this many pings in a row is dropped.
+const HEARTBEAT_MS = int("HEARTBEAT_MS", 15000, { min: 1000 });
+const HEARTBEAT_MISSES = int("HEARTBEAT_MISSES", 2, { min: 1 });
+
+// --- abuse limits (the endpoint is public) --------------------------------
+
+const MAX_ROOMS = int("MAX_ROOMS", 200, { min: 1 });
+const MAX_CLIENTS_PER_ROOM = int("MAX_CLIENTS_PER_ROOM", 50, { min: 1 });
+const MAX_CONNS_PER_IP = int("MAX_CONNS_PER_IP", 20, { min: 1 });
+const CONN_RATE_PER_MIN = int("CONN_RATE_PER_MIN", 30, { min: 1 });
+const MSG_RATE_PER_SEC = int("MSG_RATE_PER_SEC", 20, { min: 1 });
+const MSG_BURST = int("MSG_BURST", 60, { min: 1 });
+/** Every message except channelSave. */
+const MAX_MSG_BYTES = int("MAX_MSG_BYTES", 16 * 1024, { min: 1024 });
+/** channelSave carries up to MAX_ITEMS_PER_CHANNEL items. */
+const MAX_CHANNEL_MSG_BYTES = int("MAX_CHANNEL_MSG_BYTES", 256 * 1024, { min: 16 * 1024 });
+const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 60000, { min: 1000 });
+
+/** Browser Origins allowed besides the same host. No Origin (native apps) is always allowed. */
+const ALLOWED_ORIGINS = list("ALLOWED_ORIGINS", ["https://krex.kruxsys.com"]).map((o) => o.replace(/\/+$/, "").toLowerCase());
+/** Trust X-Forwarded-For / X-Forwarded-Host (only nginx can reach this container). */
+const TRUST_PROXY = bool("TRUST_PROXY", false);
+
+// --- Plex verification ------------------------------------------------------
+
+const AUTH_TTL_MS = int("AUTH_TTL_MS", 5 * 60 * 1000, { min: 10000 });
+const AUTH_CACHE_MAX = int("AUTH_CACHE_MAX", 5000, { min: 10 });
+const PLEX_TIMEOUT_MS = int("PLEX_TIMEOUT_MS", 8000, { min: 500 });
+
+/**
+ * plex.tv is fixed in production. The override exists only for the automated
+ * tests and the mock stack, and only takes effect with KREX_TEST_MODE=1.
+ */
+const TEST_MODE = bool("KREX_TEST_MODE", false);
+let PLEX_TV_BASE_URL = "https://plex.tv";
+if (TEST_MODE && str("PLEX_TV_BASE_URL")) {
+  PLEX_TV_BASE_URL = str("PLEX_TV_BASE_URL").replace(/\/+$/, "");
+  warnings.push(`KREX_TEST_MODE: plex.tv replaced by ${PLEX_TV_BASE_URL} - never use this in production`);
+} else if (!TEST_MODE && str("PLEX_TV_BASE_URL")) {
+  warnings.push("PLEX_TV_BASE_URL ignored (only honoured with KREX_TEST_MODE=1)");
+}
+
+// --- live channels ----------------------------------------------------------
+
+const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max: 100 });
+const MAX_ITEMS_PER_CHANNEL = int("MAX_ITEMS_PER_CHANNEL", 500, { min: 1, max: 5000 });
+const MAX_SERVERS_PER_ACCOUNT = int("MAX_SERVERS_PER_ACCOUNT", 10, { min: 1, max: 100 });
+/** owner: only server owners manage channels; shared: users the server is shared with too. */
+const CHANNEL_MANAGERS = (str("CHANNEL_MANAGERS", "owner") || "owner").toLowerCase();
+if (!["owner", "shared"].includes(CHANNEL_MANAGERS)) {
+  errors.push(`CHANNEL_MANAGERS must be owner|shared, got ${JSON.stringify(CHANNEL_MANAGERS)}`);
+}
+/** Put in front of channel names in room lists, so they stand out from people's rooms. Blank disables. */
+const CHANNEL_PREFIX = process.env.CHANNEL_PREFIX == null ? "📺" : String(process.env.CHANNEL_PREFIX).trim();
+
+// --- notifications ----------------------------------------------------------
+
+const NOTIFY_COOLDOWN_MS = int("NOTIFY_COOLDOWN_MS", 250);
+const NOTIFY_TEXT_MAX = int("NOTIFY_TEXT_MAX", 240);
+const NOTIFY_TTL_MIN = int("NOTIFY_TTL_MIN", 1500);
+const NOTIFY_TTL_MAX = int("NOTIFY_TTL_MAX", 20000);
+
+const config = Object.freeze({
+  PORT,
+  LOG_LEVEL,
+  DATA_DIR,
+  TICK_MS,
+  ROOM_IDLE_MS,
+  CONTROL_COOLDOWN_MS,
+  HEARTBEAT_MS,
+  HEARTBEAT_MISSES,
+  MAX_ROOMS,
+  MAX_CLIENTS_PER_ROOM,
+  MAX_CONNS_PER_IP,
+  CONN_RATE_PER_MIN,
+  MSG_RATE_PER_SEC,
+  MSG_BURST,
+  MAX_MSG_BYTES,
+  MAX_CHANNEL_MSG_BYTES,
+  AUTH_TIMEOUT_MS,
+  ALLOWED_ORIGINS,
+  TRUST_PROXY,
+  AUTH_TTL_MS,
+  AUTH_CACHE_MAX,
+  PLEX_TIMEOUT_MS,
+  TEST_MODE,
+  PLEX_TV_BASE_URL,
+  MAX_CHANNELS_PER_SERVER,
+  MAX_ITEMS_PER_CHANNEL,
+  MAX_SERVERS_PER_ACCOUNT,
+  CHANNEL_MANAGERS,
+  CHANNEL_PREFIX,
+  NOTIFY_COOLDOWN_MS,
+  NOTIFY_TEXT_MAX,
+  NOTIFY_TTL_MIN,
+  NOTIFY_TTL_MAX,
+  // Kept for the snapshot code; Krex always publishes keys, but only to members of the server.
+  HIDE_ROOM_KEYS: false,
+});
+
+function validateOrExit({ warn = console.warn, error = console.error } = {}) {
+  for (const w of warnings) warn(`[config] ${w}`);
+  if (errors.length) {
+    for (const e of errors) error(`[config] ${e}`);
+    error("[config] fix the environment and restart");
+    process.exit(1);
+  }
+}
+
+module.exports = { config, validateOrExit, errors, warnings };

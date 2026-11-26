@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>PlexSync Web Player</title>
+  <!-- Content-Security-Policy: script-src has no 'unsafe-inline', which is what blocks
+       injected <script> and inline handlers such as <img onerror=...>.
+       connect-src/media-src/img-src stay permissive because the player talks to
+       arbitrary user-owned Plex servers (LAN http, *.plex.direct https, relay).
+       worker-src blob: is required by hls.js / dash.js transmuxing workers. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' https://cdn.jsdelivr.net;
+    style-src 'self' 'unsafe-inline';
+    img-src 'self' data: blob: https: http:;
+    media-src 'self' data: blob: https: http:;
+    connect-src 'self' https: http: ws: wss:;
+    worker-src 'self' blob:;
+    child-src 'self' blob:;
+    font-src 'self' data:;
+    base-uri 'self';
+    form-action 'none';
+    object-src 'none';
+  " />
+
+  <link rel="stylesheet" href="style.css?v=04b6547eb0" />
+
+  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js"></script>
+</head>
+
+<body>
+
+<!-- ══════════════ Header ══════════════ -->
+<header class="appbar">
+  <div class="appbar__inner">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__name">PlexSync</span>
+    </div>
+
+    <div class="appbar__status">
+      <span class="pill pill--dot" id="pillSync" data-tone="idle">no sync</span>
+      <span class="pill" id="pillRoom" hidden>
+        <span class="pill__label">Room</span>
+        <strong id="pillRoomCode">—</strong>
+      </span>
+      <span class="pill" id="pillViewers" hidden>
+        <span class="pill__label">Viewers</span>
+        <strong id="pillViewersCount">0</strong>
+      </span>
+    </div>
+
+    <div class="appbar__actions">
+      <button id="btnInvite" class="btn btn--ghost btn--sm" hidden>Copy invite</button>
+      <button id="btnLogToggle" class="btn btn--icon btn--ghost" title="Activity log" aria-label="Activity log" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="toastArea" id="toastArea" aria-live="polite"></div>
+
+<!-- ══════════════ Setup flow ══════════════ -->
+<!-- Progressive: each step collapses to a summary once satisfied, so the screen
+     is never a wall of disabled controls. -->
+<section class="setup" id="setupPanel">
+  <div class="setup__inner">
+
+    <div class="step" id="stepPlex" data-state="active">
+      <div class="step__head">
+        <span class="step__num">1</span>
+        <div class="step__titles">
+          <h2 class="step__title">Connect Plex</h2>
+          <p class="step__sub" id="plexTokenState">Not signed in</p>
+        </div>
+        <span class="step__check" aria-hidden="true"></span>
+      </div>
+      <div class="step__body">
+        <div class="field-row">
+          <button id="btnPlexLogin" class="btn btn--primary">Sign in with Plex</button>
+          <button id="btnPlexLogout" class="btn btn--danger" disabled>Sign out</button>
+          <button id="btnRefreshResources" class="btn" disabled>Refresh servers</button>
+          <span class="pill pill--quiet" id="resourcesState">0 servers</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="step" id="stepConnect" data-state="pending">
+      <div class="step__head">
+        <span class="step__num">2</span>
+        <div class="step__titles">
+          <h2 class="step__title">Join the sync server</h2>
+          <p class="step__sub" id="wsStateSub">Disconnected</p>
+        </div>
+        <span class="step__check" aria-hidden="true"></span>
+      </div>
+      <div class="step__body">
+        <div class="field-grid">
+          <label class="field">
+            <span class="field__label">Your name</span>
+            <input id="clientName" placeholder="WebClient" autocomplete="nickname" />
+          </label>
+          <label class="field">
+            <span class="field__label">Server URL</span>
+            <input id="wsUrl" placeholder="wss://krex.kruxsys.com" spellcheck="false" />
+          </label>
+        </div>
+        <div class="field-row">
+          <button id="btnWsConnect" class="btn btn--primary">Connect</button>
+          <button id="btnWsDisconnect" class="btn btn--danger" disabled>Disconnect</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="step" id="stepMode" data-state="pending">
+      <div class="step__head">
+        <span class="step__num">3</span>
+        <div class="step__titles">
+          <h2 class="step__title">Host or join</h2>
+          <p class="step__sub" id="modeStateSub">Choose a role</p>
+        </div>
+        <span class="step__check" aria-hidden="true"></span>
+      </div>
+      <div class="step__body">
+        <div class="segmented" role="radiogroup" aria-label="Role">
+          <button class="segmented__opt is-active" id="modeClient" role="radio" aria-checked="true" data-mode="client">
+            <strong>Join a room</strong>
+            <small>Watch along with a host</small>
+          </button>
+          <button class="segmented__opt" id="modeHost" role="radio" aria-checked="false" data-mode="host">
+            <strong>Host a room</strong>
+            <small>Pick what everyone watches</small>
+          </button>
+        </div>
+        <div class="field-row" id="hostStartRow" hidden>
+          <button id="btnStartHost" class="btn btn--primary" disabled>Start hosting</button>
+          <button id="btnStopHost" class="btn btn--danger" disabled>Stop hosting</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ══════════════ Main ══════════════ -->
+<main class="shell" id="shell">
+
+  <!-- ────── Stage: video ────── -->
+  <section class="stage">
+    <div class="player" id="playerShell" data-idle="false" data-state="empty" tabindex="-1">
+
+      <video id="video" playsinline preload="auto"></video>
+
+      <!-- Text subtitles, drawn by subtitle-overlay.js so they can be positioned -->
+      <div class="subs" id="subsOverlay" hidden>
+        <div class="subs__text" id="subsText"></div>
+      </div>
+
+      <!-- Empty / loading states -->
+      <div class="player__placeholder" id="playerPlaceholder">
+        <div class="player__placeholderInner">
+          <svg class="player__placeholderIcon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z"/>
+            <path d="M10 9.2v5.6l4.8-2.8z"/>
+          </svg>
+          <p id="playerPlaceholderText">Nothing playing yet</p>
+          <small id="playerPlaceholderHint">Host a room and pick something, or join a room to watch along.</small>
+        </div>
+      </div>
+
+      <div class="player__spinner" id="playerSpinner" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span class="player__spinnerText" id="playerSpinnerText">Buffering…</span>
+      </div>
+
+      <!-- Top overlay: what is playing -->
+      <div class="player__top" id="playerTop">
+        <div class="player__titleBlock">
+          <div class="player__title" id="nowPlaying">(none)</div>
+          <div class="player__meta">
+            <span class="pill pill--dot pill--good" id="watchedPill" hidden>Watched</span>
+            <span class="pill pill--dot pill--warn" id="resumePill" hidden>Resume</span>
+            <span class="pill pill--quiet" id="streamInfoPill" hidden>—</span>
+            <span class="player__metaText" id="nowMeta"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Big centre affordance -->
+      <button class="player__centerBtn" id="centerPlay" aria-label="Play" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+      </button>
+
+      <!-- Skip intro / credits -->
+      <button class="player__marker" id="btnSkipMarker" hidden>Skip intro</button>
+
+      <!-- Up next (host autoplay) -->
+      <div class="upNext" id="upNext" role="status" aria-live="polite" hidden>
+        <div class="upNext__art" id="upNextArtWrap"><img id="upNextArt" alt="" decoding="async" /></div>
+        <div class="upNext__body">
+          <span class="upNext__label">Up next</span>
+          <span class="upNext__title" id="upNextTitle"></span>
+          <span class="upNext__sub" id="upNextSub"></span>
+          <div class="upNext__actions">
+            <button class="btn btn--primary" id="btnUpNextPlay">Play now</button>
+            <button class="btn btn--ghost" id="btnUpNextCancel">Cancel</button>
+          </div>
+        </div>
+        <span class="upNext__bar" aria-hidden="true"><span id="upNextBar"></span></span>
+      </div>
+
+      <!-- Control bar -->
+      <div class="controls" id="controls">
+        <div class="scrub" id="scrub" role="slider" tabindex="0"
+             aria-label="Seek" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+          <div class="scrub__rail">
+            <div class="scrub__buffered" id="scrubBuffered"></div>
+            <div class="scrub__played" id="scrubPlayed"></div>
+            <div class="scrub__host" id="scrubHost" hidden title="Host position"></div>
+            <div class="scrub__markers" id="scrubMarkers"></div>
+            <div class="scrub__handle" id="scrubHandle"></div>
+          </div>
+          <div class="scrub__tip" id="scrubTip" hidden>0:00</div>
+        </div>
+
+        <div class="controls__row">
+          <button class="btn btn--icon" id="btnPlayPause" aria-label="Play">
+            <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+            <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"/></svg>
+          </button>
+
+          <button class="btn btn--icon" id="btnSeekBack" aria-label="Back 10 seconds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+            <span class="btn__badge" id="seekBackLabel">10</span>
+          </button>
+          <button class="btn btn--icon" id="btnSeekFwd" aria-label="Forward 10 seconds">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2l5 4-5 4V7a5 5 0 1 0 5 5h2a7 7 0 1 1-7-7z"/></svg>
+            <span class="btn__badge" id="seekFwdLabel">10</span>
+          </button>
+
+          <div class="volume" id="volume">
+            <button class="btn btn--icon" id="btnMute" aria-label="Mute">
+              <svg class="ic-vol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.6a7.5 7.5 0 0 1 0 10.8"/></svg>
+              <svg class="ic-muted" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4zM16 9.5l5 5M21 9.5l-5 5"/></svg>
+            </button>
+            <input class="volume__slider" id="volSlider" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volume" />
+          </div>
+
+          <div class="controls__time">
+            <span id="timeCurrent">0:00</span>
+            <span class="controls__timeSep">/</span>
+            <span id="timeDuration">0:00</span>
+          </div>
+
+          <span class="controls__spacer"></span>
+
+          <span class="syncBadge" id="syncBadge" data-tone="idle" hidden>
+            <span class="syncBadge__dot"></span>
+            <span id="syncBadgeText">synced</span>
+          </span>
+
+          <button class="btn btn--icon" id="btnSettings" aria-label="Settings" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.8-1.4-1.9-3.2-2.2.9a7.6 7.6 0 0 0-2.6-1.5L14.2 3H9.8l-.3 2.3a7.6 7.6 0 0 0-2.6 1.5l-2.2-.9L2.8 9.1l1.8 1.4a7.7 7.7 0 0 0 0 3l-1.8 1.4 1.9 3.2 2.2-.9a7.6 7.6 0 0 0 2.6 1.5l.3 2.3h4.4l.3-2.3a7.6 7.6 0 0 0 2.6-1.5l2.2.9 1.9-3.2z"/></svg>
+          </button>
+
+          <button class="btn btn--icon" id="btnPip" aria-label="Picture in picture">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg>
+          </button>
+
+          <button class="btn btn--icon" id="btnTheater" aria-label="Expand player" aria-pressed="false">
+            <svg class="ic-theaterOn" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/></svg>
+            <svg class="ic-theaterOff" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="5" y="7" width="14" height="10" rx="2"/></svg>
+          </button>
+
+          <button class="btn btn--icon" id="btnFullscreen" aria-label="Fullscreen">
+            <svg class="ic-fsEnter" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+            <svg class="ic-fsExit" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Settings popover -->
+      <div class="menu" id="settingsMenu" role="menu" hidden>
+        <div class="menu__pane" data-pane="root">
+          <button class="menu__row" data-goto="quality" role="menuitem">
+            <span class="menu__rowLabel">Quality</span>
+            <span class="menu__rowValue" id="mvQuality">Auto</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+          <button class="menu__row" data-goto="audio" role="menuitem">
+            <span class="menu__rowLabel">Audio</span>
+            <span class="menu__rowValue" id="mvAudio">—</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+          <button class="menu__row" data-goto="subs" role="menuitem">
+            <span class="menu__rowLabel">Subtitles</span>
+            <span class="menu__rowValue" id="mvSubs">Off</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+          <button class="menu__row" data-goto="speed" role="menuitem">
+            <span class="menu__rowLabel">Speed</span>
+            <span class="menu__rowValue" id="mvSpeed">1x</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+          <button class="menu__row" data-goto="autoplay" role="menuitem" id="mrAutoplayRow">
+            <span class="menu__rowLabel">Autoplay</span>
+            <span class="menu__rowValue" id="mvAutoplay">On</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+          <div class="menu__sep"></div>
+          <button class="menu__row menu__row--toggle" id="mrDirectPlay" role="menuitemcheckbox" aria-checked="false">
+            <span class="menu__rowLabel">Direct play</span>
+            <span class="switch" aria-hidden="true"><span class="switch__knob"></span></span>
+          </button>
+        </div>
+
+        <div class="menu__pane" data-pane="quality" hidden>
+          <button class="menu__back" data-goto="root">‹ Quality</button>
+          <div class="menu__list" id="qualityList"></div>
+          <button class="menu__row menu__row--sub" id="btnQualityAdvanced">
+            <span class="menu__rowLabel">Advanced…</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <div class="menu__pane" data-pane="qualityAdvanced" hidden>
+          <button class="menu__back" data-goto="quality">‹ Advanced quality</button>
+          <div class="menu__list menu__list--tall" id="qualityAdvancedList"></div>
+        </div>
+
+        <div class="menu__pane" data-pane="audio" hidden>
+          <button class="menu__back" data-goto="root">‹ Audio</button>
+          <div class="menu__list" id="audioList"></div>
+        </div>
+
+        <div class="menu__pane" data-pane="subs" hidden>
+          <button class="menu__back" data-goto="root">‹ Subtitles</button>
+          <div class="menu__list" id="subsList"></div>
+          <button class="menu__row menu__row--sub" data-goto="subsStyle">
+            <span class="menu__rowLabel">Position &amp; size</span>
+            <span class="menu__rowValue" id="mvSubsStyle">Bottom · 100%</span>
+            <span class="menu__chev" aria-hidden="true">›</span>
+          </button>
+        </div>
+
+        <div class="menu__pane" data-pane="subsStyle" hidden>
+          <button class="menu__back" data-goto="subs">‹ Position &amp; size</button>
+          <div class="menu__list menu__list--tall" id="subsStyleList"></div>
+          <p class="menu__hint">Burned-in subtitles use the size too, from the next time the stream starts.</p>
+        </div>
+
+        <div class="menu__pane" data-pane="autoplay" hidden>
+          <button class="menu__back" data-goto="root">‹ Autoplay</button>
+          <button class="menu__row menu__row--toggle" id="mrAutoNext" role="menuitemcheckbox" aria-checked="false">
+            <span class="menu__rowLabel">Play next episode</span>
+            <span class="switch" aria-hidden="true"><span class="switch__knob"></span></span>
+          </button>
+          <button class="menu__row menu__row--toggle" id="mrSkipIntro" role="menuitemcheckbox" aria-checked="false">
+            <span class="menu__rowLabel">Skip intros</span>
+            <span class="switch" aria-hidden="true"><span class="switch__knob"></span></span>
+          </button>
+          <button class="menu__row menu__row--toggle" id="mrSkipCredits" role="menuitemcheckbox" aria-checked="false">
+            <span class="menu__rowLabel">Skip credits</span>
+            <span class="switch" aria-hidden="true"><span class="switch__knob"></span></span>
+          </button>
+          <p class="menu__hint">Applies when you're hosting. Viewers follow the host.</p>
+        </div>
+
+        <div class="menu__pane" data-pane="speed" hidden>
+          <button class="menu__back" data-goto="root">‹ Speed</button>
+          <div class="menu__list" id="speedList"></div>
+          <p class="menu__hint" id="speedHint">Speed is local to you and is overridden while syncing to a host.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ────── Dock: library / rooms / viewers / chat ────── -->
+  <section class="dock">
+    <div class="tabs" role="tablist">
+      <button class="tab is-active" id="tabLibrary" role="tab" aria-selected="true" data-tab="library" hidden>Library</button>
+      <button class="tab" id="tabRooms" role="tab" aria-selected="false" data-tab="rooms">Rooms</button>
+      <button class="tab" id="tabViewers" role="tab" aria-selected="false" data-tab="viewers">
+        Viewers <span class="tab__count" id="tabViewersCount">0</span>
+      </button>
+      <button class="tab" id="tabChat" role="tab" aria-selected="false" data-tab="chat">
+        Chat <span class="tab__count" id="tabChatCount" hidden>0</span>
+      </button>
+    </div>
+
+    <!-- Library (host): the picker itself lives in #mediaModal -->
+    <div class="panel libLaunch" id="panelLibrary" role="tabpanel" hidden>
+      <label class="libLaunch__label" for="hostServer">Plex server</label>
+      <select id="hostServer" class="input input--select" disabled>
+        <option value="">Select server…</option>
+      </select>
+
+      <button id="btnOpenMedia" class="btn btn--primary libLaunch__btn" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+        Select media
+      </button>
+
+      <div class="libLaunch__row">
+        <span class="libLaunch__hint" id="libraryHint">Sign in to Plex to browse.</span>
+        <button id="btnHostRandomMovie" class="btn btn--ghost" disabled title="Play a random movie from this server">Surprise me</button>
+      </div>
+    </div>
+
+    <!-- Rooms (client) -->
+    <div class="panel" id="panelRooms" role="tabpanel">
+      <div class="panel__bar">
+        <button id="btnRefreshRooms" class="btn" disabled>Refresh</button>
+        <button id="btnLeave" class="btn btn--danger" disabled>Leave room</button>
+        <span class="panel__barSpacer"></span>
+        <span class="pill pill--quiet" id="hostsState">0 rooms</span>
+      </div>
+      <div class="rows" id="hosts"></div>
+    </div>
+
+    <!-- Viewers -->
+    <div class="panel" id="panelViewers" role="tabpanel" hidden>
+      <div class="rows" id="viewers"></div>
+    </div>
+
+    <!-- Chat -->
+    <div class="panel panel--chat" id="panelChat" role="tabpanel" hidden>
+      <div class="chatLog" id="chatLog"></div>
+      <div class="chatCompose">
+        <select id="chatTo" class="input input--select" disabled>
+          <option value="all">Everyone</option>
+        </select>
+        <input id="chatText" class="input" placeholder="Message the room…" disabled maxlength="500" />
+        <button id="btnChatSend" class="btn btn--primary" disabled>Send</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ══════════════ Activity log drawer ══════════════ -->
+<!-- ────── Media picker ────── -->
+<dialog class="mediaModal" id="mediaModal" aria-labelledby="mediaModalTitle">
+  <div class="mm">
+    <header class="mm__head">
+      <div class="mm__titleWrap">
+        <h2 class="mm__title" id="mediaModalTitle">Select media</h2>
+        <span class="mm__server" id="mmServer"></span>
+      </div>
+      <div class="search mm__search">
+        <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4"/></svg>
+        <input id="librarySearch" class="input search__input" type="text" placeholder="Search all libraries…" spellcheck="false" autocomplete="off" />
+        <button class="search__clear" id="librarySearchClear" aria-label="Clear search" hidden>×</button>
+      </div>
+      <button class="btn btn--icon" id="btnMediaClose" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+
+    <div class="mm__body">
+      <nav class="mm__rail" id="mmRail" aria-label="Libraries">
+        <button class="mm__navItem is-active" id="mmHome" data-key="home" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/></svg>
+          <span>Home</span>
+        </button>
+        <div class="mm__railLabel">Libraries</div>
+        <div class="mm__libs" id="mmLibs"></div>
+      </nav>
+
+      <section class="mm__main">
+        <div class="mm__toolbar" id="libraryTools">
+          <button class="btn btn--icon btn--ghost" id="btnBrowseBack" aria-label="Back" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <nav class="crumbs" id="crumbs" hidden aria-label="Library path"></nav>
+          <div class="mm__options">
+            <select id="libraryFilter" class="input input--select" aria-label="Filter" hidden>
+              <option value="all">All</option>
+              <option value="unwatched">Unwatched</option>
+              <option value="inProgress">In progress</option>
+            </select>
+            <select id="libraryGenre" class="input input--select" aria-label="Genre" hidden disabled>
+              <option value="">All genres</option>
+            </select>
+            <select id="librarySort" class="input input--select" aria-label="Sort" hidden>
+              <option value="titleSort">Title</option>
+              <option value="addedAt:desc">Recently added</option>
+              <option value="originallyAvailableAt:desc">Release date</option>
+              <option value="rating:desc">Rating</option>
+              <option value="lastViewedAt:desc">Recently played</option>
+              <option value="duration:desc">Longest</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="browse" id="browseRoot">
+          <div class="browse__hint" id="browseHint" hidden></div>
+          <div class="hubs" id="browseHubs" hidden></div>
+          <h3 class="browse__gridTitle" id="browseGridTitle" hidden></h3>
+          <div class="grid-media" id="browserGrid" hidden></div>
+          <div class="browse__sentinel" id="browseSentinel" hidden></div>
+          <div class="browse__status" id="browseStatus" hidden></div>
+        </div>
+      </section>
+
+      <aside class="mmDetail" id="mmDetail" hidden aria-label="Details"></aside>
+    </div>
+  </div>
+</dialog>
+
+<aside class="logDrawer" id="logDrawer" hidden aria-label="Activity log">
+  <div class="logDrawer__head">
+    <strong>Activity</strong>
+    <select id="logLevel" class="input input--select input--sm">
+      <option value="info">Normal</option>
+      <option value="debug">Verbose</option>
+      <option value="quiet">Quiet</option>
+    </select>
+    <button class="btn btn--icon btn--ghost" id="btnLogClose" aria-label="Close log">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="logDrawer__body" id="log"></div>
+  <div class="logDrawer__foot">Made by Kostja288</div>
+</aside>
+
+<script type="module" src="js/main.js?v=04b6547eb0"></script>
+</body>
+</html>
