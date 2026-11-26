@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   ✅ Cleartext allowed: self-hosted Seerr and Tautulli are often plain http:// on the LAN, and the
-  user picks the URL. Plex itself is reached over https (plex.direct) when the server offers it.
+  user picks the URL. Plex itself is reached over https only (PlexApi skips its http connections) when the server offers it.
 -->
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
     <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
