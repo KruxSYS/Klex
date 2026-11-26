@@ -3,7 +3,7 @@
 #
 #   service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
 #
-# Copies it to service/web/downloads/ as krex-<version>.apk and krex-latest.apk (a real copy: a symlink
+# Copies it to service/downloads/ as krex-<version>.apk and krex-latest.apk (a real copy: a symlink
 # could point outside the read-only bind mount), writes latest.json and the _meta.html fragment that
 # /download includes, and copies the APK to dist/. downloads/ is git-ignored and kept between deploys
 # (service.json "persist"); the running web container sees the new files at once, no restart needed.
@@ -14,7 +14,7 @@ apk="${1:?usage: publish-apk.sh <release.apk>}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-out="$here/downloads"
+out="$repo/service/downloads"
 mkdir -p "$out" "$repo/dist"
 
 # aapt2 from the newest Android build-tools.

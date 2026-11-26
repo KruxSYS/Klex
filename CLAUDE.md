@@ -42,7 +42,7 @@ The sync server and the web player now live in this repository (they came from t
 - `service/sync/` — Node server. The wire contract is `src/ws/protocol.js` plus its README's "Wire contract". `npm ci`, `node --test test/*.test.js` (scoping, schedule, channels; plex.tv mocked via `test/helpers/plexmock.js`, honoured only with `KREX_TEST_MODE=1`) and `npm run smoke`.
 - `service/web/player/` — browser player (older notes below call it `webui`; `js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`, `js/player.js`, `js/channels.js` = the Live channels manager). It is also the reference for Plex behaviour (transcode params, stream selection, markers, next episode). Served under `/player/` with relative paths; its sync URL is the page's own host unless the Advanced field / `WS_URL_OVERRIDE` says otherwise.
 - `service/web/site/` — the landing site (KruxSYS tokens copied from krunk.kruxsys.com, Krex is MOD/05; header/footer are SSI includes in `_inc/`).
-- `service/web/publish-apk.sh <apk>` — publishes a signed release into the git-ignored, persisted `service/web/downloads/` (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) and `dist/`.
+- `service/web/publish-apk.sh <apk>` — publishes a signed release into the git-ignored, persisted `service/downloads/` (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) and `dist/`.
 - `service/test/compose.mock.yaml` + `two-clients.mjs` — TEST ONLY: the stack with mocked plex.tv and a scripted two-client isolation check.
 
 Any change to what the app sends or expects must be checked against the server and the player.
@@ -183,5 +183,5 @@ This is a D-pad-only app and focus handling is explicit and fragile.
 ## Environment-specific facts
 
 - The sync server is a setting: `AppPrefs.syncServerUrl` (Settings › Watch party › Sync server, `SyncUrl.normalise`), defaulting to `BuildConfig.SYNC_SERVER_URL` (`wss://krex.kruxsys.com`). `SyncSocket` reads it at each connect; with none set nothing connects, host/join say "Set a sync server in Settings" and the Sync screen offers Open Settings. Changing it leaves the current room (`settingsChanged`).
-- Build outputs (`app/release/`, `dist/`) and published APKs (`service/web/downloads/`) are not versioned.
+- Build outputs (`app/release/`, `dist/`) and published APKs (`service/downloads/`) are not versioned.
 - "✅" comments mark deliberate fixes and decisions — read them before "simplifying" the line beneath.

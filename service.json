@@ -1,1 +1,1 @@
-{"entry": "web", "port": 8080, "health": "/healthz", "persist": ["service/web/downloads"]}
+{"entry": "web", "port": 8080, "health": "/healthz", "persist": ["service/downloads"]}

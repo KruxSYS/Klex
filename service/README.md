@@ -7,7 +7,7 @@ The live side of Krex, hosted at **krex.kruxsys.com** as one Docker Compose stac
 | Landing site | `service/web/site/` | The product page (MOD/05), `/download`, `/privacy`, `/changelog` |
 | Web player | `service/web/player/` | Watch with Android TVs and other browsers at `/player/`; the **Live channels** manager for Plex server owners |
 | Sync server | `service/sync/` | The watch-party WebSocket server (`wss://krex.kruxsys.com`), scoped by Plex server; runs the live channels |
-| APK downloads | `service/web/downloads/` (not in git) | `krex-<version>.apk`, `krex-latest.apk`, `latest.json` |
+| APK downloads | `service/downloads/` (not in git) | `krex-<version>.apk`, `krex-latest.apk`, `latest.json` |
 
 ## Services
 
@@ -109,13 +109,13 @@ service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
 The script:
 
 - refuses unsigned and debug-signed APKs;
-- copies the APK to `service/web/downloads/` as `krex-<version>.apk` and `krex-latest.apk`;
+- copies the APK to `service/downloads/` as `krex-<version>.apk` and `krex-latest.apk`;
 - writes `latest.json` (`version`, `versionCode`, `sizeBytes`, `sha256`, `minSdk`, `minAndroid`, `publishedAt`) and the `_meta.html` fragment that `/download` shows;
 - copies the APK to `dist/`.
 
-`service/web/downloads/` is git-ignored and listed in `service.json` `persist`, so it survives deploys. The running `web` container sees new files at once.
+`service/downloads/` is git-ignored and listed in `service.json` `persist`, so it survives deploys. The running `web` container sees new files at once.
 
-The deployed copy has its own `service/web/downloads/` (persisted between deploys, empty after the first one). Run the script from that copy, or copy the four files (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) into it. Until then, `/download` says no build has been published yet.
+The deployed copy has its own `service/downloads/` (persisted between deploys, empty after the first one). Run the script from that copy, or copy the four files (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) into it. Until then, `/download` says no build has been published yet.
 
 ## Live channels
 

@@ -30,6 +30,7 @@ secrets.properties
 # Deployed copies of the Tautulli proxy carry the real URL and key
 server/*.local.php
 # Krex service: published APKs live only on the host (service.json "persist"), never in git
-/service/web/downloads/
+/service/downloads/*
+!/service/downloads/.gitkeep
 /service/sync/node_modules/
 .env
