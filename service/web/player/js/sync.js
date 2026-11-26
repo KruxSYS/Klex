@@ -10,13 +10,13 @@ import {
   SEEK_COOLDOWN_MS,
   LOAD_COOLDOWN_MS,
   MIN_SYNC_APPLY_MS,
-} from "./config.js?v=04b6547eb0";
-import { el } from "./dom.js?v=04b6547eb0";
-import { state, ratingKeyCache, wsOpen, isClient } from "./state.js?v=04b6547eb0";
-import { clamp, median } from "./util.js?v=04b6547eb0";
-import { logLine } from "./log.js?v=04b6547eb0";
-import { pickBestServerUri, resolveRatingKey, fetchMetadata } from "./plex-api.js?v=04b6547eb0";
-import { openMedia, positionMs, seekTo, isLoading, stopPlayback } from "./player.js?v=04b6547eb0";
+} from "./config.js?v=k300a";
+import { el } from "./dom.js?v=k300a";
+import { state, ratingKeyCache, wsOpen, isClient } from "./state.js?v=k300a";
+import { clamp, median } from "./util.js?v=k300a";
+import { logLine } from "./log.js?v=k300a";
+import { pickBestServerUri, resolveRatingKey, fetchMetadata } from "./plex-api.js?v=k300a";
+import { openMedia, positionMs, seekTo, isLoading, stopPlayback } from "./player.js?v=k300a";
 
 /** UI callbacks, so this module stays free of presentation. */
 export const syncHooks = {

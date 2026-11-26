@@ -5,12 +5,12 @@
 // because a client must ask the host to move the room rather than moving only
 // itself.
 
-import { el, show, setText } from "./dom.js?v=04b6547eb0";
-import { state } from "./state.js?v=04b6547eb0";
-import { prefs, savePrefs } from "./prefs.js?v=04b6547eb0";
-import { clamp, msToClock } from "./util.js?v=04b6547eb0";
-import { positionMs, durationMs, bufferedRangesMs, markerAt, setPlaybackRate } from "./player.js?v=04b6547eb0";
-import { hostPositionMs } from "./sync.js?v=04b6547eb0";
+import { el, show, setText } from "./dom.js?v=k300a";
+import { state } from "./state.js?v=k300a";
+import { prefs, savePrefs } from "./prefs.js?v=k300a";
+import { clamp, msToClock } from "./util.js?v=k300a";
+import { positionMs, durationMs, bufferedRangesMs, markerAt, setPlaybackRate } from "./player.js?v=k300a";
+import { hostPositionMs } from "./sync.js?v=k300a";
 
 export const actions = {
   play: () => {},
@@ -456,12 +456,12 @@ function onKeyDown(e) {
     case "c":
     case "C":
       e.preventDefault();
-      el.playerShell.dispatchEvent(new CustomEvent("plexsync:toggleSubs"));
+      el.playerShell.dispatchEvent(new CustomEvent("krex:toggleSubs"));
       break;
     case "Escape":
       if (!el.settingsMenu.hidden) {
         e.preventDefault();
-        el.playerShell.dispatchEvent(new CustomEvent("plexsync:closeMenu"));
+        el.playerShell.dispatchEvent(new CustomEvent("krex:closeMenu"));
       }
       break;
     default:

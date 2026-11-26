@@ -4,7 +4,7 @@
 // read-only for importers, so state that several modules write has to live
 // behind an object they all mutate.
 
-import { LS_TOKEN, RATINGKEY_CACHE_MS, METADATA_CACHE_MS, STREAM_META_CACHE_MS } from "./config.js?v=04b6547eb0";
+import { LS_TOKEN, RATINGKEY_CACHE_MS, METADATA_CACHE_MS, STREAM_META_CACHE_MS } from "./config.js?v=k300a";
 
 export const state = {
   // --- connection ---
@@ -13,6 +13,10 @@ export const state = {
   wsKey: null,
   wsId: null,
   mode: "client", // the UI's selected role, independent of wsRole
+
+  // --- sync server auth: [{serverId, serverName, owned, canManage}] ---
+  authServers: [],
+  authLimits: null,
 
   // --- plex ---
   plexToken: localStorage.getItem(LS_TOKEN) || null,

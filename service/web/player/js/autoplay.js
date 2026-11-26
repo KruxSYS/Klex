@@ -4,14 +4,14 @@
 // Only the host (or someone watching alone) acts on these settings. Viewers
 // follow whatever the host does, so they never skip or advance by themselves.
 
-import { el, show, setText } from "./dom.js?v=04b6547eb0";
-import { state, isClient, tokenForCurrent } from "./state.js?v=04b6547eb0";
-import { prefs } from "./prefs.js?v=04b6547eb0";
-import { logLine, showToast } from "./log.js?v=04b6547eb0";
-import { clamp, episodeCode } from "./util.js?v=04b6547eb0";
-import { positionMs, durationMs, markerAt } from "./player.js?v=04b6547eb0";
-import { findNextEpisode, imageUrl } from "./plex-api.js?v=04b6547eb0";
-import { actions } from "./controls.js?v=04b6547eb0";
+import { el, show, setText } from "./dom.js?v=k300a";
+import { state, isClient, tokenForCurrent } from "./state.js?v=k300a";
+import { prefs } from "./prefs.js?v=k300a";
+import { logLine, showToast } from "./log.js?v=k300a";
+import { clamp, episodeCode } from "./util.js?v=k300a";
+import { positionMs, durationMs, markerAt } from "./player.js?v=k300a";
+import { findNextEpisode, imageUrl } from "./plex-api.js?v=k300a";
+import { actions } from "./controls.js?v=k300a";
 
 export const autoplayHooks = {
   playNext: async () => {}, // (meta) -> Promise

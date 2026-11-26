@@ -11,10 +11,10 @@ import {
   ENDPOINT_CACHE_MS,
   BROWSE_PAGE_SIZE,
   SEARCH_LIMIT,
-} from "./config.js?v=04b6547eb0";
-import { state, metadataCache, streamMetaCache } from "./state.js?v=04b6547eb0";
-import { logLine } from "./log.js?v=04b6547eb0";
-import { toNumOrNull, clamp, resolutionClass } from "./util.js?v=04b6547eb0";
+} from "./config.js?v=k300a";
+import { state, metadataCache, streamMetaCache } from "./state.js?v=k300a";
+import { logLine } from "./log.js?v=k300a";
+import { toNumOrNull, clamp, resolutionClass } from "./util.js?v=k300a";
 
 // ----------------------------------------------------------------
 // Headers & fetch

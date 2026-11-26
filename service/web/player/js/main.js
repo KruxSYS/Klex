@@ -1,10 +1,10 @@
 // Wiring: setup flow, dock panels, and the glue between the player, the sync
 // engine and the WebSocket layer.
 
-import { LS_TOKEN, LS_WS_URL, LS_NAME, CHAT_MAX_LINES } from "./config.js?v=04b6547eb0";
-import { el, show, setText, setDisabled, setTone } from "./dom.js?v=04b6547eb0";
-import { state, resetCurrent, clearMediaCaches, wsOpen, isHost, isClient, tokenForCurrent } from "./state.js?v=04b6547eb0";
-import { logLine, showToast, setLogLevel, getLogLevel } from "./log.js?v=04b6547eb0";
+import { LS_TOKEN, LS_WS_URL, LS_NAME, CHAT_MAX_LINES, defaultWsUrl } from "./config.js?v=k300a";
+import { el, show, setText, setDisabled, setTone } from "./dom.js?v=k300a";
+import { state, resetCurrent, clearMediaCaches, wsOpen, isHost, isClient, tokenForCurrent } from "./state.js?v=k300a";
+import { logLine, showToast, setLogLevel, getLogLevel } from "./log.js?v=k300a";
 import {
   escapeHtml,
   buildDisplayTitle,
@@ -12,16 +12,16 @@ import {
   msToClock,
   driftLabel,
   clamp,
-} from "./util.js?v=04b6547eb0";
-import { plexLoginPin, refreshPlexResources } from "./plex-api.js?v=04b6547eb0";
-import { stopCurrentTranscode, stopTranscodeKeepalive } from "./transcode.js?v=04b6547eb0";
-import * as player from "./player.js?v=04b6547eb0";
-import * as sync from "./sync.js?v=04b6547eb0";
-import * as ws from "./ws.js?v=04b6547eb0";
-import * as browser from "./browser.js?v=04b6547eb0";
-import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=04b6547eb0";
-import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=04b6547eb0";
-import { initAutoplay, autoplayHooks } from "./autoplay.js?v=04b6547eb0";
+} from "./util.js?v=k300a";
+import { plexLoginPin, refreshPlexResources } from "./plex-api.js?v=k300a";
+import { stopCurrentTranscode, stopTranscodeKeepalive } from "./transcode.js?v=k300a";
+import * as player from "./player.js?v=k300a";
+import * as sync from "./sync.js?v=k300a";
+import * as ws from "./ws.js?v=k300a";
+import * as browser from "./browser.js?v=k300a";
+import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=k300a";
+import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=k300a";
+import { initAutoplay, autoplayHooks } from "./autoplay.js?v=k300a";
 
 // Boot runs at the very bottom of this file: the `const` declarations below are
 // in their temporal dead zone until then.
@@ -41,6 +41,11 @@ function wireSetup() {
     try {
       await plexLoginPin();
       await refreshPlexResources();
+      // Already connected: tell the sync server who we are now, and refresh the scoped list.
+      if (wsOpen()) {
+        ws.sendAuth();
+        ws.listRooms();
+      }
       showToast("success", "Plex", "Signed in", 2500);
     } catch (e) {
       showToast("error", "Plex", e?.message || "Sign-in failed", 7000);
@@ -52,6 +57,8 @@ function wireSetup() {
   });
 
   el.btnPlexLogout.addEventListener("click", () => {
+    // The sync server verified this connection with the old token; leave it.
+    ws.disconnect();
     state.plexToken = null;
     localStorage.removeItem(LS_TOKEN);
     state.serverMap.clear();
@@ -329,25 +336,61 @@ function wireRooms() {
   });
 }
 
-function renderRooms(hosts) {
+function renderRooms(hosts, servers = []) {
   el.hosts.innerHTML = "";
   setText(el.hostsState, `${hosts.length} room${hosts.length === 1 ? "" : "s"}`);
 
+  if (!state.plexToken) {
+    el.hosts.innerHTML = `<div class="row row--empty">Sign in to Plex to see rooms on your servers.</div>`;
+    return;
+  }
   if (!hosts.length) {
-    el.hosts.innerHTML = `<div class="row row--empty">No one is hosting right now.</div>`;
+    el.hosts.innerHTML = `<div class="row row--empty">No rooms or channels on your Plex servers right now.</div>`;
     return;
   }
 
-  // User-made rooms first, then the relay's auto channels, each under a heading.
-  const userRooms = hosts.filter((h) => !h.isAutoHost);
-  const autoRooms = hosts.filter((h) => h.isAutoHost);
-  for (const [label, group] of [["Rooms", userRooms], ["Channels", autoRooms]]) {
-    if (!group.length) continue;
+  // The server lists only rooms on Plex servers we can reach, and says which ones in `servers`.
+  // One heading per server, then people's rooms, then live channels under their groups.
+  const order = servers.length
+    ? servers.map((s) => ({ id: String(s.serverId), name: s.serverName || s.serverId }))
+    : [];
+  const known = new Set(order.map((s) => s.id));
+  for (const h of hosts) {
+    const id = String(h.serverId || h.source?.serverId || "");
+    if (id && !known.has(id)) {
+      known.add(id);
+      order.push({ id, name: h.source?.serverName || id });
+    }
+  }
+
+  const heading = (text, cls = "rows__head") => {
     const head = document.createElement("div");
-    head.className = "rows__head";
-    head.textContent = `${label} · ${group.length}`;
+    head.className = cls;
+    head.textContent = text;
     el.hosts.appendChild(head);
-    for (const h of group) renderRoomRow(h);
+  };
+
+  for (const srv of order) {
+    const mine = hosts.filter((h) => String(h.serverId || h.source?.serverId || "") === srv.id);
+    if (!mine.length) continue;
+    heading(srv.name, "rows__head rows__head--server");
+    const userRooms = mine.filter((h) => !h.isAutoHost);
+    const channels = mine
+      .filter((h) => h.isAutoHost)
+      .sort((a, b) => (a.channel?.order ?? 1e9) - (b.channel?.order ?? 1e9));
+    if (userRooms.length) {
+      heading(`Rooms · ${userRooms.length}`);
+      for (const h of userRooms) renderRoomRow(h);
+    }
+    let lastGroup = null;
+    for (const h of channels) {
+      const group = h.channel?.group || "Channels";
+      if (group !== lastGroup) {
+        heading(`${group} · ${channels.filter((c) => (c.channel?.group || "Channels") === group).length}`);
+        lastGroup = group;
+      }
+      renderRoomRow(h);
+    }
   }
 }
 
@@ -681,7 +724,7 @@ function wireWsHooks() {
     renderMenu();
   };
 
-  ws.wsHooks.onRooms = (hosts) => renderRooms(hosts);
+  ws.wsHooks.onRooms = (hosts, servers) => renderRooms(hosts, servers);
 
   ws.wsHooks.onPeers = () => {
     rebuildChatRecipients();
@@ -801,7 +844,8 @@ function wireLifecycle() {
 // ----------------------------------------------------------------
 
 function boot() {
-  el.wsUrl.value = localStorage.getItem(LS_WS_URL) || "wss://krex.kruxsys.com";
+  el.wsUrl.value = localStorage.getItem(LS_WS_URL) || "";
+  el.wsUrl.placeholder = `${defaultWsUrl()} (automatic)`;
   el.clientName.value = localStorage.getItem(LS_NAME) || "WebClient";
   el.logLevel.value = getLogLevel();
 
@@ -835,7 +879,7 @@ function boot() {
       .catch((e) => logLine("warn", "could not load Plex servers", e?.message || String(e)));
   }
 
-  logLine("info", "PlexSync ready");
+  logLine("info", "Krex web player ready");
 }
 
 boot();

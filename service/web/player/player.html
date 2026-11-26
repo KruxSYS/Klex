@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <title>PlexSync Web Player</title>
+  <title>Krex · Web player</title>
+  <meta name="description" content="The Krex web player: watch Plex together with Android TV and other browsers, and manage live channels." />
+  <meta name="theme-color" content="#07090c" />
+  <link rel="icon" type="image/png" href="img/krex-64.png" />
+  <link rel="apple-touch-icon" href="img/krex-180.png" />
   <!-- Content-Security-Policy: script-src has no 'unsafe-inline', which is what blocks
        injected <script> and inline handlers such as <img onerror=...>.
        connect-src/media-src/img-src stay permissive because the player talks to
@@ -24,7 +28,7 @@
     object-src 'none';
   " />
 
-  <link rel="stylesheet" href="style.css?v=04b6547eb0" />
+  <link rel="stylesheet" href="style.css?v=k300a" />
 
   <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js"></script>
@@ -35,10 +39,11 @@
 <!-- ══════════════ Header ══════════════ -->
 <header class="appbar">
   <div class="appbar__inner">
-    <div class="brand">
-      <span class="brand__mark" aria-hidden="true"></span>
-      <span class="brand__name">PlexSync</span>
-    </div>
+    <a class="brand" href="../" title="Krex home">
+      <img class="brand__mark" src="img/krex.svg" width="26" height="26" alt="" />
+      <span class="brand__name">Krex</span>
+    </a>
+    <a class="brand__by" href="https://kruxsys.com/" title="KruxSYS"><span class="by-text">by</span> <img src="img/kruxsys.svg" width="16" height="16" alt="" /><b>Krux<span>SYS</span></b></a>
 
     <div class="appbar__status">
       <span class="pill pill--dot" id="pillSync" data-tone="idle">no sync</span>
@@ -51,6 +56,12 @@
         <strong id="pillViewersCount">0</strong>
       </span>
     </div>
+
+    <nav class="appbar__nav" aria-label="Site">
+      <a href="../">Home</a>
+      <a href="../download">Download</a>
+      <a href="../privacy">Privacy</a>
+    </nav>
 
     <div class="appbar__actions">
       <button id="btnInvite" class="btn btn--ghost btn--sm" hidden>Copy invite</button>
@@ -103,11 +114,14 @@
             <span class="field__label">Your name</span>
             <input id="clientName" placeholder="WebClient" autocomplete="nickname" />
           </label>
-          <label class="field">
-            <span class="field__label">Server URL</span>
-            <input id="wsUrl" placeholder="wss://krex.kruxsys.com" spellcheck="false" />
-          </label>
         </div>
+        <details class="advanced">
+          <summary>Advanced</summary>
+          <label class="field">
+            <span class="field__label">Sync server (leave empty for this site's own)</span>
+            <input id="wsUrl" placeholder="wss://krex.kruxsys.com/" spellcheck="false" />
+          </label>
+        </details>
         <div class="field-row">
           <button id="btnWsConnect" class="btn btn--primary">Connect</button>
           <button id="btnWsDisconnect" class="btn btn--danger" disabled>Disconnect</button>
@@ -523,9 +537,20 @@
     </button>
   </div>
   <div class="logDrawer__body" id="log"></div>
-  <div class="logDrawer__foot">Made by Kostja288</div>
+  <div class="logDrawer__foot">Krex web player · based on the original player by Kostja288</div>
 </aside>
 
-<script type="module" src="js/main.js?v=04b6547eb0"></script>
+<footer class="siteFoot">
+  <span>MOD/05 · Krex © 2026 KruxSYS</span>
+  <nav aria-label="Krex">
+    <a href="../">Home</a>
+    <a href="../download">Download for Android TV</a>
+    <a href="../changelog">Changelog</a>
+    <a href="../privacy">Privacy</a>
+    <a href="https://kruxsys.com/">kruxsys.com</a>
+  </nav>
+</footer>
+
+<script type="module" src="js/main.js?v=k300a"></script>
 </body>
 </html>

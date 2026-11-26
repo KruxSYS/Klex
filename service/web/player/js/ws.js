@@ -1,12 +1,14 @@
 // WebSocket transport: connect, reconnect, and message routing.
 //
-// The relay is external to this repo, so the message shape here is fixed.
+// The wire contract is service/sync/src/ws/protocol.js (and its README's "Wire contract").
+// Krex scopes rooms by Plex server: every connection first sends `auth` with the Plex token, and
+// the server lists and admits only rooms and channels on servers that account can reach.
 
-import { LS_WS_URL, LS_NAME, ROOMS_POLL_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS } from "./config.js?v=04b6547eb0";
-import { el } from "./dom.js?v=04b6547eb0";
-import { state, wsOpen, isClient, isHost } from "./state.js?v=04b6547eb0";
-import { logLine, showToast } from "./log.js?v=04b6547eb0";
-import { positionMs, durationMs } from "./player.js?v=04b6547eb0";
+import { LS_WS_URL, LS_NAME, ROOMS_POLL_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, defaultWsUrl } from "./config.js?v=k300a";
+import { el } from "./dom.js?v=k300a";
+import { state, wsOpen, isClient, isHost } from "./state.js?v=k300a";
+import { logLine, showToast } from "./log.js?v=k300a";
+import { positionMs, durationMs } from "./player.js?v=k300a";
 import {
   addClockSample,
   applySync,
@@ -18,7 +20,7 @@ import {
   stopTelemetry,
   resetSyncState,
   setSender,
-} from "./sync.js?v=04b6547eb0";
+} from "./sync.js?v=k300a";
 
 /** UI callbacks. */
 export const wsHooks = {
@@ -30,7 +32,34 @@ export const wsHooks = {
   onHostControl: () => {},   // host received a control request
   onRoomEnded: () => {},
   onHostMediaWanted: () => null, // host: build the media payload
+  onAuth: () => {},          // { ok, servers[], limits } from the sync server
+  onChannels: () => {},      // channel manager replies
+  onServerError: () => {},   // every server error, after the default handling
 };
+
+/** Plain words for the sync server's error codes (the code is kept for the log). */
+export function errorText(code, fallback) {
+  switch (code) {
+    case "AUTH_REQUIRED": return "Sign in to Plex to see rooms.";
+    case "AUTH_FAILED": return "Plex didn't accept your sign-in. Sign out and sign in again.";
+    case "AUTH_UNAVAILABLE": return "Can't check your Plex access right now. Retrying shortly.";
+    case "NO_ACCESS": return "You don't have access to that room's Plex server.";
+    case "SERVER_MISMATCH": return "This room belongs to another Plex server. Stop hosting and host again from this server.";
+    case "LIMIT_REACHED": return fallback || "A limit was reached.";
+    case "BAD_CHANNEL": return fallback || "That channel isn't valid.";
+    case "RATE_LIMITED": return "Slow down: too many messages.";
+    case "NO_ROOM": return "That room doesn't exist any more.";
+    case "ROOM_FULL": return "That room is full.";
+    case "HOST_DISCONNECTED": return "The host left. The room is closed.";
+    case "ROOM_CLOSED": return "The room was closed.";
+    default: return fallback || code;
+  }
+}
+
+/** The server this socket talks to. */
+export function wsUrl() {
+  return el.wsUrl.value.trim() || defaultWsUrl();
+}
 
 export function send(obj) {
   if (!wsOpen()) return;
@@ -120,14 +149,15 @@ export function connect(opts = {}) {
     return;
   }
 
-  const url = el.wsUrl.value.trim();
-  if (!url) return;
+  const url = wsUrl();
 
   cancelReconnect();
   intentionalClose = false;
 
   try {
-    localStorage.setItem(LS_WS_URL, url);
+    const custom = el.wsUrl.value.trim();
+    if (custom) localStorage.setItem(LS_WS_URL, custom);
+    else localStorage.removeItem(LS_WS_URL);
     localStorage.setItem(LS_NAME, el.clientName.value.trim());
   } catch {}
 
@@ -145,6 +175,9 @@ export function connect(opts = {}) {
     const wasRetry = reconnectAttempts > 0;
     reconnectAttempts = 0;
 
+    // First frame on every connection: prove our Plex access. The server holds later messages
+    // until it has checked the token with plex.tv, so listHosts/hello can follow at once.
+    sendAuth();
     listRooms();
     startRoomsPoll();
 
@@ -191,6 +224,7 @@ export function connect(opts = {}) {
     state.lastSyncMsg = null;
     state.lastPeers = [];
     state.peerStates = new Map();
+    state.authServers = [];
     resetSyncState();
 
     wsHooks.onConnectionChanged(false);
@@ -241,8 +275,18 @@ function route(msg) {
       }
       return;
 
+    case "auth":
+      state.authServers = Array.isArray(msg.servers) ? msg.servers : [];
+      state.authLimits = msg.limits || null;
+      wsHooks.onAuth(msg);
+      return;
+
     case "hosts":
-      wsHooks.onRooms(msg.hosts || []);
+      wsHooks.onRooms(msg.hosts || [], Array.isArray(msg.servers) ? msg.servers : []);
+      return;
+
+    case "channels":
+      wsHooks.onChannels(msg);
       return;
 
     case "clients":
@@ -283,12 +327,20 @@ function route(msg) {
 
     case "error": {
       const code = msg.code || "ERROR";
-      const text = msg.message || "";
-      wsHooks.onChat({ at: Date.now(), fromName: "server", text: `${code}: ${text}`, level: "error" });
-      showToast("error", "Server", `${code}: ${text}`, 7000);
+      const text = errorText(code, msg.message || "");
+      logLine("warn", `server error ${code}`, msg.message || "");
+      wsHooks.onServerError(msg);
       if (code === "STALE_CONTROL") return;
-      if (["HOST_DISCONNECTED", "ROOM_CLOSED", "ROOM_GONE", "NO_ROOM"].includes(code)) {
+      // Listing without auth is answered with an empty list plus AUTH_REQUIRED: not worth a toast.
+      if (code === "AUTH_REQUIRED" && !state.wsRole) return;
+      wsHooks.onChat({ at: Date.now(), fromName: "server", text, level: "error" });
+      showToast("error", "Sync server", text, 7000);
+      if (["HOST_DISCONNECTED", "ROOM_CLOSED", "ROOM_GONE", "NO_ROOM", "NO_ACCESS", "ROOM_FULL"].includes(code) && state.wsRole) {
         wsHooks.onRoomEnded(code);
+      }
+      if (code === "NO_ACCESS" && isHost()) {
+        state.wsRole = null;
+        wsHooks.onRoleChanged(null);
       }
       return;
     }
@@ -334,8 +386,17 @@ function ingestPeers(peers) {
 // Rooms
 // ----------------------------------------------------------------
 
+export function sendAuth() {
+  if (state.plexToken) send({ t: "auth", token: state.plexToken });
+}
+
 export function listRooms() {
   send({ t: "listHosts" });
+}
+
+/** The Plex server a hosted room is tied to: what is playing, else the server picked in the Library tab. */
+export function hostServerId() {
+  return String(state.current?.serverId || el.hostServer.value || "") || null;
 }
 
 function startRoomsPoll() {
@@ -389,7 +450,13 @@ export function startHosting() {
   resetSyncState();
   state.wsRole = "host";
   state.wsKey = null;
-  send({ t: "hello", role: "host", name: el.clientName.value.trim() || "WebHost" });
+  const serverId = hostServerId();
+  if (!serverId) {
+    showToast("warn", "Hosting", "Pick a Plex server in the Library tab first.", 6000);
+    state.wsRole = null;
+    return;
+  }
+  send({ t: "hello", role: "host", name: el.clientName.value.trim() || "WebHost", serverId });
   wsHooks.onRoleChanged("host");
 }
 

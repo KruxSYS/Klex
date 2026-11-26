@@ -1,23 +1,62 @@
 // Constants, tunables and persisted-key names.
-// Nothing here reads the DOM or performs I/O.
+// Nothing here reads the DOM; the only I/O is localStorage (keys and the one-time migration below).
+
+// Earlier builds of this player stored everything under "plexsync_*". Move those values to the
+// "krex_*" names once, so people keep their Plex sign-in, client id and preferences.
+(function migrateStorage() {
+  try {
+    if (localStorage.getItem("krex_migrated") === "1") return;
+    const pairs = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("plexsync_")) pairs.push(k);
+    }
+    for (const k of pairs) {
+      const nk = "krex_" + k.slice("plexsync_".length);
+      if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+    // The old default server address is not ours to keep.
+    const ws = localStorage.getItem("krex_ws_url");
+    if (ws && /209\.wf/i.test(ws)) localStorage.removeItem("krex_ws_url");
+    localStorage.setItem("krex_migrated", "1");
+  } catch {
+    /* storage unavailable: nothing to migrate */
+  }
+})();
 
 export const APP = {
-  product: "PlexSyncWeb",
+  product: "Krex",
   device: "Web",
   platform: "Web",
-  version: "1.1.0",
-  clientId: localStorage.getItem("plexsync_client_id") || crypto.randomUUID(),
+  version: "3.0.0",
+  clientId: localStorage.getItem("krex_client_id") || crypto.randomUUID(),
 };
-localStorage.setItem("plexsync_client_id", APP.clientId);
+localStorage.setItem("krex_client_id", APP.clientId);
 
 // ---- localStorage keys ----
-export const LS_TOKEN = "plexsync_plex_token";
-export const LS_LOG_LEVEL = "plexsync_log_level"; // "debug" | "info" | "quiet"
-export const LS_PREFS = "plexsync_play_prefs_v4_local";
-export const LS_BEST_ENDPOINT_PREFIX = "plexsync_best_endpoint_v1:";
-export const LS_LOCAL_OK = "plexsync_local_ok";
-export const LS_WS_URL = "plexsync_ws_url";
-export const LS_NAME = "plexsync_name";
+export const LS_TOKEN = "krex_plex_token";
+export const LS_LOG_LEVEL = "krex_log_level"; // "debug" | "info" | "quiet"
+export const LS_PREFS = "krex_play_prefs_v4_local";
+export const LS_BEST_ENDPOINT_PREFIX = "krex_best_endpoint_v1:";
+export const LS_LOCAL_OK = "krex_local_ok";
+export const LS_WS_URL = "krex_ws_url";
+export const LS_NAME = "krex_name";
+
+// ---- Sync server ----
+/**
+ * Set to a ws:// or wss:// URL to pin the sync server for a self-hosted build. Empty means: the
+ * server this page came from (wss://<host>/ on https, ws://<host>/ on http), which is how
+ * krex.kruxsys.com serves both the player and the sync server.
+ */
+export const WS_URL_OVERRIDE = "";
+
+/** The sync server: the user's Advanced setting, else the override, else this page's own host. */
+export function defaultWsUrl() {
+  if (WS_URL_OVERRIDE) return WS_URL_OVERRIDE;
+  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${scheme}//${location.host}/`;
+}
 
 // ---- Playback prefs (persisted, LOCAL ONLY) ----
 // audioPick/subsPick are Plex Stream IDs (numeric strings), scoped per rating key

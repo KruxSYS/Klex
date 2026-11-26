@@ -12,12 +12,12 @@ import {
   LOAD_PROGRESS_GRACE_MS,
   TIMELINE_INTERVAL_MS,
   APP,
-} from "./config.js?v=04b6547eb0";
-import { el } from "./dom.js?v=04b6547eb0";
-import { state, tokenForCurrent } from "./state.js?v=04b6547eb0";
-import { prefs, getTrackPick, setTrackPick } from "./prefs.js?v=04b6547eb0";
-import { logLine, showToast } from "./log.js?v=04b6547eb0";
-import { uuid, clamp } from "./util.js?v=04b6547eb0";
+} from "./config.js?v=k300a";
+import { el } from "./dom.js?v=k300a";
+import { state, tokenForCurrent } from "./state.js?v=k300a";
+import { prefs, getTrackPick, setTrackPick } from "./prefs.js?v=k300a";
+import { logLine, showToast } from "./log.js?v=k300a";
+import { uuid, clamp } from "./util.js?v=k300a";
 import {
   buildPlayable,
   stopTranscodeSession,
@@ -31,11 +31,11 @@ import {
   canStreamSoftSubtitle,
   markSoftSubtitleFailed,
   refuseVideoCopy,
-} from "./transcode.js?v=04b6547eb0";
-import { startSoftSubtitles, stopSoftSubtitles, softSubtitleTrack } from "./soft-subs.js?v=04b6547eb0";
-import { bindSubtitleTrack, unbindSubtitleTrack } from "./subtitle-overlay.js?v=04b6547eb0";
-import { hevcStreamMode, relabelHevcForDash } from "./hevc-relabel.js?v=04b6547eb0";
-import { fetchMetadata, fetchStreams, setPartStreams, subtitleStreamUrl, reportTimeline, plexUrl } from "./plex-api.js?v=04b6547eb0";
+} from "./transcode.js?v=k300a";
+import { startSoftSubtitles, stopSoftSubtitles, softSubtitleTrack } from "./soft-subs.js?v=k300a";
+import { bindSubtitleTrack, unbindSubtitleTrack } from "./subtitle-overlay.js?v=k300a";
+import { hevcStreamMode, relabelHevcForDash } from "./hevc-relabel.js?v=k300a";
+import { fetchMetadata, fetchStreams, setPartStreams, subtitleStreamUrl, reportTimeline, plexUrl } from "./plex-api.js?v=k300a";
 
 let dashPlayer = null;
 let hls = null;

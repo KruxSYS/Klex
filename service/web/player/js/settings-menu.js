@@ -3,13 +3,13 @@
 // Quality is built from what the file actually is, so a 1080p source never
 // offers a 4K tier.
 
-import { QUALITY_TIERS, QUALITY_PRESETS, getQualityById, SUBTITLE_POSITIONS, SUBTITLE_SIZES } from "./config.js?v=04b6547eb0";
-import { layoutSubtitles } from "./subtitle-overlay.js?v=04b6547eb0";
-import { el, show, setText } from "./dom.js?v=04b6547eb0";
-import { state, tokenForCurrent } from "./state.js?v=04b6547eb0";
-import { prefs, savePrefs, getTrackPick, setTrackPick } from "./prefs.js?v=04b6547eb0";
-import { escapeHtml, formatBitrate, resolutionLabel, resolutionClass } from "./util.js?v=04b6547eb0";
-import { showToast } from "./log.js?v=04b6547eb0";
+import { QUALITY_TIERS, QUALITY_PRESETS, getQualityById, SUBTITLE_POSITIONS, SUBTITLE_SIZES } from "./config.js?v=k300a";
+import { layoutSubtitles } from "./subtitle-overlay.js?v=k300a";
+import { el, show, setText } from "./dom.js?v=k300a";
+import { state, tokenForCurrent } from "./state.js?v=k300a";
+import { prefs, savePrefs, getTrackPick, setTrackPick } from "./prefs.js?v=k300a";
+import { escapeHtml, formatBitrate, resolutionLabel, resolutionClass } from "./util.js?v=k300a";
+import { showToast } from "./log.js?v=k300a";
 import {
   rebuildStream,
   selectedStreams,
@@ -17,8 +17,8 @@ import {
   applySubtitleState,
   setPlaybackRate,
   hasSidecarTrack,
-} from "./player.js?v=04b6547eb0";
-import { subtitleMode, isSidecarText } from "./transcode.js?v=04b6547eb0";
+} from "./player.js?v=k300a";
+import { subtitleMode, isSidecarText } from "./transcode.js?v=k300a";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -78,8 +78,8 @@ export function initSettingsMenu() {
     if (el.settingsMenu.contains(e.target) || el.btnSettings.contains(e.target)) return;
     closeMenu();
   });
-  el.playerShell.addEventListener("plexsync:closeMenu", closeMenu);
-  el.playerShell.addEventListener("plexsync:toggleSubs", () => toggleSubtitles());
+  el.playerShell.addEventListener("krex:closeMenu", closeMenu);
+  el.playerShell.addEventListener("krex:toggleSubs", () => toggleSubtitles());
 
   renderAll();
 }
