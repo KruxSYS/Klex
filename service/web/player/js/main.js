@@ -22,6 +22,7 @@ import * as browser from "./browser.js?v=k300a";
 import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=k300a";
 import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=k300a";
 import { initAutoplay, autoplayHooks } from "./autoplay.js?v=k300a";
+import { initChannels, onAuth as channelsOnAuth } from "./channels.js?v=k300a";
 
 // Boot runs at the very bottom of this file: the `const` declarations below are
 // in their temporal dead zone until then.
@@ -229,6 +230,7 @@ const TABS = {
   rooms: [el.tabRooms, el.panelRooms],
   viewers: [el.tabViewers, el.panelViewers],
   chat: [el.tabChat, el.panelChat],
+  channels: [el.tabChannels, el.panelChannels],
 };
 
 let unreadChat = 0;
@@ -714,6 +716,8 @@ function wireWsHooks() {
       renderPlayerState();
       el.hosts.innerHTML = "";
       setText(el.hostsState, "0 rooms");
+      channelsOnAuth();
+      if (el.tabChannels.getAttribute("aria-selected") === "true") selectTab("rooms");
     }
     renderModeUi();
     renderViewers();
@@ -861,6 +865,7 @@ function boot() {
   wirePlayerHooks();
   wireSyncHooks();
   wireWsHooks();
+  initChannels();
   wireTransport();
   wireLifecycle();
 

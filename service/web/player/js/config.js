@@ -25,12 +25,23 @@
   }
 })();
 
+/** A v4 UUID. crypto.randomUUID exists only on https (and localhost) pages; a LAN http address has
+ * just getRandomValues. */
+function newUuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 export const APP = {
   product: "Krex",
   device: "Web",
   platform: "Web",
   version: "3.0.0",
-  clientId: localStorage.getItem("krex_client_id") || crypto.randomUUID(),
+  clientId: localStorage.getItem("krex_client_id") || newUuid(),
 };
 localStorage.setItem("krex_client_id", APP.clientId);
 

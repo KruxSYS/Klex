@@ -404,6 +404,7 @@
       <button class="tab" id="tabChat" role="tab" aria-selected="false" data-tab="chat">
         Chat <span class="tab__count" id="tabChatCount" hidden>0</span>
       </button>
+      <button class="tab" id="tabChannels" role="tab" aria-selected="false" data-tab="channels" hidden>Live channels</button>
     </div>
 
     <!-- Library (host): the picker itself lives in #mediaModal -->
@@ -450,6 +451,51 @@
         <input id="chatText" class="input" placeholder="Message the room…" disabled maxlength="500" />
         <button id="btnChatSend" class="btn btn--primary" disabled>Send</button>
       </div>
+    </div>
+
+    <!-- Live channels (owners): the programme manager -->
+    <div class="panel panel--channels" id="panelChannels" role="tabpanel" hidden>
+      <div class="panel__bar">
+        <label class="chLabel" for="chServer">Plex server</label>
+        <select id="chServer" class="input input--select"></select>
+        <span class="panel__barSpacer"></span>
+        <span class="pill pill--quiet" id="chCount">0 / 5</span>
+      </div>
+      <p class="chHint" id="chLimits"></p>
+      <div class="panel__bar">
+        <button id="btnChNew" class="btn btn--primary" type="button">New channel</button>
+        <button id="btnChRefresh" class="btn" type="button">Refresh</button>
+      </div>
+      <div class="rows" id="chList"></div>
+
+      <section class="chEditor" id="chEditor" hidden aria-labelledby="chEditorTitle">
+        <h3 class="chEditor__title" id="chEditorTitle">New channel</h3>
+        <div class="chEditor__grid">
+          <label class="field"><span class="field__label">Name</span><input id="chName" class="input" maxlength="60" placeholder="Saturday cartoons" /></label>
+          <label class="field"><span class="field__label">Group heading</span><input id="chGroup" class="input" maxlength="40" placeholder="Kids" /></label>
+          <label class="field"><span class="field__label">Order</span>
+            <select id="chMode" class="input input--select"><option value="inOrder">In order</option><option value="shuffle">Shuffled</option></select>
+          </label>
+        </div>
+        <div class="field__label">On this channel</div>
+        <div class="chSources" id="chSources"></div>
+
+        <div class="field__label">Add from your library</div>
+        <div class="chPicker">
+          <select id="chSection" class="input input--select" aria-label="Library"><option value="">All libraries</option></select>
+          <input id="chSearch" class="input" placeholder="Search shows and movies…" aria-label="Search" />
+          <button id="btnChSearch" class="btn" type="button">Search</button>
+          <button id="btnChCollections" class="btn btn--ghost" type="button">Collections</button>
+          <button id="btnChPlaylists" class="btn btn--ghost" type="button">Playlists</button>
+        </div>
+        <div class="rows chResults" id="chResults"></div>
+
+        <p class="chStatus" id="chStatus" role="status" aria-live="polite"></p>
+        <div class="panel__bar">
+          <button id="btnChSave" class="btn btn--primary" type="button" disabled>Save and go live</button>
+          <button id="btnChCancel" class="btn" type="button">Cancel</button>
+        </div>
+      </section>
     </div>
   </section>
 </main>

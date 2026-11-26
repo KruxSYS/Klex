@@ -4,6 +4,31 @@
 const $ = (id) => document.getElementById(id);
 
 export const el = {
+  // live channels (js/channels.js)
+  tabChannels: $("tabChannels"),
+  panelChannels: $("panelChannels"),
+  chServer: $("chServer"),
+  chCount: $("chCount"),
+  chLimits: $("chLimits"),
+  btnChNew: $("btnChNew"),
+  btnChRefresh: $("btnChRefresh"),
+  chList: $("chList"),
+  chEditor: $("chEditor"),
+  chEditorTitle: $("chEditorTitle"),
+  chName: $("chName"),
+  chGroup: $("chGroup"),
+  chMode: $("chMode"),
+  chSources: $("chSources"),
+  chSection: $("chSection"),
+  chSearch: $("chSearch"),
+  btnChSearch: $("btnChSearch"),
+  btnChCollections: $("btnChCollections"),
+  btnChPlaylists: $("btnChPlaylists"),
+  chResults: $("chResults"),
+  chStatus: $("chStatus"),
+  btnChSave: $("btnChSave"),
+  btnChCancel: $("btnChCancel"),
+
   // header
   pillSync: $("pillSync"),
   pillRoom: $("pillRoom"),

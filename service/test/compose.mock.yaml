@@ -1,0 +1,35 @@
+# TEST ONLY: the Krex stack with plex.tv replaced by a mock, for the scripted two-client check and
+# browser tests. Never deploy this: with KREX_TEST_MODE=1 the sync server trusts the mock's answers.
+#
+#   docker compose -f compose.yaml -f service/test/compose.mock.yaml up -d --build
+#   node service/test/two-clients.mjs ws://dind:8899/
+#   docker compose -f compose.yaml -f service/test/compose.mock.yaml down -v
+services:
+  plexmock:
+    image: node:24.22.3-bookworm-slim
+    working_dir: /mock
+    command: ["node", "plexmock.js"]
+    environment:
+      PORT: "8790"
+    volumes:
+      # Relative paths resolve from the project directory (src/), the first compose file's folder.
+      - ./service/sync/test/helpers:/mock:ro
+    user: "1000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get('http://127.0.0.1:8790/',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  sync:
+    environment:
+      KREX_TEST_MODE: "1"
+      PLEX_TV_BASE_URL: http://plexmock:8790
+      LOG_LEVEL: debug
+    depends_on:
+      plexmock:
+        condition: service_healthy
+
+  web:
+    ports:
+      - "8899:8080"
