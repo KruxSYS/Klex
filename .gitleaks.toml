@@ -3,7 +3,12 @@
 useDefault = true
 
 [allowlist]
-description = "Public Plex catalogue ids in test fixtures"
+description = "Public Plex catalogue ids in test fixtures; the sync server room-key alphabet"
 paths = [
   '''app/src/test/resources/details/.*\.xml''',
+]
+
+# The sync server's room-key alphabet (service/sync/src/lib/ids.js): a public constant, not a key.
+regexes = [
+  '''^23456789ABCDEFGHJKMNPQRSTUVWXYZ$''',
 ]
