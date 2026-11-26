@@ -98,6 +98,7 @@ class SyncScopingTest {
         assertTrue(SyncErrors.message("AUTH_REQUIRED").startsWith("Sign in to Plex"))
         assertTrue(SyncErrors.message("AUTH_FAILED").contains("Plex"))
         assertTrue(SyncErrors.message("AUTH_UNAVAILABLE").contains("right now"))
+        assertTrue(SyncErrors.message("UNREACHABLE").startsWith("Can't reach the sync server"))
         // Unknown codes fall back to the server's message, then the code.
         assertEquals("Something odd", SyncErrors.message("WEIRD", "Something odd"))
         assertEquals("WEIRD", SyncErrors.message("WEIRD", ""))

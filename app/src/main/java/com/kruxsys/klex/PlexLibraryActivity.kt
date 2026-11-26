@@ -1942,12 +1942,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (prefs.syncServerUrl != syncUrlInUse) {
             syncUrlInUse = prefs.syncServerUrl
             disconnectSync()
+            syncAuthError = null
+            rooms = emptyList()
             rooms = emptyList()
             updateSyncUi()
         }
     }
 
-    /** The sync server's last word on our Plex sign-in while browsing rooms (plain words), or null. */
+    /** Why the room list is empty while browsing (Plex sign-in refused, server unreachable), or null. */
     private var syncAuthError: String? = null
 
     /** The sync server the socket was set up for; a change in Settings disconnects. */
@@ -2372,9 +2374,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             updateSyncUi()
             return
         }
+        // Browsing the room list: say the server is unreachable rather than "No rooms".
+        val browsing = session.mode == SyncMode.NONE
         // A client whose room is gone has nothing left to follow.
         if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseWsDisconnected(reason)
         disconnectSync()
+        if (browsing) {
+            syncAuthError = SyncErrors.message("UNREACHABLE")
+            rooms = emptyList()
+            notifySyncScreen()
+        }
     }
 
     override fun onReconnectDue() {

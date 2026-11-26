@@ -19,6 +19,8 @@ object SyncErrors {
         "TOO_MANY_ROOMS" -> "The sync server is full right now. Try again later."
         "TOO_MANY_CONNECTIONS" -> "Too many connections from your network. Try again later."
         "RATE_LIMITED" -> "Too much at once. Wait a moment."
+        // Not a server code: the app couldn't connect at all.
+        "UNREACHABLE" -> "Can't reach the sync server. Check Settings › Watch party › Sync server, then try again."
         else -> fallback?.takeIf { it.isNotBlank() } ?: code
     }
 }
