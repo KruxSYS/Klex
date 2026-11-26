@@ -115,6 +115,8 @@ The script:
 
 `service/web/downloads/` is git-ignored and listed in `service.json` `persist`, so it survives deploys. The running `web` container sees new files at once.
 
+The deployed copy has its own `service/web/downloads/` (persisted between deploys, empty after the first one). Run the script from that copy, or copy the four files (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) into it. Until then, `/download` says no build has been published yet.
+
 ## Live channels
 
 In the web player, a Plex server owner opens **Live channels**, then:
