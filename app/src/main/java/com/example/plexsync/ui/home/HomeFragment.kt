@@ -84,7 +84,19 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
             scale = { CardSizes.scale(browseHost.prefs.cardSize) },
             onItemFocused = ::scheduleHero
         )
-        rows.layoutManager = LinearLayoutManager(requireContext())
+        // ✅ Focus brings the whole row into view, not just the focused card: going back up from a lower
+        // row otherwise left the row's title above the clip at the hero's bottom edge.
+        rows.layoutManager = object : LinearLayoutManager(requireContext()) {
+            override fun requestChildRectangleOnScreen(
+                parent: RecyclerView,
+                child: View,
+                rect: android.graphics.Rect,
+                immediate: Boolean,
+                focusedChildVisible: Boolean
+            ): Boolean = super.requestChildRectangleOnScreen(
+                parent, child, android.graphics.Rect(0, 0, child.width, child.height), immediate, focusedChildVisible
+            )
+        }
         rows.adapter = adapter
         rows.itemAnimator = null
 

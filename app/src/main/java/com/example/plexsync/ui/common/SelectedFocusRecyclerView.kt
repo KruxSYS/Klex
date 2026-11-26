@@ -1,6 +1,7 @@
 package com.example.plexsync.ui.common
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.util.AttributeSet
 import android.view.View
@@ -63,9 +64,28 @@ class SelectedFocusRecyclerView @JvmOverloads constructor(
         return super.onRequestFocusInDescendants(View.FOCUS_DOWN, previouslyFocusedRect)
     }
 
+    /** How far a horizontal row's cards may draw left of the row (room for the focused card's growth and ring). */
+    private val leftBleed = 24f * resources.displayMetrics.density
+
+    /**
+     * ✅ Horizontal rows clip their cards just left of their start. Clipping is otherwise off (so focused
+     * cards can grow), and cards scrolled off the left drew under the TV's see-through collapsed rail.
+     */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (layoutManager?.canScrollHorizontally() != true) return super.dispatchDraw(canvas)
+        val save = canvas.save()
+        canvas.clipRect(-leftBleed, -UNCLIPPED, UNCLIPPED, UNCLIPPED)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     override fun requestChildFocus(child: View, focused: View?) {
         super.requestChildFocus(child, focused)
         val position = getChildAdapterPosition(child)
         if (position != NO_POSITION) onChildFocused?.invoke(position)
+    }
+
+    private companion object {
+        const val UNCLIPPED = 100_000f
     }
 }
