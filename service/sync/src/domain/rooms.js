@@ -55,6 +55,9 @@ const connsByIp = new Map();
  * @property {string|null} lastAnnouncedMediaKey
  * @property {number} lastDiscordAnnounceAt
  * @property {Object|null} autoHostMeta
+ * @property {string|null} serverId    Plex machineIdentifier the room belongs to (null: not known yet, unlisted)
+ * @property {string|null} serverName
+ * @property {string|null} channelId   set for a live channel's room
  */
 
 function newPeer(ws) {
@@ -71,6 +74,15 @@ function newPeer(ws) {
     isAuto: false,
     alive: true,
     missedPings: 0,
+    // Krex: verified Plex access (plex/verify.js). The token is kept only in memory, only to
+    // re-check access when the cached answer expires; it is never logged or sent anywhere but plex.tv.
+    token: null,
+    auth: null,
+    authPending: null,
+    authAttempts: 0,
+    authWindowStart: 0,
+    ip: ws ? ipOf(ws) : null,
+    rateStrikes: 0,
   };
 }
 
@@ -88,7 +100,7 @@ function makeAutoHostPeer(name) {
 function wsLabel(ws) {
   try {
     const sock = ws?._socket;
-    return `${sock?.remoteAddress || "?"}:${sock?.remotePort || "?"}`;
+    return `${ws?._krexIp || sock?.remoteAddress || "?"}:${sock?.remotePort || "?"}`;
   } catch {
     return "?";
   }
@@ -119,9 +131,14 @@ function allRooms() {
   return rooms.values();
 }
 
-/** @returns {Room} */
-function createRoom(hostPeer) {
-  const key = makeRoomKey((k) => rooms.has(k));
+/**
+ * @param {Peer} hostPeer
+ * @param {{serverId?: string|null, serverName?: string|null, key?: string|null, channelId?: string|null}} [opts]
+ * @returns {Room}
+ */
+function createRoom(hostPeer, opts = {}) {
+  const wanted = opts.key ? normalizeRoomKey(opts.key) : null;
+  const key = wanted && !rooms.has(wanted) ? wanted : makeRoomKey((k) => rooms.has(k));
   const t = wallNow();
   const room = {
     key,
@@ -138,6 +155,9 @@ function createRoom(hostPeer) {
     lastAnnouncedMediaKey: null,
     lastDiscordAnnounceAt: 0,
     autoHostMeta: null,
+    serverId: opts.serverId ? String(opts.serverId) : null,
+    serverName: opts.serverName || null,
+    channelId: opts.channelId || null,
   };
   rooms.set(key, room);
   logI("ROOM create", key, "by", peerLabel(hostPeer));
@@ -236,7 +256,9 @@ function sweepIdleRooms() {
 
 // --- connection accounting ------------------------------------------------
 
+/** The client address: set from X-Forwarded-For at upgrade when TRUST_PROXY is on (ws._krexIp). */
 function ipOf(ws) {
+  if (ws && ws._krexIp) return ws._krexIp;
   try {
     return ws?._socket?.remoteAddress || "?";
   } catch {
@@ -280,6 +302,7 @@ module.exports = {
   trackConnection,
   untrackConnection,
   wsLabel,
+  ipOf,
   peerLabel,
   roomLabel,
 };

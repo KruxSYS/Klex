@@ -130,6 +130,12 @@ function applyHostState(room, incoming) {
  * @returns {boolean} false when there is nothing to advance
  */
 function advancePlayhead(room) {
+  // A live channel's position comes from its schedule, never from dead reckoning: every caller
+  // (tick, join, resync) recomputes it for "now" (channels/manager.js sets room.liveState).
+  if (room.host && typeof room.liveState === "function") {
+    room.liveState();
+    return !!room.state?.media;
+  }
   if (!room.host || !room.state || !room.state.media) return false;
 
   const nowMono = monoMs();

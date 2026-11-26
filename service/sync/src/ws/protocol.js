@@ -19,6 +19,15 @@
  *   peer     : event, peer.role
  *   clients  : peers[] -> id, name, role, posMs, playing, playbackState, bufferedMs
  *   pong     : ts, serverTime
+ *
+ * Krex additions (all additive; nothing above changed):
+ *   auth     : ok, servers[] {serverId, serverName, owned, canManage}, limits   (reply to `auth`)
+ *   hosts    : hosts[] gain `serverId`; the message gains servers[] {serverId, serverName, rooms,
+ *              channels}. Only rooms on Plex servers the connection verified access to are listed.
+ *   channels : serverId, channels[]   (reply to channelList / channelSave / channelDelete / channelReorder)
+ *   error    : new codes AUTH_REQUIRED, AUTH_FAILED, AUTH_UNAVAILABLE, NO_ACCESS, SERVER_MISMATCH,
+ *              LIMIT_REACHED (+ limit, max), BAD_CHANNEL, RATE_LIMITED
+ *   close    : 4008 AUTH_TIMEOUT, 4009 RATE_LIMITED (4001-4003 unchanged)
  */
 
 const { wallNow } = require("../lib/clock");
@@ -61,8 +70,17 @@ function error(code, message, extra = null) {
   return msg;
 }
 
-function hosts(list) {
-  return { t: "hosts", hosts: list, serverTime: wallNow() };
+function hosts(list, servers = []) {
+  return { t: "hosts", hosts: list, servers, serverTime: wallNow() };
+}
+
+/** Reply to `auth`. Never echoes the token or any account detail beyond the server list. */
+function authResult({ ok, servers = [], limits = null }) {
+  return { t: "auth", ok: !!ok, servers, limits, serverTime: wallNow() };
+}
+
+function channels(serverId, list) {
+  return { t: "channels", serverId, channels: list, serverTime: wallNow() };
 }
 
 function sync(room) {
@@ -139,6 +157,8 @@ module.exports = {
   welcome,
   error,
   hosts,
+  authResult,
+  channels,
   sync,
   syncCleared,
   control,

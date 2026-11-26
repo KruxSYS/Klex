@@ -11,6 +11,7 @@
 const { config } = require("../config");
 const { broadcastRoom } = require("../ws/transport");
 const proto = require("../ws/protocol");
+const { canSeeRoom } = require("./access");
 
 function buildPeersSnapshot(room) {
   const out = [];
@@ -55,31 +56,34 @@ function broadcastPeersSnapshot(room) {
 }
 
 /**
- * The room browser list.
+ * The room browser list for one connection.
  *
- * Note `key` is included so the player's room picker can offer a Join button,
- * which also means anyone connected can enumerate every room. Set
- * HIDE_ROOM_KEYS=1 to withhold it (the picker then cannot join, so this is off
- * by default).
+ * Krex: only rooms tagged with a Plex server the viewer verified access to are included (a room
+ * whose server is not known yet - an older host that hasn't sent `state` - is listed to nobody).
+ * Keys are published so the picker can offer Join; joining checks access again.
+ *
+ * @param {Iterable<object>} rooms
+ * @param {object|null} viewer  the asking peer; null lists nothing
  */
-function buildHostsList(rooms) {
+function buildHostsList(rooms, viewer) {
   const out = [];
+  if (!viewer) return out;
   for (const room of rooms) {
     if (!room.host) continue;
+    if (!canSeeRoom(viewer, room)) continue;
     const state = room.state;
 
     out.push({
+      serverId: room.serverId,
       key: config.HIDE_ROOM_KEYS ? null : room.key,
       hostName: room.host.name || "Host",
       clientCount: room.clients.size,
       hasState: !!state,
-      source: state?.source
-        ? {
-            serverId: state.source.serverId ?? null,
-            serverName: state.source.serverName ?? null,
-            baseUrl: state.source.baseUrl ?? null,
-          }
-        : null,
+      // Always the room's verified server, so a viewer never sees a server id other than its own.
+      source: {
+        serverId: room.serverId,
+        serverName: viewer.auth.servers.get(room.serverId)?.name ?? state?.source?.serverName ?? room.serverName ?? null,
+      },
       media: state?.media
         ? {
             id: state.media.id ?? null,
@@ -108,4 +112,23 @@ function buildHostsList(rooms) {
   return out;
 }
 
-module.exports = { buildPeersSnapshot, broadcastPeersSnapshot, buildHostsList };
+/**
+ * The `servers` list of a `hosts` reply: every Plex server the viewer can reach that has a room or
+ * channel, in the order clients group by (owned first, then by name), with counts.
+ */
+function buildServersSummary(list, viewer) {
+  if (!viewer?.auth) return [];
+  const by = new Map();
+  for (const h of list) {
+    const e = by.get(h.serverId) || { serverId: h.serverId, serverName: h.source?.serverName || h.serverId, rooms: 0, channels: 0 };
+    if (h.isAutoHost) e.channels += 1;
+    else e.rooms += 1;
+    by.set(h.serverId, e);
+  }
+  const owned = (id) => !!viewer.auth.servers.get(id)?.owned;
+  return [...by.values()].sort(
+    (a, b) => Number(owned(b.serverId)) - Number(owned(a.serverId)) || String(a.serverName).localeCompare(String(b.serverName))
+  );
+}
+
+module.exports = { buildPeersSnapshot, broadcastPeersSnapshot, buildHostsList, buildServersSummary };

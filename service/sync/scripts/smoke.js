@@ -14,12 +14,18 @@
  * rejected it with STALE_CONTROL, which is why pressing pause showed a red
  * error and did nothing.
  *
+ * Krex: plex.tv is replaced by test/helpers/plexmock.js (KREX_TEST_MODE=1), every peer sends
+ * `auth` first, and the host's hello names its Plex server.
+ *
  *     node scripts/smoke.js
  */
 
 const { spawn } = require("node:child_process");
 const path = require("node:path");
 const WebSocket = require("ws");
+const fs = require("node:fs");
+const os = require("node:os");
+const { startPlexMock, SERVER_X } = require("../test/helpers/plexmock");
 
 const PORT = Number(process.env.SMOKE_PORT || 8791);
 const URL_WS = `ws://127.0.0.1:${PORT}`;
@@ -109,15 +115,17 @@ function isNum(v) {
 
 async function main() {
   section("starting server");
+  const mock = await startPlexMock();
   const child = spawn(process.execPath, [path.join(ROOT, "src", "index.js")], {
     cwd: ROOT,
     env: {
       ...process.env,
       PORT: String(PORT),
-      AUTOHOST: "0",
-      DISCORD_WEBHOOK_URL: "",
       LOG_LEVEL: "quiet",
       NODE_ENV: "test",
+      KREX_TEST_MODE: "1",
+      PLEX_TV_BASE_URL: mock.url,
+      DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-smoke-")),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -167,9 +175,21 @@ async function main() {
     ok(isNum(hello0.tickMs), "welcome.tickMs is a number");
     ok(!("key" in hello0), "pre-join welcome omits key (player tests msg.key truthiness)");
 
+    // ------------------------------------------------------------------- auth
+    section("auth (Krex)");
+    host.sendMsg({ t: "auth", token: "alice-token-0001" });
+    c1.sendMsg({ t: "auth", token: "carol-token-0003" });
+    c2.sendMsg({ t: "auth", token: "alice-token-0001" });
+    const ha = await host.waitFor((m) => m.t === "auth", 4000, "host auth reply");
+    ok(ha.ok === true && Array.isArray(ha.servers), "auth reply: ok and servers[]");
+    ok(ha.servers[0]?.serverId === SERVER_X && ha.servers[0]?.owned === true, "auth reply names the owned server");
+    ok(typeof ha.limits?.channelsPerServer === "number", "auth reply carries limits");
+    await c1.waitFor((m) => m.t === "auth", 4000, "client1 auth reply");
+    await c2.waitFor((m) => m.t === "auth", 4000, "client2 auth reply");
+
     // ------------------------------------------------------------------- host
     host.clear();
-    host.sendMsg({ t: "hello", role: "host", name: "SmokeHost" });
+    host.sendMsg({ t: "hello", role: "host", name: "SmokeHost", serverId: SERVER_X });
     const hw = await host.waitFor((m) => m.t === "welcome" && m.role === "host", 4000, "host welcome");
     ok(hw.role === "host", "host welcome role");
     ok(typeof hw.key === "string" && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(hw.key), "room key is XXXX-XXXX", hw.key);
@@ -188,6 +208,8 @@ async function main() {
     ok(entry.hostName === "SmokeHost", "hosts[].hostName");
     ok(typeof entry.clientCount === "number", "hosts[].clientCount");
     ok("source" in entry && "media" in entry && "playing" in entry, "hosts[] has source/media/playing");
+    ok(entry.serverId === SERVER_X && entry.source?.serverId === SERVER_X, "hosts[].serverId is the room's Plex server");
+    ok(Array.isArray(hosts.servers) && hosts.servers[0]?.serverId === SERVER_X, "hosts.servers[] groups by server");
 
     // ------------------------------------------------------------------ joins
     section("clients join");
@@ -210,7 +232,7 @@ async function main() {
     section("host state and sync");
     host.sendMsg({
       t: "state",
-      source: { serverId: "machine-abc", serverName: "TestPMS" },
+      source: { serverId: SERVER_X, serverName: "TestPMS" },
       media: {
         id: "1234",
         ratingKey: "1234",
@@ -235,7 +257,7 @@ async function main() {
     ok(isNum(sync.stateV), "sync.stateV");
     ok(sync.state.media.id === "1234", "sync.state.media.id passes through");
     ok(sync.state.media.title === "Smoke & Mirrors", "sync.state.media.title passes through verbatim");
-    ok(sync.state.source.serverId === "machine-abc", "sync.state.source.serverId passes through");
+    ok(sync.state.source.serverId === SERVER_X, "sync.state.source.serverId passes through");
     ok(sync.state.playing === true, "sync.state.playing");
     ok(isNum(sync.state.posMs), "sync.state.posMs");
     ok("rate" in sync.state && "durMs" in sync.state && "updatedAt" in sync.state, "sync.state has rate/durMs/updatedAt");
@@ -256,7 +278,7 @@ async function main() {
     for (let i = 0; i < 3; i++) {
       host.sendMsg({
         t: "state",
-        source: { serverId: "machine-abc", serverName: "TestPMS" },
+        source: { serverId: SERVER_X, serverName: "TestPMS" },
         media: { id: "1234", ratingKey: "1234", type: "movie", title: "Smoke & Mirrors" },
         playing: true,
         posMs: 61000 + i * 1000,

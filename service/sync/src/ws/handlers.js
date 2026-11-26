@@ -3,7 +3,14 @@
 /**
  * Inbound message dispatch.
  *
- * Accepted types: listHosts, hello, state, clientState, control, notify, ping.
+ * Accepted types: auth, listHosts, hello, state, clientState, control, notify, ping,
+ * channelList, channelSave, channelDelete, channelReorder.
+ *
+ * Krex scoping: a connection proves its Plex access with `auth` first. Until then it can only
+ * ping; `listHosts` answers an empty list plus AUTH_REQUIRED and `hello` answers AUTH_REQUIRED.
+ * After it, the connection sees and joins only rooms and channels on Plex servers in its verified
+ * set, and may host only on one of them. Messages are handled one at a time per connection
+ * (connection.js chains them), so a `listHosts` sent right after `auth` waits for the check.
  */
 
 const { config } = require("../config");
@@ -14,10 +21,31 @@ const { posInt } = require("../lib/util");
 const { send, broadcastRoom, sendClients } = require("./transport");
 const proto = require("./protocol");
 const rooms = require("../domain/rooms");
-const { applyHostState, mediaKey, freshSync } = require("../domain/sync");
+const { applyHostState, freshSync } = require("../domain/sync");
 const { handleControl, isValidAction } = require("../domain/controls");
 const { sendNotification, notifyPeer } = require("../domain/notify");
-const { buildHostsList } = require("../domain/snapshots");
+const { buildHostsList, buildServersSummary } = require("../domain/snapshots");
+const access = require("../domain/access");
+const { WindowCounter } = require("../lib/ratelimit");
+
+/** Set by index.js: { verify(token) } and the live-channel manager. */
+const deps = { verifier: null, channels: null };
+
+function configure({ verifier, channels }) {
+  if (verifier) deps.verifier = verifier;
+  if (channels) deps.channels = channels;
+}
+
+const AUTH_PER_CONN_PER_MIN = 5;
+const authByIp = new WindowCounter(30, 60000);
+
+function limits() {
+  return {
+    channelsPerServer: config.MAX_CHANNELS_PER_SERVER,
+    itemsPerChannel: config.MAX_ITEMS_PER_CHANNEL,
+    serversPerAccount: config.MAX_SERVERS_PER_ACCOUNT,
+  };
+}
 
 /** Announce the control that was just accepted. */
 function announceControl(room, peer, action, posMs) {
@@ -29,19 +57,88 @@ function announceControl(room, peer, action, posMs) {
   sendNotification(room, peer, { text, level: "info", ttlMs: 3000 });
 }
 
-function handleListHosts(ws, peer) {
-  const list = buildHostsList(rooms.allRooms());
-  send(ws, proto.hosts(list));
-  logI("LIST_HOSTS", rooms.peerLabel(peer), `count=${list.length}`);
+// --- auth -------------------------------------------------------------------------------------
+
+async function handleAuth(ws, peer, msg) {
+  const t = wallNow();
+  if (t - peer.authWindowStart > 60000) {
+    peer.authWindowStart = t;
+    peer.authAttempts = 0;
+  }
+  peer.authAttempts += 1;
+  if (peer.authAttempts > AUTH_PER_CONN_PER_MIN || !authByIp.hit(peer.ip || "?")) {
+    send(ws, proto.error("RATE_LIMITED", "Too many sign-in checks; wait a minute."));
+    logW("AUTH rate limited", rooms.peerLabel(peer), peer.ip);
+    return;
+  }
+
+  const token = typeof msg.token === "string" ? msg.token.trim() : "";
+  try {
+    const auth = await deps.verifier.verify(token);
+    peer.token = token;
+    peer.auth = auth;
+    send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits() }));
+    logI("AUTH ok", rooms.peerLabel(peer), `servers=${auth.servers.size}`);
+  } catch (e) {
+    const code = e?.code === "AUTH_UNAVAILABLE" ? "AUTH_UNAVAILABLE" : "AUTH_FAILED";
+    // A failed check never leaves an older verification in place.
+    peer.token = null;
+    peer.auth = null;
+    send(ws, proto.authResult({ ok: false }));
+    send(
+      ws,
+      proto.error(
+        code,
+        code === "AUTH_FAILED" ? "Plex did not accept this sign-in." : "Plex access can't be checked right now; try again shortly."
+      )
+    );
+    logW("AUTH failed", rooms.peerLabel(peer), code);
+  }
 }
 
-function handleHello(ws, peer, msg) {
+/**
+ * Make sure the peer's verification is fresh (re-checking with plex.tv after AUTH_TTL_MS).
+ * @returns {Promise<boolean>} false (with AUTH_REQUIRED sent) when the peer is not verified
+ */
+async function ensureAuth(ws, peer, { quiet = false } = {}) {
+  if (!peer.auth) {
+    if (!quiet) send(ws, proto.error("AUTH_REQUIRED", "Send {t:'auth', token} with your Plex token first."));
+    return false;
+  }
+  if (wallNow() - peer.auth.verifiedAt < config.AUTH_TTL_MS || !peer.token) return true;
+  try {
+    peer.auth = await deps.verifier.verify(peer.token);
+    return true;
+  } catch (e) {
+    if (e?.code === "AUTH_UNAVAILABLE") return true; // plex.tv is down: keep the last answer
+    peer.auth = null;
+    peer.token = null;
+    send(ws, proto.error("AUTH_FAILED", "Your Plex sign-in is no longer valid."));
+    return false;
+  }
+}
+
+// --- rooms ------------------------------------------------------------------------------------
+
+async function handleListHosts(ws, peer) {
+  if (!(await ensureAuth(ws, peer, { quiet: true }))) {
+    send(ws, proto.hosts([], []));
+    send(ws, proto.error("AUTH_REQUIRED", "Sign in to Plex to see rooms."));
+    return;
+  }
+  const list = buildHostsList(rooms.allRooms(), peer);
+  send(ws, proto.hosts(list, buildServersSummary(list, peer)));
+  logD("LIST_HOSTS", rooms.peerLabel(peer), `count=${list.length}`);
+}
+
+async function handleHello(ws, peer, msg) {
   const role = msg.role;
   if (role !== "host" && role !== "client") {
     send(ws, proto.error("BAD_ROLE", "role must be 'host' or 'client'."));
     logW("HELLO bad role", peer.id, role);
     return;
   }
+  if (!(await ensureAuth(ws, peer))) return;
 
   rooms.removePeerFromRoom(peer, "re-hello");
 
@@ -51,6 +148,16 @@ function handleHello(ws, peer, msg) {
   logI("HELLO", rooms.peerLabel(peer));
 
   if (role === "host") {
+    let serverId = null;
+    if (msg.serverId != null && msg.serverId !== "") {
+      serverId = String(msg.serverId);
+      if (!access.canAccess(peer, serverId)) {
+        send(ws, proto.error("NO_ACCESS", "You don't have access to that Plex server."));
+        logW("HOST rejected: no access to server", rooms.peerLabel(peer));
+        peer.role = null;
+        return;
+      }
+    }
     if (rooms.roomCount() >= config.MAX_ROOMS) {
       send(ws, proto.error("TOO_MANY_ROOMS", "The server is at its room limit; try again later."));
       logW("HOST rejected: room limit", rooms.peerLabel(peer), `rooms=${rooms.roomCount()}`);
@@ -58,10 +165,13 @@ function handleHello(ws, peer, msg) {
       return;
     }
 
-    const room = rooms.createRoom(peer);
+    const room = rooms.createRoom(peer, {
+      serverId,
+      serverName: serverId ? peer.auth.servers.get(serverId)?.name : null,
+    });
     peer.roomKey = room.key;
     send(ws, proto.welcome({ role: "host", id: peer.id, key: room.key, tickMs: config.TICK_MS }));
-    logI("HOST ready", rooms.roomLabel(room));
+    logI("HOST ready", rooms.roomLabel(room), serverId ? "tagged" : "untagged until first state");
     return;
   }
 
@@ -70,12 +180,21 @@ function handleHello(ws, peer, msg) {
   if (!room) {
     send(ws, proto.error("NO_ROOM", "Room not found. Check the key."));
     logW("CLIENT join failed", rooms.peerLabel(peer), "key", key);
+    peer.role = null;
+    return;
+  }
+
+  if (!access.canSeeRoom(peer, room)) {
+    send(ws, proto.error("NO_ACCESS", "You don't have access to this room's Plex server."));
+    logW("CLIENT join rejected: no access", room.key, rooms.peerLabel(peer));
+    peer.role = null;
     return;
   }
 
   if (room.clients.size >= config.MAX_CLIENTS_PER_ROOM) {
     send(ws, proto.error("ROOM_FULL", "That room is full."));
     logW("CLIENT join rejected: room full", room.key, rooms.peerLabel(peer));
+    peer.role = null;
     return;
   }
 
@@ -103,8 +222,26 @@ function handleState(ws, peer, room, msg) {
     return;
   }
 
-  applyHostState(room, msg);
+  // Krex: the state's server must be the room's server, and one the host can reach.
+  const claimed = msg.source && typeof msg.source === "object" && msg.source.serverId != null ? String(msg.source.serverId) : null;
+  if (claimed) {
+    if (!room.serverId) {
+      if (!access.canAccess(peer, claimed)) {
+        send(ws, proto.error("NO_ACCESS", "You don't have access to that Plex server."));
+        logW("STATE rejected: host lacks access", room.key, rooms.peerLabel(peer));
+        return;
+      }
+      room.serverId = claimed;
+      room.serverName = peer.auth.servers.get(claimed)?.name || null;
+      logI("ROOM tagged", room.key);
+    } else if (claimed !== room.serverId) {
+      send(ws, proto.error("SERVER_MISMATCH", "This room belongs to another Plex server; host again from this one."));
+      logW("STATE rejected: server mismatch", room.key, rooms.peerLabel(peer));
+      return;
+    }
+  }
 
+  applyHostState(room, msg);
   sendClients(room, proto.sync(room));
 }
 
@@ -132,12 +269,11 @@ function handleControlMsg(ws, peer, room, msg) {
   const action = msg.action;
   if (!isValidAction(action)) return;
 
-  // The AutoHost channel cannot be stopped by a viewer; it is a continuous
-  // broadcast and there would be nothing to restart it. Pause and seek stay
-  // allowed, with the channel watchdog guaranteeing it resumes.
-  if (action === "stop" && room.host && room.host.isAuto && peer.id !== room.host.id) {
-    logI("[autohost] ignored STOP from viewer", rooms.peerLabel(peer), "room", room.key);
-    notifyPeer(room, peer, "warn", "Stop is disabled on this live channel.", 2500);
+  // A live channel runs on its schedule, the same for every viewer: nobody can pause, seek or
+  // stop it for the others.
+  if (room.host && room.host.isAuto && peer.id !== room.host.id) {
+    logD("[channel] ignored control from viewer", rooms.peerLabel(peer), action, "room", room.key);
+    notifyPeer(room, peer, "warn", "This is a live channel: it plays on its own schedule.", 2500);
     return;
   }
 
@@ -146,8 +282,7 @@ function handleControlMsg(ws, peer, room, msg) {
 
   const result = handleControl(room, peer, action, posMs, baseV);
 
-  // Announce only accepted controls. This used to fire first, so a throttled,
-  // stale or no-op control still told the room "X pressed pause".
+  // Announce only accepted controls, so a throttled, stale or no-op control stays silent.
   if (result.ok) announceControl(room, peer, action, posMs);
 }
 
@@ -166,28 +301,64 @@ function handleNotify(ws, peer, room, msg) {
     return;
   }
 
-  logI(
-    "NOTIFY",
-    room.key,
-    `from=${rooms.peerLabel(peer)}`,
-    to ? `to=${to}` : "to=room",
-    `level=${msg.level || "info"}`
-  );
+  // The text is not logged: chat is nobody else's business.
+  logD("NOTIFY", room.key, `from=${rooms.peerLabel(peer)}`, to ? "to=peer" : "to=room");
 }
 
-/** Dispatch one parsed message. */
-function dispatch(ws, peer, msg) {
-  if (msg.t === "listHosts") return handleListHosts(ws, peer);
-  if (msg.t === "hello") return handleHello(ws, peer, msg);
+// --- live channels (management) ----------------------------------------------------------------
 
-  if (msg.t === "ping") {
-    // Answered even before joining, so clients can measure clock offset early.
-    return void send(ws, proto.pong(Number.isFinite(msg.ts) ? msg.ts : wallNow()));
+async function handleChannelMsg(ws, peer, msg) {
+  if (!(await ensureAuth(ws, peer))) return;
+  const serverId = msg.serverId != null ? String(msg.serverId) : "";
+  if (!access.canManage(peer, serverId)) {
+    send(ws, proto.error("NO_ACCESS", "Only the owner of that Plex server can manage its channels."));
+    logW("CHANNEL rejected: not a manager", rooms.peerLabel(peer), msg.t);
+    return;
+  }
+  if (!deps.channels) {
+    send(ws, proto.error("SERVER_ERROR", "Live channels are not available."));
+    return;
+  }
+  const ctx = {
+    serverId,
+    serverName: peer.auth.servers.get(serverId)?.name || "Plex server",
+    accountId: peer.auth.accountId,
+  };
+  const result = deps.channels.handle(msg, ctx);
+  if (result.error) {
+    send(ws, proto.error(result.error.code, result.error.message, result.error.extra || null));
+    return;
+  }
+  send(ws, proto.channels(serverId, deps.channels.listForServer(serverId)));
+  if (msg.t !== "channelList") logI("CHANNEL", msg.t, rooms.peerLabel(peer), `channels=${deps.channels.listForServer(serverId).length}`);
+}
+
+// --- dispatch ---------------------------------------------------------------------------------
+
+/** Dispatch one parsed message. May return a promise; connection.js handles them one at a time. */
+function dispatch(ws, peer, msg) {
+  switch (msg.t) {
+    case "ping":
+      // Answered even before auth, so clients can measure clock offset early.
+      return void send(ws, proto.pong(Number.isFinite(msg.ts) ? msg.ts : wallNow()));
+    case "auth":
+      return handleAuth(ws, peer, msg);
+    case "listHosts":
+      return handleListHosts(ws, peer);
+    case "hello":
+      return handleHello(ws, peer, msg);
+    case "channelList":
+    case "channelSave":
+    case "channelDelete":
+    case "channelReorder":
+      return handleChannelMsg(ws, peer, msg);
+    default:
+      break;
   }
 
   if (!peer.role || !peer.roomKey) {
     send(ws, proto.error("NOT_JOINED", "Send {t:'hello',...} first."));
-    logW("MSG not joined", peer.id, msg.t);
+    logD("MSG not joined", peer.id, msg.t);
     return;
   }
 
@@ -209,9 +380,52 @@ function dispatch(ws, peer, msg) {
     case "notify":
       return handleNotify(ws, peer, room, msg);
     default:
-      send(ws, proto.error("UNKNOWN_TYPE", `Unknown message type: ${msg.t}`));
-      logW("UNKNOWN msg", room.key, rooms.peerLabel(peer), msg.t);
+      send(ws, proto.error("UNKNOWN_TYPE", `Unknown message type: ${String(msg.t).slice(0, 32)}`));
+      logW("UNKNOWN msg", room.key, rooms.peerLabel(peer), String(msg.t).slice(0, 32));
   }
 }
 
-module.exports = { dispatch };
+/**
+ * Re-check members whose verification is older than AUTH_TTL_MS; a peer that lost access to its
+ * room's server is removed with NO_ACCESS (and close 4001, which every client treats as final).
+ * Called from the tick loop; checks run in the background.
+ */
+function revalidateMembers() {
+  const t = wallNow();
+  for (const room of rooms.allRooms()) {
+    const members = [...room.clients];
+    if (room.host && !room.host.isAuto) members.push(room.host);
+    for (const p of members) {
+      if (!p.auth || !p.token || p.revalidating || t - p.auth.verifiedAt < config.AUTH_TTL_MS) continue;
+      p.revalidating = true;
+      deps.verifier
+        .verify(p.token)
+        .then((auth) => {
+          p.auth = auth;
+        })
+        .catch((e) => {
+          if (e?.code === "AUTH_UNAVAILABLE") return;
+          p.auth = null;
+          p.token = null;
+        })
+        .finally(() => {
+          p.revalidating = false;
+          const r = p.roomKey ? rooms.getRoom(p.roomKey) : null;
+          if (r && !access.canSeeRoom(p, r)) evictForAccess(p, r);
+        });
+    }
+  }
+}
+
+function evictForAccess(peer, room) {
+  logW("ACCESS lost, removing", rooms.peerLabel(peer), "room", room.key);
+  send(peer.ws, proto.error("NO_ACCESS", "You no longer have access to this room's Plex server."));
+  rooms.removePeerFromRoom(peer, "access lost");
+  try {
+    peer.ws?.close(4001, "NO_ACCESS");
+  } catch {
+    /* gone */
+  }
+}
+
+module.exports = { dispatch, configure, revalidateMembers, limits };
