@@ -5,4 +5,9 @@
     <string name="details_room_note">You\'re in a room: the host picks what plays</string>
     <string name="details_cast">Cast &amp; Crew</string>
     <string name="details_extras">Extras</string>
+    <string name="link_phone_start">Link from phone</string>
+    <string name="link_phone_stop">Stop phone link</string>
+    <string name="link_phone_waiting">Waiting for your phone · %1$d:%2$02d left</string>
+    <string name="link_action">Link</string>
+    <string name="link_change">Change Seerr link</string>
 </resources>

@@ -205,6 +205,9 @@ class PlexApi(
                 val local = c.getAttribute("local")
 
                 if (uri.isBlank()) continue
+                // ✅ Cleartext is allowed app-wide now (self-hosted Seerr/Tautulli on http). Plex's plain-http
+                // connections were always refused before that, so skip them: the token stays on https.
+                if (uri.startsWith("http://", ignoreCase = true)) continue
 
                 Log.d(TAG_RES, "Conn #$j uri=$uri protocol=$protocol local=$local")
 

@@ -118,4 +118,9 @@
     <dimen name="details_compact_fade">10dp</dimen>
     <dimen name="status_panel_padding">24dp</dimen>
     <dimen name="search_status_top">48dp</dimen>
+    <!-- Link screen (Seerr / Tautulli): the "Link from phone" panel -->
+    <dimen name="link_phone_panel_width">320dp</dimen>
+    <dimen name="link_phone_panel_gap">0dp</dimen>
+    <dimen name="link_phone_panel_top">24dp</dimen>
+    <dimen name="link_qr_size">200dp</dimen>
 </resources>

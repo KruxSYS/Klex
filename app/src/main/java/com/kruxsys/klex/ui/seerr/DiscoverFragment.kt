@@ -21,6 +21,8 @@ import com.kruxsys.klex.R
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.seerr.SeerrException
 import com.kruxsys.klex.seerr.SeerrNotAUserException
+import com.kruxsys.klex.seerr.SeerrNotLinkedException
+import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.seerr.SeerrRequest
 import com.kruxsys.klex.seerr.SeerrSettings
 import com.kruxsys.klex.seerr.SeerrTitle
@@ -128,6 +130,12 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     /** Back from a title's page: requests may have changed (badges already follow SeerrApi.statusOf). */
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
+        // Back from the link screen with a new (or first) Seerr: start over against it.
+        if (!hidden && linkKey() != loadedFor) {
+            reset()
+            load()
+            return
+        }
         if (!hidden && user != null) {
             render()
             loadRequests()
@@ -144,7 +152,41 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
 
     // ------------------- loading -------------------
 
+    /** Which link the rows came from (URL + sign-in method); null when nothing is linked. */
+    private var loadedFor: String? = null
+
+    private fun linkKey(): String? = browseHost.prefs.seerrUrl?.let { it + "|" + browseHost.prefs.seerrAuth }
+
+    private fun reset() {
+        lists.forEach { it.titles.clear(); it.page = 0; it.totalPages = 1; it.loading = false }
+        user = null
+        settings = null
+        mine = emptyList()
+        pending = emptyList()
+        searchResults = null
+        searchJob?.cancel()
+        requestsJob?.cancel()
+        focusOnLoad = true
+        adapter.submitList(emptyList())
+    }
+
+    /** No Seerr linked: say so, with a focused Link button (C10). */
+    private fun showUnlinked() {
+        hideKeyboard()
+        input.visibility = View.GONE
+        adapter.submitList(emptyList())
+        status.showAction("Link your Seerr server to discover and request titles", getString(R.string.link_action)) {
+            browseHost.openLink(LinkService.SEERR)
+        }
+    }
+
     private fun load() {
+        loadedFor = linkKey()
+        if (!seerr.isLinked) {
+            showUnlinked()
+            return
+        }
+        input.visibility = View.VISIBLE
         status.text = "Loading…"
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -160,7 +202,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 throw c
             } catch (e: SeerrNotAUserException) {
                 input.visibility = View.GONE
-                status.text = e.message
+                status.showAction(e.message.orEmpty(), getString(R.string.link_change)) { browseHost.openLink(LinkService.SEERR) }
+            } catch (e: SeerrNotLinkedException) {
+                showUnlinked()
             } catch (e: SeerrException) {
                 showLoadError("Seerr said: ${e.message}")
             } catch (t: Throwable) {

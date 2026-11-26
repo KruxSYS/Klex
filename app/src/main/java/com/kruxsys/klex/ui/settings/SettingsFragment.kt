@@ -1,5 +1,6 @@
 package com.kruxsys.klex.ui.settings
 
+import com.kruxsys.klex.link.LinkService
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -47,6 +48,7 @@ class SettingsFragment : Fragment() {
         PLAYBACK_BUFFER,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
         SERVER, HOME_USER, SIGN_OUT,
+        SEERR,
         STREAM_INFO, RESET, ABOUT
     }
 
@@ -153,6 +155,9 @@ class SettingsFragment : Fragment() {
         row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
         row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
 
+        header("Connected services")
+        row(Id.SEERR, "Seerr", browseHost.seerr.linkedAs?.let { "Linked as $it" } ?: "Not linked · Discover and requests need your Seerr (Overseerr / Jellyseerr)")
+
         header("About & troubleshooting")
         row(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
         row(Id.RESET, "Reset settings", "Back to the defaults, including audio sync saved per title. Keeps you signed in")
@@ -243,6 +248,9 @@ class SettingsFragment : Fragment() {
                 return
             }
             Id.ROOM_NAME -> return editRoomName()
+            Id.SEERR -> return manageLink(LinkService.SEERR, "Seerr", browseHost.seerr.isLinked) {
+                browseHost.seerr.unlink()
+            }
             Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat
 
@@ -341,6 +349,34 @@ class SettingsFragment : Fragment() {
         if (code.length !in 2..3) return code
         val name = Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
         return name.takeIf { it.isNotBlank() && !it.equals(code, ignoreCase = true) } ?: code
+    }
+
+    /**
+     * A connected service's row: not linked opens the link screen; linked offers Relink / Unlink (C11).
+     * Unlink clears the URL, key and session.
+     */
+    private fun manageLink(service: LinkService, name: String, linked: Boolean, unlink: () -> Unit) {
+        if (!linked) {
+            browseHost.openLink(service)
+            return
+        }
+        browseHost.showOptions(name, listOf(PanelOption("Relink", "Change the address or how to sign in"), PanelOption("Unlink", "Forget the address, key and session"))) { which ->
+            when (which) {
+                0 -> browseHost.openLink(service)
+                1 -> {
+                    unlink()
+                    browseHost.showMessage("$name unlinked")
+                    browseHost.settingsChanged()
+                    if (view != null) render()
+                }
+            }
+        }
+    }
+
+    /** Back from the link screen (pushed over Settings): the service rows may have changed. */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && view != null) render()
     }
 
     private fun editRoomName() {

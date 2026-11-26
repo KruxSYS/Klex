@@ -21,7 +21,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `adb` lives in the Android SDK's `platform-tools`):
 
 ```
-adb shell am start -n com.kruxsys.klex/com.kruxsys.klex.AuthActivity
+adb shell am start -n com.kruxsys.klex/.AuthActivity
 adb logcat -s PlexLibrary PlexPlayback PlexSyncWS PlexResources PlexTimeline
 ```
 

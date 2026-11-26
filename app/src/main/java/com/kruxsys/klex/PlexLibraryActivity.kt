@@ -1,5 +1,10 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.link.LinkService
+import com.kruxsys.klex.link.Linker
+import com.kruxsys.klex.link.SecretStore
+import com.kruxsys.klex.seerr.SeerrLinker
+import com.kruxsys.klex.ui.link.LinkServiceFragment
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.app.PictureInPictureParams
@@ -246,7 +251,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override val isRoomClient: Boolean
         get() = session.mode == SyncMode.CLIENT
 
-    override val seerr: SeerrApi by lazy { SeerrApi(prefs) }
+    private val secrets by lazy { SecretStore(this) }
+    override val seerr: SeerrApi by lazy { SeerrApi(prefs, secrets) }
+    private val seerrLinker by lazy { SeerrLinker(seerr, prefs) }
 
     // =====================================================================================
     // Lifecycle
@@ -1537,6 +1544,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun signOut() {
         disconnectSync()
+        seerr.forgetSession()   // a Plex-signed Seerr session belongs to the account signing out
         prefs.signOut()
         startActivity(Intent(this, AuthActivity::class.java))
         finish()
@@ -1590,6 +1598,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun openSeerrDetails(mediaType: String, tmdbId: Int) = pushDetails(SeerrDetailsFragment.newInstance(mediaType, tmdbId))
 
     override fun openPersonSearch(name: String, actorId: String?) = pushDetails(SearchFragment.forPerson(name, actorId))
+
+    override fun openLink(service: LinkService) = pushDetails(LinkServiceFragment.newInstance(service))
+
+    override fun linker(service: LinkService): Linker = when (service) {
+        LinkService.SEERR -> seerrLinker
+        LinkService.TAUTULLI -> error("Tautulli linking isn't wired yet")
+    }
 
     /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */
     private fun pushDetails(fragment: Fragment) {

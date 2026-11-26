@@ -55,10 +55,18 @@ class StatusView @JvmOverloads constructor(
      * [text] with a Retry button that calls [retryAction]. Focus moves to Retry only when the error
      * appears, so a repeated error (a poll failing again) doesn't pull focus back from the menu.
      */
-    fun showError(text: CharSequence, retryAction: () -> Unit) {
-        val appearing = !isShowingError
+    fun showError(text: CharSequence, retryAction: () -> Unit) =
+        showAction(text, context.getString(R.string.status_retry), retryAction)
+
+    /**
+     * [text] with a button labelled [label] (e.g. "Link" for a service that isn't set up), focused when it
+     * appears, like [showError].
+     */
+    fun showAction(text: CharSequence, label: CharSequence, action: () -> Unit) {
+        val appearing = !isShowingError || retry.text.toString() != label.toString()
         message.text = text
-        onRetry = retryAction
+        onRetry = action
+        retry.text = label
         retry.isVisible = true
         isVisible = true
         if (appearing) retry.post { if (retry.isShown) retry.requestFocus() }

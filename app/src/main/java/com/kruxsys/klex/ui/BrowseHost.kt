@@ -1,5 +1,7 @@
 package com.kruxsys.klex.ui
 
+import com.kruxsys.klex.link.LinkService
+import com.kruxsys.klex.link.Linker
 import androidx.fragment.app.Fragment
 import com.kruxsys.klex.AppPrefs
 import com.kruxsys.klex.PlexApi
@@ -33,6 +35,12 @@ interface BrowseHost {
 
     /** Titles with a cast member (a Role's [actorId]), else a search for [name]; over the current screen like Details. */
     fun openPersonSearch(name: String, actorId: String?)
+
+    /** The "Link Seerr / Tautulli" screen, over the current one like Details. */
+    fun openLink(service: LinkService)
+
+    /** Checks and saves a link to [service] (the link screen and its phone page use the same one). */
+    fun linker(service: LinkService): Linker
 
     /** Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start). */
     fun play(ratingKey: String, startPosMs: Long)

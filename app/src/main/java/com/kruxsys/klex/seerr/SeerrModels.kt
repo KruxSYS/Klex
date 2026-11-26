@@ -123,3 +123,15 @@ open class SeerrException(val code: Int, message: String) : Exception(message)
 
 /** Signed in to Plex, but this Plex user isn't a Seerr user (not imported, or no access to the server). */
 class SeerrNotAUserException : SeerrException(403, "This Plex user isn't set up in Seerr. Ask the admin to import you (Seerr › Users).")
+
+/** No Seerr server linked yet (Discover shows "Link your Seerr server"). */
+class SeerrNotLinkedException : SeerrException(0, "Link your Seerr server to discover and request titles.")
+
+/** How the app signs in to the linked Seerr (AppPrefs.seerrAuth). */
+enum class SeerrAuth(val id: String) {
+    PLEX("plex"), LOCAL("local"), API_KEY("apikey");
+
+    companion object {
+        fun of(id: String?): SeerrAuth = entries.firstOrNull { it.id == id } ?: PLEX
+    }
+}

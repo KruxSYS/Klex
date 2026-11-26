@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ✅ Cleartext allowed: self-hosted Seerr and Tautulli are often plain http:// on the LAN, and the
+  user picks the URL. Plex itself is reached over https (plex.direct) when the server offers it.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

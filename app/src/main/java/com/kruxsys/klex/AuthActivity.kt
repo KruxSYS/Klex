@@ -12,12 +12,11 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.edit
-import androidx.core.graphics.createBitmap
-import androidx.core.graphics.set
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.ui.common.qrBitmap
 import com.kruxsys.klex.ui.common.ProfileAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,8 +30,6 @@ import java.net.URLEncoder
 import java.util.UUID
 import kotlin.concurrent.thread
 
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.MultiFormatWriter
 
 class AuthActivity : AppCompatActivity() {
 
@@ -163,7 +160,7 @@ class AuthActivity : AppCompatActivity() {
                 val url = buildPlexAuthUrl(pin.code)
                 authUrl = url
                 val useBrowser = DeviceProfile.isTouch(this)
-                val bmp = if (useBrowser) null else makeQrBitmap(url, 800)
+                val bmp = if (useBrowser) null else qrBitmap(url, 800)
 
                 runOnUiThread {
                     fallback.text = linkPin?.let { "Or go to plex.tv/link and enter  ${it.code}" }.orEmpty()
@@ -373,17 +370,5 @@ class AuthActivity : AppCompatActivity() {
         } finally {
             conn?.disconnect()
         }
-    }
-
-    private fun makeQrBitmap(text: String, size: Int): Bitmap {
-        val matrix = MultiFormatWriter().encode(text, BarcodeFormat.QR_CODE, size, size)
-        val bmp = createBitmap(size, size)
-
-        for (y in 0 until size) {
-            for (x in 0 until size) {
-                bmp[x, y] = if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-            }
-        }
-        return bmp
     }
 }

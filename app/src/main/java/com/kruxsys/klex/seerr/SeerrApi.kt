@@ -4,6 +4,8 @@ import android.util.Log
 import android.util.LruCache
 import com.kruxsys.klex.AppPrefs
 import com.kruxsys.klex.PlexHttp
+import com.kruxsys.klex.link.LinkHttp
+import com.kruxsys.klex.link.SecretStore
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -15,30 +17,39 @@ import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Seerr (Overseerr's successor): discover, search and request movies and shows. Blocking; call on IO.
+ * Seerr (Overseerr / Jellyseerr): discover, search and request movies and shows. Blocking; call on IO.
  *
- * ✅ No sign-in screen: Seerr's own "Sign in with Plex" ends in POST /auth/plex with the Plex token, and
- * the app already holds that token, so this signs in quietly as whoever is watching (the active Plex Home
- * user). The session cookie is kept with a tag of the token it belongs to, so a user switch or a new
- * sign-in starts a new Seerr session, and a 401 (expired session) signs in again once.
+ * The server is the user's own, linked in Settings › Connected services ([link]): its base URL is
+ * [AppPrefs.seerrUrl] (no `/api/v1`; added here). Three ways to sign in, each checked with `/auth/me`:
+ * - [SeerrAuth.PLEX]: ✅ Seerr's own "Sign in with Plex" is POST /auth/plex with the Plex token, which the
+ *   app already holds, so this signs in quietly as whoever is watching (the active Plex Home user). The
+ *   session cookie is tagged with the token it belongs to, so a user switch starts a new session, and a
+ *   401 (expired session) signs in again once.
+ * - [SeerrAuth.LOCAL]: POST /auth/local with email + password once; only the session cookie is kept.
+ *   When it expires the user links again (the password isn't stored).
+ * - [SeerrAuth.API_KEY]: `X-Api-Key` on every request (acts as the key's owner, usually the admin).
+ * The cookie and API key live in [SecretStore], never in plain prefs, and are never logged.
  */
-class SeerrApi(private val prefs: AppPrefs) {
+class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
 
     companion object {
-        /** ✅ Hardcoded like the sync server's address. */
-        const val URL = "https://seerr.example.com"
         private const val TAG = "PlexSeerr"
         private val JSON = "application/json".toMediaType()
         /** After a refusal, try signing in again after this long (the admin may have imported the user). */
         private const val REFUSED_RETRY_MS = 5 * 60_000L
+        private const val LOCAL_TAG = "local"
 
         /** Seerr serves TMDB's paths (cacheImages is off); the same sizes as its web UI. */
         fun posterUrl(path: String?): String? = path?.let { "https://image.tmdb.org/t/p/w300_and_h450_face$it" }
         fun backdropUrl(path: String?): String? = path?.let { "https://image.tmdb.org/t/p/w1280$it" }
+        fun profileUrl(path: String?): String? = path?.let { "https://image.tmdb.org/t/p/w185$it" }
+
+        /** A typed Seerr address as a base URL (scheme added, trailing `/` and `/api/v1` removed), or null. */
+        fun normaliseUrl(raw: String?): String? = LinkHttp.normaliseBaseUrl(raw, listOf("/api/v1"))
     }
 
     private val lock = Any()
-    @Volatile private var user: Pair<String, SeerrUser>? = null   // token tag -> user
+    @Volatile private var user: Pair<String, SeerrUser>? = null   // session tag -> user
     @Volatile private var publicSettings: SeerrSettings? = null
     /** Seerr refused this token (not a Seerr user): token tag and when, so searches don't sign in on every key. */
     @Volatile private var refused: Pair<String, Long>? = null
@@ -51,72 +62,195 @@ class SeerrApi(private val prefs: AppPrefs) {
      */
     private val statusOverrides = ConcurrentHashMap<String, Int>()
 
+    // ------------------- link -------------------
+
+    /** Whether a Seerr server is linked (Discover shows its "Link Seerr" state otherwise). */
+    val isLinked: Boolean get() = prefs.seerrUrl != null
+
+    /** "name @ host" while linked. */
+    val linkedAs: String? get() = prefs.seerrUrl?.let { prefs.seerrLinkedAs }
+
+    private fun base(): String = prefs.seerrUrl ?: throw SeerrNotLinkedException()
+
+    /**
+     * Checks [method] against the Seerr at [rawUrl] and, only when `/auth/me` answers, saves the link
+     * (replacing any previous one). Returns the signed-in user. Throws [SeerrException] with a reason.
+     */
+    fun link(rawUrl: String?, method: String, email: String?, password: String?, apiKey: String?): SeerrUser {
+        val url = normaliseUrl(rawUrl) ?: throw SeerrException(0, "Enter the Seerr address, like https://seerr.example.com")
+        val auth = SeerrAuth.of(method)
+        var cookie: String? = null
+        var key: String? = null
+        when (auth) {
+            SeerrAuth.PLEX -> cookie = signInPlex(url, prefs.activeToken, tag = null)
+            SeerrAuth.LOCAL -> {
+                if (email.isNullOrBlank() || password.isNullOrEmpty()) throw SeerrException(0, "Enter your Seerr email and password.")
+                cookie = signInLocal(url, email.trim(), password)
+            }
+            SeerrAuth.API_KEY -> {
+                key = apiKey?.trim()?.takeIf { it.isNotEmpty() } ?: throw SeerrException(0, "Enter the API key from Seerr › Settings › General.")
+            }
+        }
+        val me = runCatching { parseUser(JSONObject(rawGet(url, "/auth/me", cookie, key))) }.getOrElse { e ->
+            throw when {
+                e is SeerrException && (e.code == 401 || e.code == 403) && auth == SeerrAuth.API_KEY -> SeerrException(e.code, "Seerr refused that API key.")
+                e is SeerrException -> e
+                e is org.json.JSONException -> SeerrException(0, "That address answered, but not like Seerr. Check the URL.")
+                else -> e
+            }
+        }
+        synchronized(lock) {
+            forgetSession()
+            publicSettings = null
+            details.evictAll()
+            seasonEpisodes.evictAll()
+            statusOverrides.clear()
+            prefs.seerrUrl = url
+            prefs.seerrAuth = auth.id
+            prefs.seerrLinkedAs = LinkHttp.linkedAs(me.displayName, url)
+            secrets.put(SecretStore.SEERR_API_KEY, key)
+            secrets.put(
+                SecretStore.SEERR_SESSION,
+                cookie?.let { (if (auth == SeerrAuth.PLEX) tokenTag(prefs.activeToken) else LOCAL_TAG) + "\n" + it }
+            )
+            user = sessionTag() to me
+        }
+        Log.i(TAG, "Linked Seerr (${auth.id})")
+        return me
+    }
+
+    /** Unlink: forgets the URL, key, session and everything cached from that server. */
+    fun unlink() = synchronized(lock) {
+        forgetSession()
+        secrets.remove(SecretStore.SEERR_API_KEY, SecretStore.SEERR_SESSION)
+        prefs.seerrUrl = null
+        prefs.seerrAuth = null
+        prefs.seerrLinkedAs = null
+        publicSettings = null
+        details.evictAll()
+        seasonEpisodes.evictAll()
+        statusOverrides.clear()
+    }
+
     // ------------------- session -------------------
+
+    private val auth: SeerrAuth get() = SeerrAuth.of(prefs.seerrAuth)
 
     private fun tokenTag(token: String) = Integer.toHexString(token.hashCode())
 
-    /** The session cookie for the active Plex token, signing in when there is none. */
+    /** Which session the cached [user] belongs to. */
+    private fun sessionTag(): String = when (auth) {
+        SeerrAuth.PLEX -> tokenTag(prefs.activeToken)
+        SeerrAuth.LOCAL -> LOCAL_TAG
+        SeerrAuth.API_KEY -> "key"
+    }
+
+    /** The session cookie for the active Plex token, signing in when there is none (PLEX), or the saved one (LOCAL). */
     private fun cookie(): String {
-        val token = prefs.activeToken
-        val tag = tokenTag(token)
-        prefs.seerrSession?.let { saved ->
+        val tag = sessionTag()
+        secrets.get(SecretStore.SEERR_SESSION)?.let { saved ->
             if (saved.substringBefore('\n') == tag) return saved.substringAfter('\n')
         }
+        if (auth == SeerrAuth.LOCAL) throw SeerrException(401, "Seerr signed you out. Link Seerr again in Settings › Connected services.")
         refused?.let { (t, at) -> if (t == tag && System.currentTimeMillis() - at < REFUSED_RETRY_MS) throw SeerrNotAUserException() }
         return synchronized(lock) {
             // Another call may have signed in while this one waited.
-            prefs.seerrSession?.takeIf { it.substringBefore('\n') == tag }?.substringAfter('\n') ?: signIn(token, tag)
+            secrets.get(SecretStore.SEERR_SESSION)?.takeIf { it.substringBefore('\n') == tag }?.substringAfter('\n')
+                ?: signInPlex(base(), prefs.activeToken, tag).also { secrets.put(SecretStore.SEERR_SESSION, "$tag\n$it") }
         }
     }
 
-    private fun signIn(token: String, tag: String): String {
+    /** POST /auth/plex; returns the cookie header value. [tag] marks a refusal for the active token. */
+    private fun signInPlex(url: String, token: String, tag: String?): String {
         val body = JSONObject().put("authToken", token).toString().toRequestBody(JSON)
-        val req = Request.Builder().url("$URL/api/v1/auth/plex").post(body).header("Accept", "application/json").build()
+        val req = Request.Builder().url("$url/api/v1/auth/plex").post(body).header("Accept", "application/json").build()
         PlexHttp.client.newCall(req).execute().use { res ->
             val text = res.body.string()
             if (res.code == 403) {
-                refused = tag to System.currentTimeMillis()
+                if (tag != null) refused = tag to System.currentTimeMillis()
                 throw SeerrNotAUserException()
             }
+            if (res.code == 404) throw SeerrException(404, "That address answered, but not like Seerr. Check the URL.")
             if (!res.isSuccessful) throw SeerrException(res.code, errorMessage(text) ?: "Seerr sign-in failed (HTTP ${res.code})")
-            // connect.sid is the session; anything else Seerr sets (XSRF-TOKEN when CSRF protection is on) goes along too.
-            val cookies = res.headers("Set-Cookie").map { it.substringBefore(';').trim() }.filter { '=' in it }
-            if (cookies.isEmpty()) throw SeerrException(res.code, "Seerr didn't start a session")
-            val cookie = cookies.joinToString("; ")
-            prefs.seerrSession = "$tag\n$cookie"
-            runCatching { parseUser(JSONObject(text)) }.getOrNull()?.let { user = tag to it }
+            val cookie = sessionCookie(res) ?: throw SeerrException(res.code, "Seerr didn't start a session")
             Log.i(TAG, "Signed in to Seerr")
             return cookie
         }
     }
 
-    /** Forget the session (Settings › sign out, user switch): the next call signs in again. */
+    /** POST /auth/local; the password is used for this call only. */
+    private fun signInLocal(url: String, email: String, password: String): String {
+        val body = JSONObject().put("email", email).put("password", password).toString().toRequestBody(JSON)
+        val req = Request.Builder().url("$url/api/v1/auth/local").post(body).header("Accept", "application/json").build()
+        PlexHttp.client.newCall(req).execute().use { res ->
+            val text = res.body.string()
+            if (res.code == 401 || res.code == 403) {
+                throw SeerrException(res.code, "Seerr didn't accept that email and password (or local sign-in is turned off).")
+            }
+            if (res.code == 404) throw SeerrException(404, "That address answered, but not like Seerr. Check the URL.")
+            if (!res.isSuccessful) throw SeerrException(res.code, errorMessage(text) ?: "Seerr sign-in failed (HTTP ${res.code})")
+            return sessionCookie(res) ?: throw SeerrException(res.code, "Seerr didn't start a session")
+        }
+    }
+
+    /** connect.sid is the session; anything else Seerr sets (XSRF-TOKEN when CSRF protection is on) goes along too. */
+    private fun sessionCookie(res: okhttp3.Response): String? =
+        res.headers("Set-Cookie").map { it.substringBefore(';').trim() }.filter { '=' in it }
+            .takeIf { it.isNotEmpty() }?.joinToString("; ")
+
+    /** Forget the session (user switch, relink): the next call signs in again (Plex) or asks to relink (local). */
     fun forgetSession() {
-        prefs.seerrSession = null
+        if (auth != SeerrAuth.API_KEY) secrets.remove(SecretStore.SEERR_SESSION)
         user = null
         refused = null
     }
 
+    private fun Request.Builder.authorise(cookie: String?, apiKey: String?): Request.Builder = apply {
+        if (apiKey != null) header("X-Api-Key", apiKey)
+        if (cookie != null) {
+            header("Cookie", cookie)
+            cookie.split("; ").firstOrNull { it.startsWith("XSRF-TOKEN=") }
+                ?.let { header("X-XSRF-TOKEN", URLDecoder.decode(it.substringAfter('='), "UTF-8")) }
+        }
+    }
+
+    /** One GET with explicit credentials (linking, before anything is saved). */
+    private fun rawGet(url: String, path: String, cookie: String?, apiKey: String?): String {
+        val req = Request.Builder().url("$url/api/v1$path").header("Accept", "application/json").authorise(cookie, apiKey).build()
+        PlexHttp.client.newCall(req).execute().use { res ->
+            val text = res.body.string()
+            if (!res.isSuccessful) throw SeerrException(res.code, errorMessage(text) ?: "Seerr error (HTTP ${res.code})")
+            return text
+        }
+    }
+
     private fun call(method: String, path: String, body: JSONObject? = null): Pair<Int, String> {
+        val url = base()
         for (attempt in 0..1) {
-            val cookie = cookie()
+            val apiKey = if (auth == SeerrAuth.API_KEY) {
+                secrets.get(SecretStore.SEERR_API_KEY) ?: throw SeerrException(401, "The Seerr API key is missing. Link Seerr again in Settings › Connected services.")
+            } else null
+            val cookie = if (apiKey == null) cookie() else null
             val reqBody: RequestBody? = body?.toString()?.toRequestBody(JSON)
                 ?: if (method == "POST") "".toRequestBody(JSON) else null
             val req = Request.Builder()
-                .url("$URL/api/v1$path")
+                .url("$url/api/v1$path")
                 .method(method, reqBody)
                 .header("Accept", "application/json")
-                .header("Cookie", cookie)
-                .apply {
-                    cookie.split("; ").firstOrNull { it.startsWith("XSRF-TOKEN=") }
-                        ?.let { header("X-XSRF-TOKEN", URLDecoder.decode(it.substringAfter('='), "UTF-8")) }
-                }
+                .authorise(cookie, apiKey)
                 .build()
             val (code, text) = PlexHttp.client.newCall(req).execute().use { it.code to it.body.string() }
-            if (code == 401 && attempt == 0) {
+            if (code == 401 && attempt == 0 && auth == SeerrAuth.PLEX) {
                 // The session expired (or Seerr restarted without its session store): sign in again once.
                 forgetSession()
                 continue
+            }
+            if (code == 401 && auth == SeerrAuth.LOCAL) {
+                forgetSession()
+                throw SeerrException(401, "Seerr signed you out. Link Seerr again in Settings › Connected services.")
+            }
+            if (code == 401 && auth == SeerrAuth.API_KEY) {
+                throw SeerrException(401, "Seerr refused the API key. Link Seerr again in Settings › Connected services.")
             }
             if (code !in 200..299) throw SeerrException(code, errorMessage(text) ?: "Seerr error (HTTP $code)")
             return code to text
@@ -135,7 +269,7 @@ class SeerrApi(private val prefs: AppPrefs) {
 
     /** The signed-in Seerr user (signing in first when needed). */
     fun me(): SeerrUser {
-        val tag = tokenTag(prefs.activeToken)
+        val tag = sessionTag()
         user?.let { (t, u) -> if (t == tag) return u }
         val u = parseUser(get("/auth/me"))
         user = tag to u
@@ -144,7 +278,7 @@ class SeerrApi(private val prefs: AppPrefs) {
 
     fun settings(): SeerrSettings {
         publicSettings?.let { return it }
-        val req = Request.Builder().url("$URL/api/v1/settings/public").header("Accept", "application/json").build()
+        val req = Request.Builder().url("${base()}/api/v1/settings/public").header("Accept", "application/json").build()
         val j = PlexHttp.client.newCall(req).execute().use { resp ->
             val text = resp.body.string()
             // An error page (proxy 502, maintenance) isn't JSON; say what happened instead of a parse error.
