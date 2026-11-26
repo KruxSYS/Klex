@@ -27,8 +27,21 @@ data class HostRow(
     val remainingMs: Long? = null,
     /** A channel's group heading ("Movies", "Anime", …) and its place in the server's order. */
     val channelGroup: String? = null,
-    val channelOrder: Int = Int.MAX_VALUE
+    val channelOrder: Int = Int.MAX_VALUE,
+    /** The Plex server (machineIdentifier) the room or channel belongs to; null from an older server. */
+    val serverId: String? = null
 )
+
+/** A Plex server the sync server verified our access to (the `auth` reply). */
+data class AuthServer(
+    val serverId: String,
+    val serverName: String,
+    val owned: Boolean,
+    val canManage: Boolean
+)
+
+/** The `auth` reply: [ok] false when plex.tv refused the token (an `error` follows with the reason). */
+data class AuthResult(val ok: Boolean, val servers: List<AuthServer>)
 
 /** A peer from the `clients` snapshot. */
 data class PeerRow(
@@ -42,20 +55,29 @@ data class PeerRow(
 )
 
 /**
- * Message shapes for the watch-party (PlexSync) WebSocket server; its address is AppPrefs.syncServerUrl.
+ * Message shapes for the Krex watch-party WebSocket server; its address is AppPrefs.syncServerUrl.
  *
- * The wire contract is owned by PlexSyncElements/plex_sync_websocket (src/ws/protocol.js and the
- * README's "Wire contract"), and the web player (webui/js/ws.js, sync.js) must be able to read
- * everything sent from here. Check both before changing a shape.
+ * The wire contract lives in this repository: service/sync/src/ws/protocol.js and the "Wire
+ * contract" in service/sync/README.md. The web player (service/web/player/js/ws.js, sync.js) must
+ * be able to read everything sent from here. Check both before changing a shape.
+ *
+ * Krex scopes rooms by Plex server: the first frame on every connection is [auth] with the Plex
+ * token, a host's hello names its server ([helloHost]), and `hosts` lists only rooms on servers
+ * the account can reach (each row with its `serverId`).
  */
 object SyncProtocol {
     const val TAG = "PlexSyncWS"
 
     /** The server closes these rooms itself, so a client ends its session rather than retrying. */
-    val CLIENT_ROOM_END_CODES = setOf("ROOM_CLOSED", "HOST_DISCONNECTED", "ROOM_GONE", "NO_ROOM", "ROOM_FULL", "NOT_JOINED")
+    val CLIENT_ROOM_END_CODES = setOf("ROOM_CLOSED", "HOST_DISCONNECTED", "ROOM_GONE", "NO_ROOM", "ROOM_FULL", "NOT_JOINED", "NO_ACCESS")
 
-    /** The server refused the session outright. */
-    val SESSION_REFUSED_CODES = setOf("TOO_MANY_ROOMS", "TOO_MANY_CONNECTIONS")
+    /** The server refused the session outright (hosting or joining can't go on). */
+    val SESSION_REFUSED_CODES = setOf(
+        "TOO_MANY_ROOMS", "TOO_MANY_CONNECTIONS", "AUTH_REQUIRED", "AUTH_FAILED", "NO_ACCESS", "SERVER_MISMATCH"
+    )
+
+    /** Codes about our Plex sign-in, shown on the Sync screen rather than as a toast while browsing. */
+    val AUTH_CODES = setOf("AUTH_REQUIRED", "AUTH_FAILED", "AUTH_UNAVAILABLE")
 
     /** Close codes the server uses when it ends a room or refuses a connection: retrying can't help. */
     fun isTerminalCloseCode(code: Int): Boolean = code in 4001..4003
@@ -65,10 +87,15 @@ object SyncProtocol {
 
     // ------------------- outgoing -------------------
 
-    fun helloHost(name: String): JSONObject = JSONObject()
+    /** First frame on every connection: the sync server checks the token with plex.tv. */
+    fun auth(token: String): JSONObject = JSONObject().put("t", "auth").put("token", token)
+
+    /** [serverId] is the Plex server being played from (machineIdentifier); the room is tied to it. */
+    fun helloHost(name: String, serverId: String?): JSONObject = JSONObject()
         .put("t", "hello")
         .put("role", "host")
         .put("name", name)
+        .apply { if (!serverId.isNullOrBlank()) put("serverId", serverId) }
 
     fun helloClient(key: String, name: String): JSONObject = JSONObject()
         .put("t", "hello")
@@ -209,11 +236,38 @@ object SyncProtocol {
                     isChannel = o.optBoolean("isAutoHost", false),
                     remainingMs = remaining,
                     channelGroup = channel?.str("group"),
-                    channelOrder = channel?.optInt("order", Int.MAX_VALUE) ?: Int.MAX_VALUE
+                    channelOrder = channel?.optInt("order", Int.MAX_VALUE) ?: Int.MAX_VALUE,
+                    serverId = o.str("serverId") ?: source?.str("serverId")
                 )
             )
         }
         return out
+    }
+
+    /**
+     * The rooms and channels of one Plex server: what the Sync screen shows. With no current server
+     * (still loading) nothing is shown; rows without a server id come from an older, unscoped sync
+     * server and are kept only when no row has one.
+     */
+    fun hostsForServer(rows: List<HostRow>, serverId: String?): List<HostRow> {
+        if (serverId.isNullOrBlank()) return emptyList()
+        if (rows.none { it.serverId != null }) return rows
+        return rows.filter { it.serverId == serverId }
+    }
+
+    fun parseAuth(msg: JSONObject): AuthResult {
+        val arr = msg.optJSONArray("servers") ?: JSONArray()
+        val servers = (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val id = o.str("serverId") ?: return@mapNotNull null
+            AuthServer(
+                serverId = id,
+                serverName = o.str("serverName") ?: "Plex server",
+                owned = o.optBoolean("owned", false),
+                canManage = o.optBoolean("canManage", false)
+            )
+        }
+        return AuthResult(ok = msg.optBoolean("ok", false), servers = servers)
     }
 
     fun parsePeers(msg: JSONObject): List<PeerRow> {

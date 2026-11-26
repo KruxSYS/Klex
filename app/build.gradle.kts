@@ -17,9 +17,11 @@ android {
         versionCode = 2
         versionName = "2.0.0"
 
-        // The watch-party server a fresh install starts with (Settings › Watch party can change it).
-        // Set KRUXSYS_SYNC_URL in ~/.gradle/gradle.properties or with -P; empty means "none set".
-        val syncUrl = providers.gradleProperty("KRUXSYS_SYNC_URL").orNull.orEmpty()
+        // The watch-party server a fresh install starts with (Settings › Watch party can change it):
+        // the public Krex server. KRUXSYS_SYNC_URL (in ~/.gradle/gradle.properties or -P) overrides it
+        // for a self-hosted build; set it to "none" for a build with no server preset.
+        val syncUrl = (providers.gradleProperty("KRUXSYS_SYNC_URL").orNull ?: "wss://krex.kruxsys.com")
+            .let { if (it.equals("none", ignoreCase = true)) "" else it }
             .replace("\\", "").replace("\"", "")
         buildConfigField("String", "SYNC_SERVER_URL", "\"$syncUrl\"")
     }

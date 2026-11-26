@@ -121,7 +121,11 @@ data class SyncStatus(
     val statusLine: String,
     val clientCount: Int,
     val rooms: List<HostRow>,
-    val channelName: String? = null
+    val channelName: String? = null,
+    /** The Plex server whose rooms are listed (rooms are scoped by server). */
+    val serverName: String? = null,
+    /** The sync server couldn't verify our Plex access (plain words), or null. */
+    val authError: String? = null
 )
 
 /** Screens that want to refresh (e.g. progress) or refocus when playback stops. */

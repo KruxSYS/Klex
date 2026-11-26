@@ -80,6 +80,8 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         }
         btnHost.text = getString(R.string.sync_start_hosting)
         btnHost.setOnClickListener { browseHost.startHosting() }
+        btnRefresh.text = if (s.authError != null && !inRoom) "Try again" else "Refresh"
+        val server = s.serverName
 
         status.text = when (s.mode) {
             "host" -> if (s.roomKey != null) {
@@ -87,7 +89,10 @@ class SyncFragment : Fragment(), SyncAwareScreen {
             } else s.statusLine
             "client" -> s.channelName?.let { "Watching the live channel $it. It plays on its own; leave any time." }
                 ?: "In room ${s.roomKey ?: ""}. The host picks what plays."
-            else -> "Host a room so others can watch with you, or join one below."
+            // The sync server lists only rooms on Plex servers we can reach; this screen shows the current one.
+            else -> s.authError
+                ?: if (server != null) "Host a room so others with access to $server can watch with you, or join one below."
+                else "Host a room so others can watch with you, or join one below."
         }
 
         btnHost.visibility = if (inRoom) View.GONE else View.VISIBLE
@@ -101,9 +106,14 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         // channels under their group headings, in the server's order.
         val (channels, people) = s.rooms.partition { it.isChannel }
         val shown = mutableListOf<Pair<HostRow?, PanelOption>>()
-        if (channels.isNotEmpty() && people.isNotEmpty()) shown += null to PanelOption("Rooms", header = true)
+        if (channels.isNotEmpty() && people.isNotEmpty()) shown += null to PanelOption(if (server != null) "Rooms on $server" else "Rooms", header = true)
         if (people.isEmpty()) {
-            if (channels.isEmpty()) shown += null to PanelOption("No rooms right now", "Start hosting on another device, then refresh")
+            if (channels.isEmpty() && s.authError == null) {
+                shown += null to PanelOption(
+                    if (server != null) "No rooms on $server right now" else "No rooms right now",
+                    "Start hosting on another device, then refresh"
+                )
+            }
         } else {
             people.forEach { shown += it to roomOption(it) }
         }
@@ -113,6 +123,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
                 shown += null to PanelOption("$group · ${list.size}", header = true)
                 list.forEach { shown += it to channelOption(it) }
             }
+        roomsHeader.text = if (server != null) "Rooms on $server" else "Rooms"
         roomsHeader.visibility = if (inRoom || channels.isNotEmpty()) View.GONE else View.VISIBLE
         shownRooms = shown.map { it.first }
         roomsAdapter.submit(shown.map { it.second })
@@ -151,7 +162,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
     private fun roomOption(h: HostRow) = PanelOption(
         label = "${h.hostName} · ${h.key}",
         sub = listOfNotNull(
-            h.serverName,
+            // Every room here is on the current server (the heading says which).
             "${h.clientCount} watching",
             h.mediaTitle?.let { (if (h.playing) "Playing " else "Paused ") + it }
         ).joinToString(" · ")

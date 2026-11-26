@@ -31,7 +31,12 @@ class SyncSocket(
     /** The server address, read at each connect (Settings may change it); "" = none set, nothing connects. */
     private val url: () -> String,
     private val scope: CoroutineScope,
-    private val listener: Listener
+    private val listener: Listener,
+    /**
+     * The first frame of every connection, sent before anything queued: Krex's `auth` with the Plex
+     * token (read at each open, so a Home-user switch is picked up). null sends nothing.
+     */
+    private val opening: () -> JSONObject? = { null }
 ) {
     interface Listener {
         /** The socket opened; anything queued has been sent. */
@@ -207,6 +212,9 @@ class SyncSocket(
                 connecting = false
                 isOpen = true
                 Log.d(SyncProtocol.TAG, "WS open")
+                // ✅ auth goes first: the server answers listHosts/hello only for a verified connection
+                // (and holds them until the check is done, so they can follow at once).
+                opening()?.let { first -> try { event.socket.send(first.toString()) } catch (_: Throwable) {} }
                 flushPending()
                 clock.reset()
                 startClockLoop()

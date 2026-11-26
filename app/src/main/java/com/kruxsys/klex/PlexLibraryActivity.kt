@@ -78,6 +78,7 @@ import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.sync.ClientSyncController
 import com.kruxsys.klex.sync.HostRow
 import com.kruxsys.klex.sync.HostSyncController
+import com.kruxsys.klex.sync.SyncErrors
 import com.kruxsys.klex.sync.SyncMode
 import com.kruxsys.klex.sync.SyncProtocol
 import com.kruxsys.klex.sync.SyncSession
@@ -292,7 +293,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.onNotice = { showMessage(it) }
         playback.onUnplayable = { showPlaybackError(it) }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
-        socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this)
+        socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
+            prefs.activeToken.takeIf { it.isNotBlank() }?.let { SyncProtocol.auth(it) }
+        }
         syncUrlInUse = prefs.syncServerUrl
         hostSync = HostSyncController(
             scope = lifecycleScope,
@@ -1508,6 +1511,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun switchServer(server: PlexServer) {
         if (server.clientIdentifier == selectedServer?.clientIdentifier) return
+        // A room belongs to one Plex server: leave it, and drop the other server's room list.
+        if (session.mode != SyncMode.NONE) leaveRoom()
+        rooms = emptyList()
         selectedServer = null
         connectionError = null
         sections = emptyList()
@@ -1940,6 +1946,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             updateSyncUi()
         }
     }
+
+    /** The sync server's last word on our Plex sign-in while browsing rooms (plain words), or null. */
+    private var syncAuthError: String? = null
 
     /** The sync server the socket was set up for; a change in Settings disconnects. */
     private var syncUrlInUse: String? = null
@@ -2377,7 +2386,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 session.clientCount = 0
                 // The old room's roster would otherwise keep driving pacing and the room timeline.
                 session.peers.clear()
-                socket.send(SyncProtocol.helloHost(roomDisplayName))
+                socket.send(SyncProtocol.helloHost(roomDisplayName, selectedServer?.clientIdentifier))
             }
             SyncMode.CLIENT -> {
                 val key = session.roomKey ?: return
@@ -2393,8 +2402,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             "notify" -> onNotify(msg)
             "peer" -> onPeer(msg)
             "hosts" -> if (session.mode != SyncMode.HOST) {
-                rooms = SyncProtocol.parseHosts(msg)
+                // The server lists every server we can reach; the Sync screen shows the current one.
+                rooms = SyncProtocol.hostsForServer(SyncProtocol.parseHosts(msg), selectedServer?.clientIdentifier)
+                syncAuthError = null
                 notifySyncScreen()
+            }
+            "auth" -> {
+                val result = SyncProtocol.parseAuth(msg)
+                if (result.ok) syncAuthError = null
+                Log.d(SyncProtocol.TAG, "auth ok=${result.ok} servers=${result.servers.size}")
             }
             "sync" -> if (session.mode == SyncMode.CLIENT) {
                 if (msg.has("stateV")) session.lastStateV = msg.optInt("stateV", session.lastStateV)
@@ -2512,15 +2528,24 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun onServerError(msg: JSONObject) {
         val code = msg.optString("code")
-        val message = msg.optString("message")
+        val message = SyncErrors.message(code, msg.optString("message"))
         if (code == "STALE_CONTROL") return
 
+        // Browsing the room list: an auth problem is shown on the Sync screen, not as a toast.
+        if (session.mode == SyncMode.NONE && code in SyncProtocol.AUTH_CODES) {
+            syncAuthError = message
+            rooms = emptyList()
+            notifySyncScreen()
+            return
+        }
+
         if (session.mode == SyncMode.CLIENT && code in SyncProtocol.CLIENT_ROOM_END_CODES) {
+            showMessage(message)
             clientForceDisconnect(code)
             return
         }
 
-        showMessage("Sync: ${message.ifBlank { code }}")
+        showMessage(message)
         if (code in SyncProtocol.SESSION_REFUSED_CODES) disconnectSync()
     }
 
@@ -2559,7 +2584,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             statusLine = syncStatusLine(),
             clientCount = session.clientCount,
             rooms = rooms,
-            channelName = session.channelName
+            channelName = session.channelName,
+            serverName = selectedServer?.name,
+            authError = syncAuthError
         )
 
     override val hasSyncServer: Boolean get() = prefs.syncServerUrl.isNotBlank()
@@ -2578,7 +2605,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         session.roomKey = null
         session.clientCount = 0
         updateSyncUi()
-        socket.send(SyncProtocol.helloHost(roomDisplayName))
+        socket.send(SyncProtocol.helloHost(roomDisplayName, selectedServer?.clientIdentifier))
     }
 
     override fun refreshRooms() {
