@@ -82,6 +82,8 @@ const MAX_MSG_BYTES = int("MAX_MSG_BYTES", 16 * 1024, { min: 1024 });
 /** channelSave carries up to MAX_ITEMS_PER_CHANNEL items. */
 const MAX_CHANNEL_MSG_BYTES = int("MAX_CHANNEL_MSG_BYTES", 256 * 1024, { min: 16 * 1024 });
 const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 60000, { min: 1000 });
+/** plex.tv checks per client address per minute (each connection may also try 5 per minute). */
+const AUTH_RATE_PER_MIN = int("AUTH_RATE_PER_MIN", 30, { min: 1 });
 
 /** Browser Origins allowed besides the same host. No Origin (native apps) is always allowed. */
 const ALLOWED_ORIGINS = list("ALLOWED_ORIGINS", ["https://krex.kruxsys.com"]).map((o) => o.replace(/\/+$/, "").toLowerCase());
@@ -145,6 +147,7 @@ const config = Object.freeze({
   MAX_MSG_BYTES,
   MAX_CHANNEL_MSG_BYTES,
   AUTH_TIMEOUT_MS,
+  AUTH_RATE_PER_MIN,
   ALLOWED_ORIGINS,
   TRUST_PROXY,
   AUTH_TTL_MS,

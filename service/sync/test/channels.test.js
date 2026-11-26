@@ -102,6 +102,7 @@ test("channels survive a restart: same room key, same schedule, same item and of
   assert.equal(room.host.isAuto, true);
   assert.equal(room.host.name, "📺 Marathon");
   const before = freshSync(room).state;
+  const beforeAt = Date.now();
   mgr.stop();
   assert.equal(rooms.getRoom(channel.roomKey), null);
 
@@ -112,19 +113,23 @@ test("channels survive a restart: same room key, same schedule, same item and of
   const room2 = rooms.getRoom(channel.roomKey);
   assert.ok(room2, "the room comes back under the same key");
   const after = freshSync(room2).state;
+  const elapsed = Date.now() - beforeAt;
+  // The channel kept "playing" through the restart: same item (22-minute episodes, restart well under
+  // that), and the offset moved on by the time that passed, give or take a second.
   assert.equal(after.media.ratingKey, before.media.ratingKey);
-  assert.ok(Math.abs(after.posMs - before.posMs) < 1000, `offsets within 1s (${before.posMs} vs ${after.posMs})`);
+  const drift = after.posMs - before.posMs - elapsed;
+  assert.ok(Math.abs(drift) < 1000, `offset follows the schedule across a restart (drift ${drift} ms)`);
   assert.deepEqual(mgr2.listForServer(SX)[0].items.map((i) => i.ratingKey), ["1", "2", "3"]);
   const onDisk = fs.readFileSync(path.join(dir, "krex.json"), "utf8");
   assert.ok(!/token/i.test(onDisk), "nothing token-like is stored");
   mgr2.stop();
 });
 
-test("the store survives a corrupt main file by reading its backup", () => {
+test("the store survives a corrupt main file by reading its backup", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krex-bak-"));
   const s1 = openStore(dir);
-  s1.setChannels([{ id: "x" }]);
-  s1.setChannels([{ id: "x" }, { id: "y" }]);
+  await s1.setChannels([{ id: "x" }]);
+  await s1.setChannels([{ id: "x" }, { id: "y" }]);
   fs.writeFileSync(path.join(dir, "krex.json"), "{ broken");
   const s2 = openStore(dir);
   assert.deepEqual(s2.channels().map((c) => c.id), ["x"]);

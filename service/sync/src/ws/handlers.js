@@ -37,7 +37,7 @@ function configure({ verifier, channels }) {
 }
 
 const AUTH_PER_CONN_PER_MIN = 5;
-const authByIp = new WindowCounter(30, 60000);
+const authByIp = new WindowCounter(config.AUTH_RATE_PER_MIN, 60000);
 
 function limits() {
   return {
@@ -67,6 +67,8 @@ async function handleAuth(ws, peer, msg) {
   }
   peer.authAttempts += 1;
   if (peer.authAttempts > AUTH_PER_CONN_PER_MIN || !authByIp.hit(peer.ip || "?")) {
+    // Always answer `auth`, so a client waiting for the reply never hangs.
+    send(ws, proto.authResult({ ok: false }));
     send(ws, proto.error("RATE_LIMITED", "Too many sign-in checks; wait a minute."));
     logW("AUTH rate limited", rooms.peerLabel(peer), peer.ip);
     return;

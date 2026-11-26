@@ -33,6 +33,8 @@ test.before(async () => {
     DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-scope-")),
     ALLOWED_ORIGINS: "https://krex.example.com",
     AUTH_TIMEOUT_MS: "1500",
+    // Every test client connects from 127.0.0.1; the per-address auth limit has its own test below.
+    AUTH_RATE_PER_MIN: "1000",
     MSG_RATE_PER_SEC: "50",
     MSG_BURST: "50",
     CONN_RATE_PER_MIN: "1000",
@@ -253,5 +255,17 @@ test("message size and rate are limited", async () => {
   await c.waitFor((m) => m.t === "error" && m.code === "MSG_TOO_LARGE");
   for (let i = 0; i < 80; i++) c.send({ t: "ping", ts: i });
   await c.waitFor((m) => m.t === "error" && m.code === "RATE_LIMITED");
+  c.close();
+});
+
+test("auth checks are rate-limited per connection, and always answered", async () => {
+  // The previous test emptied this address's message bucket; let it refill.
+  await new Promise((r) => setTimeout(r, 1500));
+  const c = await connect(url);
+  await c.waitFor((m) => m.t === "welcome");
+  for (let i = 0; i < 6; i++) c.send({ t: "auth", token: ALICE });
+  await c.waitFor((m) => m.t === "error" && m.code === "RATE_LIMITED");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(c.msgs.filter((m) => m.t === "auth").length, 6, "every auth gets a reply");
   c.close();
 });

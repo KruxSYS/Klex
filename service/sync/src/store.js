@@ -5,12 +5,14 @@
  *
  *   { version: 1, serverClientId: "<uuid>", channels: [Channel, ...] }
  *
- * Writes are atomic: the new document goes to a temp file, is fsynced, the previous file is kept
+ * Writes are atomic and coalesced (one background write for a burst of changes; flushSync on
+ * shutdown): the new document goes to a temp file, is fsynced, the previous file is kept
  * as krex.json.bak, and the temp file is renamed over krex.json. A corrupt main file falls back
  * to the backup. Nothing secret is ever stored here: no Plex tokens, no names or emails.
  */
 
 const fs = require("node:fs");
+const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
@@ -48,8 +50,17 @@ function openStore(dir, log = {}) {
   if (!doc) doc = emptyDoc();
   if (typeof doc.serverClientId !== "string" || !doc.serverClientId) doc.serverClientId = crypto.randomUUID();
 
-  function save() {
-    const tmp = `${file}.tmp-${process.pid}`;
+  // Every change bumps `gen`; a write records the generation it captured, and an older write
+  // never replaces a newer file (the shutdown flush can overtake a background write).
+  let gen = 0;
+  let writtenGen = -1;
+  let tmpSeq = 0;
+  const tmpName = () => `${file}.tmp-${process.pid}-${++tmpSeq}`;
+
+  /** Write the document now (atomically), blocking. Used at boot and on shutdown. */
+  function saveSync() {
+    const myGen = gen;
+    const tmp = tmpName();
     const text = JSON.stringify(doc, null, 1);
     const fd = fs.openSync(tmp, "w", 0o600);
     try {
@@ -66,6 +77,7 @@ function openStore(dir, log = {}) {
       }
     }
     fs.renameSync(tmp, file);
+    writtenGen = Math.max(writtenGen, myGen);
     try {
       const dfd = fs.openSync(dir, "r");
       fs.fsyncSync(dfd);
@@ -75,7 +87,67 @@ function openStore(dir, log = {}) {
     }
   }
 
-  if (fresh) save();
+  /** The same, without blocking the event loop (fsync can take most of a second on a busy disk). */
+  async function saveAsync() {
+    const myGen = gen;
+    const tmp = tmpName();
+    const text = JSON.stringify(doc, null, 1);
+    const fh = await fsp.open(tmp, "w", 0o600);
+    try {
+      await fh.writeFile(text);
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    if (myGen <= writtenGen) {
+      // A newer version is already on disk (written by flushSync meanwhile).
+      await fsp.unlink(tmp).catch(() => {});
+      return;
+    }
+    await fsp.copyFile(file, bak).catch(() => {});
+    await fsp.rename(tmp, file);
+    writtenGen = Math.max(writtenGen, myGen);
+    try {
+      const dh = await fsp.open(dir, "r");
+      await dh.sync().catch(() => {});
+      await dh.close();
+    } catch {
+      /* directory fsync is best effort */
+    }
+  }
+
+  // ✅ Changes are coalesced into one background write: a reorder or delete used to fsync
+  // two or three times in a row, synchronously, stalling every room's tick meanwhile.
+  let dirty = false;
+  let writing = null;
+  function save() {
+    gen += 1;
+    dirty = true;
+    if (writing) return writing;
+    writing = (async () => {
+      while (dirty) {
+        dirty = false;
+        try {
+          await saveAsync();
+        } catch (e) {
+          log.warn?.(`[store] write failed: ${e?.message || e}`);
+        }
+      }
+    })().finally(() => {
+      writing = null;
+    });
+    return writing;
+  }
+
+  /** Persist any pending change before the process exits. */
+  function flushSync() {
+    if (writtenGen < gen) {
+      dirty = false;
+      saveSync();
+    }
+  }
+
+  if (fresh) saveSync();
 
   return {
     file,
@@ -85,12 +157,15 @@ function openStore(dir, log = {}) {
     channels() {
       return doc.channels;
     },
-    /** Replace the channel list and persist it. */
+    /** Replace the channel list and persist it (in the background; see flush). */
     setChannels(list) {
       doc.channels = list;
-      save();
+      return save();
     },
     save,
+    /** Resolves when everything changed so far is on disk. */
+    flush: () => writing || Promise.resolve(),
+    flushSync,
   };
 }
 

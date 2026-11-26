@@ -144,6 +144,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
   }
 
   function stop() {
+    store.flushSync();
     for (const id of [...roomsById.keys()]) {
       const room = roomsById.get(id);
       roomsById.delete(id);
