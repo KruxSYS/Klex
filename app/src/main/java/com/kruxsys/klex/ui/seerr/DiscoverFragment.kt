@@ -136,7 +136,19 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             onNearEnd = ::loadMore,
             onItemFocused = { _, item -> scheduleHero(item) }
         )
-        rows.layoutManager = LinearLayoutManager(requireContext())
+        // ✅ Focus brings the whole row (title and cards) into view, as on Home: the default scrolled only far
+        // enough for the focused card, which left the row's title above the clip under the hero.
+        rows.layoutManager = object : LinearLayoutManager(requireContext()) {
+            override fun requestChildRectangleOnScreen(
+                parent: RecyclerView,
+                child: View,
+                rect: android.graphics.Rect,
+                immediate: Boolean,
+                focusedChildVisible: Boolean
+            ): Boolean = super.requestChildRectangleOnScreen(
+                parent, child, android.graphics.Rect(0, 0, child.width, child.height), immediate, focusedChildVisible
+            )
+        }
         rows.adapter = adapter
         rows.itemAnimator = null
 
