@@ -15,7 +15,7 @@
     android:orientation="vertical"
     android:padding="24dp">
 
-    <!-- Wordmark: the K mark, "Klex", "by KruxSYS" -->
+    <!-- Wordmark: the Krex mark, "Krex", "by KruxSYS" -->
     <LinearLayout
         android:id="@+id/wordmark"
         android:layout_width="wrap_content"

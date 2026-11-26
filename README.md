@@ -1,9 +1,9 @@
 <!-- Brand: KruxSYS palette and the K mark; sources in assets/brand/ (export.sh regenerates the bitmaps). -->
 <p align="center">
-  <img src="assets/brand/klex-icon.svg" width="96" height="96" alt="Klex logo">
+  <img src="assets/brand/krex-icon.svg" width="96" height="96" alt="Krex logo">
 </p>
 
-<h1 align="center">Klex</h1>
+<h1 align="center">Krex</h1>
 
 <p align="center">
   <a href="https://kruxsys.com/"><img src="assets/brand/kruxsys.svg" width="20" height="20" alt="" align="absmiddle"></a>
@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.0.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.0.0">
+  <img src="https://img.shields.io/badge/version-2.1.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.1.0">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -28,11 +28,11 @@
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or a web player, follow it in lock-step. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Krex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or a web player, follow it in lock-step. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
-<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Klex tile in the Android TV launcher"></p>
+<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Krex tile in the Android TV launcher"></p>
 
 | Discover | A Seerr title |
 |---|---|
@@ -42,7 +42,7 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 | **Activity (Tautulli)** | **Settings › Connected services** |
 | ![Activity: what's playing, with stream totals, and recently watched](docs/screenshots/activity-linked.png) | ![Settings: Seerr and Tautulli linked, About](docs/screenshots/settings-connected.png) |
 | **Sign-in** | **Discover before linking** |
-| ![Sign-in with the Klex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
+| ![Sign-in with the Krex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
 | **Activity before linking** | **Watch together without a server** |
 | ![Activity asking to link Tautulli](docs/screenshots/activity-unlinked.png) | ![Watch together asking for a sync server, Open Settings focused](docs/screenshots/sync-no-server.png) |
 
@@ -63,16 +63,18 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 ## Install
 
-Download `app-release.apk` from the latest release and install it:
+Download `krex-latest.apk` from [krex.kruxsys.com/download](https://krex.kruxsys.com/download) (or the latest release) and install it:
 
 ```
 adb connect <tv-ip>:5555
-adb install app-release.apk
+adb install -r krex-latest.apk
 ```
 
-Then open **Klex** from the TV's app row. Sign in by scanning the QR code with your phone, or by entering the code at plex.tv/link.
+Then open **Krex** from the TV's app row. Sign in by scanning the QR code with your phone, or by entering the code at plex.tv/link.
 
-*Upgrading from "209 Plex Sync":* Klex is a new app id (`com.kruxsys.klex`), so it installs alongside the old app. Uninstall the old one and sign in again.
+*Upgrading from Klex 2.0.0:* Krex is the same app under its new name (`com.kruxsys.klex`), so 2.1.0 installs over it and keeps your sign-in and settings.
+
+*Upgrading from "209 Plex Sync":* that was a different app id, so Krex installs alongside it. Uninstall the old one and sign in again.
 
 ## Linking Seerr and Tautulli
 
@@ -88,7 +90,7 @@ Both are linked in **Settings › Connected services**. You can also use the **L
 
 Each method is checked against Seerr's `/auth/me` before anything is saved. Settings then shows "Linked as *name* @ *host*".
 
-**Tautulli.** Enter its address and API key (Tautulli › Settings › Web Interface). Klex calls Tautulli's `/api/v2` directly. If you'd rather keep the key off the TV, use the **Proxy script** method with [`server/tautulli-status.php`](server/README.md) on your own web server.
+**Tautulli.** Enter its address and API key (Tautulli › Settings › Web Interface). Krex calls Tautulli's `/api/v2` directly. If you'd rather keep the key off the TV, use the **Proxy script** method with [`server/tautulli-status.php`](server/README.md) on your own web server.
 
 **Link from phone.** Typing a long API key with a remote is slow, so choose **Link from phone**:
 
@@ -158,7 +160,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 - The Plex token stays in the app's private storage. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
-- Klex talks only to plex.tv, your Plex servers, and the Seerr, Tautulli and sync servers *you* configure. It has no analytics.
+- Krex talks only to plex.tv, your Plex servers, and the Seerr, Tautulli and sync servers *you* configure. It has no analytics.
 - Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is always reached over `https`. Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 

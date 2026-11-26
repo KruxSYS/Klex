@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Adaptive launcher icon foreground: the KruxSYS K mark (assets/brand/kruxsys.svg, 64 units) scaled into
+  Adaptive launcher icon foreground: the Krex mark (assets/brand/krex.svg: the KruxSYS K with a play triangle, 64 units) scaled into
   the 66dp safe zone of the 108dp layer. Background: @color/ic_launcher_background (navy).
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -32,6 +32,6 @@
             android:strokeWidth="7" />
         <path
             android:fillColor="#22D3EE"
-            android:pathData="M27.5,28.5 h7 v7 h-7 z" />
+            android:pathData="M25.5,25.5 v13 l11,-6.5 z" />
     </group>
 </vector>

@@ -125,7 +125,7 @@ class PlaybackController(
             .setDefaultRequestProperties(
                 mapOf(
                     "X-Plex-Client-Identifier" to clientId,
-                    "X-Plex-Product" to "Klex",
+                    "X-Plex-Product" to "Krex",
                     "X-Plex-Version" to "1.0",
                     "X-Plex-Platform" to "Android",
                     "X-Plex-Platform-Version" to (Build.VERSION.RELEASE ?: "0"),
@@ -133,7 +133,7 @@ class PlaybackController(
                     "X-Plex-Model" to (Build.MODEL ?: "AndroidTV"),
                     "X-Plex-Device-Name" to (Build.MODEL ?: "AndroidTV"),
                     "Accept-Language" to "en-GB",
-                    "User-Agent" to "Klex/1.0 (AndroidTV)"
+                    "User-Agent" to "Krex/2.1 (AndroidTV)"
                 )
             )
 

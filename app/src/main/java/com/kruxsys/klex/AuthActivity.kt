@@ -38,7 +38,7 @@ class AuthActivity : AppCompatActivity() {
     private lateinit var qrView: ImageView
     private lateinit var signInButton: TextView
 
-    private val productName = "Klex"
+    private val productName = "Krex"
 
     /** The auth URL for the PIN currently being polled, so the button can reopen it. */
     private var authUrl: String? = null
