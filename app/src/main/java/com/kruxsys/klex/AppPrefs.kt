@@ -280,6 +280,21 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_SEERR_LINKED_AS, null)
         set(value) = sp.edit { if (value == null) remove(KEY_SEERR_LINKED_AS) else putString(KEY_SEERR_LINKED_AS, value) }
 
+    /** The linked Tautulli: its base URL (or the proxy script's URL), or null when none is linked. */
+    var tautulliUrl: String?
+        get() = sp.getString(KEY_TAUTULLI_URL, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_TAUTULLI_URL) else putString(KEY_TAUTULLI_URL, value) }
+
+    /** tautulli.TautulliClient.MODE_API_KEY or MODE_PROXY. The API key itself is in link.SecretStore. */
+    var tautulliMode: String?
+        get() = sp.getString(KEY_TAUTULLI_MODE, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_TAUTULLI_MODE) else putString(KEY_TAUTULLI_MODE, value) }
+
+    /** "Tautulli (server) @ host", for Settings › Connected services. */
+    var tautulliLinkedAs: String?
+        get() = sp.getString(KEY_TAUTULLI_LINKED_AS, null)
+        set(value) = sp.edit { if (value == null) remove(KEY_TAUTULLI_LINKED_AS) else putString(KEY_TAUTULLI_LINKED_AS, value) }
+
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
         VIEWER_KEYS.forEach(::remove)
@@ -314,6 +329,9 @@ class AppPrefs(context: Context) {
         const val KEY_SEERR_URL = "seerrUrl"
         const val KEY_SEERR_AUTH = "seerrAuth"
         const val KEY_SEERR_LINKED_AS = "seerrLinkedAs"
+        const val KEY_TAUTULLI_URL = "tautulliUrl"
+        const val KEY_TAUTULLI_MODE = "tautulliMode"
+        const val KEY_TAUTULLI_LINKED_AS = "tautulliLinkedAs"
         const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"
         const val KEY_PICTURE_FIT = "pictureFit"
         const val KEY_SUBTITLE_STYLE = "subtitleStyle"

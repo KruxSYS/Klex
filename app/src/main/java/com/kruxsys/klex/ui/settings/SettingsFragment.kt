@@ -48,7 +48,7 @@ class SettingsFragment : Fragment() {
         PLAYBACK_BUFFER,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
         SERVER, HOME_USER, SIGN_OUT,
-        SEERR,
+        SEERR, TAUTULLI,
         STREAM_INFO, RESET, ABOUT
     }
 
@@ -157,6 +157,7 @@ class SettingsFragment : Fragment() {
 
         header("Connected services")
         row(Id.SEERR, "Seerr", browseHost.seerr.linkedAs?.let { "Linked as $it" } ?: "Not linked · Discover and requests need your Seerr (Overseerr / Jellyseerr)")
+        row(Id.TAUTULLI, "Tautulli", browseHost.tautulli.linkedAs?.let { "Linked as $it" } ?: "Not linked · Activity needs your Tautulli")
 
         header("About & troubleshooting")
         row(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
@@ -250,6 +251,9 @@ class SettingsFragment : Fragment() {
             Id.ROOM_NAME -> return editRoomName()
             Id.SEERR -> return manageLink(LinkService.SEERR, "Seerr", browseHost.seerr.isLinked) {
                 browseHost.seerr.unlink()
+            }
+            Id.TAUTULLI -> return manageLink(LinkService.TAUTULLI, "Tautulli", browseHost.tautulli.isLinked) {
+                browseHost.tautulli.unlink()
             }
             Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat

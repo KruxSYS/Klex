@@ -19,7 +19,11 @@ import com.kruxsys.klex.tautulli.TautulliException
 import com.kruxsys.klex.tautulli.TautulliPlay
 import com.kruxsys.klex.tautulli.TautulliReply
 import com.kruxsys.klex.tautulli.TautulliSession
-import com.kruxsys.klex.tautulli.TautulliStatus
+import com.kruxsys.klex.tautulli.TautulliClient
+import com.kruxsys.klex.tautulli.TautulliNotLinkedException
+import com.kruxsys.klex.tautulli.TautulliStat
+import com.kruxsys.klex.link.LinkService
+import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.browseHost
@@ -38,8 +42,8 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
- * Who's watching on the server (Tautulli, through server/tautulli-status.php): what's playing now, with
- * stream totals, and what was watched recently. OK on someone's stream plays the same item from where
+ * Who's watching on the server (the user's linked Tautulli, directly or through server/tautulli-status.php):
+ * what's playing now, with stream totals, what was watched recently and the most watched titles. OK on someone's stream plays the same item from where
  * they are ("jump to them"); a recent play opens its details.
  */
 class ActivityFragment : Fragment(), PlaybackAwareScreen {
@@ -51,6 +55,7 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
 
     private var reply: TautulliReply? = null
     private var history: List<TautulliPlay> = emptyList()
+    private var stats: List<TautulliStat> = emptyList()
     private var historyLoadedAt = 0L
 
     /** The cards shown, back to what they stand for. */
@@ -85,7 +90,28 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
 
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        if (hidden) pollJob?.cancel() else startPolling()
+        if (hidden) pollJob?.cancel() else {
+            // Back from the link screen: start over against the (new) Tautulli.
+            if (browseHost.tautulli.linkedAs != loadedFor) {
+                reply = null
+                history = emptyList()
+                stats = emptyList()
+                historyLoadedAt = 0L
+                status.text = "Loading…"
+            }
+            startPolling()
+        }
+    }
+
+    /** Which link the lists came from. */
+    private var loadedFor: String? = null
+
+    /** No Tautulli linked: say so, with a focused Link button (D15). */
+    private fun showUnlinked() {
+        adapter.submitList(emptyList())
+        status.showAction("Link Tautulli to see what's playing", getString(R.string.link_action)) {
+            browseHost.openLink(LinkService.TAUTULLI)
+        }
     }
 
     /** After watching something, the lists are likely to have changed. */
@@ -101,6 +127,11 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         // ✅ Not while the app is in the background: leaving a room in onStop reports a playback
         // stop, and that restarted this 5 s poll until the app came back.
         if (!viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        loadedFor = browseHost.tautulli.linkedAs
+        if (!browseHost.tautulli.isLinked) {
+            showUnlinked()
+            return
+        }
         pollJob = viewLifecycleOwner.lifecycleScope.launch {
             var first = reply == null
             while (isActive) {
@@ -123,28 +154,32 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         val token = browseHost.prefs.activeToken
         try {
             val r = withContext(Dispatchers.IO) {
-                TautulliStatus.fetch(token, if (withHistory) "activity,history" else "activity")
+                browseHost.tautulli.fetch(token, withHistory = withHistory, withStats = withHistory)
             }
             reply = r
             if (r.history != null) {
                 history = r.history
                 historyLoadedAt = System.currentTimeMillis()
             }
+            r.stats?.let { stats = it }
             render(first)
         } catch (c: CancellationException) {
             throw c
+        } catch (_: TautulliNotLinkedException) {
+            pollJob?.cancel()
+            showUnlinked()
         } catch (e: TautulliException) {
-            status.showError(
-                when (e.code) {
-                    401, 403 -> "Activity is only for people who use this server.\n${e.message}"
-                    else -> "Couldn't load activity: ${e.message}"
-                },
-                ::retry
-            )
+            val proxy = browseHost.prefs.tautulliMode == TautulliClient.MODE_PROXY
+            val text = when {
+                e.code == 401 && !proxy -> "${e.message}\nRelink Tautulli in Settings › Connected services."
+                e.code == 401 || e.code == 403 -> "Activity is only for people who use this server.\n${e.message}"
+                else -> "Couldn't load activity: ${e.message}"
+            }
+            status.showError(text, ::retry)
             adapter.submitList(emptyList())
         } catch (t: Throwable) {
-            Log.w("PlexActivity", "Activity failed", t)
-            if (reply == null) status.showError("Couldn't reach the activity service", ::retry)
+            Log.w("PlexActivity", "Activity failed: ${t.javaClass.simpleName}")
+            if (reply == null) status.showError("Couldn't reach Tautulli (${ErrorText.describe(t)})", ::retry)
         }
     }
 
@@ -211,6 +246,23 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
             }
             val title = if (sessions.isEmpty()) "Recently watched · nobody is watching right now" else "Recently watched"
             out.add(HubRow(HISTORY_ID, title, items, wide = false))
+        }
+
+        if (stats.isNotEmpty()) {
+            val items = stats.mapNotNull { st ->
+                PlexItem(
+                    ratingKey = st.ratingKey ?: return@mapNotNull null,
+                    title = st.title,
+                    type = st.mediaType ?: "movie",
+                    year = st.year,
+                    thumb = st.thumb,
+                    caption = listOfNotNull(
+                        st.plays?.let { "$it play${if (it == 1) "" else "s"}" },
+                        st.users?.let { "$it viewer${if (it == 1) "" else "s"}" }
+                    ).joinToString(" · ").ifBlank { null }
+                )
+            }.distinctBy { it.ratingKey }
+            if (items.isNotEmpty()) out.add(HubRow(STATS_ID, "Most watched · last 30 days", items, wide = false))
         }
 
         sessionByItem = byItem
@@ -310,6 +362,7 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
     private companion object {
         const val NOW_ID = "tautulliNow"
         const val HISTORY_ID = "tautulliHistory"
+        const val STATS_ID = "tautulliStats"
         const val POLL_MS = 5_000L
         const val HISTORY_REFRESH_MS = 5 * 60_000L
     }

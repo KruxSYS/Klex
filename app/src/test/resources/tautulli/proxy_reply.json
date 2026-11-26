@@ -1,0 +1,13 @@
+{"ok": true,
+ "server": {"machine_identifier": "0000000000000000000000000000000000000000", "version": "1.41.0", "name": "Example Server"},
+ "caller": {"id": 1000001},
+ "activity": {"fetched_at_ms": 1767225600000, "stream_count": 1, "direct_play": 1, "direct_stream": 0, "transcode": 0,
+   "total_bandwidth_kbps": 8300,
+   "sessions": [{"session_id": "abc123sessionid", "user_id": 1000001, "user": "Alex", "machine_id": "test-client-machine-id",
+     "state": "playing", "media_type": "episode", "rating_key": "5001", "title": "Pilot", "grandparent_title": "Example Show",
+     "season": 1, "episode": 1, "live": false, "view_offset_ms": 754000, "duration_ms": 2580000,
+     "transcode_decision": "direct play", "stream_video_resolution": "1080p", "bandwidth_kbps": 8300}]},
+ "history": [{"user_id": 1000002, "user": "Sam", "media_type": "movie", "rating_key": "6001", "title": "Example Movie",
+   "started": 1767139200, "percent_complete": 40, "watched": false}],
+ "stats": {"days": 30, "lists": [{"id": "top_movies", "title": "Most Watched Movies", "type": "total_plays",
+   "rows": [{"title": "Example Movie", "rating_key": "6001", "total_plays": 1, "users_watched": 1}]}]}}

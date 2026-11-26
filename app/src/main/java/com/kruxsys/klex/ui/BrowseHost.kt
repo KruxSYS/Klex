@@ -1,5 +1,6 @@
 package com.kruxsys.klex.ui
 
+import com.kruxsys.klex.tautulli.TautulliClient
 import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import androidx.fragment.app.Fragment
@@ -23,6 +24,9 @@ interface BrowseHost {
 
     /** Seerr (Discover): requests as whoever is watching. */
     val seerr: SeerrApi
+
+    /** The linked Tautulli (Activity). */
+    val tautulli: TautulliClient
 
     /** In a room as a client: the host picks what plays. */
     val isRoomClient: Boolean

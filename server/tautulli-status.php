@@ -1,6 +1,6 @@
 <?php
 /**
- * Klex (KruxSYS) — Tautulli status proxy.
+ * Klex (KruxSYS) — optional Tautulli status proxy (see server/README.md).
  *
  * The app never sees the Tautulli API key: it calls this script, which asks Tautulli and returns only
  * what the status screen needs, as JSON.

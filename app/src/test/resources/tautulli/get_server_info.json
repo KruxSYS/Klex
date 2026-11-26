@@ -1,0 +1,4 @@
+{"response": {"result": "success", "message": null, "data": {
+  "pms_identifier": "0000000000000000000000000000000000000000", "pms_name": "Example Server", "pms_ip": "server.example.com",
+  "pms_is_remote": 0, "pms_platform": "Linux", "pms_plexpass": 1, "pms_port": 32400, "pms_ssl": 1,
+  "pms_url": "https://server.example.com:32400", "pms_url_manual": 0, "pms_version": "1.41.0"}}}

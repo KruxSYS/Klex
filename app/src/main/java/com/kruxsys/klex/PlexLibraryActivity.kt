@@ -1,5 +1,7 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.tautulli.TautulliClient
+import com.kruxsys.klex.tautulli.TautulliLinker
 import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import com.kruxsys.klex.link.SecretStore
@@ -254,6 +256,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private val secrets by lazy { SecretStore(this) }
     override val seerr: SeerrApi by lazy { SeerrApi(prefs, secrets) }
     private val seerrLinker by lazy { SeerrLinker(seerr, prefs) }
+    override val tautulli: TautulliClient by lazy { TautulliClient(prefs, secrets) }
+    private val tautulliLinker by lazy { TautulliLinker(tautulli, prefs) }
 
     // =====================================================================================
     // Lifecycle
@@ -1603,7 +1607,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun linker(service: LinkService): Linker = when (service) {
         LinkService.SEERR -> seerrLinker
-        LinkService.TAUTULLI -> error("Tautulli linking isn't wired yet")
+        LinkService.TAUTULLI -> tautulliLinker
     }
 
     /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */

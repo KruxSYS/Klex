@@ -1,0 +1,17 @@
+{"response": {"result": "success", "message": null, "data": {
+  "lan_bandwidth": 0, "stream_count": "2", "stream_count_direct_play": 1, "stream_count_direct_stream": 0,
+  "stream_count_transcode": 1, "total_bandwidth": 24300, "wan_bandwidth": 24300,
+  "sessions": [
+    {"session_key": "41", "session_id": "abc123sessionid", "user_id": 1000001, "user": "alex", "friendly_name": "Alex",
+     "user_thumb": "https://plex.tv/users/0000/avatar", "machine_id": "test-client-machine-id", "state": "playing",
+     "media_type": "episode", "rating_key": "5001", "parent_rating_key": "5000", "grandparent_rating_key": "4999",
+     "title": "Pilot", "grandparent_title": "Example Show", "parent_media_index": "1", "media_index": "1", "year": "2024",
+     "thumb": "/library/metadata/5001/thumb/1", "art": "/library/metadata/4999/art/1", "live": 0,
+     "view_offset": "754000", "duration": "2580000", "player": "Living Room", "platform": "Android",
+     "transcode_decision": "direct play", "stream_video_full_resolution": "1080p", "bandwidth": "8300"},
+    {"session_key": "42", "session_id": "def456sessionid", "user_id": "1000002", "user": "sam", "friendly_name": "",
+     "machine_id": "other-machine", "state": "paused", "media_type": "movie", "rating_key": "6001",
+     "title": "Example Movie", "year": 2023, "thumb": "/library/metadata/6001/thumb/1", "live": "1",
+     "view_offset": 120000, "stream_duration": "6000000", "player": "Browser", "platform": "Chrome",
+     "transcode_decision": "transcode", "stream_video_resolution": "720", "bandwidth": 16000}
+  ]}}}
