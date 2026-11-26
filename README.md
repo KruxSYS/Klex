@@ -32,15 +32,21 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
-<p align="center"><img src="docs/screenshots/banner.png" width="640" alt="Klex TV banner"></p>
+<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Klex tile in the Android TV launcher"></p>
 
-| Sign-in | Discover | A Seerr title |
-|---|---|---|
-| ![Sign-in with the Klex wordmark](docs/screenshots/signin.png) | ![Discover with the hero for the focused title](docs/screenshots/discover-hero.png) | ![A Seerr title: ratings, credits, Request, Trailer and cast](docs/screenshots/seerr-title.png) |
-| **Link Seerr** | **Discover before linking** | **Watch together without a server** |
-| ![Link Seerr: Plex account, Seerr account or API key](docs/screenshots/link-seerr.png) | ![Discover asking to link Seerr](docs/screenshots/discover-unlinked.png) | ![Watch together asking for a sync server](docs/screenshots/sync-no-server.png) |
+| Discover | A Seerr title |
+|---|---|
+| ![Discover: the hero follows the focused card, here a pending request with its amber badge](docs/screenshots/discover-hero.png) | ![A Seerr title: ratings, credits, Trailer and the cast row](docs/screenshots/seerr-title.png) |
+| **Link Seerr** | **Link from phone** |
+| ![Link Seerr on the TV: sign-in method chips, address and API key](docs/screenshots/link-seerr.png) | ![Link from phone: QR code, address and one-time code (blurred here)](docs/screenshots/link-phone-qr.png) |
+| **Activity (Tautulli)** | **Settings › Connected services** |
+| ![Activity: what's playing, with stream totals, and recently watched](docs/screenshots/activity-linked.png) | ![Settings: Seerr and Tautulli linked, About](docs/screenshots/settings-connected.png) |
+| **Sign-in** | **Discover before linking** |
+| ![Sign-in with the Klex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
+| **Activity before linking** | **Watch together without a server** |
+| ![Activity asking to link Tautulli](docs/screenshots/activity-unlinked.png) | ![Watch together asking for a sync server, Open Settings focused](docs/screenshots/sync-no-server.png) |
 
-*Screenshots are from the phone layout on an emulator, against stand-in servers. The TV layout uses the same screens with a side rail.*
+*Captured on an NVIDIA SHIELD (1080p), driven with the remote. The titles and people come from stand-in Seerr and Tautulli servers; the QR codes, codes and the TV's address are blurred.*
 
 ## Features
 
