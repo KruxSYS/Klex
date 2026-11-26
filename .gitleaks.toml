@@ -1,0 +1,9 @@
+# gitleaks config: the default rules plus allowlists for known false positives.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public Plex catalogue ids in test fixtures"
+paths = [
+  '''app/src/test/resources/details/.*\.xml''',
+]

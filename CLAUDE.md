@@ -18,7 +18,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"   # Git Bash
 ./gradlew lintDebug              # keep at 0 errors
 ```
 
-Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `adb` lives in `%LOCALAPPDATA%\Android\Sdk\platform-tools`):
+Launch and watch on a TV device/emulator (launcher activity is `AuthActivity`; `adb` lives in the Android SDK's `platform-tools`):
 
 ```
 adb shell am start -n com.kruxsys.klex/com.example.plexsync.AuthActivity
@@ -33,7 +33,7 @@ Toolchain: Gradle 9.1, AGP 9.0.0 (built-in Kotlin, no separate Kotlin plugin), J
 
 ## Companion projects (keep wire-compatible)
 
-The sync server and the web player live in `<home>\AndroidStudioProjects\PlexSyncElements`:
+The sync server and the web player live in a separate repository (`PlexSyncElements`):
 
 - `plex_sync_websocket/` — Node server. The wire contract is `src/ws/protocol.js` plus the README's "Wire contract". `npm test` (on Node 24 run `node --test test/*.test.js`; the script's directory form fails) and `npm run smoke`.
 - `webui/` — browser player (`js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`, `js/player.js`). It is also the reference for Plex behaviour (transcode params, stream selection, markers, next episode).

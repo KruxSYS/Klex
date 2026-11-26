@@ -18,3 +18,14 @@ local.properties
 .serena/
 # Release deliverables (attached by the pipeline, not versioned)
 /dist/
+# IDE project files (device serials, local paths)
+.idea/
+# Build outputs that must never be versioned
+/app/release/
+# Signing and secrets: only in ~/.gradle/gradle.properties, never in the repo
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+# Deployed copies of the Tautulli proxy carry the real URL and key
+server/*.local.php
