@@ -6,6 +6,8 @@ import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -127,11 +129,28 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
             item.findViewById<TextView>(R.id.fieldLabel).text = field.label
             val input = item.findViewById<EditText>(R.id.fieldInput)
             input.hint = field.hint
-            input.inputType = when (field.kind) {
-                FieldKind.URL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                FieldKind.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-                FieldKind.PASSWORD -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                FieldKind.TEXT -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            input.inputType = when {
+                field.kind == FieldKind.PASSWORD -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                // ✅ A readable secret (API key) as a visible password: the TV keyboard showed it as a
+                // suggestion (and would learn it) with plain text + NO_SUGGESTIONS.
+                field.secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                field.kind == FieldKind.URL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                field.kind == FieldKind.EMAIL -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            }
+            input.imeOptions = input.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            // ✅ The TV keyboard stayed up over the buttons once focus moved off the fields: it goes with them.
+            input.setOnFocusChangeListener { v, hasFocus ->
+                if (!hasFocus) v.post { if (activity?.currentFocus !is EditText) hideKeyboard(v) }
+            }
+            // Next on the last field shown goes to Link (and closes the keyboard).
+            input.setOnEditorActionListener { v, actionId, _ ->
+                val last = inputs.lastOrNull { (f, _) -> f.shownFor(method) }?.second
+                if (v === last && (actionId == EditorInfo.IME_ACTION_NEXT || actionId == EditorInfo.IME_ACTION_DONE)) {
+                    hideKeyboard(v)
+                    submit.requestFocus()
+                    true
+                } else false
             }
             // Secrets are never prefilled; the URL and user name are.
             if (!field.secret) current[field.name]?.let { input.setText(it) }
@@ -149,6 +168,10 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
         methodHint.isVisible = !hint.isNullOrEmpty()
         inputs.forEach { (f, input) -> (input.parent as View).isVisible = f.shownFor(id) }
         error.isVisible = false
+    }
+
+    private fun hideKeyboard(v: View) {
+        v.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
     }
 
     private fun values(): Map<String, String> = buildMap {
