@@ -16,7 +16,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Synchronous Plex client (OkHttp + XML DOM). Callers are responsible for Dispatchers.IO.
- * Endpoints for browsing mirror PlexSyncElements/webui/js/plex-api.js.
+ * Endpoints for browsing mirror service/web/player/js/plex-api.js (the web player, once PlexSyncElements/webui).
  */
 class PlexApi(
     private val token: String,

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An **Android TV** Plex client, **Klex** by KruxSYS (version 2.0.0; `applicationId`, `namespace` and Kotlin packages are all `com.kruxsys.klex`). It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host.
+An **Android TV** Plex client, **Krex** by KruxSYS (version 2.1.0; `applicationId`, `namespace` and Kotlin packages are all `com.kruxsys.klex`; it was called Klex in 2.0.0 and updates it in place). The repository also holds the **Krex service** (`service/`, `compose.yaml`): the krex.kruxsys.com site, the web player and the sync server. It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host. Rooms and live channels are scoped by Plex server: only people with access to the same Plex server see or join them.
 
 ## Build / run
 
@@ -26,22 +26,26 @@ adb logcat -s PlexLibrary PlexPlayback PlexSyncWS PlexResources PlexTimeline
 
 **Release signing** comes from `~/.gradle/gradle.properties` (`PLEXSYNC_STORE_FILE`, `PLEXSYNC_STORE_PASSWORD`, `PLEXSYNC_KEY_ALIAS`, `PLEXSYNC_KEY_PASSWORD`; keystore `~/keys/plexsync-release.jks`), never from the repo — without those properties the release build is left unsigned. Never print or commit those values, a device's address, or anyone's server URLs/keys (use `<tv-ip>`, `https://seerr.example.com`-style placeholders). A release APK can't update a debug install (different key). A TV is reached with `adb connect <tv-ip>:5555`.
 
-**Ids.** `applicationId`, `namespace` and the Kotlin packages are all `com.kruxsys.klex`; the app was "209 Plex Sync" under another id before the public KruxSYS release. Changing the id again makes a separate app (no in-place update, a new sign-in). The signing property names keep their old `PLEXSYNC_*` prefix and the keystore is unchanged, so they aren't renamed with the app. `KRUXSYS_SYNC_URL` (a Gradle property) bakes a default sync server into `BuildConfig.SYNC_SERVER_URL`; public builds leave it unset.
+**Ids.** `applicationId`, `namespace` and the Kotlin packages are all `com.kruxsys.klex`; the app was "209 Plex Sync" under another id before the public KruxSYS release, then "Klex" (2.0.0), now "Krex" (display name, wordmark, banner, `X-Plex-Product`/User-Agent only — class names like `KlexApp`, `Theme.Klex` and `ic_klex_mark` keep the old word). Changing the id again makes a separate app (no in-place update, a new sign-in). The signing property names keep their old `PLEXSYNC_*` prefix and the keystore is unchanged, so they aren't renamed with the app. `BuildConfig.SYNC_SERVER_URL` defaults to `wss://krex.kruxsys.com`; the Gradle property `KRUXSYS_SYNC_URL` overrides it (`none` = no default).
 
 **Secrets.** `.gitleaks.toml` + `.github/workflows/secret-scan.yml` scan the full history on every push/PR; `.gitignore` blocks keystores, `keystore.properties`, `secrets.properties`, `server/*.local.php`, `.idea/` and `app/release/`. Test fixtures must be sanitised (fake names, `example` hosts, zeroed ids).
 
-**JVM unit tests only** (`app/src/test`, JUnit4 + the real `org.json`): `./gradlew testDebugUnitTest`. They cover pure logic: quality tiers, subtitle sizes, `ServerClock`, `DriftPolicy`, `HostPacing`, `SyncProtocol` parsing, `SubtitleShift.shiftText`, `NextEpisodeResolver.nextEpisodeKey`, `PageWindow`, `LetterSearch`, `StableSessionIds`, `PlexDetailsParser` (XML fixtures), `DetailsFormat`, `DecisionCheck`, `PlaybackErrors`, `ErrorText`, `SearchResults`, `LinkHttp` / `LinkPage`, `TautulliParser` and `SeerrFormat` (JSON fixtures in `app/src/test/resources/tautulli`, `seerr`) and `SyncUrl`. Keep new logic in such pure functions so it can be tested. There are no instrumented/UI tests, so don't report UI, focus or playback behaviour as verified by tests. Verify those by installing and driving the app with a D-pad/remote.
+**JVM unit tests only** (`app/src/test`, JUnit4 + the real `org.json`): `./gradlew testDebugUnitTest`. They cover pure logic: quality tiers, subtitle sizes, `ServerClock`, `DriftPolicy`, `HostPacing`, `SyncProtocol` parsing, `SubtitleShift.shiftText`, `NextEpisodeResolver.nextEpisodeKey`, `PageWindow`, `LetterSearch`, `StableSessionIds`, `PlexDetailsParser` (XML fixtures), `DetailsFormat`, `DecisionCheck`, `PlaybackErrors`, `ErrorText`, `SearchResults`, `LinkHttp` / `LinkPage`, `TautulliParser` and `SeerrFormat` (JSON fixtures in `app/src/test/resources/tautulli`, `seerr`) `SyncUrl`, and the Krex scoping (`SyncScopingTest`: `auth`, tagged hellos, `hostsForServer`, `parseAuth`, `SyncErrors`). Keep new logic in such pure functions so it can be tested. There are no instrumented/UI tests, so don't report UI, focus or playback behaviour as verified by tests. Verify those by installing and driving the app with a D-pad/remote.
 
 Toolchain: Gradle 9.1, AGP 9.0.0 (built-in Kotlin, no separate Kotlin plugin), Java 11 source/target, `minSdk 28` / `targetSdk 36`. `gradle/libs.versions.toml` covers only core-ktx/appcompat/lifecycle; everything else (Media3 1.9.2, OkHttp 5, Paging 3, Coil, ZXing, activity-ktx, fragment-ktx) is declared with hardcoded coordinates in `app/build.gradle.kts` — follow that style.
 
-## Companion projects (keep wire-compatible)
+## The Krex service (`service/`, keep wire-compatible)
 
-The sync server and the web player live in a separate repository (`PlexSyncElements`):
+The sync server and the web player now live in this repository (they came from the `PlexSyncElements` repo); `service/README.md` has routing, env, data, backups and APK publishing, `service/sync/README.md` the wire contract.
 
-- `plex_sync_websocket/` — Node server. The wire contract is `src/ws/protocol.js` plus the README's "Wire contract". `npm test` (on Node 24 run `node --test test/*.test.js`; the script's directory form fails) and `npm run smoke`.
-- `webui/` — browser player (`js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`, `js/player.js`). It is also the reference for Plex behaviour (transcode params, stream selection, markers, next episode).
+- `compose.yaml` (root) + `service.json`: `web` (nginx-unprivileged, the entry on 8080: site, `/player/`, `/download`, `/downloads/`, WebSocket proxy on `/` and `/ws`, `/healthz`) and `sync` (Node 24, named volume `sync-data`). `.dockerignore` keeps the Android tree out of images; `.env.example` lists every variable.
+- `service/sync/` — Node server. The wire contract is `src/ws/protocol.js` plus its README's "Wire contract". `npm ci`, `node --test test/*.test.js` (scoping, schedule, channels; plex.tv mocked via `test/helpers/plexmock.js`, honoured only with `KREX_TEST_MODE=1`) and `npm run smoke`.
+- `service/web/player/` — browser player (older notes below call it `webui`; `js/ws.js`, `js/sync.js`, `js/autoplay.js`, `js/plex-api.js`, `js/transcode.js`, `js/player.js`, `js/channels.js` = the Live channels manager). It is also the reference for Plex behaviour (transcode params, stream selection, markers, next episode). Served under `/player/` with relative paths; its sync URL is the page's own host unless the Advanced field / `WS_URL_OVERRIDE` says otherwise.
+- `service/web/site/` — the landing site (KruxSYS tokens copied from krunk.kruxsys.com, Krex is MOD/05; header/footer are SSI includes in `_inc/`).
+- `service/web/publish-apk.sh <apk>` — publishes a signed release into the git-ignored, persisted `service/web/downloads/` (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) and `dist/`.
+- `service/test/compose.mock.yaml` + `two-clients.mjs` — TEST ONLY: the stack with mocked plex.tv and a scripted two-client isolation check.
 
-Any change to what the app sends or expects must be checked against both. Don't change them from here unless asked.
+Any change to what the app sends or expects must be checked against the server and the player.
 
 ## Architecture
 
@@ -128,15 +132,15 @@ Grid paging: `PlexRepository` → `PlexSectionPagingSource` → `MediaPagingAdap
 
 ### Sync rooms (`sync/`)
 
-- **`SyncProtocol`** — every message shape (the server address is `AppPrefs.syncServerUrl`, see below). The host media payload mirrors webui `buildHostMediaPayload`: numeric `id`/`ratingKey`/`key`, `type`, `title`, `grandparentTitle`, `parentTitle`, `parentIndex`, `index`, `year`, `guid`, `durationMs` (+ legacy `plex.ratingKey`). Web viewers only take `id` directly when it is numeric; otherwise they title-search.
+- **`SyncProtocol`** — every message shape (the server address is `AppPrefs.syncServerUrl`, see below). Krex: `auth(token)` is the **first frame of every connection** (`SyncSocket`'s `opening`, sent before the queue, with `AppPrefs.activeToken`); `helloHost(name, serverId)` names the current Plex server; `parseHosts` reads each row's `serverId`, and the activity keeps only `hostsForServer(rows, selectedServer)`; `parseAuth`; `SyncErrors.message(code)` words the codes (`AUTH_*`, `NO_ACCESS`, `SERVER_MISMATCH`, and the app's own `UNREACHABLE`). Switching Plex server leaves the room. The host media payload mirrors webui `buildHostMediaPayload`: numeric `id`/`ratingKey`/`key`, `type`, `title`, `grandparentTitle`, `parentTitle`, `parentIndex`, `index`, `year`, `guid`, `durationMs` (+ legacy `plex.ratingKey`). Web viewers only take `id` directly when it is numeric; otherwise they title-search.
 - **`SyncSocket`** — one OkHttp WebSocket. Events are handled on main **in arrival order**, and events from a closed/replaced socket are dropped. Sends queue until open. Consumes `pong` into `ServerClock`.
 - **`SyncSession`** — mode, room key, roster and the last room chat lines (shown in `ui/RoomPanel`).
 - **`HostSyncController`** — 1s `state` broadcast (deduped per item/play-state/second), viewers' controls, and **pacing**: the host pauses itself when the worst client is >8s behind *and* buffering/under-buffered, resuming under 3s or when no viewers are left (`HostPacing.decide`). Stopping sends `control stop` **and** `state` with `media:null`.
 - **`ClientSyncController`** — follows the host:
   - a different `ratingKey` **loads the new item** (single-flight per key, at the freshest host position);
-  - otherwise play/pause is applied by comparing `playWhenReady`, and drift is corrected against `ServerClock.projectHostPos(posMs)` (`posMs + now − hostClock`): seek at ≥1.2s (1.5s cooldown), rate nudge from 0.3s up to ±8%, no correction while not READY or just after a load/seek. Tuning matches `webui/js/config.js`;
+  - otherwise play/pause is applied by comparing `playWhenReady`, and drift is corrected against `ServerClock.projectHostPos(posMs)` (`posMs + now − hostClock`): seek at ≥1.2s (1.5s cooldown), rate nudge from 0.3s up to ±8%, no correction while not READY or just after a load/seek. Tuning matches `service/web/player/js/config.js`;
   - clients never auto-advance, and never fall back to another server when the host's `source.serverId` isn't accessible. A client's own track change stays local, guarded by `applyingRemoteFor` + `prepareForSyncedItem`.
-- **Live channels.** The server's AutoHost channels come in `hosts` with `isAutoHost` and `channel {group, order}` (the deployed server is ahead of the local repo here — check the live payload). The Sync screen lists people's rooms first, then channels under their group headings in server order; a joined channel is shown by name (`SyncSession.channelName`).
+- **Live channels.** Plex server owners make them in the web player (Live channels tab); the server stores them (`/data/krex.json`) and runs each as an AutoHost room tagged with its server: `hosts` rows with `isAutoHost` and `channel {group, order}`. The position comes from a deterministic schedule (start epoch + running times, seeded shuffle per pass), so every viewer is at the same item and offset; viewers can't pause or seek a channel. The Sync screen ("Rooms on <server>") lists people's rooms first, then channels under their group headings in server order; a joined channel is shown by name (`SyncSession.channelName`).
 - **Room on the timeline** (`AppPrefs.showRoomTimeline`, on by default): with the controls up, `updateRoomTimeline` puts every other device in `session.peers` on the time bar via `PlayerView.setExtraAdGroupMarkers` (played = host, white; clients lavender `room_peer`; re-sent only when positions change) and fills `player_room_peers` above it, one device per line, with name, time and drift from you. A host's first line is always its own status (green ● Live · Hosting KEY · You time, or red ○ Reconnecting…), even with nobody watching.
 - **Echo suppression** — `applyingRemoteFor(ms)` wraps every player change made because of a network message; local play/pause is sent from `onPlayWhenReadyChanged` (reason `USER_REQUEST`), never from `isPlaying`, which flips on buffering.
 
@@ -144,19 +148,22 @@ Protocol (keyed on `"t"`):
 
 | Direction | `t` | Purpose |
 |---|---|---|
-| send | `hello` | `role: host` (new room) or `client` + `key`, `name` |
+| send | `auth` | `{token}` — the Plex token; first on every connection (Krex) |
+| send | `hello` | `role: host` (new room, + `serverId` = the Plex server) or `client` + `key`, `name` |
 | send | `listHosts` / `ping {ts}` | room list / clock sample (answered with `pong {ts, serverTime}`) |
 | send | `state` | host: `{source, media, playing, posMs, rate, durMs}` every 1s |
 | send | `clientState` | client: `{posMs, bufferedMs, playing, playbackState: playing\|paused\|buffering\|ended}` |
 | send | `control` | `play/pause/seek/stop` (+ `posMs`, `baseV` = last `stateV`) |
 | send | `notify` | chat; `ttlMs` must be a **number** |
 | recv | `welcome` | first one on connect has `role:null` (peer id only); then `role`, `key`, `id` |
+| recv | `auth` | `{ok, servers[{serverId, serverName, owned, canManage}], limits}` (Krex) |
 | recv | `sync` | `{serverTime, hostClock, stateV, state}` every server tick; `media:null` = nothing playing |
-| recv | `hosts`, `peer`, `clients`, `control`, `notify`, `error` | rooms, join/leave, roster, relayed controls, chat, errors |
+| recv | `hosts`, `peer`, `clients`, `control`, `notify`, `error` | rooms (only on our Plex servers; rows carry `serverId`, plus `servers[]`), join/leave, roster, relayed controls, chat, errors |
+| both | `channelList` / `channelSave` / `channelDelete` / `channelReorder` → `channels` | the web player's channel manager (owners); the app doesn't send these |
 
 Connection rules:
 
-- Room-ending errors (`ROOM_CLOSED`, `HOST_DISCONNECTED`, `ROOM_GONE`, `NO_ROOM`, `ROOM_FULL`, `NOT_JOINED`) and close codes 4001–4003 end the session.
+- Room-ending errors (`ROOM_CLOSED`, `HOST_DISCONNECTED`, `ROOM_GONE`, `NO_ROOM`, `ROOM_FULL`, `NOT_JOINED`, `NO_ACCESS`) and close codes 4001–4003 end the session; `AUTH_FAILED` / `AUTH_REQUIRED` / `SERVER_MISMATCH` refuse it. While just browsing, the `AUTH_*` codes and an unreachable server show on the Sync screen (`syncAuthError`) instead of a toast. 4008 (no auth in time) and 4009 (rate limited) are new close codes.
 - Any other loss auto-reconnects with 1s→30s backoff while playback continues. A client re-sends `hello` with its key; a **host gets a new room** (the server closes a host's room with its socket).
 - Nothing is queued between the loss and the rejoin hello.
 - A client leaves with BACK twice from the player (a single stop would be undone by the next sync).
@@ -175,6 +182,6 @@ This is a D-pad-only app and focus handling is explicit and fragile.
 
 ## Environment-specific facts
 
-- The sync server is a setting: `AppPrefs.syncServerUrl` (Settings › Watch party › Sync server, `SyncUrl.normalise`), defaulting to `BuildConfig.SYNC_SERVER_URL`. `SyncSocket` reads it at each connect; with none set nothing connects, host/join say "Set a sync server in Settings" and the Sync screen offers Open Settings. Changing it leaves the current room (`settingsChanged`).
-- Build outputs (`app/release/`, `dist/`) are not versioned.
+- The sync server is a setting: `AppPrefs.syncServerUrl` (Settings › Watch party › Sync server, `SyncUrl.normalise`), defaulting to `BuildConfig.SYNC_SERVER_URL` (`wss://krex.kruxsys.com`). `SyncSocket` reads it at each connect; with none set nothing connects, host/join say "Set a sync server in Settings" and the Sync screen offers Open Settings. Changing it leaves the current room (`settingsChanged`).
+- Build outputs (`app/release/`, `dist/`) and published APKs (`service/web/downloads/`) are not versioned.
 - "✅" comments mark deliberate fixes and decisions — read them before "simplifying" the line beneath.

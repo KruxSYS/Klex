@@ -101,11 +101,13 @@ Each method is checked against Seerr's `/auth/me` before anything is saved. Sett
 
 Relink or Unlink a service from its row in Settings › Connected services. Unlink forgets the address, key and session.
 
-## Self-hosting the sync server
+## The Krex service (krex.kruxsys.com)
 
-Watch parties need the PlexSync WebSocket server, a separate Node project. Its wire contract is documented in that project. Run it somewhere your TVs can reach, preferably behind TLS, then set **Settings › Watch party › Sync server** to its address, for example `wss://sync.example.com`. Until a server is set, Watch together says so and nothing connects.
+Watch parties go through the Krex sync server. Builds use `wss://krex.kruxsys.com` unless **Settings › Watch party › Sync server** says otherwise. The same Docker Compose stack also serves the website, the APK downloads and the **web player** at [krex.kruxsys.com/player](https://krex.kruxsys.com/player/). Server owners use the web player to build **live channels** from their library.
 
-For your own builds you can bake in a default: set `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties`. Public release builds ship with no default.
+Rooms and channels are scoped by Plex server. Every connection proves its Plex access with its token, which the server checks with plex.tv and never stores. You only ever see rooms and channels on servers your account can reach.
+
+The service lives in [`service/`](service/README.md): the stack, routing, configuration, stored data, backups, publishing a new APK and the wire contract. To run your own, use `docker compose up -d` in this folder behind a TLS proxy that passes WebSocket upgrades. Then point the app at it. For your own builds you can bake in a default with `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties` (`none` for no default).
 
 ## Build from source
 
@@ -151,7 +153,9 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - the details parser (XML fixtures), decision codes and error texts
 - the link helpers (URL clean-up, one-time codes, request and form parsing, escaping, log redaction)
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
-- the sync URL
+- the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
+
+The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, live-channel schedule, limits, persistence) and `npm run smoke`. See [`service/README.md`](service/README.md#tests).
 
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
 
@@ -160,7 +164,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 - The Plex token stays in the app's private storage. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
-- Krex talks only to plex.tv, your Plex servers, and the Seerr, Tautulli and sync servers *you* configure. It has no analytics.
+- Krex talks only to plex.tv, your Plex servers, the sync server (krex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
 - Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is always reached over `https`. Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 
