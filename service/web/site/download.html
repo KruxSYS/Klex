@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Krex for Android TV</title>
+<meta name="description" content="Download the Krex APK for Android TV and Google TV, with its version, size and SHA-256 checksum.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07090c">
+<link rel="icon" type="image/png" href="/krex-64.png">
+<link rel="apple-touch-icon" href="/krex-180.png">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body class="site">
+<!--# include virtual="/_inc/header.html" -->
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <p class="eyebrow"><span class="tag">MOD/05</span>Free · open source · no telemetry</p>
+      <h1>Download Krex</h1>
+      <p>For Android TV and Google TV 9 or later, and Android phones and tablets. One APK for every device, signed with the
+        KruxSYS release key; it installs over an earlier Krex and keeps your settings. Check the SHA-256 before you install.</p>
+    </div>
+  </section>
+  <section class="dl-section">
+    <div class="wrap">
+      <div class="dl-grid">
+        <section id="download" class="dlcard" aria-label="Download for Android TV">
+<!--# include virtual="/downloads/_meta.html" -->
+        </section>
+        <section class="dlcard" aria-label="Web player">
+          <a class="btn big" href="/player/"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13"/><path d="m10 8 5 2.5-5 2.5Z"/><path d="M8 21h8"/></svg><span><span class="dl-main">Open the web player</span><span class="sub">In your browser · no install</span></span></a>
+          <p class="hint">Sign in with Plex to join rooms and channels on servers you have access to, or to host your own.
+            Server owners manage live channels there.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="block alt">
+    <div class="wrap grid-2">
+      <article class="feature">
+        <h3>Install on the TV</h3>
+        <ol class="steps">
+          <li><strong>Downloader:</strong> allow it as an unknown source, then enter
+            <code>krex.kruxsys.com/downloads/krex-latest.apk</code>.</li>
+          <li><strong>adb:</strong> <code>adb connect &lt;tv-ip&gt;:5555</code>, then <code>adb install -r krex-latest.apk</code>.</li>
+          <li><strong>Check the file:</strong> <code>sha256sum krex-latest.apk</code> must match the checksum above.</li>
+        </ol>
+      </article>
+      <article class="feature">
+        <h3>Requirements</h3>
+        <p>Android 9 (API 28) or later: Android TV, Google TV, NVIDIA SHIELD, or a phone or tablet. A Plex account and a Plex
+          server you own or that is shared with you.</p>
+        <p>Machine-readable details are in <a href="/downloads/latest.json">latest.json</a>. Every change is on the
+          <a href="/changelog">changelog</a>.</p>
+      </article>
+    </div>
+  </section>
+</main>
+<!--# include virtual="/_inc/footer.html" -->
+</body>
+</html>

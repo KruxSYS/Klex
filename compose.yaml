@@ -1,0 +1,73 @@
+# Krex (krex.kruxsys.com): the landing site + web player (web, the entry) and the sync server (sync).
+# ai-pipe publishes `web`; nothing here publishes a host port. TLS is terminated in front of `web`.
+# See service/README.md for every variable, the stored data and backups.
+
+services:
+  sync:
+    build:
+      context: ./service/sync
+    image: krex-sync:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATA_DIR: /data
+      PORT: "8765"
+      # Only nginx in `web` reaches this container, so its X-Forwarded-* headers are trusted.
+      TRUST_PROXY: "1"
+    volumes:
+      - sync-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('node:http').get('http://127.0.0.1:8765/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    build:
+      context: ./service/web
+    image: krex-web:local
+    depends_on:
+      sync:
+        condition: service_healthy
+    volumes:
+      # Published APKs (service/web/publish-apk.sh); listed in service.json "persist".
+      - ./service/web/downloads:/srv/downloads:ro
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sync-data:

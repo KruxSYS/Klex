@@ -1,0 +1,8 @@
+# Nothing outside service/ belongs in an image (each service builds from its own folder with its own
+# .dockerignore); this keeps the Android tree out if anything ever builds from the repo root.
+*
+!service/
+service/web/downloads/
+service/sync/node_modules/
+**/*.apk
+**/.env
