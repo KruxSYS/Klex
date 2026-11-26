@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Secondary action: translucent grey, accent violet when focused (like the primary) -->
+<!-- Secondary action: translucent grey, accent cyan when focused (like the primary) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/accent" />
-            <corners android:radius="4dp" />
+            <corners android:radius="2dp" />
         </shape>
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/fill_pressed" />
-            <corners android:radius="4dp" />
+            <corners android:radius="2dp" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/fill_translucent" />
-            <corners android:radius="4dp" />
+            <corners android:radius="2dp" />
         </shape>
     </item>
 </selector>

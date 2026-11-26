@@ -1,41 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Netflix-style dark palette. Every screen reads these; change the look here. -->
+    <!--
+      KruxSYS palette (kruxsys.com site tokens: navy panels, blue-grey hairlines, cyan signal, amber
+      for pending). Every screen reads these; change the look here. Contrast ratios are in CLAUDE.md.
+    -->
     <!-- Surfaces, darkest to lightest -->
-    <color name="bg">#FF141414</color>
-    <color name="surface">#FF1A1A1A</color>
-    <color name="surface_raised">#FF2A2A2A</color>
-    <color name="surface_focus">#FF3A3A3A</color>
-    <color name="stroke">#FF333333</color>
+    <color name="bg">#FF0C1016</color>
+    <color name="surface">#FF111620</color>
+    <color name="surface_raised">#FF1A212C</color>
+    <color name="surface_focus">#FF2A3442</color>
+    <color name="stroke">#FF2A3442</color>
     <!-- Translucent fills (secondary buttons and chips over artwork) -->
-    <color name="fill_translucent">#996D6D6E</color>
+    <color name="fill_translucent">#B32A3442</color>
     <color name="fill_pressed">#40FFFFFF</color>
 
     <!-- Text -->
-    <color name="text_primary">#FFFFFFFF</color>
-    <color name="text_secondary">#FFB3B3B3</color>
-    <color name="text_muted">#FF808080</color>
-    <color name="text_on_light">#FF141414</color>
+    <color name="text_primary">#FFE8ECF2</color>
+    <color name="text_secondary">#FFC9D1DD</color>
+    <color name="text_muted">#FF8E9BB0</color>
+    <color name="text_on_light">#FF0C1016</color>
+    <!-- Text on the cyan accent (focused buttons, A–Z letter) -->
+    <color name="text_on_accent">#FF031014</color>
     <!-- Text on the status badges (dark on their light fills) -->
     <color name="text_on_badge">#FF031014</color>
 
-    <!-- Violet accent: focus, primary buttons, progress -->
-    <color name="accent">#FFA78BFA</color>
-    <color name="accent_dim">#33A78BFA</color>
-    <color name="accent_dark">#FF7C3AED</color>
+    <!-- Cyan signal accent: focus, primary buttons, progress -->
+    <color name="accent">#FF22D3EE</color>
+    <color name="accent_dim">#2422D3EE</color>
+    <color name="accent_dark">#FF155E75</color>
 
     <color name="focus_ring">#FFFFFFFF</color>
-    <color name="scrim">#CC000000</color>
-    <color name="progress_track">#66808080</color>
+    <color name="scrim">#CC07090C</color>
+    <color name="progress_track">#668E9BB0</color>
 
     <!-- Gradient stops over backdrops (bg at full / partial / zero alpha) -->
-    <color name="bg_scrim_full">#FF141414</color>
-    <color name="bg_scrim_strong">#F2141414</color>
-    <color name="bg_scrim_mid">#B3141414</color>
-    <color name="bg_scrim_none">#00141414</color>
+    <color name="bg_scrim_full">#FF0C1016</color>
+    <color name="bg_scrim_strong">#F20C1016</color>
+    <color name="bg_scrim_mid">#B30C1016</color>
+    <color name="bg_scrim_none">#000C1016</color>
 
     <!-- Profile avatar colours, picked per user -->
-    <color name="profile_1">#FFA78BFA</color>
+    <color name="profile_1">#FF22D3EE</color>
     <color name="profile_2">#FF2E86DE</color>
     <color name="profile_3">#FFF5B700</color>
     <color name="profile_4">#FF16A085</color>
@@ -47,19 +52,20 @@
     <color name="timebar_unplayed">#33FFFFFF</color>
     <color name="fill_subtle">#33FFFFFF</color>
     <color name="fill_faint">#26FFFFFF</color>
-    <color name="room_peer">#FF4FD1C5</color>
-    <color name="overlay_surface">#E61A1A1A</color>
-    <color name="prompt_surface">#F22A2A2A</color>
+    <!-- Other devices on the time bar: lavender, apart from the cyan played bar -->
+    <color name="room_peer">#FFC4B5FD</color>
+    <color name="overlay_surface">#E6111620</color>
+    <color name="prompt_surface">#F21A212C</color>
     <color name="seek_thumb_stroke">#E6FFFFFF</color>
-    <color name="panel_surface">#F21A1A1A</color>
-    <color name="overlay_text">#FFF2F4F7</color>
+    <color name="panel_surface">#F2111620</color>
+    <color name="overlay_text">#FFE8ECF2</color>
     <!-- Room status on the time bar: live / reconnecting -->
-    <color name="room_live">#FF4ADE80</color>
-    <color name="room_offline">#FFF87171</color>
+    <color name="room_live">#FF6FDC95</color>
+    <color name="room_offline">#FFFF8A80</color>
 
-    <!-- Seerr badges: on Plex, on its way, waiting for approval, refused -->
-    <color name="status_available">#FF2E9E5B</color>
-    <color name="status_requested">#FF3B7DDD</color>
-    <color name="status_pending">#FFE5A00D</color>
-    <color name="status_refused">#FFD1453B</color>
+    <!-- Seerr badges: on Plex (green), on its way (blue), waiting for approval (amber), refused (coral); dark text on all -->
+    <color name="status_available">#FF6FDC95</color>
+    <color name="status_requested">#FF60A5FA</color>
+    <color name="status_pending">#FFFFB547</color>
+    <color name="status_refused">#FFFF8A80</color>
 </resources>

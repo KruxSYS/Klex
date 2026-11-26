@@ -18,6 +18,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:baselineAligned="false"
         android:orientation="@integer/link_orientation">
 
         <LinearLayout
@@ -92,7 +93,7 @@
                     android:id="@+id/linkSubmit"
                     style="@style/Widget.Plex.Button.Primary"
                     android:layout_width="wrap_content"
-                    android:text="Link" />
+                    android:text="@string/link_action" />
 
                 <TextView
                     android:id="@+id/linkPhone"
@@ -119,7 +120,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Scan with your phone"
+                android:text="@string/link_phone_scan"
                 android:textAppearance="@style/TextAppearance.Plex.Title" />
 
             <ImageView
@@ -127,7 +128,7 @@
                 android:layout_width="@dimen/link_qr_size"
                 android:layout_height="@dimen/link_qr_size"
                 android:layout_marginTop="12dp"
-                android:contentDescription="QR code for the link page" />
+                android:contentDescription="@string/link_phone_qr" />
 
             <TextView
                 android:id="@+id/phoneUrl"

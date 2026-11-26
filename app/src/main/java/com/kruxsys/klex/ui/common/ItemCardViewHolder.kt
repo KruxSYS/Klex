@@ -137,8 +137,13 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
         badgeCount.visibility = if (text != null) View.VISIBLE else View.GONE
         badgeCount.text = text.orEmpty()
         badgeCount.backgroundTintList = color?.let { ColorStateList.valueOf(it) }
-        val dark = color == null || ColorUtils.calculateLuminance(color) > 0.5
-        badgeCount.setTextColor(ContextCompat.getColor(itemView.context, if (dark) R.color.text_on_light else R.color.text_primary))
+        // Whichever text reads better on the fill (the light KruxSYS status colours all take dark text).
+        val ctx = itemView.context
+        val fill = color ?: ContextCompat.getColor(ctx, R.color.accent)
+        val darkText = ContextCompat.getColor(ctx, R.color.text_on_badge)
+        val lightText = ContextCompat.getColor(ctx, R.color.text_primary)
+        val dark = ColorUtils.calculateContrast(darkText, fill) >= ColorUtils.calculateContrast(lightText, fill)
+        badgeCount.setTextColor(if (dark) darkText else lightText)
     }
 
     private fun subtitleFor(item: PlexItem): String = when (item.type) {

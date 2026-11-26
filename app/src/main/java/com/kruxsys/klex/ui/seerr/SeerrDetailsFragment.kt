@@ -308,7 +308,7 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         val s = seerr.statusOf(d.title)
         val watch = d.title.ratingKey?.takeIf { s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE }
             ?.let { key -> (if (isMovie) "▶  Play on Plex" else "Watch on Plex") to { watchOnPlex(key) } }
-        val trailer = d.trailerUrl?.takeIf { canOpen(it) }?.let { url -> "Trailer" to { openTrailer(url) } }
+        val trailer = d.trailerUrl?.let { url -> "Trailer" to { openTrailer(url) } }
         val request = if (!user.canRequest(isMovie)) null else when {
             isMovie -> if (movieRequestable(d)) "Request" to ::requestMovie else null
             requestableSeasons(d).isNotEmpty() -> (if (d.requests.isEmpty() && s != MediaStatus.PARTIALLY_AVAILABLE) "Request" else "Request more") to ::requestSeasons
@@ -401,10 +401,10 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
 
     private fun trailerIntent(url: String) = Intent(Intent.ACTION_VIEW, url.toUri())
 
-    /** A trailer needs something to open it (the YouTube app or a browser); TVs without one get no button. */
-    private fun canOpen(url: String): Boolean =
-        trailerIntent(url).resolveActivity(requireContext().packageManager) != null
-
+    /**
+     * ✅ No resolveActivity() check first: on Android 11+ package visibility hid every browser from it even
+     * with a <queries> entry, so the button never showed. Starting it and catching the failure works everywhere.
+     */
     private fun openTrailer(url: String) {
         try {
             startActivity(trailerIntent(url))

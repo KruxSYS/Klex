@@ -1,10 +1,13 @@
 <resources>
     <string name="app_name">Klex</string>
+    <string name="by_kruxsys">by KruxSYS</string>
     <string name="status_retry">Retry</string>
     <string name="details_trailer">Trailer</string>
     <string name="details_room_note">You\'re in a room: the host picks what plays</string>
     <string name="details_cast">Cast &amp; Crew</string>
     <string name="details_extras">Extras</string>
+    <string name="link_phone_scan">Scan with your phone</string>
+    <string name="link_phone_qr">QR code for the link page</string>
     <string name="link_phone_start">Link from phone</string>
     <string name="link_phone_stop">Stop phone link</string>
     <string name="link_phone_waiting">Waiting for your phone · %1$d:%2$02d left</string>

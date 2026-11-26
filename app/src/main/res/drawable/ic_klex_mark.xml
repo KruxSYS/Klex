@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The KruxSYS K mark (assets/brand/kruxsys.svg), for the sign-in wordmark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#0C1016"
+        android:pathData="M3,3 h58 v58 h-58 z"
+        android:strokeColor="#2A3442"
+        android:strokeWidth="2" />
+    <path
+        android:pathData="M3,19 V3 h16 M45,61 h16 V45"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="3" />
+    <path
+        android:pathData="M21,15 v34"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="7" />
+    <path
+        android:pathData="M45,15 L31,32 l14,17"
+        android:strokeColor="#E8ECF2"
+        android:strokeLineJoin="miter"
+        android:strokeWidth="7" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M27.5,28.5 h7 v7 h-7 z" />
+</vector>

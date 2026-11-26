@@ -147,7 +147,7 @@ class SettingsFragment : Fragment() {
         row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
         row(
             Id.ROOM_TIMELINE, "Show the room on the timeline",
-            "With the controls up: everyone's position as markers (host white, others teal) and their times",
+            "With the controls up: everyone's position as markers (host white, others lavender) and their times",
             p.showRoomTimeline
         )
         row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
