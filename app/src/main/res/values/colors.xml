@@ -19,6 +19,8 @@
     <color name="text_secondary">#FFC9D1DD</color>
     <color name="text_muted">#FF8E9BB0</color>
     <color name="text_on_light">#FF0C1016</color>
+    <!-- Secondary text on a white (focused) row: muted grey would be 2.7:1 there -->
+    <color name="text_on_light_muted">#FF3A4658</color>
     <!-- Text on the cyan accent (focused buttons, A–Z letter) -->
     <color name="text_on_accent">#FF031014</color>
     <!-- Text on the status badges (dark on their light fills) -->
