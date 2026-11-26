@@ -42,7 +42,7 @@ data class PeerRow(
 )
 
 /**
- * Message shapes for the PlexSync WebSocket server.
+ * Message shapes for the watch-party (PlexSync) WebSocket server; its address is AppPrefs.syncServerUrl.
  *
  * The wire contract is owned by PlexSyncElements/plex_sync_websocket (src/ws/protocol.js and the
  * README's "Wire contract"), and the web player (webui/js/ws.js, sync.js) must be able to read
@@ -50,7 +50,6 @@ data class PeerRow(
  */
 object SyncProtocol {
     const val TAG = "PlexSyncWS"
-    const val URL = "wss://sync.example.com"
 
     /** The server closes these rooms itself, so a client ends its session rather than retrying. */
     val CLIENT_ROOM_END_CODES = setOf("ROOM_CLOSED", "HOST_DISCONNECTED", "ROOM_GONE", "NO_ROOM", "ROOM_FULL", "NOT_JOINED")

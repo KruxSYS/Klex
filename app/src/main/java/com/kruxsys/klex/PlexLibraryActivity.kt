@@ -292,7 +292,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.onNotice = { showMessage(it) }
         playback.onUnplayable = { showPlaybackError(it) }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
-        socket = SyncSocket(SyncProtocol.URL, lifecycleScope, this)
+        socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this)
+        syncUrlInUse = prefs.syncServerUrl
         hostSync = HostSyncController(
             scope = lifecycleScope,
             session = session,
@@ -1605,6 +1606,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun openLink(service: LinkService) = pushDetails(LinkServiceFragment.newInstance(service))
 
+    override fun openSettings() {
+        openTop(DEST_SETTINGS, SettingsFragment(), focusContent = true)
+    }
+
     override fun linker(service: LinkService): Linker = when (service) {
         LinkService.SEERR -> seerrLinker
         LinkService.TAUTULLI -> tautulliLinker
@@ -1927,7 +1932,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         PictureFit.apply(playerView, prefs.pictureFit)
         if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
         updateKeepScreenOn()
+        // A different sync server: leave the old one (a room lives on its server).
+        if (prefs.syncServerUrl != syncUrlInUse) {
+            syncUrlInUse = prefs.syncServerUrl
+            disconnectSync()
+            rooms = emptyList()
+            updateSyncUi()
+        }
     }
+
+    /** The sync server the socket was set up for; a change in Settings disconnects. */
+    private var syncUrlInUse: String? = null
 
     /**
      * Subtitles the player draws (sidecar and embedded text); burned-in ones get the size from the transcode.
@@ -2547,8 +2562,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             channelName = session.channelName
         )
 
+    override val hasSyncServer: Boolean get() = prefs.syncServerUrl.isNotBlank()
+
+    /** False (and says so) when no sync server is set: nothing would connect. */
+    private fun requireSyncServer(): Boolean {
+        if (hasSyncServer) return true
+        showMessage(getString(R.string.sync_server_missing))
+        return false
+    }
+
     override fun startHosting() {
         if (session.mode != SyncMode.NONE) return
+        if (!requireSyncServer()) return
         session.mode = SyncMode.HOST
         session.roomKey = null
         session.clientCount = 0
@@ -2558,11 +2583,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun refreshRooms() {
         if (session.mode == SyncMode.HOST) return
+        if (!hasSyncServer) return
         socket.send(SyncProtocol.listHosts())
     }
 
     override fun joinRoom(key: String) {
         if (session.mode != SyncMode.NONE) return
+        if (!requireSyncServer()) return
         session.mode = SyncMode.CLIENT
         session.roomKey = key
         session.channelName = rooms.firstOrNull { it.key == key && it.isChannel }?.hostName?.removePrefix("📺")?.trim()

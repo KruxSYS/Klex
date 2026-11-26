@@ -65,6 +65,22 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         val s = browseHost.syncStatus
         val inRoom = s.mode != "none"
 
+        // No server set: one way forward, to Settings (F21).
+        if (!browseHost.hasSyncServer && !inRoom) {
+            status.text = getString(R.string.sync_server_missing)
+            btnHost.text = getString(R.string.sync_open_settings)
+            btnHost.setOnClickListener { browseHost.openSettings() }
+            btnHost.visibility = View.VISIBLE
+            btnRefresh.visibility = View.GONE
+            btnLeave.visibility = View.GONE
+            rooms.visibility = View.GONE
+            roomsHeader.visibility = View.GONE
+            if (view?.isShown == true && activity?.currentFocus?.isShown != true) btnHost.requestFocus()
+            return
+        }
+        btnHost.text = getString(R.string.sync_start_hosting)
+        btnHost.setOnClickListener { browseHost.startHosting() }
+
         status.text = when (s.mode) {
             "host" -> if (s.roomKey != null) {
                 "Hosting room ${s.roomKey} · ${s.clientCount} viewer${if (s.clientCount == 1) "" else "s"}. Play anything and they follow."

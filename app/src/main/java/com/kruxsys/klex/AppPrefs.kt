@@ -295,6 +295,17 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_TAUTULLI_LINKED_AS, null)
         set(value) = sp.edit { if (value == null) remove(KEY_TAUTULLI_LINKED_AS) else putString(KEY_TAUTULLI_LINKED_AS, value) }
 
+    /**
+     * The watch-party server (ws:// or wss://); "" when none is set. Until it's changed in Settings it's
+     * the build's default (BuildConfig.SYNC_SERVER_URL, from the KRUXSYS_SYNC_URL Gradle property).
+     */
+    var syncServerUrl: String
+        get() = if (sp.contains(KEY_SYNC_URL)) sp.getString(KEY_SYNC_URL, "").orEmpty() else BuildConfig.SYNC_SERVER_URL
+        set(value) = sp.edit { putString(KEY_SYNC_URL, value) }
+
+    /** Back to the build's default sync server. */
+    fun resetSyncServerUrl() = sp.edit { remove(KEY_SYNC_URL) }
+
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
         VIEWER_KEYS.forEach(::remove)
@@ -330,6 +341,7 @@ class AppPrefs(context: Context) {
         const val KEY_SEERR_AUTH = "seerrAuth"
         const val KEY_SEERR_LINKED_AS = "seerrLinkedAs"
         const val KEY_TAUTULLI_URL = "tautulliUrl"
+        const val KEY_SYNC_URL = "syncServerUrl"
         const val KEY_TAUTULLI_MODE = "tautulliMode"
         const val KEY_TAUTULLI_LINKED_AS = "tautulliLinkedAs"
         const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"

@@ -40,6 +40,12 @@ interface BrowseHost {
     /** Titles with a cast member (a Role's [actorId]), else a search for [name]; over the current screen like Details. */
     fun openPersonSearch(name: String, actorId: String?)
 
+    /** Settings (from a screen's "set this up" state). */
+    fun openSettings()
+
+    /** A watch-party server is set (Settings › Watch party); without one, rooms can't be hosted or joined. */
+    val hasSyncServer: Boolean
+
     /** The "Link Seerr / Tautulli" screen, over the current one like Details. */
     fun openLink(service: LinkService)
 

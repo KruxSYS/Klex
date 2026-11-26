@@ -16,6 +16,16 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "2.0.0"
+
+        // The watch-party server a fresh install starts with (Settings › Watch party can change it).
+        // Set KRUXSYS_SYNC_URL in ~/.gradle/gradle.properties or with -P; empty means "none set".
+        val syncUrl = providers.gradleProperty("KRUXSYS_SYNC_URL").orNull.orEmpty()
+            .replace("\\", "").replace("\"", "")
+        buildConfigField("String", "SYNC_SERVER_URL", "\"$syncUrl\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     // Release signing comes from ~/.gradle/gradle.properties (PLEXSYNC_*), never from the repo.

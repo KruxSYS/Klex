@@ -1,5 +1,7 @@
 package com.kruxsys.klex.ui.settings
 
+import com.kruxsys.klex.BuildConfig
+import com.kruxsys.klex.sync.SyncUrl
 import com.kruxsys.klex.link.LinkService
 import android.os.Build
 import android.os.Bundle
@@ -44,7 +46,7 @@ class SettingsFragment : Fragment() {
         DEFAULT_QUALITY, MOBILE_QUALITY, DIRECT_PLAY, RESUME, AUTO_NEXT, SKIP_INTRO, SKIP_CREDITS,
         AUDIO_LANGUAGE, SUBTITLES_ON, SUBTITLE_LANGUAGE, SUBTITLE_SIZE, SUBTITLE_STYLE, SUBTITLE_COLOR, PASSTHROUGH,
         AUDIO_SYNC, VOLUME_BOOST, VOCAL_BOOST,
-        ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
+        SYNC_SERVER, ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
         PLAYBACK_BUFFER,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
         SERVER, HOME_USER, SIGN_OUT,
@@ -138,6 +140,10 @@ class SettingsFragment : Fragment() {
         row(Id.VOCAL_BOOST, "Vocal boost", AudioEffects.VOCAL_LABELS[p.vocalBoost.coerceIn(0, 3)] + " · also changeable while playing")
 
         header("Watch party")
+        row(
+            Id.SYNC_SERVER, "Sync server",
+            p.syncServerUrl.ifBlank { null }?.let { "$it · the server rooms are hosted on" } ?: "None set · needed to host or join rooms"
+        )
         row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
         row(
             Id.ROOM_TIMELINE, "Show the room on the timeline",
@@ -249,6 +255,7 @@ class SettingsFragment : Fragment() {
                 return
             }
             Id.ROOM_NAME -> return editRoomName()
+            Id.SYNC_SERVER -> return editSyncServer()
             Id.SEERR -> return manageLink(LinkService.SEERR, "Seerr", browseHost.seerr.isLinked) {
                 browseHost.seerr.unlink()
             }
@@ -381,6 +388,50 @@ class SettingsFragment : Fragment() {
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (!hidden && view != null) render()
+    }
+
+    /** Settings › Watch party › Sync server: a ws:// or wss:// address (F21). */
+    private fun editSyncServer() {
+        val context = requireContext()
+        val p = browseHost.prefs
+        val input = EditText(context).apply {
+            setText(p.syncServerUrl)
+            hint = "wss://sync.example.com"
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setSelection(text.length)
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val frame = FrameLayout(context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        roomNameDialog?.dismiss()
+        roomNameDialog = AlertDialog.Builder(context)
+            .setTitle("Sync server")
+            .setMessage("The watch-party server rooms are hosted on. Changing it leaves the room you're in.")
+            .setView(frame)
+            .setPositiveButton("Save") { _, _ ->
+                val url = SyncUrl.normalise(input.text.toString())
+                if (url == null) {
+                    browseHost.showMessage("That isn't a ws:// or wss:// address")
+                    return@setPositiveButton
+                }
+                p.syncServerUrl = url
+                browseHost.settingsChanged()
+                if (view != null) render()
+            }
+            .apply {
+                if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) setNeutralButton("Use default") { _, _ ->
+                    p.resetSyncServerUrl()
+                    browseHost.settingsChanged()
+                    if (view != null) render()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+        input.requestFocus()
     }
 
     private fun editRoomName() {

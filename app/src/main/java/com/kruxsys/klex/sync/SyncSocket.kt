@@ -28,7 +28,8 @@ import java.util.concurrent.TimeUnit
  * are dropped.
  */
 class SyncSocket(
-    private val url: String,
+    /** The server address, read at each connect (Settings may change it); "" = none set, nothing connects. */
+    private val url: () -> String,
     private val scope: CoroutineScope,
     private val listener: Listener
 ) {
@@ -100,9 +101,14 @@ class SyncSocket(
     fun connect() {
         if (awaitingReconnect) return
         if (ws != null || connecting) return
+        val address = url()
+        if (address.isBlank()) {
+            Log.w(SyncProtocol.TAG, "no sync server set; not connecting")
+            return
+        }
         connecting = true
 
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder().url(address).build()
         ws = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 events.trySend(Event.Open(webSocket))
