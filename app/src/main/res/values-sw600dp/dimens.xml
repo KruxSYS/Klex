@@ -47,4 +47,6 @@
     <dimen name="link_phone_panel_gap">32dp</dimen>
     <dimen name="link_phone_panel_top">0dp</dimen>
     <dimen name="link_qr_size">220dp</dimen>
+    <!-- Discover: the focused title's text block between the search field and the rows -->
+    <dimen name="discover_hero_height">150dp</dimen>
 </resources>

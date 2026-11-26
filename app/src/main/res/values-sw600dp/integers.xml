@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <integer name="link_orientation">0</integer>
+    <integer name="discover_hero_overview_lines">3</integer>
 </resources>

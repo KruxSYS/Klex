@@ -60,11 +60,66 @@
                 android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
 
             <TextView
+
+                android:id="@+id/seerrRatings"
+
+                android:layout_width="wrap_content"
+
+                android:layout_height="wrap_content"
+
+                android:layout_marginTop="6dp"
+
+                android:maxWidth="640dp"
+
+                android:textAppearance="@style/TextAppearance.Plex.Meta"
+
+                android:visibility="gone" />
+
+
+            <TextView
+
+                android:id="@+id/seerrTagline"
+
+                android:layout_width="wrap_content"
+
+                android:layout_height="wrap_content"
+
+                android:layout_marginTop="12dp"
+
+                android:maxWidth="640dp"
+
+                android:textAppearance="@style/TextAppearance.Plex.Body"
+
+                android:textStyle="italic"
+
+                android:visibility="gone" />
+
+
+            <TextView
                 android:id="@+id/seerrSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:textAppearance="@style/TextAppearance.Plex.Body" />
+
+
+            <TextView
+
+                android:id="@+id/seerrCredits"
+
+                android:layout_width="wrap_content"
+
+                android:layout_height="wrap_content"
+
+                android:layout_marginTop="10dp"
+
+                android:lineSpacingExtra="2dp"
+
+                android:maxWidth="640dp"
+
+                android:textAppearance="@style/TextAppearance.Plex.Meta"
+
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/seerrActions"
@@ -93,6 +148,13 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="8dp"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/seerrAction4"
+                    style="@style/Widget.Plex.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <TextView
@@ -110,6 +172,42 @@
                 android:layout_marginTop="14dp"
                 android:lineSpacingExtra="4dp"
                 android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+
+
+            <!-- Cast: round person cards (OK searches Plex for that person). -->
+
+            <TextView
+
+                android:id="@+id/seerrCastTitle"
+
+                android:layout_width="wrap_content"
+
+                android:layout_height="wrap_content"
+
+                android:layout_marginTop="20dp"
+
+                android:text="@string/details_cast"
+
+                android:textAppearance="@style/TextAppearance.Plex.RowTitle"
+
+                android:visibility="gone" />
+
+
+            <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
+
+                android:id="@+id/seerrCast"
+
+                android:layout_width="match_parent"
+
+                android:layout_height="wrap_content"
+
+                android:layout_marginTop="8dp"
+
+                android:clipChildren="false"
+
+                android:clipToPadding="false"
+
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/seerrSeasonsPane"

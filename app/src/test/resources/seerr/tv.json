@@ -1,0 +1,5 @@
+{"id": 2001, "name": "Example Show", "firstAirDate": "2021-01-10", "voteAverage": 0, "episodeRunTime": [45],
+ "contentRatings": {"results": [{"iso_3166_1": "DE", "rating": "16"}, {"iso_3166_1": "US", "rating": "TV-MA"}]},
+ "createdBy": [{"id": 30, "name": "Show Creator"}],
+ "credits": {"cast": [{"id": 31, "name": "Series Lead", "character": "Lead"}], "crew": []},
+ "relatedVideos": [{"site": "YouTube", "key": "bad key<script>", "type": "Trailer", "url": "javascript:alert(1)"}]}

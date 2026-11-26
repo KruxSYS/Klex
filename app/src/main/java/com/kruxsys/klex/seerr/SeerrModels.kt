@@ -87,8 +87,16 @@ data class SeerrDetails(
     val runtimeMin: Int?,
     val genres: List<String>,
     val seasons: List<SeerrSeason>,
-    val requests: List<SeerrRequest>
-)
+    val requests: List<SeerrRequest>,
+    val certification: String? = null,
+    /** Directors (movie) or creators (series). */
+    val directors: List<String> = emptyList(),
+    val cast: List<SeerrPerson> = emptyList(),
+    val trailerUrl: String? = null
+) {
+    /** Seasons with episodes (season 0, specials, not counted). */
+    val seasonCount: Int get() = seasons.count { it.number > 0 }
+}
 
 data class SeerrUser(val id: Int, val displayName: String, val permissions: Long) {
     private fun has(bit: Long) = (permissions and SeerrPermission.ADMIN) != 0L || (permissions and bit) != 0L

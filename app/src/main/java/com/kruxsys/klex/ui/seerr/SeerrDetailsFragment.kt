@@ -1,16 +1,20 @@
 package com.kruxsys.klex.ui.seerr
 
 import android.os.Bundle
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.kruxsys.klex.PlexItem
+import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.R
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
@@ -19,6 +23,8 @@ import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.seerr.RequestStatus
 import com.kruxsys.klex.seerr.SeerrApi
 import com.kruxsys.klex.seerr.SeerrDetails
+import com.kruxsys.klex.seerr.SeerrFormat
+import com.kruxsys.klex.seerr.SeerrRatings
 import com.kruxsys.klex.seerr.SeerrException
 import com.kruxsys.klex.seerr.SeerrNotAUserException
 import com.kruxsys.klex.seerr.SeerrQuota
@@ -32,6 +38,9 @@ import com.kruxsys.klex.ui.ChecklistRow
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
+import com.kruxsys.klex.ui.common.playPartlyWatched
+import com.kruxsys.klex.ui.details.PersonAdapter
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.kruxsys.klex.ui.common.formatRuntime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +78,13 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private lateinit var title: TextView
     private lateinit var meta: TextView
     private lateinit var summary: TextView
+    private lateinit var ratingsView: TextView
+    private lateinit var tagline: TextView
+    private lateinit var credits: TextView
+    private lateinit var castTitle: TextView
+    private lateinit var castRow: SelectedFocusRecyclerView
+    private lateinit var castAdapter: PersonAdapter
+    private var ratings: SeerrRatings? = null
     private lateinit var buttons: List<TextView>
     private lateinit var note: TextView
     private lateinit var status: TextView
@@ -90,7 +106,16 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         title = view.findViewById(R.id.seerrTitle)
         meta = view.findViewById(R.id.seerrMeta)
         summary = view.findViewById(R.id.seerrSummary)
-        buttons = listOf(R.id.seerrAction1, R.id.seerrAction2, R.id.seerrAction3).map { view.findViewById(it) }
+        ratingsView = view.findViewById(R.id.seerrRatings)
+        tagline = view.findViewById(R.id.seerrTagline)
+        credits = view.findViewById(R.id.seerrCredits)
+        castTitle = view.findViewById(R.id.seerrCastTitle)
+        castRow = view.findViewById(R.id.seerrCast)
+        castAdapter = PersonAdapter(server = { browseHost.server }) { person -> browseHost.openPersonSearch(person.name, null) }
+        castRow.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        castRow.itemAnimator = null
+        castRow.adapter = castAdapter
+        buttons = listOf(R.id.seerrAction1, R.id.seerrAction2, R.id.seerrAction3, R.id.seerrAction4).map { view.findViewById(it) }
         note = view.findViewById(R.id.seerrNote)
         status = view.findViewById(R.id.seerrStatus)
         for (b in buttons) {
@@ -144,6 +169,7 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
                 plexEpisodes = loaded.plexEpisodes
                 seerr.noteStatus(loaded.details.title)
                 render(focus)
+                loadRatings()
             } catch (c: CancellationException) {
                 throw c
             } catch (e: SeerrNotAUserException) {
@@ -153,6 +179,27 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
                 status.text = "Couldn't load this from Seerr: ${t.message ?: "error"}"
             }
         }
+    }
+
+    /** Rotten Tomatoes / IMDb, after the page is up; a failure only leaves the line out. */
+    private fun loadRatings() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            ratings = try {
+                withContext(Dispatchers.IO) { seerr.ratings(mediaType, tmdbId) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                Log.w(TAG, "Seerr ratings: ${e.message}")
+                null
+            }
+            showRatings()
+        }
+    }
+
+    private fun showRatings() {
+        val line = SeerrFormat.ratingsLine(ratings)
+        ratingsView.text = line.orEmpty()
+        ratingsView.visibility = if (line == null) View.GONE else View.VISIBLE
     }
 
     private class Loaded(
@@ -186,13 +233,20 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         val t = d.title
         backdrop.loadUrlImage(SeerrApi.backdropUrl(t.backdropPath) ?: SeerrApi.posterUrl(t.posterPath))
         title.text = t.title
-        meta.text = listOfNotNull(
-            t.year?.toString(),
-            if (isMovie) d.runtimeMin?.let { formatRuntime(it * 60_000L) } else seasonCount(d),
-            d.genres.take(3).joinToString(", ").ifBlank { null },
-            t.voteAverage?.let { String.format(Locale.US, "★ %.1f", it) }
-        ).joinToString(" · ")
-        summary.text = listOfNotNull(d.tagline, t.overview).joinToString("\n\n")
+        meta.text = SeerrFormat.metaLine(t.year, isMovie, d.runtimeMin, shownSeasons(d).count { it.number > 0 }, t.voteAverage, d.certification)
+        showRatings()
+        tagline.text = d.tagline.orEmpty()
+        tagline.visibility = if (d.tagline.isNullOrBlank()) View.GONE else View.VISIBLE
+        summary.text = t.overview.orEmpty()
+        val creditLines = SeerrFormat.creditLines(d.genres, d.directors, isMovie, d.cast)
+        credits.text = creditLines.joinToString("\n")
+        credits.visibility = if (creditLines.isEmpty()) View.GONE else View.VISIBLE
+        // In place, once: re-rendering after a request must not rebuild the row under a focused card.
+        if (castAdapter.itemCount == 0 && d.cast.isNotEmpty()) {
+            castAdapter.submit(d.cast.map { PlexPerson(id = null, name = it.name, role = it.role, thumb = SeerrApi.profileUrl(it.profilePath)) })
+        }
+        castTitle.visibility = if (d.cast.isEmpty()) View.GONE else View.VISIBLE
+        castRow.visibility = castTitle.visibility
 
         if (!isMovie) {
             val requested = requestedSeasons(d)
@@ -253,7 +307,8 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         val user = me ?: return emptyList()
         val s = seerr.statusOf(d.title)
         val watch = d.title.ratingKey?.takeIf { s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE }
-            ?.let { key -> "Watch on Plex" to { watchOnPlex(key) } }
+            ?.let { key -> (if (isMovie) "▶  Play on Plex" else "Watch on Plex") to { watchOnPlex(key) } }
+        val trailer = d.trailerUrl?.takeIf { canOpen(it) }?.let { url -> "Trailer" to { openTrailer(url) } }
         val request = if (!user.canRequest(isMovie)) null else when {
             isMovie -> if (movieRequestable(d)) "Request" to ::requestMovie else null
             requestableSeasons(d).isNotEmpty() -> (if (d.requests.isEmpty() && s != MediaStatus.PARTIALLY_AVAILABLE) "Request" else "Request more") to ::requestSeasons
@@ -267,7 +322,7 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
             else -> "Cancel request" to ::manageRequests
         }
         val ordered = if (s == MediaStatus.AVAILABLE) listOf(watch, request, manage) else listOf(request, watch, manage)
-        return ordered.filterNotNull()
+        return (ordered + trailer).filterNotNull()
     }
 
     /** Why there's no Request button, or what's left of the quota. */
@@ -313,9 +368,49 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
 
     // ------------------- actions -------------------
 
+    /**
+     * A movie plays (resuming per Settings › Partly watched); a series opens its Plex page, where the
+     * episodes are. Seerr's ratingKey is on Seerr's Plex server: on another server the lookup fails and
+     * that's said instead.
+     */
     private fun watchOnPlex(ratingKey: String) {
         val d = details ?: return
-        browseHost.openDetails(PlexItem(ratingKey = ratingKey, title = d.title.title, type = if (isMovie) "movie" else "show"))
+        if (!isMovie) {
+            browseHost.openDetails(PlexItem(ratingKey = ratingKey, title = d.title.title, type = "show"))
+            return
+        }
+        val server = browseHost.server ?: return browseHost.showMessage("Not connected to a Plex server")
+        viewLifecycleOwner.lifecycleScope.launch {
+            val plex = try {
+                withContext(Dispatchers.IO) { browseHost.api.fetchDetails(server.baseUrl, server.accessToken, ratingKey) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                Log.w(TAG, "Play on Plex $ratingKey: ${e.message}")
+                browseHost.showMessage("Couldn't find this on ${server.name}")
+                return@launch
+            }
+            browseHost.playPartlyWatched(
+                title = plex.title,
+                ratingKey = plex.ratingKey,
+                resumeMs = plex.viewOffsetMs.takeIf { it > 0L },
+                continueWatching = false
+            )
+        }
+    }
+
+    private fun trailerIntent(url: String) = Intent(Intent.ACTION_VIEW, url.toUri())
+
+    /** A trailer needs something to open it (the YouTube app or a browser); TVs without one get no button. */
+    private fun canOpen(url: String): Boolean =
+        trailerIntent(url).resolveActivity(requireContext().packageManager) != null
+
+    private fun openTrailer(url: String) {
+        try {
+            startActivity(trailerIntent(url))
+        } catch (_: ActivityNotFoundException) {
+            browseHost.showMessage("No app can play the trailer")
+        }
     }
 
     private fun requestMovie() {

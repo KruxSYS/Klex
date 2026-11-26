@@ -1,6 +1,9 @@
 package com.kruxsys.klex.ui.seerr
 
+import android.content.res.ColorStateList
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
@@ -11,6 +14,8 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.core.content.getSystemService
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -18,7 +23,11 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.loadUrlImage
 import com.kruxsys.klex.seerr.MediaStatus
+import com.kruxsys.klex.seerr.SeerrApi
+import com.kruxsys.klex.seerr.SeerrDetails
+import com.kruxsys.klex.seerr.SeerrFormat
 import com.kruxsys.klex.seerr.SeerrException
 import com.kruxsys.klex.seerr.SeerrNotAUserException
 import com.kruxsys.klex.seerr.SeerrNotLinkedException
@@ -87,6 +96,24 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
 
     private val seerr get() = browseHost.seerr
 
+    // ------------------- hero (E17) -------------------
+    private lateinit var heroArt: View
+    private lateinit var heroBackdrop: ImageView
+    private lateinit var hero: View
+    private lateinit var heroTitle: TextView
+    private lateinit var heroBadge: TextView
+    private lateinit var heroMeta: TextView
+    private lateinit var heroGenres: TextView
+    private lateinit var heroOverview: TextView
+    private val heroHandler = Handler(Looper.getMainLooper())
+    private var pendingHero: Runnable? = null
+    private var heroJob: Job? = null
+    /** The title the hero shows ("movie:603"), and its backdrop path (only a new one is loaded). */
+    private var heroKey: String? = null
+    private var heroBackdropPath: String? = null
+    /** Every title on screen by its key, so a focused card finds its SeerrTitle. */
+    private var titlesByKey: Map<String, SeerrTitle> = emptyMap()
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_discover, container, false)
 
@@ -94,11 +121,20 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         input = view.findViewById(R.id.discoverSearch)
         rows = view.findViewById(R.id.rows)
         status = view.findViewById(R.id.status)
+        heroArt = view.findViewById(R.id.discoverHeroArt)
+        heroBackdrop = view.findViewById(R.id.discoverHeroBackdrop)
+        hero = view.findViewById(R.id.discoverHero)
+        heroTitle = view.findViewById(R.id.discoverHeroTitle)
+        heroBadge = view.findViewById(R.id.discoverHeroBadge)
+        heroMeta = view.findViewById(R.id.discoverHeroMeta)
+        heroGenres = view.findViewById(R.id.discoverHeroGenres)
+        heroOverview = view.findViewById(R.id.discoverHeroOverview)
         adapter = HubRowAdapter(
             server = { null },
             onItemClick = { _, item -> open(item) },
             scale = { CardSizes.scale(browseHost.prefs.cardSize) },
-            onNearEnd = ::loadMore
+            onNearEnd = ::loadMore,
+            onItemFocused = { _, item -> scheduleHero(item) }
         )
         rows.layoutManager = LinearLayoutManager(requireContext())
         rows.adapter = adapter
@@ -123,6 +159,11 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     }
 
     override fun onDestroyView() {
+        pendingHero?.let(heroHandler::removeCallbacks)
+        pendingHero = null
+        heroJob?.cancel()
+        heroKey = null
+        heroBackdropPath = null
         hideKeyboard()
         super.onDestroyView()
     }
@@ -168,11 +209,13 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         requestsJob?.cancel()
         focusOnLoad = true
         adapter.submitList(emptyList())
+        clearHero()
     }
 
     /** No Seerr linked: say so, with a focused Link button (C10). */
     private fun showUnlinked() {
         hideKeyboard()
+        clearHero()
         input.visibility = View.GONE
         adapter.submitList(emptyList())
         status.showAction("Link your Seerr server to discover and request titles", getString(R.string.link_action)) {
@@ -337,6 +380,16 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 if (titles.isNotEmpty()) out += HubRow(list.id, list.title, titles.map(::card), wide = false)
             }
         }
+        titlesByKey = buildMap {
+            lists.forEach { l -> l.titles.forEach { put(it.key, it) } }
+            mine.forEach { (_, t) -> put(t.key, t) }
+            pending.forEach { (_, t) -> put(t.key, t) }
+            found?.forEach { put(it.key, it) }
+        }
+        // The hero starts on the first card; after that it follows focus.
+        if (heroKey == null || heroKey !in titlesByKey) {
+            out.firstOrNull()?.items?.firstOrNull()?.let { SeerrCards.titleKey(it) }?.let { (type, id) -> showHero("$type:$id") }
+        }
         val force = focusResults && found != null
         val focus = (focusOnLoad || force) && out.isNotEmpty()
         if (focus) {
@@ -350,6 +403,84 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     }
 
     private fun card(t: SeerrTitle): PlexItem = SeerrCards.item(t, seerr.statusOf(t))
+
+    // ------------------- hero -------------------
+
+    /** A card took focus: show it in the hero once focus rests there ([HERO_DEBOUNCE_MS]). */
+    private fun scheduleHero(item: PlexItem) {
+        val (type, id) = SeerrCards.titleKey(item) ?: return
+        val key = "$type:$id"
+        pendingHero?.let(heroHandler::removeCallbacks)
+        if (key == heroKey) return
+        pendingHero = Runnable { showHero(key) }.also { heroHandler.postDelayed(it, HERO_DEBOUNCE_MS) }
+    }
+
+    /**
+     * What's known at once (title, year, rating, overview, badge), then the details (runtime or seasons,
+     * certification, genres) from SeerrApi's cache or one request. Views are only updated in place:
+     * nothing here takes or moves focus.
+     */
+    private fun showHero(key: String) {
+        if (view == null) return
+        val t = titlesByKey[key] ?: return
+        heroKey = key
+        heroJob?.cancel()
+        hero.visibility = View.VISIBLE
+        heroArt.visibility = View.VISIBLE
+        heroTitle.text = t.title
+        val (badge, color) = SeerrCards.statusBadge(seerr.statusOf(t)) ?: (null to null)
+        heroBadge.visibility = if (badge != null) View.VISIBLE else View.GONE
+        if (badge != null && color != null) {
+            heroBadge.text = badge
+            heroBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getColor(color))
+            heroBadge.setTextColor(requireContext().getColor(R.color.text_on_badge))
+        }
+        heroOverview.text = t.overview.orEmpty()
+        val path = t.backdropPath ?: t.posterPath
+        if (path != heroBackdropPath) {
+            heroBackdropPath = path
+            heroBackdrop.loadUrlImage(SeerrApi.backdropUrl(t.backdropPath) ?: SeerrApi.posterUrl(t.posterPath))
+        }
+        val cached = seerr.cachedDetails(t.mediaType, t.tmdbId)
+        applyHeroDetails(t, cached)
+        if (cached != null) return
+        heroJob = viewLifecycleOwner.lifecycleScope.launch {
+            val d = try {
+                withContext(Dispatchers.IO) { seerr.details(t.mediaType, t.tmdbId) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                Log.w(TAG, "Hero details for $key: ${e.message}")
+                return@launch
+            }
+            // Focus may have moved on while this loaded.
+            if (heroKey == key) applyHeroDetails(t, d)
+        }
+    }
+
+    private fun applyHeroDetails(t: SeerrTitle, d: SeerrDetails?) {
+        heroMeta.text = SeerrFormat.metaLine(
+            year = t.year,
+            isMovie = t.isMovie,
+            runtimeMin = d?.runtimeMin,
+            seasonCount = d?.seasonCount,
+            vote = t.voteAverage,
+            certification = d?.certification
+        ).ifBlank { if (t.isMovie) "Movie" else "Series" }
+        heroGenres.text = d?.genres?.take(4)?.joinToString(" · ").orEmpty()
+        heroGenres.visibility = if (heroGenres.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        if (heroOverview.text.isNullOrEmpty()) heroOverview.text = d?.title?.overview.orEmpty()
+    }
+
+    private fun clearHero() {
+        pendingHero?.let(heroHandler::removeCallbacks)
+        heroJob?.cancel()
+        heroKey = null
+        heroBackdropPath = null
+        if (view == null) return
+        hero.visibility = View.INVISIBLE
+        heroArt.visibility = View.INVISIBLE
+    }
 
     private fun open(item: PlexItem) {
         val (type, id) = SeerrCards.titleKey(item) ?: return
@@ -390,6 +521,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     private companion object {
         const val TAG = "PlexSeerr"
         const val SEARCH_DEBOUNCE_MS = 400L
+        const val HERO_DEBOUNCE_MS = 300L
         const val REQUESTS_SHOWN = 20
     }
 }

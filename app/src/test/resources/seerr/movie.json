@@ -1,0 +1,18 @@
+{"id": 1001, "title": "Example Movie", "releaseDate": "2023-07-21", "runtime": 126, "voteAverage": 7.4,
+ "tagline": "An example tagline.", "overview": "An example overview.",
+ "genres": [{"id": 1, "name": "Drama"}, {"id": 2, "name": "History"}],
+ "releases": {"results": [
+   {"iso_3166_1": "GB", "release_dates": [{"certification": "15", "type": 3}]},
+   {"iso_3166_1": "US", "release_dates": [{"certification": "", "type": 1}, {"certification": "R", "type": 3}]}]},
+ "credits": {
+   "cast": [
+     {"id": 11, "name": "Second Billed", "character": "Friend", "profilePath": "/b.jpg", "order": 1},
+     {"id": 10, "name": "Lead Actor", "character": "Hero", "profilePath": "/a.jpg", "order": 0},
+     {"id": 10, "name": "Lead Actor", "character": "Hero (voice)", "order": 5},
+     {"id": 12, "character": "Nameless", "order": 2}],
+   "crew": [{"id": 20, "name": "Some Director", "job": "Director"}, {"id": 21, "name": "Some Writer", "job": "Screenplay"},
+            {"id": 20, "name": "Some Director", "job": "Director"}]},
+ "relatedVideos": [
+   {"site": "Vimeo", "key": "x", "type": "Trailer"},
+   {"site": "YouTube", "key": "teaserKey1", "type": "Teaser"},
+   {"site": "YouTube", "key": "trailerKey_1-a", "type": "Trailer", "url": "https://www.youtube.com/watch?v=trailerKey_1-a"}]}

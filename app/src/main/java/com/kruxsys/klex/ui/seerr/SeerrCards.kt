@@ -6,6 +6,7 @@ import com.kruxsys.klex.R
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.seerr.RequestStatus
 import com.kruxsys.klex.seerr.SeerrApi
+import com.kruxsys.klex.seerr.SeerrFormat
 import com.kruxsys.klex.seerr.SeerrRequest
 import com.kruxsys.klex.seerr.SeerrTitle
 import java.time.Instant
@@ -29,7 +30,7 @@ object SeerrCards {
             type = if (t.isMovie) "movie" else "show",
             year = t.year,
             imageUrl = SeerrApi.posterUrl(t.posterPath) ?: "",
-            caption = caption ?: listOfNotNull(t.year?.toString(), if (t.isMovie) "Movie" else "Series").joinToString(" · "),
+            caption = caption ?: SeerrFormat.caption(t.year, t.isMovie, t.voteAverage),
             badge = badge,
             badgeColor = color
         )

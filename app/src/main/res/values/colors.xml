@@ -16,6 +16,8 @@
     <color name="text_secondary">#FFB3B3B3</color>
     <color name="text_muted">#FF808080</color>
     <color name="text_on_light">#FF141414</color>
+    <!-- Text on the status badges (dark on their light fills) -->
+    <color name="text_on_badge">#FF031014</color>
 
     <!-- Violet accent: focus, primary buttons, progress -->
     <color name="accent">#FFA78BFA</color>

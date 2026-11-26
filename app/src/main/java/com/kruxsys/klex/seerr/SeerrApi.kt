@@ -55,6 +55,7 @@ class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
     @Volatile private var refused: Pair<String, Long>? = null
     private val details = LruCache<String, SeerrDetails>(150)
     private val seasonEpisodes = LruCache<String, List<SeerrEpisode>>(60)
+    private val ratingsCache = LruCache<String, SeerrRatings>(150)
 
     /**
      * What a request or a cancel did to a title, by [SeerrTitle.key], so lists loaded before it show the
@@ -104,6 +105,7 @@ class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
             publicSettings = null
             details.evictAll()
             seasonEpisodes.evictAll()
+            ratingsCache.evictAll()
             statusOverrides.clear()
             prefs.seerrUrl = url
             prefs.seerrAuth = auth.id
@@ -129,6 +131,7 @@ class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
         publicSettings = null
         details.evictAll()
         seasonEpisodes.evictAll()
+        ratingsCache.evictAll()
         statusOverrides.clear()
     }
 
@@ -321,6 +324,9 @@ class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
     )
 
     /** A title's page; cached unless [fresh]. */
+    /** A title's details if they're cached already (no request). */
+    fun cachedDetails(mediaType: String, tmdbId: Int): SeerrDetails? = details.get("$mediaType:$tmdbId")
+
     fun details(mediaType: String, tmdbId: Int, fresh: Boolean = false): SeerrDetails {
         val key = "$mediaType:$tmdbId"
         if (!fresh) details.get(key)?.let { return it }
@@ -344,11 +350,37 @@ class SeerrApi(private val prefs: AppPrefs, private val secrets: SecretStore) {
                     status = seasonStatus[n] ?: MediaStatus.UNKNOWN
                 )
             },
-            requests = info?.optJSONArray("requests").objects().mapNotNull { parseRequest(it, info) }
+            requests = info?.optJSONArray("requests").objects().mapNotNull { parseRequest(it, info) },
+            certification = SeerrFormat.certification(j, mediaType == "movie"),
+            directors = SeerrFormat.directors(j, mediaType == "movie"),
+            cast = SeerrFormat.cast(j),
+            trailerUrl = SeerrFormat.trailerUrl(j)
         )
         details.put(key, d)
         statusOverrides.remove(key)
         return d
+    }
+
+    /**
+     * Rotten Tomatoes / IMDb scores; cached. Movies use `/ratingscombined` (RT + IMDb), else `/ratings` (RT only,
+     * older Seerr). Null when Seerr has none (it answers 404 then).
+     */
+    fun ratings(mediaType: String, tmdbId: Int): SeerrRatings? {
+        val key = "$mediaType:$tmdbId"
+        ratingsCache.get(key)?.let { return it.takeIf { r -> !r.isEmpty } }
+        val path = if (mediaType == "movie") "/movie/$tmdbId" else "/tv/$tmdbId"
+        val attempts = if (mediaType == "movie") listOf("$path/ratingscombined", "$path/ratings") else listOf("$path/ratings")
+        var result: SeerrRatings? = null
+        for (p in attempts) {
+            val r = try {
+                SeerrFormat.ratings(get(p))
+            } catch (e: SeerrException) {
+                if (e.code == 404) null else throw e
+            }
+            if (r != null) { result = r; break }
+        }
+        ratingsCache.put(key, result ?: SeerrRatings(null, null, null))
+        return result
     }
 
     /** Every episode of season [season] of show [tmdbId] (TMDB's list: aired or not, on Plex or not); cached. */
