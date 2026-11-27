@@ -14,7 +14,7 @@
  * rejected it with STALE_CONTROL, which is why pressing pause showed a red
  * error and did nothing.
  *
- * Krex: plex.tv is replaced by test/helpers/plexmock.js (KREX_TEST_MODE=1), every peer sends
+ * Klex: plex.tv is replaced by test/helpers/plexmock.js (KLEX_TEST_MODE=1), every peer sends
  * `auth` first, and the host's hello names its Plex server.
  *
  *     node scripts/smoke.js
@@ -123,9 +123,9 @@ async function main() {
       PORT: String(PORT),
       LOG_LEVEL: "quiet",
       NODE_ENV: "test",
-      KREX_TEST_MODE: "1",
+      KLEX_TEST_MODE: "1",
       PLEX_TV_BASE_URL: mock.url,
-      DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-smoke-")),
+      DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "klex-smoke-")),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -176,7 +176,7 @@ async function main() {
     ok(!("key" in hello0), "pre-join welcome omits key (player tests msg.key truthiness)");
 
     // ------------------------------------------------------------------- auth
-    section("auth (Krex)");
+    section("auth (Klex)");
     host.sendMsg({ t: "auth", token: "alice-token-0001" });
     c1.sendMsg({ t: "auth", token: "carol-token-0003" });
     c2.sendMsg({ t: "auth", token: "alice-token-0001" });

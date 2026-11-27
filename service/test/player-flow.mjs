@@ -23,7 +23,7 @@ const { chromium } = require("playwright");
 const { ACCOUNTS } = require("../sync/test/helpers/plexmock.js");
 
 const BASE = (process.argv[2] || "http://dind:8899").replace(/\/$/, "");
-const SHOTS = process.argv[3] || path.join(os.tmpdir(), "krex-flow-shots");
+const SHOTS = process.argv[3] || path.join(os.tmpdir(), "klex-flow-shots");
 fs.mkdirSync(SHOTS, { recursive: true });
 
 const DAVE = "dave-token-00004";
@@ -36,7 +36,7 @@ const ok = (cond, label, detail = "") => {
 };
 
 // --- a 20 s test pattern as HLS (the "movie") ------------------------------------------------------
-const HLS_DIR = path.join(os.tmpdir(), "krex-flow-hls");
+const HLS_DIR = path.join(os.tmpdir(), "klex-flow-hls");
 if (!fs.existsSync(path.join(HLS_DIR, "index.m3u8"))) {
   fs.mkdirSync(HLS_DIR, { recursive: true });
   execFileSync("ffmpeg", [
@@ -139,11 +139,11 @@ async function newPage(browser, token, vp, name) {
   const context = await browser.newContext({ viewport: VIEWPORTS[vp], deviceScaleFactor: 1, isMobile: vp === "phone", hasTouch: vp === "phone" });
   await routePlex(context, token || DAVE);
   await context.addInitScript(([t, n]) => {
-    if (!sessionStorage.getItem("krex-test-init")) {
-      sessionStorage.setItem("krex-test-init", "1");
+    if (!sessionStorage.getItem("klex-test-init")) {
+      sessionStorage.setItem("klex-test-init", "1");
       localStorage.clear();
-      if (t) localStorage.setItem("krex_plex_token", t);
-      localStorage.setItem("krex_name", n);
+      if (t) localStorage.setItem("klex_plex_token", t);
+      localStorage.setItem("klex_name", n);
     }
   }, [token, name]);
   const page = await context.newPage();

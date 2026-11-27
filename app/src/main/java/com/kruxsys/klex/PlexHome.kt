@@ -76,6 +76,6 @@ object PlexHome {
     private fun Request.Builder.plexTvHeaders(token: String, clientId: String) = this
         .header("X-Plex-Token", token)
         .header("X-Plex-Client-Identifier", clientId)
-        .header("X-Plex-Product", "Krex")
+        .header("X-Plex-Product", "Klex")
         .header("Accept", "application/xml")
 }

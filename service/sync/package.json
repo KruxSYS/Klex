@@ -1,7 +1,7 @@
 {
-  "name": "krex-sync",
+  "name": "klex-sync",
   "version": "3.0.0",
-  "description": "Krex watch-party sync server, scoped by Plex server",
+  "description": "Klex watch-party sync server, scoped by Plex server",
   "main": "src/index.js",
   "private": true,
   "scripts": {

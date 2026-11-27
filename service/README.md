@@ -1,13 +1,13 @@
-# Krex service
+# Klex service
 
-The live side of Krex, hosted at **krex.kruxsys.com** as one Docker Compose stack (`compose.yaml` in the repository root):
+The live side of Klex, hosted at **klex.kruxsys.com** as one Docker Compose stack (`compose.yaml` in the repository root):
 
 | Part | Where | What it does |
 |---|---|---|
 | Landing site | `service/web/site/` | The product page (MOD/05), `/download`, `/privacy`, `/changelog` |
 | Web player | `service/web/player/` | Watch with Android TVs and other browsers at `/player/`; the **Live channels** manager for Plex server owners |
-| Sync server | `service/sync/` | The watch-party WebSocket server (`wss://krex.kruxsys.com`), scoped by Plex server; runs the live channels |
-| APK downloads | `service/web/release/` (in git, baked into the `web` image) | `krex-<version>.apk`, `latest.json`, `_meta.html`; the image links `krex-latest.apk` to the current file |
+| Sync server | `service/sync/` | The watch-party WebSocket server (`wss://klex.kruxsys.com`), scoped by Plex server; runs the live channels |
+| APK downloads | `service/web/release/` (in git, baked into the `web` image) | `klex-<version>.apk`, `latest.json`, `_meta.html`; the image links `klex-latest.apk` to the current file |
 
 ## Services
 
@@ -22,12 +22,12 @@ Both run read-only with `/tmp` as tmpfs, all capabilities dropped and `no-new-pr
 
 | Path | Goes to |
 |---|---|
-| `/` with `Upgrade: websocket` | the sync server, so `wss://krex.kruxsys.com` works as written |
+| `/` with `Upgrade: websocket` | the sync server, so `wss://klex.kruxsys.com` works as written |
 | `/ws` | the sync server (explicit alias) |
 | `/` | landing page |
 | `/player/` (`/player` redirects) | web player |
 | `/download` | download page: version, size, SHA-256 and minimum Android, from `/downloads/_meta.html` (from `service/web/release/`) |
-| `/downloads/krex-<version>.apk`, `/downloads/krex-latest.apk`, `/downloads/latest.json` | the published APK and its metadata |
+| `/downloads/klex-<version>.apk`, `/downloads/klex-latest.apk`, `/downloads/latest.json` | the published APK and its metadata |
 | `/privacy`, `/changelog` | pages |
 | `/healthz` | `sync`'s `/health`, so the health check covers both services |
 
@@ -38,17 +38,17 @@ WebSocket proxying uses HTTP/1.1 upgrade, 1-hour read/send timeouts and no buffe
 The stack speaks plain HTTP and WS on port 8080. TLS is terminated by the reverse proxy in front of it. That proxy must:
 
 - pass WebSocket upgrades on **`/`** and `/ws` (`Upgrade` / `Connection: upgrade`, HTTP/1.1), with a read timeout well above 30 s (an idle room gets a ping every 15 s);
-- set `X-Forwarded-For`, `X-Forwarded-Proto: https` and `X-Forwarded-Host: krex.kruxsys.com` (or pass the `Host` header through).
+- set `X-Forwarded-For`, `X-Forwarded-Proto: https` and `X-Forwarded-Host: klex.kruxsys.com` (or pass the `Host` header through).
 
-The player derives its server address from the page (`wss://<host>/` on https). The app's default is `wss://krex.kruxsys.com`.
+The player derives its server address from the page (`wss://<host>/` on https). The app's default is `wss://klex.kruxsys.com`.
 
 ## Configuration (`.env`)
 
-Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, so an empty `.env` works. **No secrets are needed: Krex holds no Plex token of its own.**
+Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, so an empty `.env` works. **No secrets are needed: Klex holds no Plex token of its own.**
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ALLOWED_ORIGINS` | `https://krex.kruxsys.com` | Browser Origins allowed to open the WebSocket, besides the site's own host (always allowed). Native apps send no Origin and are allowed; the Plex check still applies to them. Comma-separated. |
+| `ALLOWED_ORIGINS` | `https://klex.kruxsys.com` | Browser Origins allowed to open the WebSocket, besides the site's own host (always allowed). Native apps send no Origin and are allowed; the Plex check still applies to them. Comma-separated. |
 | `LOG_LEVEL` | `info` | `quiet`, `info` or `debug`. Tokens are never logged at any level, and chat text isn't logged either. |
 | `MAX_CHANNELS_PER_SERVER` | `5` | Live channels per Plex server |
 | `MAX_ITEMS_PER_CHANNEL` | `500` | Movies or episodes per channel |
@@ -67,7 +67,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `HEARTBEAT_MS` / `HEARTBEAT_MISSES` | `15000` / `2` | WebSocket pings; a peer missing this many is dropped |
 | `TICK_MS` | `1000` | Sync broadcast interval |
 
-`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KREX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack. Never set them in production.
+`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KLEX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack. Never set them in production.
 
 ## Who sees what (Plex verification)
 
@@ -80,7 +80,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 
 ## Stored data and backups
 
-Back up **only the `sync-data` volume**: everything else (site, player, the published APK) is in git and in the images, and `service.json` persists nothing else. The only persistent data is `/data/krex.json` in the named volume `sync-data`, written atomically, with the previous version kept as `krex.json.bak`. It holds:
+Back up **only the `sync-data` volume**: everything else (site, player, the published APK) is in git and in the images, and `service.json` persists nothing else. The only persistent data is `/data/klex.json` in the named volume `sync-data`, written atomically, with the previous version kept as `klex.json.bak`. It holds:
 
 - this server's random Plex client identifier;
 - the live channels. Each one has: name, group, order, mode, a shuffle seed and start time, its room key, the Plex server's id and name, the owner's numeric Plex account id, and the titles, rating keys, numbers, guids and running times of its items.
@@ -90,12 +90,12 @@ It holds **no tokens, no names, no emails and no chat**. Rooms exist only in mem
 ```bash
 # back up (project name as ai-pipe runs it, e.g. live-androidplexplayer)
 docker run --rm -v live-androidplexplayer_sync-data:/data -v "$PWD":/backup busybox \
-  tar czf /backup/krex-data-$(date +%F).tgz -C /data .
+  tar czf /backup/klex-data-$(date +%F).tgz -C /data .
 
 # restore (stop sync first)
 docker compose stop sync
 docker run --rm -v live-androidplexplayer_sync-data:/data -v "$PWD":/backup busybox \
-  sh -c 'rm -f /data/* && tar xzf /backup/krex-data-YYYY-MM-DD.tgz -C /data && chown -R 1000:1000 /data'
+  sh -c 'rm -f /data/* && tar xzf /backup/klex-data-YYYY-MM-DD.tgz -C /data && chown -R 1000:1000 /data'
 docker compose start sync
 ```
 
@@ -111,11 +111,11 @@ git add service/web/release && git commit -m "Release <version>"
 The script:
 
 - refuses unsigned and debug-signed APKs;
-- writes `service/web/release/krex-<version>.apk` and **removes any other `krex-*.apk` there** (only the current version stays in the tree);
+- writes `service/web/release/klex-<version>.apk` and **removes any other `klex-*.apk` there** (only the current version stays in the tree);
 - writes `latest.json` (`version`, `versionCode`, `file`, `sizeBytes`, `sha256`, `minSdk`, `minAndroid`, `publishedAt`) and the `_meta.html` fragment that `/download` shows;
 - copies the APK to `dist/`.
 
-`service/web/release/` is tracked in git because a deploy is a git export: an APK that isn't committed never reaches the site (that is why 2.1.0 showed "No Android build has been published yet" on the live site). `service/web/Dockerfile` copies the folder to `/srv/downloads` and links `krex-latest.apk` to the file named in `latest.json`. Nothing is mounted and nothing needs to persist between deploys. With an empty folder `/download` says no build has been published yet. Each release adds one APK (~21 MB) to the git history.
+`service/web/release/` is tracked in git because a deploy is a git export: an APK that isn't committed never reaches the site (that is why 2.1.0 showed "No Android build has been published yet" on the live site). `service/web/Dockerfile` copies the folder to `/srv/downloads` and links `klex-latest.apk` to the file named in `latest.json`. Nothing is mounted and nothing needs to persist between deploys. With an empty folder `/download` says no build has been published yet. Each release adds one APK (~21 MB) to the git history.
 
 ## Live channels
 
@@ -158,7 +158,7 @@ The mock (`service/sync/test/helpers/plexmock.js`) has five fake accounts: alice
 
 ## Troubleshooting
 
-**The TV app says "Can't reach the sync server (wss://krex.kruxsys.com): Can't find krex.kruxsys.com (DNS lookup failed)".** The name has no DNS record (Cloudflare answered NXDOMAIN when 2.1.1 was made), so no device can resolve it. The web player still works when it is opened from another address (it connects to the host its page came from). Fix: add `krex.kruxsys.com` in Cloudflare, pointing at the proxy or tunnel in front of the `web` entry, and make sure that proxy passes WebSocket upgrades (Cloudflare does by default). Until then a TV can use the LAN address in **Settings › Watch party › Sync server** (`ws://<host-ip>:<port>`); 2.1.1 was checked that way on a SHIELD (connect + `auth ok`).
+**The TV app says "Can't reach the sync server (wss://krex.kruxsys.com): Can't find krex.kruxsys.com (DNS lookup failed)".** That is 2.1.0/2.1.1, which were named "Krex" by mistake and default to a domain that never existed. Install 2.1.2 or later: it uses `wss://klex.kruxsys.com` and resets a stored `krex.kruxsys.com` address once. For any other "DNS lookup failed", check that the name resolves (Cloudflare) and that the proxy in front of the `web` entry passes WebSocket upgrades (Cloudflare does by default). A TV can always use the LAN address in **Settings › Watch party › Sync server** (`ws://<host-ip>:<port>`).
 
 Other reasons the app now shows: `HTTP <status> from <host>` (the handshake was refused: 403 = a browser Origin not allowed, 404 = not a sync server at that address, 502–504 = the proxy can't reach `web`), `TLS error with <host>`, `Connection to <host> refused or unreachable`, `Timed out reaching <host>` and `closed <code>` (4008 = no `auth` in time, 4009 = rate limited). `adb logcat -s PlexSyncWS` shows `WS connecting to <url>`, `WS open`, `auth ok=…` and the same failure text.
 

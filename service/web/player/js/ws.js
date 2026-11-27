@@ -1,7 +1,7 @@
 // WebSocket transport: connect, reconnect, and message routing.
 //
 // The wire contract is service/sync/src/ws/protocol.js (and its README's "Wire contract").
-// Krex scopes rooms by Plex server: every connection first sends `auth` with the Plex token, and
+// Klex scopes rooms by Plex server: every connection first sends `auth` with the Plex token, and
 // the server lists and admits only rooms and channels on servers that account can reach.
 
 import { LS_WS_URL, LS_NAME, ROOMS_POLL_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, defaultWsUrl } from "./config.js?v=__ASSET_V__";

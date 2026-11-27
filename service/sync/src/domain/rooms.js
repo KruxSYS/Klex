@@ -74,7 +74,7 @@ function newPeer(ws) {
     isAuto: false,
     alive: true,
     missedPings: 0,
-    // Krex: verified Plex access (plex/verify.js). The token is kept only in memory, only to
+    // Klex: verified Plex access (plex/verify.js). The token is kept only in memory, only to
     // re-check access when the cached answer expires; it is never logged or sent anywhere but plex.tv.
     token: null,
     auth: null,
@@ -100,7 +100,7 @@ function makeAutoHostPeer(name) {
 function wsLabel(ws) {
   try {
     const sock = ws?._socket;
-    return `${ws?._krexIp || sock?.remoteAddress || "?"}:${sock?.remotePort || "?"}`;
+    return `${ws?._klexIp || sock?.remoteAddress || "?"}:${sock?.remotePort || "?"}`;
   } catch {
     return "?";
   }
@@ -256,9 +256,9 @@ function sweepIdleRooms() {
 
 // --- connection accounting ------------------------------------------------
 
-/** The client address: set from X-Forwarded-For at upgrade when TRUST_PROXY is on (ws._krexIp). */
+/** The client address: set from X-Forwarded-For at upgrade when TRUST_PROXY is on (ws._klexIp). */
 function ipOf(ws) {
-  if (ws && ws._krexIp) return ws._krexIp;
+  if (ws && ws._klexIp) return ws._klexIp;
   try {
     return ws?._socket?.remoteAddress || "?";
   } catch {

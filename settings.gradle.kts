@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "KruxSYS Krex"
+rootProject.name = "KruxSYS Klex"
 include(":app")
  

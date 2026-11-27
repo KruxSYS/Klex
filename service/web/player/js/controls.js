@@ -457,12 +457,12 @@ function onKeyDown(e) {
     case "c":
     case "C":
       e.preventDefault();
-      el.playerShell.dispatchEvent(new CustomEvent("krex:toggleSubs"));
+      el.playerShell.dispatchEvent(new CustomEvent("klex:toggleSubs"));
       break;
     case "Escape":
       if (!el.settingsMenu.hidden) {
         e.preventDefault();
-        el.playerShell.dispatchEvent(new CustomEvent("krex:closeMenu"));
+        el.playerShell.dispatchEvent(new CustomEvent("klex:closeMenu"));
       }
       break;
     default:

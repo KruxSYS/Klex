@@ -308,8 +308,8 @@ class AppPrefs(context: Context) {
     fun resetSyncServerUrl() = sp.edit { remove(KEY_SYNC_URL) }
 
     /**
-     * Once per install (2.1.1): a stored sync address that is blank or a retired server
-     * ([SyncUrl.isStale]) is removed, so the build default (wss://krex.kruxsys.com) applies. Klex 2.0.0
+     * Once per install (2.1.1, again in 2.1.2): a stored sync address that is blank or a retired server
+     * ([SyncUrl.isStale]) is removed, so the build default (wss://klex.kruxsys.com) applies. Klex 2.0.0
      * had no default, so a blank or old address could be stored and silently win over it. A custom
      * address someone set on purpose is kept.
      */
@@ -361,7 +361,8 @@ class AppPrefs(context: Context) {
         const val KEY_SEERR_LINKED_AS = "seerrLinkedAs"
         const val KEY_TAUTULLI_URL = "tautulliUrl"
         const val KEY_SYNC_URL = "syncServerUrl"
-        const val KEY_SYNC_URL_MIGRATED = "syncServerUrlMigrated211"
+        // ✅ 212: runs again on installs that already ran the 2.1.1 pass, to drop krex.kruxsys.com.
+        const val KEY_SYNC_URL_MIGRATED = "syncServerUrlMigrated212"
         const val KEY_TAUTULLI_MODE = "tautulliMode"
         const val KEY_TAUTULLI_LINKED_AS = "tautulliLinkedAs"
         const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"

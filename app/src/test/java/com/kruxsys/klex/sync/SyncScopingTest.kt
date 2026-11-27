@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Krex: auth, server-tagged hellos and server-scoped room lists (fixtures use fake ids). */
+/** Klex: auth, server-tagged hellos and server-scoped room lists (fixtures use fake ids). */
 class SyncScopingTest {
 
     private val serverX = "0000000000000000000000000000000000000a01"

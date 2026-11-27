@@ -1027,7 +1027,7 @@ function boot() {
   }
   goHome();
 
-  logLine("info", "Krex web player ready");
+  logLine("info", "Klex web player ready");
 }
 
 boot();

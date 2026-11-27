@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * The app's real SyncSocket + SyncProtocol.auth against a running Krex sync server (no Origin header,
+ * The app's real SyncSocket + SyncProtocol.auth against a running Klex sync server (no Origin header,
  * OkHttp's own handshake, exactly as on a TV). Skipped unless a server is given:
  *
  *   ./gradlew testDebugUnitTest --tests '*SyncSocketLiveTest*' -PsyncTestUrl=ws://dind:8899/ [-PsyncTestToken=…]

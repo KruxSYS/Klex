@@ -6,7 +6,7 @@
  * Accepted types: auth, listHosts, hello, state, clientState, control, notify, ping,
  * channelList, channelSave, channelDelete, channelReorder.
  *
- * Krex scoping: a connection proves its Plex access with `auth` first. Until then it can only
+ * Klex scoping: a connection proves its Plex access with `auth` first. Until then it can only
  * ping; `listHosts` answers an empty list plus AUTH_REQUIRED and `hello` answers AUTH_REQUIRED.
  * After it, the connection sees and joins only rooms and channels on Plex servers in its verified
  * set, and may host only on one of them. Messages are handled one at a time per connection
@@ -224,7 +224,7 @@ function handleState(ws, peer, room, msg) {
     return;
   }
 
-  // Krex: the state's server must be the room's server, and one the host can reach.
+  // Klex: the state's server must be the room's server, and one the host can reach.
   const claimed = msg.source && typeof msg.source === "object" && msg.source.serverId != null ? String(msg.source.serverId) : null;
   if (claimed) {
     if (!room.serverId) {

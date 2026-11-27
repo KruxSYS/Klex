@@ -66,7 +66,7 @@ function handleRequest(req, res) {
       });
 
     case "/":
-      return text(res, 200, "Krex sync server. Connect via WebSocket.\n");
+      return text(res, 200, "Klex sync server. Connect via WebSocket.\n");
 
     default:
       return json(res, 404, { ok: false, error: "not_found", path: pathname });

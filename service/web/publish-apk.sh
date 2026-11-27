@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Publishes a release APK to the Krex download page.
+# Publishes a release APK to the Klex download page.
 #
 #   service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
 #
-# Writes it to service/web/release/ as krex-<version>.apk, with latest.json and the _meta.html fragment
-# that /download includes, removes any older krex-*.apk there, and copies the APK to dist/.
+# Writes it to service/web/release/ as klex-<version>.apk, with latest.json and the _meta.html fragment
+# that /download includes, removes any older klex-*.apk there, and copies the APK to dist/.
 #
 # release/ is tracked in git and baked into the web image (service/web/Dockerfile, which also adds
-# krex-latest.apk as a link to the current file): a deploy is a git export, so only a committed APK
+# klex-latest.apk as a link to the current file): a deploy is a git export, so only a committed APK
 # reaches the site. Then: commit service/web/release/ and deploy (or restage). Only the current
 # version is kept in the tree, so the repository grows by one APK per release.
 set -euo pipefail
@@ -45,7 +45,7 @@ case "$minsdk" in
   *) android="API $minsdk" ;;
 esac
 
-name="krex-$version.apk"
+name="klex-$version.apk"
 tmp="$out/.publish-$$"
 cp "$apk" "$tmp"
 sha="$(sha256sum "$tmp" | cut -d' ' -f1)"
@@ -53,18 +53,18 @@ size="$(stat -c %s "$tmp")"
 mb="$(awk -v b="$size" 'BEGIN { printf "%.1f", b / 1048576 }')"
 when="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 mv -f "$tmp" "$out/$name"
-# Only the current version stays (and no copy as krex-latest.apk: the image links that name).
-find "$out" -maxdepth 1 -name 'krex-*.apk' ! -name "$name" -delete
+# Only the current version stays (and no copy as klex-latest.apk: the image links that name).
+find "$out" -maxdepth 1 -name 'klex-*.apk' ! -name "$name" -delete
 
 cat >"$out/.latest-$$.json" <<JSON
 {
-  "name": "Krex for Android TV",
+  "name": "Klex for Android TV",
   "label": "$label",
   "version": "$version",
   "versionCode": $code,
   "file": "$name",
   "url": "/downloads/$name",
-  "latestUrl": "/downloads/krex-latest.apk",
+  "latestUrl": "/downloads/klex-latest.apk",
   "sizeBytes": $size,
   "sha256": "$sha",
   "minSdk": $minsdk,
@@ -80,7 +80,7 @@ cat >"$out/.meta-$$.html" <<HTML
           <details class="checksums" open>
             <summary>File details</summary>
             <dl class="sums">
-              <dt>File</dt><dd><code>$name</code> (also <a href="/downloads/krex-latest.apk">krex-latest.apk</a>)</dd>
+              <dt>File</dt><dd><code>$name</code> (also <a href="/downloads/klex-latest.apk">klex-latest.apk</a>)</dd>
               <dt>Size</dt><dd>$size bytes</dd>
               <dt>SHA-256</dt><dd><code>$sha</code></dd>
               <dt>Requires</dt><dd>$android (API $minsdk) or later</dd>

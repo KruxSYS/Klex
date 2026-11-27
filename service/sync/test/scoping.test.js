@@ -27,13 +27,13 @@ const ITEM = (rk, min = 22) => ({ ratingKey: String(rk), type: "episode", title:
 test.before(async () => {
   mock = await startPlexMock();
   Object.assign(process.env, {
-    KREX_TEST_MODE: "1",
+    KLEX_TEST_MODE: "1",
     // Carol's owner-only check below; the shipped default (shared) is covered in channels-multi-shared.
     CHANNEL_MANAGERS: "owner",
     PLEX_TV_BASE_URL: mock.url,
     LOG_LEVEL: "quiet",
-    DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-scope-")),
-    ALLOWED_ORIGINS: "https://krex.example.com",
+    DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "klex-scope-")),
+    ALLOWED_ORIGINS: "https://klex.example.com",
     AUTH_TIMEOUT_MS: "1500",
     // Every test client connects from 127.0.0.1; the per-address auth limit has its own test below.
     AUTH_RATE_PER_MIN: "1000",
@@ -239,7 +239,7 @@ test("a browser from another site is refused at the upgrade; the site itself and
   const own = await connect(url, { origin: `http://127.0.0.1:${app.port}` });
   await own.waitFor((m) => m.t === "welcome");
   own.close();
-  const listed = await connect(url, { origin: "https://krex.example.com" });
+  const listed = await connect(url, { origin: "https://klex.example.com" });
   await listed.waitFor((m) => m.t === "welcome");
   listed.close();
 });

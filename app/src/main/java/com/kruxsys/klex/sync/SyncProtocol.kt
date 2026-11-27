@@ -55,13 +55,13 @@ data class PeerRow(
 )
 
 /**
- * Message shapes for the Krex watch-party WebSocket server; its address is AppPrefs.syncServerUrl.
+ * Message shapes for the Klex watch-party WebSocket server; its address is AppPrefs.syncServerUrl.
  *
  * The wire contract lives in this repository: service/sync/src/ws/protocol.js and the "Wire
  * contract" in service/sync/README.md. The web player (service/web/player/js/ws.js, sync.js) must
  * be able to read everything sent from here. Check both before changing a shape.
  *
- * Krex scopes rooms by Plex server: the first frame on every connection is [auth] with the Plex
+ * Klex scopes rooms by Plex server: the first frame on every connection is [auth] with the Plex
  * token, a host's hello names its server ([helloHost]), and `hosts` lists only rooms on servers
  * the account can reach (each row with its `serverId`).
  */

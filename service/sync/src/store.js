@@ -7,8 +7,9 @@
  *
  * Writes are atomic and coalesced (one background write for a burst of changes; flushSync on
  * shutdown): the new document goes to a temp file, is fsynced, the previous file is kept
- * as krex.json.bak, and the temp file is renamed over krex.json. A corrupt main file falls back
- * to the backup. Nothing secret is ever stored here: no Plex tokens, no names or emails.
+ * as klex.json.bak, and the temp file is renamed over klex.json. A corrupt main file falls back
+ * to the backup; without either, a krex.json from 2.1.0/2.1.1 is read once (LEGACY_FILES).
+ * Nothing secret is ever stored here: no Plex tokens, no names or emails.
  */
 
 const fs = require("node:fs");
@@ -16,7 +17,12 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const FILE = "krex.json";
+const FILE = "klex.json";
+/**
+ * ✅ 2.1.0/2.1.1 (named "Krex" by mistake) stored the same document as krex.json. It is read once when
+ * klex.json doesn't exist yet, so a deploy keeps the live channels; the old file is left as it was.
+ */
+const LEGACY_FILES = ["krex.json", "krex.json.bak"];
 
 function emptyDoc() {
   return { version: 1, serverClientId: crypto.randomUUID(), channels: [] };
@@ -46,7 +52,18 @@ function openStore(dir, log = {}) {
     log.warn?.(`[store] ${file} is unreadable, trying the backup`);
     doc = readJson(bak);
   }
-  const fresh = !doc;
+  let migrated = false;
+  if (!doc && !fs.existsSync(file)) {
+    for (const name of LEGACY_FILES) {
+      doc = readJson(path.join(dir, name));
+      if (doc) {
+        log.warn?.(`[store] ${FILE} not found: channels taken from ${name}`);
+        migrated = true;
+        break;
+      }
+    }
+  }
+  const fresh = !doc || migrated;
   if (!doc) doc = emptyDoc();
   if (typeof doc.serverClientId !== "string" || !doc.serverClientId) doc.serverClientId = crypto.randomUUID();
 

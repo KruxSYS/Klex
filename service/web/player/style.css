@@ -1,5 +1,5 @@
 /* ============================================================
-   Krex web player — KruxSYS dark UI (tokens from krex.kruxsys.com/site.css)
+   Klex web player — KruxSYS dark UI (tokens from klex.kruxsys.com/site.css)
    ============================================================ */
 
 :root{
@@ -140,7 +140,7 @@ body::before{
 
 .appbar__label{ flex: none; color: var(--text-3); font: 600 var(--fs-xs)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 
-/* ---- Site header: the same bar as every krex.kruxsys.com page (site/site.css "Header bar", site/_inc/header.html),
+/* ---- Site header: the same bar as every klex.kruxsys.com page (site/site.css "Header bar", site/_inc/header.html),
    restated with this stylesheet's tokens. It scrolls away; the player's status bar above stays sticky. ---- */
 .skip{ position: absolute; left: var(--s4); top: -80px; z-index: 100; background: var(--accent); color: var(--on-accent);
   padding: 10px 16px; font-weight: 650; text-decoration: none; }
@@ -1611,7 +1611,7 @@ body:has(.mediaModal[open]){ overflow: hidden; }
   .chatCompose .input--select{ max-width: none; flex: 1 1 100%; }
 }
 
-/* ---- Krex: rooms grouped by Plex server -------------------------------------------------------- */
+/* ---- Klex: rooms grouped by Plex server -------------------------------------------------------- */
 .rows__head--server{ color: var(--accent); font: 700 var(--fs-xs)/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase;
   padding: var(--s3) 2px var(--s1); border-bottom: 1px solid var(--line); margin-bottom: var(--s1); }
 .rows__head--server:first-child{ padding-top: var(--s1); }
@@ -1623,7 +1623,7 @@ body:has(.mediaModal[open]){ overflow: hidden; }
 .step::before, .dock::before{ top: -1px; left: -1px; border-top-width: 1px; border-left-width: 1px; }
 .step::after, .dock::after{ right: -1px; bottom: -1px; border-right-width: 1px; border-bottom-width: 1px; }
 
-/* ---- Krex: live channel manager ---------------------------------------------------------------- */
+/* ---- Klex: live channel manager ---------------------------------------------------------------- */
 .panel--channels{ display: flex; flex-direction: column; gap: var(--s3); }
 .panel--channels[hidden]{ display: none; }
 .chLabel{ color: var(--text-3); font: 600 var(--fs-xs)/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; }

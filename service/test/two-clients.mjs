@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// TEST ONLY. Scripted two-client check against a running Krex stack whose sync server uses the
+// TEST ONLY. Scripted two-client check against a running Klex stack whose sync server uses the
 // mock plex.tv (service/test/compose.mock.yaml). Checks, over the real nginx front:
 //   1. a client on server X and a client on server Y get isolated `hosts` lists;
 //   2. a cross-server join is refused with NO_ACCESS;
 //   3. a channel created over the wire is listed to X's shared user, and two viewers of it get the
 //      same item and offset (within 1 s).
 // Optional: --keep leaves the channel in place (to check it survives a restart), --expect-channel
-// only checks that a channel named "Krex check" exists and is in sync.
+// only checks that a channel named "Klex check" exists and is in sync.
 //
 //   node service/test/two-clients.mjs ws://dind:8899/ [--keep | --expect-channel]
 import { createRequire } from "node:module";
@@ -89,7 +89,7 @@ let createdId = null;
 let createdKey = null;
 
 async function main() {
-  console.log(`Krex two-client check against ${URL_WS}`);
+  console.log(`Klex two-client check against ${URL_WS}`);
 
   // First welcome on / and /ws, without auth.
   for (const p of ["", "/ws"]) {
@@ -127,8 +127,8 @@ async function main() {
     const before = await alice.ask({ t: "channelList", serverId: SERVER_X }, (m) => m.t === "channels");
     const oldIds = new Set(before.channels.map((c) => c.id));
     const saved = await alice.ask(
-      { t: "channelSave", serverId: SERVER_X, channel: { name: "Krex check", group: "Checks", mode: "shuffle", items: ITEMS } },
-      (m) => m.t === "channels" && m.channels.some((c) => c.name === "Krex check")
+      { t: "channelSave", serverId: SERVER_X, channel: { name: "Klex check", group: "Checks", mode: "shuffle", items: ITEMS } },
+      (m) => m.t === "channels" && m.channels.some((c) => c.name === "Klex check")
     );
     createdId = saved.channels.find((c) => !oldIds.has(c.id))?.id;
     createdKey = saved.channels.find((c) => c.id === createdId)?.roomKey;
@@ -136,11 +136,11 @@ async function main() {
   }
 
   const list = await carol.ask({ t: "listHosts" }, (m) => m.t === "hosts");
-  const chRow = list.hosts.find((h) => h.isAutoHost && h.hostName.endsWith("Krex check") && (!createdKey || h.key === createdKey));
+  const chRow = list.hosts.find((h) => h.isAutoHost && h.hostName.endsWith("Klex check") && (!createdKey || h.key === createdKey));
   ok(!!chRow, "channel listed to X's shared user");
   ok(chRow?.channel?.group === "Checks", "channel {group, order} in hosts", JSON.stringify(chRow?.channel));
   const bl2 = await bob.ask({ t: "listHosts" }, (m) => m.t === "hosts");
-  ok(!bl2.hosts.some((h) => h.isAutoHost && h.hostName.endsWith("Krex check")), "channel not listed to server Y's user");
+  ok(!bl2.hosts.some((h) => h.isAutoHost && h.hostName.endsWith("Klex check")), "channel not listed to server Y's user");
 
   // Two viewers of the channel: same item, offsets within 1 s.
   const v1 = await client(TOK.carol);

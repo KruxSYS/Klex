@@ -1,6 +1,6 @@
-# Krex sync server
+# Klex sync server
 
-The watch-party WebSocket server behind `wss://krex.kruxsys.com`. A host's room keeps viewers
+The watch-party WebSocket server behind `wss://klex.kruxsys.com`. A host's room keeps viewers
 position-locked; live channels run from a schedule. Everything is **scoped by Plex server**: a
 connection proves its Plex access with `auth`, and it sees and joins only rooms and channels on
 servers its account can reach. Deployment, configuration, stored data and backups are in
@@ -19,7 +19,7 @@ DATA_DIR=./data node src/index.js
 src/
   index.js              start(): store -> plex.tv verifier -> channels -> HTTP -> WebSocket, tick loop
   config.js             all env parsing and validation; nothing else reads process.env
-  store.js              /data/krex.json, written atomically (+ .bak)
+  store.js              /data/klex.json, written atomically (+ .bak)
   lib/                  clock (wall vs monotonic), ids, log (with credential redaction), util, ratelimit
   ws/protocol.js        EVERY outgoing message shape (see "Wire contract")
   ws/transport.js       send / broadcast, serialising once per message
@@ -43,25 +43,25 @@ scripts/smoke.js        a host and two clients through a real session; asserts e
 ## Wire contract
 
 Clients parse these messages by hand, so **field names and meanings are a contract**. All outgoing
-shapes are built in `src/ws/protocol.js`. Krex's additions are marked **(Krex)**. Everything else
+shapes are built in `src/ws/protocol.js`. Klex's additions are marked **(Klex)**. Everything else
 is unchanged from the original server, so older clients keep working once they send `auth`.
 
 ### Client to server
 
 | Message | Fields | Notes |
 |---|---|---|
-| `auth` **(Krex)** | `token` | The Plex token (an account's or a Plex Home user's). Send it first on every connection, and again after reconnecting. Messages that follow wait for the check, so `listHosts` / `hello` can be sent right after it. Rate-limited to 5 per minute per connection. |
-| `hello` | `role` (`host`\|`client`), `name`, `key` (clients), `serverId` (hosts, **Krex**) | Needs `auth`. A host gets a new room tagged with `serverId`, which must be one of its verified servers (else `NO_ACCESS`). Without `serverId` the room stays unlisted and unjoinable until its first `state` names a verified server. A client may join only a room on one of its servers (else `NO_ACCESS`). |
+| `auth` **(Klex)** | `token` | The Plex token (an account's or a Plex Home user's). Send it first on every connection, and again after reconnecting. Messages that follow wait for the check, so `listHosts` / `hello` can be sent right after it. Rate-limited to 5 per minute per connection. |
+| `hello` | `role` (`host`\|`client`), `name`, `key` (clients), `serverId` (hosts, **Klex**) | Needs `auth`. A host gets a new room tagged with `serverId`, which must be one of its verified servers (else `NO_ACCESS`). Without `serverId` the room stays unlisted and unjoinable until its first `state` names a verified server. A client may join only a room on one of its servers (else `NO_ACCESS`). |
 | `state` | `source{serverId,serverName}`, `media`, `playing`, `posMs`, `rate`, `durMs` | Host only, every 1000 ms. A `source.serverId` other than the room's is refused with `SERVER_MISMATCH`. |
 | `clientState` | `posMs`, `bufferedMs`, `playing`, `playbackState` | Viewer telemetry, shown in the peer list. |
 | `control` | `action` (`play`\|`pause`\|`seek`\|`stop`), `posMs`, `baseV` | `baseV` is the last `stateV` seen. On a live channel, viewers' controls are refused with a `notify`. |
 | `notify` | `text`, `level`, `ttlMs` (a number), `to` | Chat and toasts; `to` targets one peer id. |
 | `listHosts` | none | Needs `auth`; without it the reply is an empty list plus `AUTH_REQUIRED`. |
 | `ping` | `ts` | Answered with `pong`, even before `auth`. |
-| `channelList` **(Krex)** | `serverId` | The server's channels (managers only). |
-| `channelSave` **(Krex)** | `serverId`, `channel{id?, name, group, order?, mode: inOrder\|shuffle, sources[], items[]}` | Create (no `id`) or update. `items[]`: `{ratingKey, type: movie\|episode, title, grandparentTitle, parentTitle, parentIndex, index, year, guid, durationMs}` (30 s to 12 h). `sources[]`: `{kind: show\|season\|movie\|collection\|playlist, ratingKey, title}`, kept for editing. Any other field is dropped; no token is ever accepted. Up to `MAX_CHANNEL_MSG_BYTES`. |
-| `channelDelete` **(Krex)** | `serverId`, `id` | Viewers of the channel get `ROOM_CLOSED`. |
-| `channelReorder` **(Krex)** | `serverId`, `ids[]` | Every channel of the server, in the new order. |
+| `channelList` **(Klex)** | `serverId` | The server's channels (managers only). |
+| `channelSave` **(Klex)** | `serverId`, `channel{id?, name, group, order?, mode: inOrder\|shuffle, sources[], items[]}` | Create (no `id`) or update. `items[]`: `{ratingKey, type: movie\|episode, title, grandparentTitle, parentTitle, parentIndex, index, year, guid, durationMs}` (30 s to 12 h). `sources[]`: `{kind: show\|season\|movie\|collection\|playlist, ratingKey, title}`, kept for editing. Any other field is dropped; no token is ever accepted. Up to `MAX_CHANNEL_MSG_BYTES`. |
+| `channelDelete` **(Klex)** | `serverId`, `id` | Viewers of the channel get `ROOM_CLOSED`. |
+| `channelReorder` **(Klex)** | `serverId`, `ids[]` | Every channel of the server, in the new order. |
 
 "Managers" are the owner of `serverId` and, with `CHANNEL_MANAGERS=shared` (the default), anyone it is shared with; others get `NOT_MANAGER` (not `NO_ACCESS`, which the player treats as the end of its room). Every verified server is in the `auth` reply with its `canManage`.
 
@@ -70,9 +70,9 @@ is unchanged from the original server, so older clients keep working once they s
 | Message | Fields |
 |---|---|
 | `welcome` | `role`, `id`, `key` (omitted before joining), `serverTime`, `tickMs`. The first one, on connect, has `role: null`. |
-| `auth` **(Krex)** | `ok`, `servers[]`: `serverId`, `serverName`, `owned`, `canManage`; `limits`: `channelsPerServer`, `itemsPerChannel`, `serversPerAccount`; `serverTime`. With `ok: false` an `error` follows. No account details or token are echoed. |
-| `hosts` | `hosts[]`: `key`, `hostName`, `clientCount`, `hasState`, `source{serverId,serverName}`, `media`, `playing`, `posMs`, `updatedAt`, `stateV`, `isAutoHost`, `channel{group,order}` (channels), `serverId` **(Krex)**; `servers[]` **(Krex)**: `serverId`, `serverName`, `rooms`, `channels`, owned servers first; `serverTime`. Only rooms on the connection's verified servers. |
-| `channels` **(Krex)** | `serverId`, `channels[]`: `id`, `name`, `group`, `order`, `mode`, `roomKey`, `sources`, `items`, `itemCount`, `totalMs`, `epochMs`, `viewers`, `now{ratingKey,title,grandparentTitle,offsetMs}`, `updatedAt` |
+| `auth` **(Klex)** | `ok`, `servers[]`: `serverId`, `serverName`, `owned`, `canManage`; `limits`: `channelsPerServer`, `itemsPerChannel`, `serversPerAccount`; `serverTime`. With `ok: false` an `error` follows. No account details or token are echoed. |
+| `hosts` | `hosts[]`: `key`, `hostName`, `clientCount`, `hasState`, `source{serverId,serverName}`, `media`, `playing`, `posMs`, `updatedAt`, `stateV`, `isAutoHost`, `channel{group,order}` (channels), `serverId` **(Klex)**; `servers[]` **(Klex)**: `serverId`, `serverName`, `rooms`, `channels`, owned servers first; `serverTime`. Only rooms on the connection's verified servers. |
+| `channels` **(Klex)** | `serverId`, `channels[]`: `id`, `name`, `group`, `order`, `mode`, `roomKey`, `sources`, `items`, `itemCount`, `totalMs`, `epochMs`, `viewers`, `now{ratingKey,title,grandparentTitle,offsetMs}`, `updatedAt` |
 | `sync` | `serverTime`, `hostClock`, `stateV`, `state{source,media,playing,posMs,rate,durMs,updatedAt}` |
 | `control` | `action`, `posMs`, `ctlSeq`, `baseV`, `by{id,name,role}`, `at` |
 | `notify` | `id`, `key`, `level`, `text`, `ttlMs`, `from{id,name,role}`, `at` |
@@ -85,7 +85,7 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 
 **Error codes:** `BAD_JSON`, `BAD_ROLE`, `BAD_NOTIFY`, `NOT_JOINED`, `NOT_HOST`, `NO_ROOM`, `ROOM_FULL`,
 `ROOM_GONE`, `ROOM_CLOSED`, `NO_HOST`, `HOST_DISCONNECTED`, `STALE_CONTROL`, `MSG_TOO_LARGE`,
-`UNKNOWN_TYPE`, `TOO_MANY_ROOMS`, `TOO_MANY_CONNECTIONS`, `SERVER_ERROR`, and **(Krex)**:
+`UNKNOWN_TYPE`, `TOO_MANY_ROOMS`, `TOO_MANY_CONNECTIONS`, `SERVER_ERROR`, and **(Klex)**:
 
 - `AUTH_REQUIRED`: no (valid) `auth` yet;
 - `AUTH_FAILED`: plex.tv refused the token;
@@ -97,9 +97,9 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 - `BAD_CHANNEL`;
 - `RATE_LIMITED`.
 
-**Close codes:** 4001 room ended / access withdrawn, 4002 room closed (idle), 4003 too many connections (all unchanged), and **(Krex)** 4008 `AUTH_TIMEOUT` (no `auth` within `AUTH_TIMEOUT_MS`) and 4009 `RATE_LIMITED`.
+**Close codes:** 4001 room ended / access withdrawn, 4002 room closed (idle), 4003 too many connections (all unchanged), and **(Klex)** 4008 `AUTH_TIMEOUT` (no `auth` within `AUTH_TIMEOUT_MS`) and 4009 `RATE_LIMITED`.
 
-**Admission (Krex):** a browser's `Origin` must be the site's own host or listed in `ALLOWED_ORIGINS` (else HTTP 403 at the upgrade). Clients without an `Origin` (native apps) are allowed.
+**Admission (Klex):** a browser's `Origin` must be the site's own host or listed in `ALLOWED_ORIGINS` (else HTTP 403 at the upgrade). Clients without an `Origin` (native apps) are allowed.
 
 ### How time sync works
 

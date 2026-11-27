@@ -1,25 +1,27 @@
 // Constants, tunables and persisted-key names.
 // Nothing here reads the DOM; the only I/O is localStorage (keys and the one-time migration below).
 
-// Earlier builds of this player stored everything under "plexsync_*". Move those values to the
-// "krex_*" names once, so people keep their Plex sign-in, client id and preferences.
+// Earlier builds of this player stored everything under "plexsync_*", and 2.1.0/2.1.1 (named "Krex" by
+// mistake) under "krex_*". Move those values to the "klex_*" names, so people keep their Plex sign-in,
+// client id, server and preferences. ✅ No done-flag: it only does work while old keys are left, and a
+// flag set by the plexsync pass would have skipped the krex one.
 (function migrateStorage() {
   try {
-    if (localStorage.getItem("krex_migrated") === "1") return;
-    const pairs = [];
+    const old = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith("plexsync_")) pairs.push(k);
+      if (k && (k.startsWith("plexsync_") || k.startsWith("krex_"))) old.push(k);
     }
-    for (const k of pairs) {
-      const nk = "krex_" + k.slice("plexsync_".length);
-      if (localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k));
+    for (const k of old) {
+      const krex = k.startsWith("krex_");
+      const nk = "klex_" + k.slice(krex ? "krex_".length : "plexsync_".length);
+      // krex_* is the newest of the three, so it wins over a klex_* value left by an older build.
+      if (krex || localStorage.getItem(nk) == null) localStorage.setItem(nk, localStorage.getItem(k));
       localStorage.removeItem(k);
     }
-    // The old default server address is not ours to keep.
-    const ws = localStorage.getItem("krex_ws_url");
-    if (ws && /209\.wf/i.test(ws)) localStorage.removeItem("krex_ws_url");
-    localStorage.setItem("krex_migrated", "1");
+    // Old default server addresses are not ours to keep (krex.kruxsys.com never resolved).
+    const ws = localStorage.getItem("klex_ws_url");
+    if (ws && /209\.wf|krex\.kruxsys\.com/i.test(ws)) localStorage.removeItem("klex_ws_url");
   } catch {
     /* storage unavailable: nothing to migrate */
   }
@@ -37,29 +39,29 @@ function newUuid() {
 }
 
 export const APP = {
-  product: "Krex",
+  product: "Klex",
   device: "Web",
   platform: "Web",
   version: "3.0.0",
-  clientId: localStorage.getItem("krex_client_id") || newUuid(),
+  clientId: localStorage.getItem("klex_client_id") || newUuid(),
 };
-localStorage.setItem("krex_client_id", APP.clientId);
+localStorage.setItem("klex_client_id", APP.clientId);
 
 // ---- localStorage keys ----
-export const LS_TOKEN = "krex_plex_token";
-export const LS_LOG_LEVEL = "krex_log_level"; // "debug" | "info" | "quiet"
-export const LS_PREFS = "krex_play_prefs_v4_local";
-export const LS_BEST_ENDPOINT_PREFIX = "krex_best_endpoint_v1:";
-export const LS_LOCAL_OK = "krex_local_ok";
-export const LS_WS_URL = "krex_ws_url";
-export const LS_NAME = "krex_name";
-export const LS_SERVER = "krex_server"; // the Plex server picked on the "Choose a server" screen
+export const LS_TOKEN = "klex_plex_token";
+export const LS_LOG_LEVEL = "klex_log_level"; // "debug" | "info" | "quiet"
+export const LS_PREFS = "klex_play_prefs_v4_local";
+export const LS_BEST_ENDPOINT_PREFIX = "klex_best_endpoint_v1:";
+export const LS_LOCAL_OK = "klex_local_ok";
+export const LS_WS_URL = "klex_ws_url";
+export const LS_NAME = "klex_name";
+export const LS_SERVER = "klex_server"; // the Plex server picked on the "Choose a server" screen
 
 // ---- Sync server ----
 /**
  * Set to a ws:// or wss:// URL to pin the sync server for a self-hosted build. Empty means: the
  * server this page came from (wss://<host>/ on https, ws://<host>/ on http), which is how
- * krex.kruxsys.com serves both the player and the sync server.
+ * klex.kruxsys.com serves both the player and the sync server.
  */
 export const WS_URL_OVERRIDE = "";
 

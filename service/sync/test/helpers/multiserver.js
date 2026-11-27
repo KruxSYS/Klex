@@ -27,10 +27,10 @@ function useServer(managers) {
   test.before(async () => {
     mock = await startPlexMock();
     const env = {
-      KREX_TEST_MODE: "1",
+      KLEX_TEST_MODE: "1",
       PLEX_TV_BASE_URL: mock.url,
       LOG_LEVEL: "quiet",
-      DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-multi-")),
+      DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "klex-multi-")),
       AUTH_RATE_PER_MIN: "1000",
       CONN_RATE_PER_MIN: "1000",
       MAX_CONNS_PER_IP: "100",

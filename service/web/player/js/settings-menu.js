@@ -78,8 +78,8 @@ export function initSettingsMenu() {
     if (el.settingsMenu.contains(e.target) || el.btnSettings.contains(e.target)) return;
     closeMenu();
   });
-  el.playerShell.addEventListener("krex:closeMenu", closeMenu);
-  el.playerShell.addEventListener("krex:toggleSubs", () => toggleSubtitles());
+  el.playerShell.addEventListener("klex:closeMenu", closeMenu);
+  el.playerShell.addEventListener("klex:toggleSubs", () => toggleSubtitles());
 
   renderAll();
 }

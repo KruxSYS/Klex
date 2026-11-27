@@ -1,10 +1,10 @@
-# Krex web front: the landing site, the web player and the WebSocket proxy, on unprivileged nginx (uid 101).
+# Klex web front: the landing site, the web player and the WebSocket proxy, on unprivileged nginx (uid 101).
 # Build context: service/web (see compose.yaml). The published release (release/, written by
 # publish-apk.sh and committed) is baked in as /srv/downloads: the APK, latest.json, _meta.html.
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine
 
-LABEL org.opencontainers.image.title="krex-web" \
-      org.opencontainers.image.description="Krex landing site, web player and WebSocket proxy" \
+LABEL org.opencontainers.image.title="klex-web" \
+      org.opencontainers.image.description="Klex landing site, web player and WebSocket proxy" \
       org.opencontainers.image.vendor="KruxSYS"
 
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
@@ -21,8 +21,8 @@ SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 RUN v="$(find site player -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)" \
  && grep -rlF "__ASSET_V__" /srv/site /srv/player | xargs sed -i "s/__ASSET_V__/${v}/g" \
  && ! grep -rqF "__ASSET_V__" /srv/site /srv/player \
- && apk="$(sed -n 's/.*"file": *"\(krex-[^"]*\.apk\)".*/\1/p' /srv/downloads/latest.json 2>/dev/null || true)" \
- && if [ -n "$apk" ] && [ -f "/srv/downloads/$apk" ]; then ln -sf "$apk" /srv/downloads/krex-latest.apk; fi
+ && apk="$(sed -n 's/.*"file": *"\(klex-[^"]*\.apk\)".*/\1/p' /srv/downloads/latest.json 2>/dev/null || true)" \
+ && if [ -n "$apk" ] && [ -f "/srv/downloads/$apk" ]; then ln -sf "$apk" /srv/downloads/klex-latest.apk; fi
 
 USER 101
 EXPOSE 8080

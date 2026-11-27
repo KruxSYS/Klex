@@ -22,7 +22,7 @@ const ep = (rk, min = 22) => ({ ratingKey: String(rk), type: "episode", title: `
 const ctx = (serverId = SX, accountId = "1001") => ({ serverId, serverName: "Test Plex", accountId });
 
 function fresh() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krex-ch-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "klex-ch-"));
   const store = openStore(dir);
   const mgr = createChannelManager({ store, limits: LIMITS, prefix: "📺" });
   mgr.start();
@@ -120,20 +120,33 @@ test("channels survive a restart: same room key, same schedule, same item and of
   const drift = after.posMs - before.posMs - elapsed;
   assert.ok(Math.abs(drift) < 1000, `offset follows the schedule across a restart (drift ${drift} ms)`);
   assert.deepEqual(mgr2.listForServer(SX)[0].items.map((i) => i.ratingKey), ["1", "2", "3"]);
-  const onDisk = fs.readFileSync(path.join(dir, "krex.json"), "utf8");
+  const onDisk = fs.readFileSync(path.join(dir, "klex.json"), "utf8");
   assert.ok(!/token/i.test(onDisk), "nothing token-like is stored");
   mgr2.stop();
 });
 
 test("the store survives a corrupt main file by reading its backup", async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "krex-bak-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "klex-bak-"));
   const s1 = openStore(dir);
   await s1.setChannels([{ id: "x" }]);
   await s1.setChannels([{ id: "x" }, { id: "y" }]);
-  fs.writeFileSync(path.join(dir, "krex.json"), "{ broken");
+  fs.writeFileSync(path.join(dir, "klex.json"), "{ broken");
   const s2 = openStore(dir);
   assert.deepEqual(s2.channels().map((c) => c.id), ["x"]);
   assert.equal(s2.serverClientId, s1.serverClientId);
+});
+
+test("channels stored as krex.json by 2.1.0/2.1.1 are carried over to klex.json once", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "klex-legacy-"));
+  const legacy = { version: 1, serverClientId: "11111111-2222-3333-4444-555555555555", channels: [{ id: "old" }] };
+  fs.writeFileSync(path.join(dir, "krex.json"), JSON.stringify(legacy));
+  const s1 = openStore(dir);
+  assert.deepEqual(s1.channels().map((c) => c.id), ["old"]);
+  assert.equal(s1.serverClientId, legacy.serverClientId);
+  assert.ok(fs.existsSync(path.join(dir, "klex.json")), "written under the new name at once");
+  await s1.setChannels([{ id: "new" }]);
+  const s2 = openStore(dir);
+  assert.deepEqual(s2.channels().map((c) => c.id), ["new"], "klex.json wins once it exists");
 });
 
 test("editing only the name keeps the schedule; new content restarts it", () => {

@@ -31,7 +31,7 @@ fun Request.Builder.plexHeaders(token: String, clientId: String): Request.Builde
     .header("X-Plex-Token", token)
     .header("Accept", "application/xml")
     .header("X-Plex-Client-Identifier", clientId)
-    .header("X-Plex-Product", "Krex")
+    .header("X-Plex-Product", "Klex")
     .header("X-Plex-Version", "1.0")
     .header("X-Plex-Platform", "Android")
     .header("X-Plex-Device", "AndroidTV")

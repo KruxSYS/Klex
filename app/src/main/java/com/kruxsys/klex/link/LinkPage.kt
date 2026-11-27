@@ -38,7 +38,7 @@ document.querySelectorAll('input[name=method]').forEach(function(r){r.addEventLi
         append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
         append("<meta name=\"referrer\" content=\"no-referrer\">")
         append("<title>").append(htmlEscape(title)).append("</title><style>").append(STYLE).append("</style></head><body><main>")
-        append("<h1>").append(htmlEscape(title)).append("</h1><p class=\"by\">Krex by KruxSYS</p>")
+        append("<h1>").append(htmlEscape(title)).append("</h1><p class=\"by\">Klex by KruxSYS</p>")
         append(body)
         append("</main>")
         if (script) append("<script>").append(SCRIPT).append("</script>")

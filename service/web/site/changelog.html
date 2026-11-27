@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Changelog · Krex</title>
-<meta name="description" content="Every Krex release and what changed in it, newest first.">
+<title>Changelog · Klex</title>
+<meta name="description" content="Every Klex release and what changed in it, newest first.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#07090c">
-<link rel="icon" type="image/png" href="/krex-64.png?v=__ASSET_V__">
-<link rel="apple-touch-icon" href="/krex-180.png?v=__ASSET_V__">
+<link rel="icon" type="image/png" href="/klex-64.png?v=__ASSET_V__">
+<link rel="apple-touch-icon" href="/klex-180.png?v=__ASSET_V__">
 <link rel="stylesheet" href="/site.css?v=__ASSET_V__">
 </head>
 <body class="site">
@@ -17,6 +17,13 @@
 <main id="main" class="prose">
   <h1>Changelog</h1>
   <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+
+  <h2 id="v2.1.2">2.1.2 <small>· 27 November 2026</small></h2>
+  <ul>
+    <li><strong>Watch parties connect again.</strong> 2.1.0 and 2.1.1 looked for the sync server at an address that doesn't exist, so the TV never reached it. The app now uses <code>wss://klex.kruxsys.com</code>, and a saved copy of the wrong address is reset once.</li>
+    <li><strong>Klex, everywhere.</strong> The app, this site and the web player are called Klex again (2.1.0 and 2.1.1 said "Krex" by mistake). It installs over any earlier version and keeps your sign-in and settings.</li>
+    <li>Discover's "Link your Seerr server" box is centred on the screen.</li>
+  </ul>
 
   <h2 id="v2.1.1">2.1.1 <small>· 27 November 2026</small></h2>
   <ul>
@@ -30,10 +37,10 @@
 
   <h2 id="v2.1.0">2.1.0 <small>· 26 November 2026</small></h2>
   <ul>
-    <li><strong>Krex.</strong> The app is now called Krex, with krex.kruxsys.com as its home. It updates over Klex 2.0.0 and keeps your sign-in and settings.</li>
+    <li><strong>klex.kruxsys.com</strong> is the app's home: this site, the web player and the sync server.</li>
     <li><strong>Watch parties scoped to your Plex server.</strong> The app proves your Plex access to the sync server, and the Sync screen shows only rooms and channels on the server you're using.</li>
     <li><strong>Live channels</strong> made by server owners in the web player, on a schedule every viewer shares.</li>
-    <li>The sync server defaults to <code>wss://krex.kruxsys.com</code>; Settings › Watch party › Sync server still overrides it.</li>
+    <li>The sync server defaults to <code>wss://klex.kruxsys.com</code>; Settings › Watch party › Sync server still overrides it.</li>
     <li>Plain-words messages when the sync server can't verify your Plex access, or you don't have access to a room's server.</li>
   </ul>
 

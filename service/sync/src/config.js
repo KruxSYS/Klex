@@ -5,7 +5,7 @@
  * process.env. Invalid values are collected and reported at boot by
  * validateOrExit(), so a typo stops the server with a clear message.
  *
- * Krex holds no Plex token of its own: viewers prove their access with their
+ * Klex holds no Plex token of its own: viewers prove their access with their
  * own token (see plex/verify.js), and live channels are described by item
  * metadata that the owner's browser sends (see channels/).
  */
@@ -86,7 +86,7 @@ const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 60000, { min: 1000 });
 const AUTH_RATE_PER_MIN = int("AUTH_RATE_PER_MIN", 30, { min: 1 });
 
 /** Browser Origins allowed besides the same host. No Origin (native apps) is always allowed. */
-const ALLOWED_ORIGINS = list("ALLOWED_ORIGINS", ["https://krex.kruxsys.com"]).map((o) => o.replace(/\/+$/, "").toLowerCase());
+const ALLOWED_ORIGINS = list("ALLOWED_ORIGINS", ["https://klex.kruxsys.com"]).map((o) => o.replace(/\/+$/, "").toLowerCase());
 /** Trust X-Forwarded-For / X-Forwarded-Host (only nginx can reach this container). */
 const TRUST_PROXY = bool("TRUST_PROXY", false);
 
@@ -98,15 +98,15 @@ const PLEX_TIMEOUT_MS = int("PLEX_TIMEOUT_MS", 8000, { min: 500 });
 
 /**
  * plex.tv is fixed in production. The override exists only for the automated
- * tests and the mock stack, and only takes effect with KREX_TEST_MODE=1.
+ * tests and the mock stack, and only takes effect with KLEX_TEST_MODE=1.
  */
-const TEST_MODE = bool("KREX_TEST_MODE", false);
+const TEST_MODE = bool("KLEX_TEST_MODE", false);
 let PLEX_TV_BASE_URL = "https://plex.tv";
 if (TEST_MODE && str("PLEX_TV_BASE_URL")) {
   PLEX_TV_BASE_URL = str("PLEX_TV_BASE_URL").replace(/\/+$/, "");
-  warnings.push(`KREX_TEST_MODE: plex.tv replaced by ${PLEX_TV_BASE_URL} - never use this in production`);
+  warnings.push(`KLEX_TEST_MODE: plex.tv replaced by ${PLEX_TV_BASE_URL} - never use this in production`);
 } else if (!TEST_MODE && str("PLEX_TV_BASE_URL")) {
-  warnings.push("PLEX_TV_BASE_URL ignored (only honoured with KREX_TEST_MODE=1)");
+  warnings.push("PLEX_TV_BASE_URL ignored (only honoured with KLEX_TEST_MODE=1)");
 }
 
 // --- live channels ----------------------------------------------------------
@@ -164,7 +164,7 @@ const config = Object.freeze({
   NOTIFY_TEXT_MAX,
   NOTIFY_TTL_MIN,
   NOTIFY_TTL_MAX,
-  // Kept for the snapshot code; Krex always publishes keys, but only to members of the server.
+  // Kept for the snapshot code; Klex always publishes keys, but only to members of the server.
   HIDE_ROOM_KEYS: false,
 });
 

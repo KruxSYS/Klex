@@ -28,8 +28,11 @@ object SyncUrl {
         return s
     }
 
-    /** Sync servers that are no longer run (the pre-Krex "209 Plex Sync" one). */
-    private val RETIRED_HOSTS = setOf("plexsync.209.wf")
+    /**
+     * Sync servers that are no longer run: the "209 Plex Sync" one, and krex.kruxsys.com, the default
+     * of 2.1.0/2.1.1 (named "Krex" by mistake), which never had a DNS record.
+     */
+    private val RETIRED_HOSTS = setOf("plexsync.209.wf", "krex.kruxsys.com")
 
     /**
      * Whether a stored address should give way to the build default on upgrade: blank (nothing typed,

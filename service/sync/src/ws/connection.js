@@ -87,7 +87,7 @@ function attach(server) {
   });
 
   wss.on("connection", (ws, req) => {
-    ws._krexIp = clientIp(req);
+    ws._klexIp = clientIp(req);
 
     if (!rooms.trackConnection(ws)) {
       send(ws, proto.error("TOO_MANY_CONNECTIONS", "Too many connections from your address."));

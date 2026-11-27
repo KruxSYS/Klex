@@ -58,7 +58,7 @@ function broadcastPeersSnapshot(room) {
 /**
  * The room browser list for one connection.
  *
- * Krex: only rooms tagged with a Plex server the viewer verified access to are included (a room
+ * Klex: only rooms tagged with a Plex server the viewer verified access to are included (a room
  * whose server is not known yet - an older host that hasn't sent `state` - is listed to nobody).
  * Keys are published so the picker can offer Join; joining checks access again.
  *

@@ -1,4 +1,4 @@
-# Krex (krex.kruxsys.com): the landing site + web player (web, the entry) and the sync server (sync).
+# Klex (klex.kruxsys.com): the landing site + web player (web, the entry) and the sync server (sync).
 # ai-pipe publishes `web`; nothing here publishes a host port. TLS is terminated in front of `web`.
 # See service/README.md for every variable, the stored data and backups.
 
@@ -6,7 +6,7 @@ services:
   sync:
     build:
       context: ./service/sync
-    image: krex-sync:local
+    image: klex-sync:local
     env_file:
       - path: .env
         required: false
@@ -43,7 +43,7 @@ services:
   web:
     build:
       context: ./service/web
-    image: krex-web:local
+    image: klex-web:local
     depends_on:
       sync:
         condition: service_healthy

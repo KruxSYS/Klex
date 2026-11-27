@@ -1,14 +1,14 @@
 {
-  "name": "Krex for Android TV",
-  "label": "Krex",
-  "version": "2.1.1",
-  "versionCode": 4,
-  "file": "krex-2.1.1.apk",
-  "url": "/downloads/krex-2.1.1.apk",
-  "latestUrl": "/downloads/krex-latest.apk",
-  "sizeBytes": 21171518,
-  "sha256": "65789eb4952fbc1affce070f19eb2531bfe9e58c9163b50cf95bff4bf821ac29",
+  "name": "Klex for Android TV",
+  "label": "Klex",
+  "version": "2.1.2",
+  "versionCode": 5,
+  "file": "klex-2.1.2.apk",
+  "url": "/downloads/klex-2.1.2.apk",
+  "latestUrl": "/downloads/klex-latest.apk",
+  "sizeBytes": 21171346,
+  "sha256": "dba4a8672bf4120c5faf32368b9bab87654499fe9480d82541405228b806f056",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-11-27T18:04:06Z"
+  "publishedAt": "2026-11-27T19:10:13Z"
 }

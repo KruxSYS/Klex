@@ -21,7 +21,7 @@ class TautulliLinker(private val client: TautulliClient, private val prefs: AppP
         intro = "Activity shows what's playing on your Plex server and what was watched, from your own Tautulli.",
         methods = listOf(
             LinkMethod(TautulliClient.MODE_API_KEY, "API key", "Tautulli › Settings › Web Interface › API key. The key stays on this device, encrypted."),
-            LinkMethod(TautulliClient.MODE_PROXY, "Proxy script", "server/tautulli-status.php from the Krex repository, on your web server. It holds the key; the app sends only your Plex token.")
+            LinkMethod(TautulliClient.MODE_PROXY, "Proxy script", "server/tautulli-status.php from the Klex repository, on your web server. It holds the key; the app sends only your Plex token.")
         ),
         fields = listOf(
             LinkField(LinkSpec.FIELD_URL, "Address", FieldKind.URL, hint = "https://tautulli.example.com"),

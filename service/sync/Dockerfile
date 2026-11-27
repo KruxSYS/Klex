@@ -1,4 +1,4 @@
-# Krex sync server: the watch-party WebSocket server, scoped by Plex server.
+# Klex sync server: the watch-party WebSocket server, scoped by Plex server.
 # Build context: service/sync (see compose.yaml).
 
 # --- dependencies ---------------------------------------------------------------------------------
@@ -9,8 +9,8 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 # --- runtime --------------------------------------------------------------------------------------
 FROM node:24.22.3-bookworm-slim
-LABEL org.opencontainers.image.title="krex-sync" \
-      org.opencontainers.image.description="Krex watch-party sync server" \
+LABEL org.opencontainers.image.title="klex-sync" \
+      org.opencontainers.image.description="Klex watch-party sync server" \
       org.opencontainers.image.vendor="KruxSYS"
 ENV NODE_ENV=production \
     DATA_DIR=/data \

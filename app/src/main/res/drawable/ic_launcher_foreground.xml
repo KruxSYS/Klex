@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Adaptive launcher icon foreground: the Krex mark (assets/brand/krex.svg: the KruxSYS K with a play triangle, 64 units) scaled into
+  Adaptive launcher icon foreground: the Klex mark (assets/brand/klex.svg: the KruxSYS K with a play triangle, 64 units) scaled into
   the 66dp safe zone of the 108dp layer. Background: @color/ic_launcher_background (navy).
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

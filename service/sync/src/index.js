@@ -1,7 +1,7 @@
 "use strict";
 
 /**
- * Krex sync server entrypoint.
+ * Klex sync server entrypoint.
  *
  * Wires config -> store -> plex.tv verifier -> live channels -> HTTP -> WebSocket, runs the tick
  * loop, and shuts down cleanly on a signal. `start()` is exported so the tests can run a real
@@ -83,8 +83,8 @@ async function start(opts = {}) {
 
   await new Promise((resolve) => server.listen(opts.port ?? config.PORT, resolve));
   const port = server.address().port;
-  logI(`[krex-sync] listening on :${port} (health: /health)`);
-  logI(`[krex-sync] LOG_LEVEL=${config.LOG_LEVEL} TICK_MS=${config.TICK_MS} channels: ${config.MAX_CHANNELS_PER_SERVER}/server, ${config.MAX_ITEMS_PER_CHANNEL} items, managers=${config.CHANNEL_MANAGERS}`);
+  logI(`[klex-sync] listening on :${port} (health: /health)`);
+  logI(`[klex-sync] LOG_LEVEL=${config.LOG_LEVEL} TICK_MS=${config.TICK_MS} channels: ${config.MAX_CHANNELS_PER_SERVER}/server, ${config.MAX_ITEMS_PER_CHANNEL} items, managers=${config.CHANNEL_MANAGERS}`);
 
   async function close() {
     clearInterval(ticker);
@@ -117,9 +117,9 @@ function main() {
       const shutdown = (signal) => {
         if (shuttingDown) return;
         shuttingDown = true;
-        logI(`[krex-sync] ${signal} received, shutting down`);
+        logI(`[klex-sync] ${signal} received, shutting down`);
         const t = setTimeout(() => {
-          logW("[krex-sync] forced exit after shutdown timeout");
+          logW("[klex-sync] forced exit after shutdown timeout");
           process.exit(0);
         }, 8000);
         t.unref();
@@ -129,7 +129,7 @@ function main() {
       process.on("SIGINT", () => shutdown("SIGINT"));
     })
     .catch((e) => {
-      logE("[krex-sync] failed to start:", e?.stack || e);
+      logE("[klex-sync] failed to start:", e?.stack || e);
       process.exit(1);
     });
 }

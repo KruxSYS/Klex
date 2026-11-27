@@ -1,8 +1,8 @@
-/* Krex website (krex.kruxsys.com): the landing page, /download, /privacy and /changelog.
-   Krex is a KruxSYS product, so it wears the KruxSYS "signal trace" look exactly like its siblings
+/* Klex website (klex.kruxsys.com): the landing page, /download, /privacy and /changelog.
+   Klex is a KruxSYS product, so it wears the KruxSYS "signal trace" look exactly like its siblings
    krunk.kruxsys.com and screvia.kruxsys.com: dark only, square corners, 1px lines, cyan corner
    brackets, mono uppercase labels, system fonts only. The tokens and the shared rules below are
-   copied from krunk.kruxsys.com/style.css (2026-11-26) so the sites stay identical; Krex-only rules
+   copied from krunk.kruxsys.com/style.css (2026-11-26) so the sites stay identical; Klex-only rules
    are at the end. No inline style anywhere (CSP style-src 'self'). */
 :root {
   /* KruxSYS palette (dark) */

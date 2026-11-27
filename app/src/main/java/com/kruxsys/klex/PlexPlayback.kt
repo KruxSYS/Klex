@@ -90,7 +90,7 @@ object PlexPlayback {
                 readTimeout = 15000 // deciding to burn subtitles can take a few seconds
                 setRequestProperty("Accept", "application/xml")
                 setRequestProperty("X-Plex-Client-Identifier", clientId)
-                setRequestProperty("X-Plex-Product", "Krex")
+                setRequestProperty("X-Plex-Product", "Klex")
                 setRequestProperty("X-Plex-Version", "1.0")
                 setRequestProperty("X-Plex-Platform", "Android")
                 setRequestProperty("X-Plex-Device", "AndroidTV")
@@ -256,7 +256,7 @@ object PlexPlayback {
                     "&session=$sessionId" +
                     "&X-Plex-Session-Identifier=$sessionId" +
                     "&X-Plex-Client-Identifier=$clientId" +
-                    "&X-Plex-Product=Krex" +
+                    "&X-Plex-Product=Klex" +
                     "&X-Plex-Version=1.0" +
                     "&X-Plex-Platform=Android" +
                     "&X-Plex-Platform-Version=$platformVersion" +
@@ -327,12 +327,12 @@ object PlexPlayback {
                 instanceFollowRedirects = true
 
                 setRequestProperty("Accept", "*/*")
-                setRequestProperty("User-Agent", "Krex/2.1 (Android)")
+                setRequestProperty("User-Agent", "Klex/2.1 (Android)")
                 setRequestProperty("X-Plex-Token", token)
 
                 setRequestProperty("X-Plex-Client-Identifier", clientId)
                 setRequestProperty("X-Plex-Session-Identifier", sessionId)
-                setRequestProperty("X-Plex-Product", "Krex")
+                setRequestProperty("X-Plex-Product", "Klex")
                 setRequestProperty("X-Plex-Version", "1.0")
                 setRequestProperty("X-Plex-Platform", "Android")
                 setRequestProperty("X-Plex-Platform-Version", Build.VERSION.RELEASE ?: "0")

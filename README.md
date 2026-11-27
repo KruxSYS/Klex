@@ -1,9 +1,9 @@
 <!-- Brand: KruxSYS palette and the K mark; sources in assets/brand/ (export.sh regenerates the bitmaps). -->
 <p align="center">
-  <img src="assets/brand/krex-icon.svg" width="96" height="96" alt="Krex logo">
+  <img src="assets/brand/klex-icon.svg" width="96" height="96" alt="Klex logo">
 </p>
 
-<h1 align="center">Krex</h1>
+<h1 align="center">Klex</h1>
 
 <p align="center">
   <a href="https://kruxsys.com/"><img src="assets/brand/kruxsys.svg" width="20" height="20" alt="" align="absmiddle"></a>
@@ -28,11 +28,11 @@
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Krex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or a web player, follow it in lock-step. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or a web player, follow it in lock-step. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
-<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Krex tile in the Android TV launcher"></p>
+<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Klex tile in the Android TV launcher"></p>
 
 | Discover | A Seerr title |
 |---|---|
@@ -42,7 +42,7 @@ Krex is a Plex client for Android TV that you drive with a remote; it also runs 
 | **Activity (Tautulli)** | **Settings › Connected services** |
 | ![Activity: what's playing, with stream totals, and recently watched](docs/screenshots/activity-linked.png) | ![Settings: Seerr and Tautulli linked, About](docs/screenshots/settings-connected.png) |
 | **Sign-in** | **Discover before linking** |
-| ![Sign-in with the Krex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
+| ![Sign-in with the Klex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
 | **Activity before linking** | **Watch together without a server** |
 | ![Activity asking to link Tautulli](docs/screenshots/activity-unlinked.png) | ![Watch together asking for a sync server, Open Settings focused](docs/screenshots/sync-no-server.png) |
 
@@ -63,18 +63,18 @@ Krex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 ## Install
 
-Download `krex-latest.apk` from [krex.kruxsys.com/download](https://krex.kruxsys.com/download) (or the latest release) and install it:
+Download `klex-latest.apk` from [klex.kruxsys.com/download](https://klex.kruxsys.com/download) (or the latest release) and install it:
 
 ```
 adb connect <tv-ip>:5555
-adb install -r krex-latest.apk
+adb install -r klex-latest.apk
 ```
 
-Then open **Krex** from the TV's app row. Sign in by scanning the QR code with your phone, or by entering the code at plex.tv/link.
+Then open **Klex** from the TV's app row. Sign in by scanning the QR code with your phone, or by entering the code at plex.tv/link.
 
-*Upgrading from Klex 2.0.0:* Krex is the same app under its new name (`com.kruxsys.klex`), so 2.1.0 installs over it and keeps your sign-in and settings.
+*Upgrading:* every version since 2.0.0 is the same app (`com.kruxsys.klex`; 2.1.0 and 2.1.1 were briefly called "Krex"), so a new APK installs over it and keeps your sign-in and settings.
 
-*Upgrading from "209 Plex Sync":* that was a different app id, so Krex installs alongside it. Uninstall the old one and sign in again.
+*Upgrading from "209 Plex Sync":* that was a different app id, so Klex installs alongside it. Uninstall the old one and sign in again.
 
 ## Linking Seerr and Tautulli
 
@@ -90,7 +90,7 @@ Both are linked in **Settings › Connected services**. You can also use the **L
 
 Each method is checked against Seerr's `/auth/me` before anything is saved. Settings then shows "Linked as *name* @ *host*".
 
-**Tautulli.** Enter its address and API key (Tautulli › Settings › Web Interface). Krex calls Tautulli's `/api/v2` directly. If you'd rather keep the key off the TV, use the **Proxy script** method with [`server/tautulli-status.php`](server/README.md) on your own web server.
+**Tautulli.** Enter its address and API key (Tautulli › Settings › Web Interface). Klex calls Tautulli's `/api/v2` directly. If you'd rather keep the key off the TV, use the **Proxy script** method with [`server/tautulli-status.php`](server/README.md) on your own web server.
 
 **Link from phone.** Typing a long API key with a remote is slow, so choose **Link from phone**:
 
@@ -101,9 +101,9 @@ Each method is checked against Seerr's `/auth/me` before anything is saved. Sett
 
 Relink or Unlink a service from its row in Settings › Connected services. Unlink forgets the address, key and session.
 
-## The Krex service (krex.kruxsys.com)
+## The Klex service (klex.kruxsys.com)
 
-Watch parties go through the Krex sync server. Builds use `wss://krex.kruxsys.com` unless **Settings › Watch party › Sync server** says otherwise. The same Docker Compose stack also serves the website, the APK downloads and the **web player** at [krex.kruxsys.com/player](https://krex.kruxsys.com/player/). Server owners use the web player to build **live channels** from their library.
+Watch parties go through the Klex sync server. Builds use `wss://klex.kruxsys.com` unless **Settings › Watch party › Sync server** says otherwise. The same Docker Compose stack also serves the website, the APK downloads and the **web player** at [klex.kruxsys.com/player](https://klex.kruxsys.com/player/). Server owners use the web player to build **live channels** from their library.
 
 Rooms and channels are scoped by Plex server. Every connection proves its Plex access with its token, which the server checks with plex.tv and never stores. You only ever see rooms and channels on servers your account can reach.
 
@@ -166,7 +166,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 - The Plex token stays in the app's private storage. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
-- Krex talks only to plex.tv, your Plex servers, the sync server (krex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
+- Klex talks only to plex.tv, your Plex servers, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
 - Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is always reached over `https`. Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 

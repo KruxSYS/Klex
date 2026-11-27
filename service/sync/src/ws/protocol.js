@@ -20,7 +20,7 @@
  *   clients  : peers[] -> id, name, role, posMs, playing, playbackState, bufferedMs
  *   pong     : ts, serverTime
  *
- * Krex additions (all additive; nothing above changed):
+ * Klex additions (all additive; nothing above changed):
  *   auth     : ok, servers[] {serverId, serverName, owned, canManage}, limits   (reply to `auth`)
  *   hosts    : hosts[] gain `serverId`; the message gains servers[] {serverId, serverName, rooms,
  *              channels}. Only rooms on Plex servers the connection verified access to are listed.

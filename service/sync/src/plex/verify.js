@@ -74,11 +74,11 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
       Accept: "application/json",
       "X-Plex-Token": token,
       "X-Plex-Client-Identifier": clientId,
-      "X-Plex-Product": "Krex",
+      "X-Plex-Product": "Klex",
       "X-Plex-Version": "3.0.0",
       "X-Plex-Platform": "Node",
       "X-Plex-Device": "Server",
-      "X-Plex-Device-Name": "Krex sync",
+      "X-Plex-Device-Name": "Klex sync",
     };
   }
 

@@ -33,7 +33,7 @@ class SyncSocket(
     private val scope: CoroutineScope,
     private val listener: Listener,
     /**
-     * The first frame of every connection, sent before anything queued: Krex's `auth` with the Plex
+     * The first frame of every connection, sent before anything queued: Klex's `auth` with the Plex
      * token (read at each open, so a Home-user switch is picked up). null sends nothing.
      */
     private val opening: () -> JSONObject? = { null }
