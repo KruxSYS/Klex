@@ -4,7 +4,7 @@
   wide screens, below it on phones (link_orientation). Fields are added from the service's LinkSpec.
   ✅ The pair is centred both ways in the screen (layout_gravity="center" inside a viewport-high
   FrameLayout), not pinned to the top left; the form is at least link_form_min_width wide, which
-  a phone clamps to its own width.
+  a phone clamps to its own width, and its weight lets it give way when the phone panel needs room.
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -38,6 +38,7 @@
             android:id="@+id/linkForm"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:minWidth="@dimen/link_form_min_width"
             android:orientation="vertical">
 

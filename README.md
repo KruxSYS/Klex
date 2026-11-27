@@ -107,7 +107,9 @@ Watch parties go through the Krex sync server. Builds use `wss://krex.kruxsys.co
 
 Rooms and channels are scoped by Plex server. Every connection proves its Plex access with its token, which the server checks with plex.tv and never stores. You only ever see rooms and channels on servers your account can reach.
 
-The service lives in [`service/`](service/README.md): the stack, routing, configuration, stored data, backups, publishing a new APK and the wire contract. To run your own, use `docker compose up -d` in this folder behind a TLS proxy that passes WebSocket upgrades. Then point the app at it. For your own builds you can bake in a default with `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties` (`none` for no default).
+In the web player you **sign in with Plex**, **choose a server** (skipped when you have one), then **host a room** (pick something from your library) or **join a room** (the rooms and live channels on that server). The player only appears once you're in a room; **Leave room** takes you back to the choice. Live channels are managed from the same screen: by default the server's owner and everyone it is shared with can make them (`CHANNEL_MANAGERS=owner` limits that to owners).
+
+The service lives in [`service/`](service/README.md): the stack, routing, configuration, stored data, backups (only the `sync-data` volume), publishing a new APK (into the git-tracked `service/web/release/`, which the web image carries) and the wire contract. If the app can't connect, the Sync screen says why; see [Troubleshooting](service/README.md#troubleshooting). To run your own, use `docker compose up -d` in this folder behind a TLS proxy that passes WebSocket upgrades. Then point the app at it. For your own builds you can bake in a default with `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties` (`none` for no default).
 
 ## Build from source
 
@@ -155,7 +157,7 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
 
-The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, live-channel schedule, limits, persistence) and `npm run smoke`. See [`service/README.md`](service/README.md#tests).
+The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
 

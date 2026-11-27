@@ -7,13 +7,13 @@ The live side of Krex, hosted at **krex.kruxsys.com** as one Docker Compose stac
 | Landing site | `service/web/site/` | The product page (MOD/05), `/download`, `/privacy`, `/changelog` |
 | Web player | `service/web/player/` | Watch with Android TVs and other browsers at `/player/`; the **Live channels** manager for Plex server owners |
 | Sync server | `service/sync/` | The watch-party WebSocket server (`wss://krex.kruxsys.com`), scoped by Plex server; runs the live channels |
-| APK downloads | `service/downloads/` (not in git) | `krex-<version>.apk`, `krex-latest.apk`, `latest.json` |
+| APK downloads | `service/web/release/` (in git, baked into the `web` image) | `krex-<version>.apk`, `latest.json`, `_meta.html`; the image links `krex-latest.apk` to the current file |
 
 ## Services
 
 | Service | Image | Notes |
 |---|---|---|
-| `web` (entry, port 8080) | `nginxinc/nginx-unprivileged:1.30.6-alpine`, uid 101 | Static site and player, the download folder (read-only bind mount), proxies WebSocket upgrades and `/healthz` to `sync`. Starts after `sync` is healthy. |
+| `web` (entry, port 8080) | `nginxinc/nginx-unprivileged:1.30.6-alpine`, uid 101 | Static site, player and the published release (all inside the image, nothing mounted), proxies WebSocket upgrades and `/healthz` to `sync`. Starts after `sync` is healthy. |
 | `sync` | `node:24.22.3-bookworm-slim` (multi-stage, `npm ci --omit=dev`), uid 1000 | Port 8765 on the compose network only. Data in the named volume `sync-data` at `/data`. Health: `GET /health`. |
 
 Both run read-only with `/tmp` as tmpfs, all capabilities dropped and `no-new-privileges`. Neither publishes a host port; ai-pipe publishes `web` (`service.json`).
@@ -26,7 +26,7 @@ Both run read-only with `/tmp` as tmpfs, all capabilities dropped and `no-new-pr
 | `/ws` | the sync server (explicit alias) |
 | `/` | landing page |
 | `/player/` (`/player` redirects) | web player |
-| `/download` | download page: version, size, SHA-256 and minimum Android, from `downloads/_meta.html` |
+| `/download` | download page: version, size, SHA-256 and minimum Android, from `/downloads/_meta.html` (from `service/web/release/`) |
 | `/downloads/krex-<version>.apk`, `/downloads/krex-latest.apk`, `/downloads/latest.json` | the published APK and its metadata |
 | `/privacy`, `/changelog` | pages |
 | `/healthz` | `sync`'s `/health`, so the health check covers both services |
@@ -80,7 +80,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 
 ## Stored data and backups
 
-The only persistent data is `/data/krex.json` in the named volume `sync-data`, written atomically, with the previous version kept as `krex.json.bak`. It holds:
+Back up **only the `sync-data` volume**: everything else (site, player, the published APK) is in git and in the images, and `service.json` persists nothing else. The only persistent data is `/data/krex.json` in the named volume `sync-data`, written atomically, with the previous version kept as `krex.json.bak`. It holds:
 
 - this server's random Plex client identifier;
 - the live channels. Each one has: name, group, order, mode, a shuffle seed and start time, its room key, the Plex server's id and name, the owner's numeric Plex account id, and the titles, rating keys, numbers, guids and running times of its items.
@@ -104,18 +104,18 @@ docker compose start sync
 ```bash
 bash ./gradlew assembleRelease     # signed with the release key from ~/.gradle/gradle.properties
 service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
+git add service/web/release && git commit -m "Release <version>"
+# then deploy (ai-pipe: propose the update; or `docker compose up -d --build web`)
 ```
 
 The script:
 
 - refuses unsigned and debug-signed APKs;
-- copies the APK to `service/downloads/` as `krex-<version>.apk` and `krex-latest.apk`;
-- writes `latest.json` (`version`, `versionCode`, `sizeBytes`, `sha256`, `minSdk`, `minAndroid`, `publishedAt`) and the `_meta.html` fragment that `/download` shows;
+- writes `service/web/release/krex-<version>.apk` and **removes any other `krex-*.apk` there** (only the current version stays in the tree);
+- writes `latest.json` (`version`, `versionCode`, `file`, `sizeBytes`, `sha256`, `minSdk`, `minAndroid`, `publishedAt`) and the `_meta.html` fragment that `/download` shows;
 - copies the APK to `dist/`.
 
-`service/downloads/` is git-ignored and listed in `service.json` `persist`, so it survives deploys. The running `web` container sees new files at once.
-
-The deployed copy has its own `service/downloads/` (persisted between deploys, empty after the first one). Run the script from that copy, or copy the four files (`krex-<version>.apk`, `krex-latest.apk`, `latest.json`, `_meta.html`) into it. Until then, `/download` says no build has been published yet.
+`service/web/release/` is tracked in git because a deploy is a git export: an APK that isn't committed never reaches the site (that is why 2.1.0 showed "No Android build has been published yet" on the live site). `service/web/Dockerfile` copies the folder to `/srv/downloads` and links `krex-latest.apk` to the file named in `latest.json`. Nothing is mounted and nothing needs to persist between deploys. With an empty folder `/download` says no build has been published yet. Each release adds one APK (~21 MB) to the git history.
 
 ## Live channels
 
@@ -139,16 +139,28 @@ So every viewer lands on the same item at the same second, after restarts too. V
 
 ```bash
 cd service/sync && npm ci
-node --test test/*.test.js     # 66 tests: scoping, schedule, channels, store, controls, sync
+node --test test/*.test.js     # 72 tests: scoping, channels on several servers, schedule, channels, store, controls, sync
 npm run smoke                  # a host and two clients over a real server (plex.tv mocked)
 
 # The whole stack with plex.tv mocked (TEST ONLY), then the scripted two-client check over nginx:
 docker compose -f compose.yaml -f service/test/compose.mock.yaml up -d --build
 node service/test/two-clients.mjs ws://<docker-host>:8899/
+# The web player in Chromium against that stack (plex.tv and the Plex servers answered by Playwright):
+NODE_PATH=$(npm root -g)/@playwright/mcp/node_modules node service/test/player-flow.mjs http://<docker-host>:8899 /tmp/shots
+# A native-app-style WebSocket check (no Origin, OkHttp's User-Agent): welcome, then an auth reply.
+NODE_PATH=service/sync/node_modules node service/test/ws-probe.mjs ws://<host>:<port>/ ws://<host>:<port>/ws
 docker compose -f compose.yaml -f service/test/compose.mock.yaml down -v
 ```
 
-The mock (`service/sync/test/helpers/plexmock.js`) has three fake accounts: alice owns server X, bob owns server Y, and carol is a shared user of X. Their tokens are `alice-token-0001`, `bob-token-000002` and `carol-token-0003`.
+The mock (`service/sync/test/helpers/plexmock.js`) has five fake accounts: alice owns server X, bob owns server Y, carol is a shared user of X, dave owns X and has Y shared with him, and erin owns X and Z (Z listed twice by plex.tv, once only by `machineIdentifier`). Their tokens are `alice-token-0001`, `bob-token-000002`, `carol-token-0003`, `dave-token-00004` and `erin-token-00005`.
+
+`player-flow.mjs` checks that the page has no `<video>` before a room is hosted or joined and after Leave room, plays a generated test pattern as host, follows it from a second account, and creates live channels on both of dave's and both of erin's servers (`EXPECT_MANAGERS=owner` when `sync` runs with `CHANNEL_MANAGERS=owner`: dave's shared server must then be greyed out).
+
+## Troubleshooting
+
+**The TV app says "Can't reach the sync server (wss://krex.kruxsys.com): Can't find krex.kruxsys.com (DNS lookup failed)".** The name has no DNS record (Cloudflare answered NXDOMAIN when 2.1.1 was made), so no device can resolve it. The web player still works when it is opened from another address (it connects to the host its page came from). Fix: add `krex.kruxsys.com` in Cloudflare, pointing at the proxy or tunnel in front of the `web` entry, and make sure that proxy passes WebSocket upgrades (Cloudflare does by default). Until then a TV can use the LAN address in **Settings › Watch party › Sync server** (`ws://<host-ip>:<port>`); 2.1.1 was checked that way on a SHIELD (connect + `auth ok`).
+
+Other reasons the app now shows: `HTTP <status> from <host>` (the handshake was refused: 403 = a browser Origin not allowed, 404 = not a sync server at that address, 502–504 = the proxy can't reach `web`), `TLS error with <host>`, `Connection to <host> refused or unreachable`, `Timed out reaching <host>` and `closed <code>` (4008 = no `auth` in time, 4009 = rate limited). `adb logcat -s PlexSyncWS` shows `WS connecting to <url>`, `WS open`, `auth ok=…` and the same failure text.
 
 ## Wire contract
 
