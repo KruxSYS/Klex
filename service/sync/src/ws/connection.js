@@ -41,7 +41,9 @@ function clientIp(req) {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    if (xff.length) return xff[0].slice(0, 64);
+    // ✅ The rightmost entry is the one our own proxy added; anything left of it came from the
+    // client and would let it pick a new address per connection to dodge every per-IP limit.
+    if (xff.length) return xff[xff.length - 1].slice(0, 64);
   }
   return req.socket?.remoteAddress || "?";
 }

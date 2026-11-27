@@ -164,6 +164,23 @@ function createRoom(hostPeer, opts = {}) {
   return room;
 }
 
+/**
+ * Open rooms hosted by people (channels excluded): those of one Plex account and those from one
+ * client address, for the per-account / per-address hosting limits.
+ * @returns {{byAccount: number, byIp: number}}
+ */
+function countHostedRooms({ accountId, ip }) {
+  let byAccount = 0;
+  let byIp = 0;
+  for (const room of rooms.values()) {
+    const h = room.host;
+    if (!h || h.isAuto) continue;
+    if (accountId != null && h.auth?.accountId === accountId) byAccount += 1;
+    if (ip && h.ip === ip) byIp += 1;
+  }
+  return { byAccount, byIp };
+}
+
 function deleteRoom(room, why) {
   rooms.delete(room.key);
   logI("ROOM delete", room.key, `(${why})`);
@@ -294,6 +311,7 @@ module.exports = {
   getRoom,
   allRooms,
   roomCount,
+  countHostedRooms,
   deleteRoom,
   maybeDeleteRoom,
   handleHostLoss,

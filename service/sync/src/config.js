@@ -84,6 +84,11 @@ const MAX_CHANNEL_MSG_BYTES = int("MAX_CHANNEL_MSG_BYTES", 256 * 1024, { min: 16
 const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 60000, { min: 1000 });
 /** plex.tv checks per client address per minute (each connection may also try 5 per minute). */
 const AUTH_RATE_PER_MIN = int("AUTH_RATE_PER_MIN", 30, { min: 1 });
+/** Open rooms one Plex account may host, and one client address. */
+const MAX_ROOMS_PER_ACCOUNT = int("MAX_ROOMS_PER_ACCOUNT", 3, { min: 1 });
+const MAX_ROOMS_PER_IP = int("MAX_ROOMS_PER_IP", 5, { min: 1 });
+/** Rooms created per account and per address per minute (a re-hello closes one room and opens another). */
+const HOST_RATE_PER_MIN = int("HOST_RATE_PER_MIN", 10, { min: 1 });
 
 /** Browser Origins allowed besides the same host. No Origin (native apps) is always allowed. */
 const ALLOWED_ORIGINS = list("ALLOWED_ORIGINS", ["https://klex.kruxsys.com"]).map((o) => o.replace(/\/+$/, "").toLowerCase());
@@ -148,6 +153,9 @@ const config = Object.freeze({
   MAX_CHANNEL_MSG_BYTES,
   AUTH_TIMEOUT_MS,
   AUTH_RATE_PER_MIN,
+  MAX_ROOMS_PER_ACCOUNT,
+  MAX_ROOMS_PER_IP,
+  HOST_RATE_PER_MIN,
   ALLOWED_ORIGINS,
   TRUST_PROXY,
   AUTH_TTL_MS,

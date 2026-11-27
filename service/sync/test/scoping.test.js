@@ -185,31 +185,23 @@ test("a host claiming a server it can't access is rejected", async () => {
   alice.close();
 });
 
-test("an older host without serverId stays unlisted until its state names a server it can reach", async () => {
+test("a host without serverId is refused; a room never switches server", async () => {
   const alice = await connectAuthed(url, ALICE);
   alice.send({ t: "hello", role: "host", name: "Old host" });
-  const w = await alice.waitFor((m) => m.t === "welcome" && m.role === "host");
+  const refused = await alice.waitFor((m) => m.t === "error" && m.code === "NO_ACCESS");
+  assert.match(refused.message, /Plex server/);
+  assert.ok(!alice.msgs.some((m) => m.t === "welcome" && m.role === "host"), "no room for a host without a server");
 
+  const host = await hostOn(ALICE, SERVER_X, "Tagged host");
   const carol = await connectAuthed(url, CAROL);
-  let list = await listOf(carol);
-  assert.ok(!list.hosts.some((h) => h.key === w.key), "untagged room is listed to nobody");
+  const list = await listOf(carol);
+  assert.ok(list.hosts.some((h) => h.key === host.key));
 
-  // Claiming Bob's server in state is refused and does not tag the room.
-  alice.send({ t: "state", source: { serverId: SERVER_Y }, media: { ratingKey: "9", type: "movie" }, playing: true, posMs: 0, durMs: 1000000 });
-  await alice.waitFor((m) => m.t === "error" && m.code === "NO_ACCESS");
-  list = await listOf(carol);
-  assert.ok(!list.hosts.some((h) => h.key === w.key));
-
-  alice.send({ t: "state", source: { serverId: SERVER_X }, media: { ratingKey: "9", type: "movie" }, playing: true, posMs: 0, durMs: 1000000 });
-  await new Promise((r) => setTimeout(r, 100));
-  list = await listOf(carol);
-  assert.ok(list.hosts.some((h) => h.key === w.key), "tagged by its first verified state");
-
-  // Switching server mid-room is refused.
-  alice.send({ t: "state", source: { serverId: SERVER_Y }, media: { ratingKey: "9", type: "movie" }, playing: true, posMs: 0, durMs: 1000000 });
-  await alice.next((m) => m.t === "error");
-  assert.ok(alice.msgs.some((m) => m.t === "error" && (m.code === "SERVER_MISMATCH" || m.code === "NO_ACCESS")));
+  // Its state can't move it to another server.
+  host.c.send({ t: "state", source: { serverId: SERVER_Y }, media: { ratingKey: "9", type: "movie" }, playing: true, posMs: 0, durMs: 1000000 });
+  await host.c.waitFor((m) => m.t === "error" && m.code === "SERVER_MISMATCH");
   alice.close();
+  host.c.close();
   carol.close();
 });
 

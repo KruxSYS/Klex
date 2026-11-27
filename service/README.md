@@ -31,7 +31,7 @@ Both run read-only with `/tmp` as tmpfs, all capabilities dropped and `no-new-pr
 | `/privacy`, `/changelog` | pages |
 | `/healthz` | `sync`'s `/health`, so the health check covers both services |
 
-WebSocket proxying uses HTTP/1.1 upgrade, 1-hour read/send timeouts and no buffering. nginx takes the client address from `X-Forwarded-For` (trusted from private ranges) and forwards `X-Forwarded-For`, `-Proto` and `-Host` to `sync`.
+WebSocket proxying uses HTTP/1.1 upgrade, 1-hour read/send timeouts and no buffering. nginx takes the client address from `X-Forwarded-For` (trusted from private ranges) and forwards it to `sync` as a single `X-Forwarded-For` value (never the client's own header, which would let anyone pick an address and dodge the per-address limits), plus `X-Forwarded-Proto` and `-Host`. `sync` reads the last entry.
 
 ## Reverse proxy and TLS
 
@@ -60,6 +60,8 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `AUTH_RATE_PER_MIN` | `30` | plex.tv checks per client address per minute (each connection may also try 5 per minute) |
 | `PLEX_TIMEOUT_MS` | `8000` | Timeout for each plex.tv request |
 | `MAX_ROOMS` / `MAX_CLIENTS_PER_ROOM` | `200` / `50` | Room limits |
+| `MAX_ROOMS_PER_ACCOUNT` / `MAX_ROOMS_PER_IP` | `3` / `5` | Open rooms one Plex account / one client address may host (channels don't count) |
+| `HOST_RATE_PER_MIN` | `10` | New rooms per account and per client address per minute |
 | `MAX_CONNS_PER_IP` / `CONN_RATE_PER_MIN` | `20` / `30` | Open connections, and new connections per minute, per client address |
 | `MSG_RATE_PER_SEC` / `MSG_BURST` | `20` / `60` | Message rate per client address (token bucket) |
 | `MAX_MSG_BYTES` / `MAX_CHANNEL_MSG_BYTES` | `16384` / `262144` | Size limits: every message / `channelSave` |

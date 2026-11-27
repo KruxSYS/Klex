@@ -23,7 +23,8 @@ object SyncErrors {
         "ROOM_FULL" -> "That room is full."
         "ROOM_CLOSED", "ROOM_GONE" -> "The room was closed."
         "HOST_DISCONNECTED" -> "The host left. The room is closed."
-        "TOO_MANY_ROOMS" -> "The sync server is full right now. Try again later."
+        // The server says which limit: its own room cap, rooms per account/address, or new rooms per minute.
+        "TOO_MANY_ROOMS" -> fallback?.takeIf { it.isNotBlank() } ?: "The sync server is full right now. Try again later."
         "TOO_MANY_CONNECTIONS" -> "Too many connections from your network. Try again later."
         "RATE_LIMITED" -> "Too much at once. Wait a moment."
         // Not a server code: the app couldn't connect at all.

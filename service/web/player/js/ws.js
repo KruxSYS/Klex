@@ -49,6 +49,8 @@ export function errorText(code, fallback) {
     case "LIMIT_REACHED": return fallback || "A limit was reached.";
     case "BAD_CHANNEL": return fallback || "That channel isn't valid.";
     case "RATE_LIMITED": return "Slow down: too many messages.";
+    // The server says which limit (its own room cap, yours, or the rate of new rooms).
+    case "TOO_MANY_ROOMS": return fallback || "The sync server is full right now. Try again later.";
     case "NO_ROOM": return "That room doesn't exist any more.";
     case "ROOM_FULL": return "That room is full.";
     case "HOST_DISCONNECTED": return "The host left. The room is closed.";
@@ -358,7 +360,7 @@ function route(msg) {
       if (["HOST_DISCONNECTED", "ROOM_CLOSED", "ROOM_GONE", "NO_ROOM", "NO_ACCESS", "ROOM_FULL"].includes(code) && state.wsRole) {
         wsHooks.onRoomEnded(code);
       }
-      if (code === "NO_ACCESS" && isHost()) {
+      if ((code === "NO_ACCESS" || code === "TOO_MANY_ROOMS") && isHost()) {
         state.wsRole = null;
         wsHooks.onRoleChanged(null);
       }

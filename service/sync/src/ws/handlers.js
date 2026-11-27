@@ -38,6 +38,8 @@ function configure({ verifier, channels }) {
 
 const AUTH_PER_CONN_PER_MIN = 5;
 const authByIp = new WindowCounter(config.AUTH_RATE_PER_MIN, 60000);
+const hostsByAccount = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
+const hostsByIp = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 
 function limits() {
   return {
@@ -150,15 +152,20 @@ async function handleHello(ws, peer, msg) {
   logI("HELLO", rooms.peerLabel(peer));
 
   if (role === "host") {
-    let serverId = null;
-    if (msg.serverId != null && msg.serverId !== "") {
-      serverId = String(msg.serverId);
-      if (!access.canAccess(peer, serverId)) {
-        send(ws, proto.error("NO_ACCESS", "You don't have access to that Plex server."));
-        logW("HOST rejected: no access to server", rooms.peerLabel(peer));
-        peer.role = null;
-        return;
-      }
+    // ✅ A room always belongs to a Plex server the host can reach (the app and the player always
+    // send it); a plex.tv account with no server can't host, so free accounts can't fill the server.
+    const serverId = msg.serverId != null && msg.serverId !== "" ? String(msg.serverId) : null;
+    if (!serverId) {
+      send(ws, proto.error("NO_ACCESS", "Choose a Plex server to host a room."));
+      logW("HOST rejected: no server", rooms.peerLabel(peer));
+      peer.role = null;
+      return;
+    }
+    if (!access.canAccess(peer, serverId)) {
+      send(ws, proto.error("NO_ACCESS", "You don't have access to that Plex server."));
+      logW("HOST rejected: no access to server", rooms.peerLabel(peer));
+      peer.role = null;
+      return;
     }
     if (rooms.roomCount() >= config.MAX_ROOMS) {
       send(ws, proto.error("TOO_MANY_ROOMS", "The server is at its room limit; try again later."));
@@ -166,14 +173,34 @@ async function handleHello(ws, peer, msg) {
       peer.role = null;
       return;
     }
+    // Counted after removePeerFromRoom above, so hosting again never counts this peer's old room.
+    const accountId = peer.auth.accountId;
+    const { byAccount, byIp } = rooms.countHostedRooms({ accountId, ip: peer.ip });
+    if (byAccount >= config.MAX_ROOMS_PER_ACCOUNT || byIp >= config.MAX_ROOMS_PER_IP) {
+      const max = byAccount >= config.MAX_ROOMS_PER_ACCOUNT ? config.MAX_ROOMS_PER_ACCOUNT : config.MAX_ROOMS_PER_IP;
+      send(ws, proto.error("TOO_MANY_ROOMS", `You already have ${max} rooms open; close one first.`));
+      logW("HOST rejected: per-host limit", rooms.peerLabel(peer), peer.ip, `account=${byAccount} ip=${byIp}`);
+      peer.role = null;
+      return;
+    }
+    // Both counters are hit, so a refused attempt still counts towards the minute.
+    const okAccount = hostsByAccount.hit(String(accountId));
+    const okIp = hostsByIp.hit(peer.ip || "?");
+    if (!okAccount || !okIp) {
+      // TOO_MANY_ROOMS, not RATE_LIMITED: both clients end a host attempt on it (they'd wait otherwise).
+      send(ws, proto.error("TOO_MANY_ROOMS", "Too many rooms opened in the last minute; wait a minute."));
+      logW("HOST rejected: creation rate", rooms.peerLabel(peer), peer.ip);
+      peer.role = null;
+      return;
+    }
 
     const room = rooms.createRoom(peer, {
       serverId,
-      serverName: serverId ? peer.auth.servers.get(serverId)?.name : null,
+      serverName: peer.auth.servers.get(serverId)?.name || null,
     });
     peer.roomKey = room.key;
     send(ws, proto.welcome({ role: "host", id: peer.id, key: room.key, tickMs: config.TICK_MS }));
-    logI("HOST ready", rooms.roomLabel(room), serverId ? "tagged" : "untagged until first state");
+    logI("HOST ready", rooms.roomLabel(room));
     return;
   }
 
@@ -227,16 +254,7 @@ function handleState(ws, peer, room, msg) {
   // Klex: the state's server must be the room's server, and one the host can reach.
   const claimed = msg.source && typeof msg.source === "object" && msg.source.serverId != null ? String(msg.source.serverId) : null;
   if (claimed) {
-    if (!room.serverId) {
-      if (!access.canAccess(peer, claimed)) {
-        send(ws, proto.error("NO_ACCESS", "You don't have access to that Plex server."));
-        logW("STATE rejected: host lacks access", room.key, rooms.peerLabel(peer));
-        return;
-      }
-      room.serverId = claimed;
-      room.serverName = peer.auth.servers.get(claimed)?.name || null;
-      logI("ROOM tagged", room.key);
-    } else if (claimed !== room.serverId) {
+    if (claimed !== room.serverId) {
       send(ws, proto.error("SERVER_MISMATCH", "This room belongs to another Plex server; host again from this one."));
       logW("STATE rejected: server mismatch", room.key, rooms.peerLabel(peer));
       return;
