@@ -11,54 +11,67 @@
 <link rel="icon" type="image/png" href="/klex-64.png?v=__ASSET_V__">
 <link rel="apple-touch-icon" href="/klex-180.png?v=__ASSET_V__">
 <link rel="stylesheet" href="/site.css?v=__ASSET_V__">
+<link rel="stylesheet" href="/kx-bar.css?v=__ASSET_V__">
 </head>
 <body class="site">
 <!--# include virtual="/_inc/header.html" -->
-<main id="main" class="prose">
-  <h1>Privacy</h1>
-  <p class="updated">Last updated 26 November 2026</p>
-  <p class="lead">Klex is a Plex client. This page says what the Android TV app, the web player, the sync server and this
-    website hold about you, for how long, and who else is involved.</p>
-  <p>Klex and klex.kruxsys.com are run by <strong>KruxSYS</strong> (<a href="https://kruxsys.com/">kruxsys.com</a>).
-    "We" on this page means KruxSYS.</p>
+<main id="main" class="doc-layout">
+  <nav class="toc" aria-label="On this page">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#app">The Android TV app</a></li>
+      <li><a href="#player">The web player</a></li>
+      <li><a href="#sync">The sync server (wss://klex.kruxsys.com)</a></li>
+      <li><a href="#site">This website</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ol>
+  </nav>
+  <article class="prose">
+    <h1>Privacy</h1>
+    <p class="updated">Last updated 26 November 2026</p>
+    <p class="lead">Klex is a Plex client. This page says what the Android TV app, the web player, the sync server and this
+      website hold about you, for how long, and who else is involved.</p>
+    <p>Klex and klex.kruxsys.com are run by <strong>KruxSYS</strong> (<a href="https://kruxsys.com/">kruxsys.com</a>).
+      "We" on this page means KruxSYS.</p>
 
-  <h2 id="app">The Android TV app</h2>
-  <ul>
-    <li><strong>No telemetry.</strong> The app sends nothing about you or your viewing to us.</li>
-    <li><strong>Plex:</strong> it signs in with plex.tv and talks to plex.tv and your Plex servers directly, as any Plex app does.
-      Plex's own privacy terms apply to that.</li>
-    <li><strong>Seerr and Tautulli</strong>, if you link them, are your own servers. Their keys are encrypted on the TV with an
-      Android Keystore key and excluded from backups.</li>
-    <li><strong>Watch parties</strong> use the sync server described below, only when you open the Sync screen, host or join.</li>
-  </ul>
+    <h2 id="app">The Android TV app</h2>
+    <ul>
+      <li><strong>No telemetry.</strong> The app sends nothing about you or your viewing to us.</li>
+      <li><strong>Plex:</strong> it signs in with plex.tv and talks to plex.tv and your Plex servers directly, as any Plex app does.
+        Plex's own privacy terms apply to that.</li>
+      <li><strong>Seerr and Tautulli</strong>, if you link them, are your own servers. Their keys are encrypted on the TV with an
+        Android Keystore key and excluded from backups.</li>
+      <li><strong>Watch parties</strong> use the sync server described below, only when you open the Sync screen, host or join.</li>
+    </ul>
 
-  <h2 id="player">The web player</h2>
-  <ul>
-    <li>Your Plex token and preferences stay in your browser's local storage. The player talks to plex.tv and your Plex servers
-      directly from your browser.</li>
-    <li>It loads its two video libraries (hls.js and dash.js) from the jsDelivr CDN.</li>
-  </ul>
+    <h2 id="player">The web player</h2>
+    <ul>
+      <li>Your Plex token and preferences stay in your browser's local storage. The player talks to plex.tv and your Plex servers
+        directly from your browser.</li>
+      <li>It loads its two video libraries (hls.js and dash.js) from the jsDelivr CDN.</li>
+    </ul>
 
-  <h2 id="sync">The sync server (wss://klex.kruxsys.com)</h2>
-  <ul>
-    <li><strong>Your Plex token</strong> is sent once per connection so the server can ask plex.tv which servers your account can
-      reach and which you own. The answer is kept <em>in memory</em> for about five minutes. The token is never written to disk,
-      never logged, and never passed to anyone but plex.tv.</li>
-    <li><strong>Rooms</strong> exist in memory only while they are open: the name you chose, what is playing and the position.
-      They are shown only to people with access to the same Plex server.</li>
-    <li><strong>Live channels</strong> are stored on our server until their owner deletes them: the channel's name and group,
-      the Plex server's id and name, the owner's numeric Plex account id, and the titles, ids and running times of its items.</li>
-    <li><strong>Logs</strong> hold connection events (time, address, room key) for troubleshooting and are rotated after a few
-      days. They contain no tokens and no chat text.</li>
-  </ul>
+    <h2 id="sync">The sync server (wss://klex.kruxsys.com)</h2>
+    <ul>
+      <li><strong>Your Plex token</strong> is sent once per connection so the server can ask plex.tv which servers your account can
+        reach and which you own. The answer is kept <em>in memory</em> for about five minutes. The token is never written to disk,
+        never logged, and never passed to anyone but plex.tv.</li>
+      <li><strong>Rooms</strong> exist in memory only while they are open: the name you chose, what is playing and the position.
+        They are shown only to people with access to the same Plex server.</li>
+      <li><strong>Live channels</strong> are stored on our server until their owner deletes them: the channel's name and group,
+        the Plex server's id and name, the owner's numeric Plex account id, and the titles, ids and running times of its items.</li>
+      <li><strong>Logs</strong> hold connection events (time, address, room key) for troubleshooting and are rotated after a few
+        days. They contain no tokens and no chat text.</li>
+    </ul>
 
-  <h2 id="site">This website</h2>
-  <ul>
-    <li>Sets no cookies, runs no analytics, and loads nothing from other sites.</li>
-  </ul>
+    <h2 id="site">This website</h2>
+    <ul>
+      <li>Sets no cookies, runs no analytics, and loads nothing from other sites.</li>
+    </ul>
 
-  <h2 id="contact">Contact</h2>
-  <p>Questions or a request to delete a channel: <a href="mailto:privacy@kruxsys.com">privacy@kruxsys.com</a>.</p>
+    <h2 id="contact">Contact</h2>
+    <p>Questions or a request to delete a channel: <a href="mailto:privacy@kruxsys.com">privacy@kruxsys.com</a>.</p>
+  </article>
 </main>
 <!--# include virtual="/_inc/footer.html" -->
 </body>

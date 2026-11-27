@@ -11,45 +11,57 @@
 <link rel="icon" type="image/png" href="/klex-64.png?v=__ASSET_V__">
 <link rel="apple-touch-icon" href="/klex-180.png?v=__ASSET_V__">
 <link rel="stylesheet" href="/site.css?v=__ASSET_V__">
+<link rel="stylesheet" href="/kx-bar.css?v=__ASSET_V__">
 </head>
 <body class="site">
 <!--# include virtual="/_inc/header.html" -->
-<main id="main" class="prose">
-  <h1>Changelog</h1>
-  <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+<main id="main" class="doc-layout">
+  <nav class="toc versions" aria-label="Versions">
+    <h2>Versions</h2>
+    <ol>
+      <li><a href="#v2.1.2">2.1.2</a></li>
+      <li><a href="#v2.1.1">2.1.1</a></li>
+      <li><a href="#v2.1.0">2.1.0</a></li>
+      <li><a href="#v2.0.0">2.0.0</a></li>
+    </ol>
+  </nav>
+  <article class="prose">
+    <h1>Changelog</h1>
+    <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
 
-  <h2 id="v2.1.2">2.1.2 <small>· 27 November 2026</small></h2>
-  <ul>
-    <li><strong>Watch parties connect again.</strong> 2.1.0 and 2.1.1 looked for the sync server at an address that doesn't exist, so the TV never reached it. The app now uses <code>wss://klex.kruxsys.com</code>, and a saved copy of the wrong address is reset once.</li>
-    <li><strong>Klex, everywhere.</strong> The app, this site and the web player are called Klex again (2.1.0 and 2.1.1 said "Krex" by mistake). It installs over any earlier version and keeps your sign-in and settings.</li>
-    <li>Discover's "Link your Seerr server" box is centred on the screen.</li>
-  </ul>
+    <h2 id="v2.1.2">2.1.2 <small>· 27 November 2026</small></h2>
+    <ul>
+      <li><strong>Watch parties connect again.</strong> 2.1.0 and 2.1.1 looked for the sync server at an address that doesn't exist, so the TV never reached it. The app now uses <code>wss://klex.kruxsys.com</code>, and a saved copy of the wrong address is reset once.</li>
+      <li><strong>Klex, everywhere.</strong> The app, this site and the web player are called Klex again (2.1.0 and 2.1.1 said "Krex" by mistake). It installs over any earlier version and keeps your sign-in and settings.</li>
+      <li>Discover's "Link your Seerr server" box is centred on the screen.</li>
+    </ul>
 
-  <h2 id="v2.1.1">2.1.1 <small>· 27 November 2026</small></h2>
-  <ul>
-    <li><strong>Web player, step by step.</strong> Sign in with Plex, choose a server, then host a room or join one (rooms and live channels on that server, or a clear "nothing here yet"). The player only appears once you're in a room, and <em>Leave room</em> takes you back.</li>
-    <li><strong>Live channels on every server you can manage.</strong> Channels can now be made on servers shared with you too (unless the operator sets owner-only), and the channel form lists all your servers, with the ones you can't manage greyed out and the reason.</li>
-    <li><strong>Sync errors say why.</strong> When the TV app can't reach the sync server, the Watch together screen shows the address it tried and the reason: DNS, the server's HTTP answer, TLS, a refused or timed-out connection.</li>
-    <li>A blank or retired sync server address saved by an older version is reset to the default once; an address you set yourself is kept.</li>
-    <li>The Seerr and Tautulli link screens are centred, on the TV and on the phone page.</li>
-    <li>The download page now always carries the latest build.</li>
-  </ul>
+    <h2 id="v2.1.1">2.1.1 <small>· 27 November 2026</small></h2>
+    <ul>
+      <li><strong>Web player, step by step.</strong> Sign in with Plex, choose a server, then host a room or join one (rooms and live channels on that server, or a clear "nothing here yet"). The player only appears once you're in a room, and <em>Leave room</em> takes you back.</li>
+      <li><strong>Live channels on every server you can manage.</strong> Channels can now be made on servers shared with you too (unless the operator sets owner-only), and the channel form lists all your servers, with the ones you can't manage greyed out and the reason.</li>
+      <li><strong>Sync errors say why.</strong> When the TV app can't reach the sync server, the Watch together screen shows the address it tried and the reason: DNS, the server's HTTP answer, TLS, a refused or timed-out connection.</li>
+      <li>A blank or retired sync server address saved by an older version is reset to the default once; an address you set yourself is kept.</li>
+      <li>The Seerr and Tautulli link screens are centred, on the TV and on the phone page.</li>
+      <li>The download page now always carries the latest build.</li>
+    </ul>
 
-  <h2 id="v2.1.0">2.1.0 <small>· 26 November 2026</small></h2>
-  <ul>
-    <li><strong>klex.kruxsys.com</strong> is the app's home: this site, the web player and the sync server.</li>
-    <li><strong>Watch parties scoped to your Plex server.</strong> The app proves your Plex access to the sync server, and the Sync screen shows only rooms and channels on the server you're using.</li>
-    <li><strong>Live channels</strong> made by server owners in the web player, on a schedule every viewer shares.</li>
-    <li>The sync server defaults to <code>wss://klex.kruxsys.com</code>; Settings › Watch party › Sync server still overrides it.</li>
-    <li>Plain-words messages when the sync server can't verify your Plex access, or you don't have access to a room's server.</li>
-  </ul>
+    <h2 id="v2.1.0">2.1.0 <small>· 26 November 2026</small></h2>
+    <ul>
+      <li><strong>klex.kruxsys.com</strong> is the app's home: this site, the web player and the sync server.</li>
+      <li><strong>Watch parties scoped to your Plex server.</strong> The app proves your Plex access to the sync server, and the Sync screen shows only rooms and channels on the server you're using.</li>
+      <li><strong>Live channels</strong> made by server owners in the web player, on a schedule every viewer shares.</li>
+      <li>The sync server defaults to <code>wss://klex.kruxsys.com</code>; Settings › Watch party › Sync server still overrides it.</li>
+      <li>Plain-words messages when the sync server can't verify your Plex access, or you don't have access to a room's server.</li>
+    </ul>
 
-  <h2 id="v2.0.0">2.0.0 <small>· 25 November 2026</small></h2>
-  <ul>
-    <li>First public KruxSYS release (as Klex): the KruxSYS look, open source under MIT.</li>
-    <li>Link your own Seerr (Discover, requests, title pages) and Tautulli (Activity), on the TV or from your phone.</li>
-    <li>The sync server became a setting instead of a built-in address.</li>
-  </ul>
+    <h2 id="v2.0.0">2.0.0 <small>· 25 November 2026</small></h2>
+    <ul>
+      <li>First public KruxSYS release (as Klex): the KruxSYS look, open source under MIT.</li>
+      <li>Link your own Seerr (Discover, requests, title pages) and Tautulli (Activity), on the TV or from your phone.</li>
+      <li>The sync server became a setting instead of a built-in address.</li>
+    </ul>
+  </article>
 </main>
 <!--# include virtual="/_inc/footer.html" -->
 </body>

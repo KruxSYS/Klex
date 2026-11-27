@@ -1,0 +1,50 @@
+/* Klex header bar: the one stylesheet for the header on every klex.kruxsys.com page, the site
+   (site/_inc/header.html) and the web player (player/player.html, same markup). It used to be two
+   copies (site.css and player/style.css) that drifted apart: the player's bar was wider, opaque and
+   differently weighted. Self-contained on purpose: literal KruxSYS values, no tokens from either
+   page's stylesheet, so neither page's global rules can change it. Edit it here only. */
+.skip { position: absolute; left: 16px; top: -80px; z-index: 100; background: #22d3ee; color: #031014;
+  padding: 10px 16px; font: 650 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  text-decoration: none; }
+.skip:focus { top: 12px; }
+
+.bar { position: sticky; top: 0; z-index: 81; background: #0c1016; color: #e8ecf2; border-bottom: 1px solid #1a212c;
+  font: 400 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+/* Translucent only where the blur keeps what scrolls behind it unreadable. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bar { background: rgba(7, 9, 12, .88); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+}
+.bar, .bar *, .bar *::before, .bar *::after { box-sizing: border-box; }
+.bar .wrap { max-width: 1240px; margin: 0 auto; padding: 0 clamp(1.25rem, 4vw, 2rem);
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; min-height: 60px; }
+.bar a { color: #e8ecf2; text-decoration: none; }
+.bar a:focus-visible { outline: 2px solid #22d3ee; outline-offset: 3px; border-radius: 0; }
+.bar .brand { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-size: 1.2rem; font-weight: 700;
+  letter-spacing: -0.02em; flex: none; }
+.bar .brand img { display: block; width: 30px; height: 30px; }
+.bar .by-kx { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding: .15rem .55rem .15rem .45rem;
+  border-left: 1px solid #2a3442; color: #8e9bb0; font-size: .82rem; }
+.bar .by-kx img { display: block; width: 18px; height: 18px; }
+.bar .by-kx .kx-word { font-weight: 700; font-size: .92rem; letter-spacing: -0.02em; color: #e8ecf2; }
+.bar .by-kx .accent { color: #22d3ee; font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-weight: 600; letter-spacing: .02em; }
+.bar .by-kx:hover { color: #e8ecf2; }
+.bar nav { display: flex; align-items: center; gap: .25rem; margin-left: auto; flex-wrap: wrap; min-width: 0; }
+.bar nav a:not(.btn) { display: inline-flex; align-items: center; min-height: 36px; padding: 0 .75rem; border: 1px solid transparent;
+  color: #8e9bb0; font: 500 .8rem/1 ui-monospace, "SFMono-Regular", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  letter-spacing: .1em; text-transform: uppercase; transition: color .15s, border-color .15s, background-color .15s; }
+.bar nav a:not(.btn):hover { color: #e8ecf2; border-color: #2a3442; }
+.bar nav a[aria-current="page"] { color: #22d3ee; border-color: rgba(34, 211, 238, .4); background: rgba(34, 211, 238, .14); }
+.bar .who { font-size: 14px; color: #8e9bb0; min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
+@media (max-width: 600px) {
+  .bar .wrap { padding-top: .5rem; padding-bottom: .5rem; }
+  .bar .who { display: none; }
+  .bar .by-kx { margin-left: auto; min-height: 44px; }
+  .bar .by-kx + nav { margin-left: 0; }
+  .bar nav.nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .bar nav.nav::-webkit-scrollbar { display: none; }
+  .bar nav a:not(.btn) { white-space: nowrap; padding: 0 .6rem; min-height: 44px; }
+  .bar nav button.small { min-height: 44px; }
+}
+@media (max-width: 400px) { .bar .by-kx .by-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
