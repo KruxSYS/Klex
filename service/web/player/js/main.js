@@ -1,8 +1,9 @@
 // Wiring: setup flow, dock panels, and the glue between the player, the sync
 // engine and the WebSocket layer.
 
-import { LS_TOKEN, LS_WS_URL, LS_NAME, CHAT_MAX_LINES, defaultWsUrl } from "./config.js?v=__ASSET_V__";
+import { LS_TOKEN, LS_WS_URL, LS_NAME, LS_SERVER, CHAT_MAX_LINES, defaultWsUrl } from "./config.js?v=__ASSET_V__";
 import { el, show, setText, setDisabled, setTone } from "./dom.js?v=__ASSET_V__";
+import { flow, go, currentScreen, renderSteps, initFlow } from "./flow.js?v=__ASSET_V__";
 import { state, resetCurrent, clearMediaCaches, wsOpen, isHost, isClient, tokenForCurrent } from "./state.js?v=__ASSET_V__";
 import { logLine, showToast, setLogLevel, getLogLevel } from "./log.js?v=__ASSET_V__";
 import {
@@ -22,25 +23,110 @@ import * as browser from "./browser.js?v=__ASSET_V__";
 import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=__ASSET_V__";
 import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=__ASSET_V__";
 import { initAutoplay, autoplayHooks } from "./autoplay.js?v=__ASSET_V__";
-import { initChannels, onAuth as channelsOnAuth } from "./channels.js?v=__ASSET_V__";
+import { initChannels, onAuth as channelsOnAuth, hasChannelServers } from "./channels.js?v=__ASSET_V__";
 
 // Boot runs at the very bottom of this file: the `const` declarations below are
 // in their temporal dead zone until then.
 
 // ----------------------------------------------------------------
-// Setup flow
+// Flow: sign in → server → host or join → watch (screens in js/flow.js)
 // ----------------------------------------------------------------
 
-function setStepState(step, value) {
-  if (step) step.dataset.state = value;
+/** The Plex server picked on the server screen (or the only one). */
+function selectedServerId() {
+  const id = flowState.serverId;
+  return id && state.serverMap.has(id) ? id : null;
 }
 
-function wireSetup() {
+function selectedServerName() {
+  const id = selectedServerId();
+  return id ? state.serverMap.get(id)?.name || "your server" : "";
+}
+
+const flowState = {
+  serverId: localStorage.getItem(LS_SERVER) || null,
+  loadingServers: false,
+  lastHosts: [],
+  lastServers: [],
+};
+
+function chooseServer(id) {
+  flowState.serverId = id;
+  try {
+    localStorage.setItem(LS_SERVER, id);
+  } catch {}
+  // Host, the picker and "Surprise me" all browse the server in #hostServer.
+  if (el.hostServer.value !== id) {
+    el.hostServer.value = id;
+    browser.reset();
+  }
+}
+
+/** Where a signed-in user belongs when not in a room: the server screen until one is chosen. */
+function homeScreen() {
+  if (!state.plexToken) return "signin";
+  if (!state.serverMap.size) return flowState.loadingServers ? "signin" : "server";
+  if (!selectedServerId()) {
+    if (state.serverMap.size === 1) chooseServer(state.serverMap.keys().next().value);
+    else return "server";
+  }
+  return "choice";
+}
+
+/** Show the screen a user belongs on, unless they are in a room (the player stays). */
+function goHome() {
+  if (state.wsRole && currentScreen() === "watch") return;
+  go(homeScreen());
+  renderFlow();
+}
+
+function ensureConnected() {
+  if (state.plexToken && state.serverMap.size && !state.ws) ws.connect();
+}
+
+/** Enter the room screen: mount the player, then play/join. */
+function enterWatch() {
+  if (currentScreen() !== "watch") go("watch");
+  selectTab(isHost() ? "library" : "viewers");
+  renderFlow();
+}
+
+/** "Leave room": end hosting or leave, stop playback, unmount the player, back to the choice. */
+function leaveRoomFlow() {
+  const wasHost = isHost();
+  player.stopPlayback();
+  resetCurrent();
+  if (wasHost) ws.restart(); // the server closes a host's room with its socket
+  else {
+    ws.leaveRoom();
+    ws.listRooms();
+  }
+  renderPlayerState();
+  go(selectedServerId() ? "choice" : homeScreen());
+  renderFlow();
+}
+
+function wireFlow() {
+  initFlow();
+  flow.onStep = (step, target) => {
+    if (currentScreen() === "watch") return; // "Leave room" is the way out of a room
+    if (step === 2) {
+      if (isHost()) ws.restart();
+      go("server");
+    } else if (step === 3) {
+      if (isHost() && currentScreen() === "host") ws.restart();
+      go(target || "choice");
+    }
+    renderFlow();
+  };
+
   el.btnPlexLogin.addEventListener("click", async () => {
     setDisabled(el.btnPlexLogin, true);
     setText(el.plexTokenState, "Waiting for the Plex sign-in window…");
     try {
       await plexLoginPin();
+      flowState.loadingServers = true;
+      renderFlow();
       await refreshPlexResources();
       // Already connected: tell the sync server who we are now, and refresh the scoped list.
       if (wsOpen()) {
@@ -51,14 +137,18 @@ function wireSetup() {
     } catch (e) {
       showToast("error", "Plex", e?.message || "Sign-in failed", 7000);
     } finally {
+      flowState.loadingServers = false;
       setDisabled(el.btnPlexLogin, false);
       renderPlexState();
-      renderModeUi();
+      ensureConnected();
+      goHome();
     }
   });
 
   el.btnPlexLogout.addEventListener("click", () => {
     // The sync server verified this connection with the old token; leave it.
+    player.stopPlayback();
+    resetCurrent();
     ws.disconnect();
     state.plexToken = null;
     localStorage.removeItem(LS_TOKEN);
@@ -66,7 +156,8 @@ function wireSetup() {
     clearMediaCaches();
     browser.reset();
     renderPlexState();
-    renderModeUi();
+    go("signin");
+    renderFlow();
     showToast("warn", "Plex", "Signed out", 2500);
   });
 
@@ -80,22 +171,49 @@ function wireSetup() {
     } finally {
       setDisabled(el.btnRefreshResources, false);
       renderPlexState();
-      renderModeUi();
+      ensureConnected();
+      renderFlow();
     }
   });
 
-  el.btnWsConnect.addEventListener("click", () => ws.connect());
-  el.btnWsDisconnect.addEventListener("click", () => ws.disconnect());
+  el.btnServerContinue.addEventListener("click", () => {
+    const picked = el.serverList.querySelector("input:checked")?.value;
+    if (!picked) return;
+    chooseServer(picked);
+    ensureConnected();
+    if (wsOpen()) ws.listRooms();
+    go("choice");
+    renderFlow();
+  });
+  el.btnChangeServer.addEventListener("click", () => {
+    go("server");
+    renderFlow();
+  });
 
-  for (const btn of [el.modeClient, el.modeHost]) {
-    btn.addEventListener("click", () => {
-      state.mode = btn.dataset.mode;
-      renderModeUi();
-    });
-  }
+  el.btnChooseHost.addEventListener("click", () => {
+    state.mode = "host";
+    go("host");
+    if (!isHost()) ws.startHosting();
+    renderFlow();
+  });
+  el.btnChooseJoin.addEventListener("click", () => {
+    state.mode = "client";
+    go("join");
+    ws.listRooms();
+    renderFlow();
+  });
+  el.btnOpenChannels.addEventListener("click", () => {
+    go("channels");
+    renderFlow();
+  });
+  el.btnJoinHostInstead.addEventListener("click", () => el.btnChooseHost.click());
+  el.btnJoinRefresh.addEventListener("click", () => ws.listRooms());
+  el.btnWsReconnect.addEventListener("click", () => {
+    ws.restart();
+    showToast("info", "Connection", "Reconnecting…", 2500);
+  });
 
-  el.btnStartHost.addEventListener("click", () => ws.startHosting());
-  el.btnStopHost.addEventListener("click", () => ws.stopHosting());
+  el.btnLeave.addEventListener("click", leaveRoomFlow);
 
   el.btnInvite.addEventListener("click", async () => {
     if (!state.wsKey) return;
@@ -114,19 +232,18 @@ function renderPlexState() {
   const has = !!state.plexToken;
   const count = state.serverMap.size;
 
-  setDisabled(el.btnPlexLogin, has);
-  setDisabled(el.btnPlexLogout, !has);
-  setDisabled(el.btnRefreshResources, !has);
-
-  setText(el.plexTokenState, has ? (count ? `Signed in · ${count} server${count === 1 ? "" : "s"}` : "Signed in") : "Not signed in");
+  show(el.btnPlexLogout, has);
+  setText(
+    el.plexTokenState,
+    has ? (flowState.loadingServers ? "Signed in · loading your Plex servers…" : count ? `Signed in · ${count} server${count === 1 ? "" : "s"}` : "Signed in · no Plex servers found") : "Not signed in"
+  );
   setText(el.resourcesState, `${count} server${count === 1 ? "" : "s"}`);
-  setStepState(el.stepPlex, has ? "done" : "active");
 
   renderServerDropdown();
+  renderServerList();
 }
 
 function renderServerDropdown() {
-  const prev = el.hostServer.value || "";
   el.hostServer.innerHTML = `<option value="">Select server…</option>`;
   for (const [id, srv] of state.serverMap) {
     const opt = document.createElement("option");
@@ -134,91 +251,102 @@ function renderServerDropdown() {
     opt.textContent = srv.name;
     el.hostServer.appendChild(opt);
   }
-  const keep = Array.from(el.hostServer.options).some((o) => o.value === prev);
-  el.hostServer.value = keep ? prev : "";
-
-  // One server: nothing to choose, so choose it.
-  if (!el.hostServer.value && state.serverMap.size === 1) {
-    el.hostServer.value = state.serverMap.keys().next().value;
-  }
+  el.hostServer.value = selectedServerId() || "";
 }
 
-function renderModeUi() {
+/** The server screen: one radio card per server, the current choice preselected. */
+function renderServerList() {
+  const cur = selectedServerId();
+  el.serverList.innerHTML = "";
+  if (!state.serverMap.size) {
+    el.serverList.innerHTML = `<div class="row row--empty">No Plex servers found for this account. Refresh, or sign in with another account.</div>`;
+  }
+  let i = 0;
+  for (const [id, srv] of state.serverMap) {
+    const label = document.createElement("label");
+    label.className = "choiceList__opt";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "plexServer";
+    input.value = id;
+    input.checked = cur ? id === cur : i === 0;
+    input.addEventListener("change", () => setDisabled(el.btnServerContinue, false));
+    const text = document.createElement("span");
+    text.innerHTML = `<strong>${escapeHtml(srv.name)}</strong><small>${srv.owned ? "Your server" : "Shared with you"}</small>`;
+    label.append(input, text);
+    el.serverList.appendChild(label);
+    i += 1;
+  }
+  setDisabled(el.btnServerContinue, !state.serverMap.size);
+}
+
+/** Everything on the flow screens that depends on state. */
+function renderFlow() {
   const connected = wsOpen();
-  const hasPlex = !!state.plexToken;
-  const hostMode = state.mode === "host";
+  const serverName = selectedServerName();
+  renderSteps(serverName);
 
-  // Step 2
-  setDisabled(el.btnWsConnect, !hasPlex || connected);
-  setDisabled(el.btnWsDisconnect, !connected);
-  setText(el.wsStateSub, connected ? "Connected" : hasPlex ? "Ready to connect" : "Sign in to Plex first");
-  setStepState(el.stepConnect, connected ? "done" : hasPlex ? "active" : "pending");
+  // Choice
+  setText(el.choiceServer, serverName ? `On ${serverName}` : "Choose a Plex server first");
+  setDisabled(el.btnChooseHost, !connected || !serverName);
+  setDisabled(el.btnChooseJoin, !connected || !serverName);
+  const info = ws.connectionInfo();
+  setText(
+    el.wsStateSub,
+    connected
+      ? "Connected to the sync server."
+      : info.lastFailure
+        ? `Can't reach the sync server (${info.url}): ${info.lastFailure}. Retrying…`
+        : "Connecting to the sync server…"
+  );
+  el.wsStateSub.dataset.tone = connected ? "good" : info.lastFailure ? "bad" : "idle";
+  show(el.btnChangeServer, state.serverMap.size > 1);
+  show(el.btnOpenChannels, connected && hasChannelServers());
 
-  // Step 3
-  el.modeClient.classList.toggle("is-active", !hostMode);
-  el.modeHost.classList.toggle("is-active", hostMode);
-  el.modeClient.setAttribute("aria-checked", String(!hostMode));
-  el.modeHost.setAttribute("aria-checked", String(hostMode));
-  show(el.hostStartRow, hostMode);
+  // Join
+  setText(el.joinServer, serverName ? `Rooms and live channels on ${serverName}.` : "");
+  setDisabled(el.btnRefreshRooms, !connected);
 
-  setDisabled(el.btnStartHost, !(connected && hostMode && !isHost()));
-  setDisabled(el.btnStopHost, !(connected && isHost()));
+  // Host
+  const server = state.serverMap.get(String(el.hostServer.value || ""));
+  setText(
+    el.hostRoomState,
+    isHost() && state.wsKey
+      ? `Room ${state.wsKey} is open on ${serverName}. Pick something to start watching; others can join from their TV or this page.`
+      : !connected
+        ? "Waiting for the sync server…"
+        : "Opening your room…"
+  );
+  setDisabled(el.btnOpenMedia, !(isHost() && state.wsKey && server));
+  setText(el.libraryHint, !server ? "" : `Browsing ${server.name}`);
+  renderRandomButton();
 
-  const roleText = isHost()
-    ? `Hosting room ${state.wsKey || "…"}`
-    : isClient()
-      ? `In room ${state.wsKey}`
-      : connected
-        ? hostMode
-          ? "Ready to host"
-          : "Pick a room below"
-        : "Choose a role";
-  setText(el.modeStateSub, roleText);
-  setStepState(el.stepMode, state.wsRole ? "done" : connected ? "active" : "pending");
+  // Watch
+  setText(el.watchTitle, isHost() ? `Hosting room ${state.wsKey || "…"}` : isClient() ? `Room ${state.wsKey}` : "Room");
+  setText(el.watchSub, serverName);
+  show(el.btnLeave, currentScreen() === "watch");
+  show(el.tabLibrary, isHost());
 
-  // Once someone is in a room the setup panel has done its job.
-  el.setupPanel.dataset.collapsed = state.wsRole ? "true" : "false";
-
-  // Header
+  // Header: a client's pill follows its sync state (setSyncBadge); a host's says it is hosting.
+  if (isHost()) {
+    setTone(el.pillSync, "good");
+    setText(el.pillSync, state.wsKey ? "hosting" : "opening room");
+  } else if (!state.wsRole) {
+    setTone(el.pillSync, connected ? "idle" : "warn");
+    setText(el.pillSync, connected ? "not in a room" : "no sync");
+  }
   show(el.pillRoom, !!state.wsKey);
   setText(el.pillRoomCode, state.wsKey || "—");
   show(el.btnInvite, !!state.wsKey);
-
-  // Dock
-  show(el.tabLibrary, hostMode);
-  setDisabled(el.btnRefreshRooms, !connected);
-  setDisabled(el.btnLeave, !(connected && isClient() && !!state.wsKey));
-
-  const canBrowse = hasPlex && state.serverMap.size > 0 && hostMode;
-  setDisabled(el.hostServer, !canBrowse);
-  setDisabled(el.btnOpenMedia, !canBrowse || !el.hostServer.value);
-
-  const server = state.serverMap.get(String(el.hostServer.value || ""));
-  setText(
-    el.libraryHint,
-    !hasPlex
-      ? "Sign in to Plex to browse."
-      : !state.serverMap.size
-        ? "No Plex servers found."
-        : !server
-          ? "Choose a server to browse."
-          : isHost()
-            ? `Browsing ${server.name}`
-            : `${server.name} · start hosting to play`
-  );
-  renderRandomButton();
 
   const chatOn = connected && !!state.wsRole;
   setDisabled(el.chatTo, !chatOn);
   setDisabled(el.chatText, !chatOn);
   setDisabled(el.btnChatSend, !chatOn);
-
-  if (hostMode && el.tabRooms.getAttribute("aria-selected") === "true" && !isClient()) selectTab("library");
-  if (!hostMode && el.tabLibrary.getAttribute("aria-selected") === "true") selectTab("rooms");
 }
 
 function renderRandomButton() {
-  setDisabled(el.btnHostRandomMovie, !(isHost() && !!state.plexToken && !!el.hostServer.value));
+  setDisabled(el.btnHostRandomMovie, !(isHost() && !!state.wsKey && !!state.plexToken && !!el.hostServer.value));
 }
 
 // ----------------------------------------------------------------
@@ -227,10 +355,8 @@ function renderRandomButton() {
 
 const TABS = {
   library: [el.tabLibrary, el.panelLibrary],
-  rooms: [el.tabRooms, el.panelRooms],
   viewers: [el.tabViewers, el.panelViewers],
   chat: [el.tabChat, el.panelChat],
-  channels: [el.tabChannels, el.panelChannels],
 };
 
 let unreadChat = 0;
@@ -260,13 +386,8 @@ function wireTabs() {
 // ----------------------------------------------------------------
 
 function wireLibrary() {
-  el.hostServer.addEventListener("change", () => {
-    // Libraries belong to a server; the picker reloads for the new one.
-    browser.reset();
-    renderModeUi();
-  });
-
   el.btnOpenMedia.addEventListener("click", () => browser.openPicker());
+  el.btnOpenMediaWatch.addEventListener("click", () => browser.openPicker());
   el.btnHostRandomMovie.addEventListener("click", async () => {
     setDisabled(el.btnHostRandomMovie, true);
     try {
@@ -279,12 +400,14 @@ function wireLibrary() {
   browser.initPicker();
   browser.browserHooks.canPlay = () => isHost();
   browser.browserHooks.onPlay = async (meta, opts = {}) => {
-    if (!isHost()) {
-      showToast("warn", "Hosting", "Start hosting a room before picking something to play.", 6500);
+    if (!isHost() || !state.wsKey) {
+      showToast("warn", "Hosting", "Your room isn't open yet. Wait a moment and pick again.", 6500);
       return;
     }
     const ctx = browser.context();
     if (!ctx) return;
+    // ✅ The player is mounted before anything is loaded into it.
+    enterWatch();
     await hostPlay(ctx, meta, opts.startMs ?? browser.resumeStartMs(meta));
   };
 
@@ -328,26 +451,22 @@ async function hostPlay(ctx, meta, startMs) {
 
 function wireRooms() {
   el.btnRefreshRooms.addEventListener("click", () => ws.listRooms());
-  el.btnLeave.addEventListener("click", () => {
-    ws.leaveRoom();
-    player.stopPlayback();
-    resetCurrent();
-    renderPlayerState();
-    ws.listRooms();
-    renderModeUi();
-  });
 }
 
-function renderRooms(hosts, servers = []) {
+/** The join screen: rooms and channels on the chosen server only (the sync server sends all of ours). */
+function renderRooms(allHosts, servers = []) {
+  flowState.lastHosts = allHosts;
+  flowState.lastServers = servers;
+  const sid = selectedServerId();
+  const hosts = sid ? allHosts.filter((h) => String(h.serverId || h.source?.serverId || "") === sid) : allHosts;
   el.hosts.innerHTML = "";
   setText(el.hostsState, `${hosts.length} room${hosts.length === 1 ? "" : "s"}`);
 
-  if (!state.plexToken) {
-    el.hosts.innerHTML = `<div class="row row--empty">Sign in to Plex to see rooms on your servers.</div>`;
-    return;
-  }
-  if (!hosts.length) {
-    el.hosts.innerHTML = `<div class="row row--empty">No rooms or channels on your Plex servers right now.</div>`;
+  const empty = !hosts.length;
+  show(el.joinEmpty, empty);
+  show(el.hosts, !empty);
+  if (empty) {
+    setText(el.joinEmptyText, `No rooms or live channels on ${selectedServerName() || "this server"} right now. Host one, or check again in a moment.`);
     return;
   }
 
@@ -426,9 +545,11 @@ function renderRoomRow(h) {
   btn.addEventListener("click", () => {
     player.stopPlayback();
     resetCurrent();
+    // ✅ Mount the player first: joining starts loading the host's item into it.
+    enterWatch();
     renderPlayerState("loading");
     ws.joinRoom(h.key);
-    renderModeUi();
+    renderFlow();
   });
   div.querySelector(".row__actions").appendChild(btn);
 
@@ -630,9 +751,7 @@ function renderPlayerState(forced, pendingMeta) {
     setText(el.playerPlaceholderText, "Nothing playing yet");
     setText(
       el.playerPlaceholderHint,
-      state.mode === "host"
-        ? "Start hosting, then pick something from your library."
-        : "Join a room to watch along."
+      isHost() ? "Pick something from your library (Library tab)." : "Waiting for the host to play something."
     );
     setText(el.nowPlaying, "(none)");
     setText(el.nowMeta, "");
@@ -716,17 +835,27 @@ function wireWsHooks() {
       player.stopPlayback();
       resetCurrent();
       renderPlayerState();
-      el.hosts.innerHTML = "";
-      setText(el.hostsState, "0 rooms");
       channelsOnAuth();
-      if (el.tabChannels.getAttribute("aria-selected") === "true") selectTab("rooms");
     }
-    renderModeUi();
+    renderFlow();
     renderViewers();
   };
 
-  ws.wsHooks.onRoleChanged = () => {
-    renderModeUi();
+  ws.wsHooks.onRoleChanged = (role) => {
+    if (role === "client" && currentScreen() !== "watch") {
+      // An invite link (?key=) joins straight away: the player goes up first.
+      enterWatch();
+    } else if (!role && !ws.isRejoining()) {
+      // Out of a room (ended, refused, lost as host): the player comes down again.
+      if (currentScreen() === "watch") {
+        player.stopPlayback();
+        resetCurrent();
+        go(homeScreen());
+      } else if (currentScreen() === "host" && state.ws == null) {
+        go(homeScreen());
+      }
+    }
+    renderFlow();
     renderMenu();
   };
 
@@ -756,9 +885,17 @@ function wireWsHooks() {
     resetCurrent();
     ws.leaveRoom();
     renderPlayerState();
-    renderModeUi();
+    if (currentScreen() === "watch" || currentScreen() === "host") go(homeScreen());
+    renderFlow();
     ws.listRooms();
     setSyncBadge("idle", code === "HOST_LEFT" ? "host left" : "room closed");
+  };
+
+  // The choice screen shows "Manage live channels" once the auth reply lists a server.
+  const prevAuth = ws.wsHooks.onAuth;
+  ws.wsHooks.onAuth = (msg) => {
+    prevAuth(msg);
+    renderFlow();
   };
 }
 
@@ -858,7 +995,7 @@ function boot() {
   initControls();
   initSettingsMenu();
   initAutoplay();
-  wireSetup();
+  wireFlow();
   wireTabs();
   wireLibrary();
   wireRooms();
@@ -872,19 +1009,23 @@ function boot() {
   wireLifecycle();
 
   renderPlexState();
-  renderModeUi();
   renderPlayerState();
   renderViewers();
-  selectTab(state.mode === "host" ? "library" : "rooms");
+  selectTab("viewers");
 
   if (state.plexToken) {
+    flowState.loadingServers = true;
+    renderPlexState();
     refreshPlexResources()
-      .then(() => {
+      .catch((e) => logLine("warn", "could not load Plex servers", e?.message || String(e)))
+      .finally(() => {
+        flowState.loadingServers = false;
         renderPlexState();
-        renderModeUi();
-      })
-      .catch((e) => logLine("warn", "could not load Plex servers", e?.message || String(e)));
+        ensureConnected();
+        goHome();
+      });
   }
+  goHome();
 
   logLine("info", "Krex web player ready");
 }

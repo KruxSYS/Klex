@@ -80,6 +80,11 @@ let rejoinRole = null;
 let roomsPoll = null;
 let hostStateTimer = null;
 let didAutoJoin = false;
+// Set by restart(): open a fresh connection as soon as the current one has closed.
+let reopenAfterClose = false;
+/** Why the last connection attempt failed (shown on the choice screen), or null. */
+let lastFailure = null;
+let closingWithRejoin = false;
 
 function cancelReconnect() {
   if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -175,6 +180,7 @@ export function connect(opts = {}) {
   ws.onopen = () => {
     const wasRetry = reconnectAttempts > 0;
     reconnectAttempts = 0;
+    lastFailure = null;
 
     // First frame on every connection: prove our Plex access. The server holds later messages
     // until it has checked the token with plex.tv, so listHosts/hello can follow at once.
@@ -202,7 +208,11 @@ export function connect(opts = {}) {
     route(msg);
   };
 
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
+    // A browser hides the HTTP status of a refused handshake; the close code is all there is.
+    if (!intentionalClose && !reopenAfterClose) {
+      lastFailure = ev && ev.code && ev.code !== 1000 ? `closed ${ev.code}${ev.reason ? ` ${ev.reason}` : ""}` : "connection lost";
+    }
     // Remember where we were before local teardown clears it.
     if (!intentionalClose) {
       rejoinRole = state.wsRole;
@@ -228,12 +238,21 @@ export function connect(opts = {}) {
     state.authServers = [];
     resetSyncState();
 
-    wsHooks.onConnectionChanged(false);
-    wsHooks.onRoleChanged(null);
-    wsHooks.onPeers([]);
-    wsHooks.onRooms([]);
+    // The hooks below run before the retry is scheduled: tell them a client will rejoin.
+    closingWithRejoin = !intentionalClose && rejoinRole === "client" && !!rejoinKey && !!state.plexToken;
+    try {
+      wsHooks.onConnectionChanged(false);
+      wsHooks.onRoleChanged(null);
+      wsHooks.onPeers([]);
+      wsHooks.onRooms([]);
+    } finally {
+      closingWithRejoin = false;
+    }
 
-    if (intentionalClose) showToast("warn", "Connection", "Disconnected", 2500);
+    if (reopenAfterClose) {
+      reopenAfterClose = false;
+      setTimeout(() => connect(), 0);
+    } else if (intentionalClose) showToast("warn", "Connection", "Disconnected", 2500);
     else scheduleReconnect();
   };
 
@@ -395,7 +414,7 @@ export function listRooms() {
   send({ t: "listHosts" });
 }
 
-/** The Plex server a hosted room is tied to: what is playing, else the server picked in the Library tab. */
+/** The Plex server a hosted room is tied to: what is playing, else the server chosen in the flow. */
 export function hostServerId() {
   return String(state.current?.serverId || el.hostServer.value || "") || null;
 }
@@ -453,7 +472,7 @@ export function startHosting() {
   state.wsKey = null;
   const serverId = hostServerId();
   if (!serverId) {
-    showToast("warn", "Hosting", "Pick a Plex server in the Library tab first.", 6000);
+    showToast("warn", "Hosting", "Choose a Plex server first.", 6000);
     state.wsRole = null;
     return;
   }
@@ -464,6 +483,33 @@ export function startHosting() {
 export function stopHosting() {
   if (!isHost()) return;
   disconnect();
+}
+
+/**
+ * Close this connection and open a new one at once, quietly: how a host ends its room (the server
+ * closes a host's room with its socket), and how a changed name or sync server takes effect.
+ */
+export function restart() {
+  if (!state.ws) return connect();
+  reopenAfterClose = true;
+  intentionalClose = true;
+  cancelReconnect();
+  reconnectAttempts = 0;
+  rejoinKey = null;
+  rejoinRole = null;
+  try {
+    state.ws.close(1000, "client restart");
+  } catch {}
+}
+
+/** True while a lost client connection is about to rejoin its room (the player stays up). */
+export function isRejoining() {
+  return closingWithRejoin;
+}
+
+/** Whether a connection is being attempted or retried, and why the last one failed. */
+export function connectionInfo() {
+  return { connecting: !!state.ws && !wsOpen(), retrying: !!reconnectTimer, lastFailure, url: wsUrl() };
 }
 
 // ----------------------------------------------------------------

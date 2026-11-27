@@ -83,8 +83,19 @@ export function onAuth() {
   requestList();
 }
 
+function canManageCurrent() {
+  return allServers().some((s) => s.serverId === ch.serverId && s.canManage);
+}
+
 function requestList() {
   if (!ch.serverId || !wsOpen()) return;
+  if (!canManageCurrent()) {
+    // Nothing to ask for: the sync server would only answer NOT_MANAGER.
+    ch.list = [];
+    renderList();
+    el.btnChNew.disabled = true;
+    return;
+  }
   send({ t: "channelList", serverId: ch.serverId });
 }
 
@@ -115,7 +126,7 @@ function renderList() {
   el.chList.innerHTML = "";
   const max = state.authLimits?.channelsPerServer ?? 5;
   setText(el.chCount, `${ch.list.length} / ${max}`);
-  el.btnChNew.disabled = ch.list.length >= max || !!ch.editing;
+  el.btnChNew.disabled = ch.list.length >= max || !!ch.editing || !canManageCurrent();
 
   if (!ch.list.length) {
     el.chList.innerHTML = `<div class="row row--empty">No channels on this server yet. A channel plays shows, seasons, movies, a collection or a playlist around the clock, and everyone with access to this server can tune in.</div>`;

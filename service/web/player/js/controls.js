@@ -401,6 +401,7 @@ function typingInField(target) {
 function onKeyDown(e) {
   if (typingInField(e.target)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!el.playerShell.isConnected) return; // no player in the page (not in a room)
   if (el.playerShell.dataset.state === "empty") return;
 
   const k = e.key;

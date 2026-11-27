@@ -53,6 +53,7 @@ export const LS_BEST_ENDPOINT_PREFIX = "krex_best_endpoint_v1:";
 export const LS_LOCAL_OK = "krex_local_ok";
 export const LS_WS_URL = "krex_ws_url";
 export const LS_NAME = "krex_name";
+export const LS_SERVER = "krex_server"; // the Plex server picked on the "Choose a server" screen
 
 // ---- Sync server ----
 /**

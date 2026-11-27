@@ -37,7 +37,7 @@
 <body>
 
 <!-- ══════════════ Site header (the same bar as every krex.kruxsys.com page: site/_inc/header.html) ══════════════ -->
-<a class="skip" href="#shell">Skip to the player</a>
+<a class="skip" href="#flowMain">Skip to the player</a>
 <header class="site-bar">
   <div class="site-bar__wrap">
     <a class="site-brand" href="/"><img src="img/krex.svg?v=__ASSET_V__" width="30" height="30" alt=""><span class="wordmark">Krex</span></a>
@@ -73,6 +73,7 @@
 
     <div class="appbar__actions">
       <button id="btnInvite" class="btn btn--ghost btn--sm" hidden>Copy invite</button>
+      <button id="btnPlexLogout" class="btn btn--ghost btn--sm" hidden>Sign out</button>
       <button id="btnLogToggle" class="btn btn--icon btn--ghost" title="Activity log" aria-label="Activity log" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
       </button>
@@ -82,95 +83,234 @@
 
 <div class="toastArea" id="toastArea" aria-live="polite"></div>
 
-<!-- ══════════════ Setup flow ══════════════ -->
-<!-- Progressive: each step collapses to a summary once satisfied, so the screen
-     is never a wall of disabled controls. -->
-<section class="setup" id="setupPanel">
-  <div class="setup__inner">
+<!-- ══════════════ Flow: sign in → server → host or join → watch ══════════════ -->
+<!-- One screen at a time (js/flow.js). The player itself is not in the page until a room is
+     hosted or joined: its markup is the #tplStage template, cloned in on "watch". -->
+<nav class="steps" id="flowSteps" aria-label="Progress">
+  <ol class="steps__list">
+    <li><button type="button" class="steps__item" id="stepSignin" data-step="1"><span class="steps__num">1</span><span class="steps__label">Sign in</span></button></li>
+    <li><button type="button" class="steps__item" id="stepServer" data-step="2"><span class="steps__num">2</span><span class="steps__label" id="stepServerLabel">Server</span></button></li>
+    <li><button type="button" class="steps__item" id="stepChoice" data-step="3"><span class="steps__num">3</span><span class="steps__label">Host or join</span></button></li>
+    <li><button type="button" class="steps__item" id="stepWatch" data-step="4"><span class="steps__num">4</span><span class="steps__label">Watch</span></button></li>
+  </ol>
+</nav>
 
-    <div class="step" id="stepPlex" data-state="active">
-      <div class="step__head">
-        <span class="step__num">1</span>
-        <div class="step__titles">
-          <h2 class="step__title">Connect Plex</h2>
-          <p class="step__sub" id="plexTokenState">Not signed in</p>
-        </div>
-        <span class="step__check" aria-hidden="true"></span>
+<main class="flow" id="flowMain">
+
+  <!-- 1 · Sign in -->
+  <section class="screen" id="scrSignin" aria-labelledby="scrSigninTitle">
+    <div class="screen__card">
+      <h1 class="screen__title" id="scrSigninTitle">Watch Plex together</h1>
+      <p class="screen__lead">Sign in with your Plex account. You'll see the servers you have access to, and the rooms and live channels on them.</p>
+      <button id="btnPlexLogin" class="btn btn--primary btn--lg" type="button">Sign in with Plex</button>
+      <p class="screen__note" id="plexTokenState" role="status">Not signed in</p>
+    </div>
+  </section>
+
+  <!-- 2 · Server -->
+  <section class="screen" id="scrServer" hidden aria-labelledby="scrServerTitle">
+    <div class="screen__card screen__card--wide">
+      <h1 class="screen__title" id="scrServerTitle">Choose a Plex server</h1>
+      <p class="screen__lead">Rooms and live channels belong to one server: only people with access to it can see or join them.</p>
+      <div class="choiceList" id="serverList" role="radiogroup" aria-label="Plex servers"></div>
+      <button id="btnServerContinue" class="btn btn--primary btn--lg" type="button" disabled>Continue</button>
+      <div class="screen__links">
+        <button id="btnRefreshResources" class="btn btn--link" type="button">Refresh servers</button>
+        <span class="screen__note" id="resourcesState">0 servers</span>
       </div>
-      <div class="step__body">
+    </div>
+  </section>
+
+  <!-- 3 · Host or join -->
+  <section class="screen" id="scrChoice" hidden aria-labelledby="scrChoiceTitle">
+    <div class="screen__card screen__card--wide">
+      <h1 class="screen__title" id="scrChoiceTitle">Host or join?</h1>
+      <p class="screen__lead" id="choiceServer">On your Plex server</p>
+      <div class="bigChoice">
+        <button id="btnChooseHost" class="bigChoice__opt" type="button">
+          <strong>Host a room</strong>
+          <small>Pick something from your library. Everyone who joins watches with you, in sync.</small>
+        </button>
+        <button id="btnChooseJoin" class="bigChoice__opt" type="button">
+          <strong>Join a room</strong>
+          <small>Watch along with someone's room or a live channel on this server.</small>
+        </button>
+      </div>
+      <p class="screen__note" id="wsStateSub" role="status">Connecting to the sync server…</p>
+      <div class="screen__links">
+        <button id="btnOpenChannels" class="btn btn--link" type="button" hidden>Manage live channels</button>
+        <button id="btnChangeServer" class="btn btn--link" type="button" hidden>Change server</button>
+      </div>
+      <details class="advanced">
+        <summary>Your name and sync server</summary>
+        <label class="field">
+          <span class="field__label">Your name (shown to the room)</span>
+          <input id="clientName" class="input" placeholder="WebClient" autocomplete="nickname" maxlength="40" />
+        </label>
+        <label class="field">
+          <span class="field__label">Sync server (leave empty for this site's own)</span>
+          <input id="wsUrl" class="input" placeholder="wss://krex.kruxsys.com/" spellcheck="false" />
+        </label>
         <div class="field-row">
-          <button id="btnPlexLogin" class="btn btn--primary">Sign in with Plex</button>
-          <button id="btnPlexLogout" class="btn btn--danger" disabled>Sign out</button>
-          <button id="btnRefreshResources" class="btn" disabled>Refresh servers</button>
-          <span class="pill pill--quiet" id="resourcesState">0 servers</span>
+          <button id="btnWsReconnect" class="btn" type="button">Save and reconnect</button>
         </div>
-      </div>
+      </details>
     </div>
+  </section>
 
-    <div class="step" id="stepConnect" data-state="pending">
-      <div class="step__head">
-        <span class="step__num">2</span>
-        <div class="step__titles">
-          <h2 class="step__title">Join the sync server</h2>
-          <p class="step__sub" id="wsStateSub">Disconnected</p>
+  <!-- 3a · Join -->
+  <section class="screen" id="scrJoin" hidden aria-labelledby="scrJoinTitle">
+    <div class="screen__card screen__card--wide">
+      <button class="btn btn--link screen__back" type="button" data-back="choice">‹ Host or join</button>
+      <h1 class="screen__title" id="scrJoinTitle">Join a room</h1>
+      <p class="screen__lead" id="joinServer">Rooms and live channels on your server.</p>
+      <!-- Rooms and channels on the chosen server -->
+      <div class="panel screen__panel" id="panelRooms">
+        <div class="panel__bar">
+          <button id="btnRefreshRooms" class="btn" disabled>Refresh</button>
+          <span class="panel__barSpacer"></span>
+          <span class="pill pill--quiet" id="hostsState">0 rooms</span>
         </div>
-        <span class="step__check" aria-hidden="true"></span>
+        <div class="rows" id="hosts"></div>
       </div>
-      <div class="step__body">
-        <div class="field-grid">
-          <label class="field">
-            <span class="field__label">Your name</span>
-            <input id="clientName" placeholder="WebClient" autocomplete="nickname" />
-          </label>
-        </div>
-        <details class="advanced">
-          <summary>Advanced</summary>
-          <label class="field">
-            <span class="field__label">Sync server (leave empty for this site's own)</span>
-            <input id="wsUrl" placeholder="wss://krex.kruxsys.com/" spellcheck="false" />
-          </label>
-        </details>
+      <div class="screen__empty" id="joinEmpty" hidden>
+        <p id="joinEmptyText">No rooms or channels on this server right now.</p>
         <div class="field-row">
-          <button id="btnWsConnect" class="btn btn--primary">Connect</button>
-          <button id="btnWsDisconnect" class="btn btn--danger" disabled>Disconnect</button>
+          <button id="btnJoinHostInstead" class="btn" type="button">Host one instead</button>
+          <button id="btnJoinRefresh" class="btn btn--ghost" type="button">Refresh</button>
         </div>
       </div>
     </div>
+  </section>
 
-    <div class="step" id="stepMode" data-state="pending">
-      <div class="step__head">
-        <span class="step__num">3</span>
-        <div class="step__titles">
-          <h2 class="step__title">Host or join</h2>
-          <p class="step__sub" id="modeStateSub">Choose a role</p>
-        </div>
-        <span class="step__check" aria-hidden="true"></span>
-      </div>
-      <div class="step__body">
-        <div class="segmented" role="radiogroup" aria-label="Role">
-          <button class="segmented__opt is-active" id="modeClient" role="radio" aria-checked="true" data-mode="client">
-            <strong>Join a room</strong>
-            <small>Watch along with a host</small>
-          </button>
-          <button class="segmented__opt" id="modeHost" role="radio" aria-checked="false" data-mode="host">
-            <strong>Host a room</strong>
-            <small>Pick what everyone watches</small>
-          </button>
-        </div>
-        <div class="field-row" id="hostStartRow" hidden>
-          <button id="btnStartHost" class="btn btn--primary" disabled>Start hosting</button>
-          <button id="btnStopHost" class="btn btn--danger" disabled>Stop hosting</button>
-        </div>
+  <!-- 3b · Host -->
+  <section class="screen" id="scrHost" hidden aria-labelledby="scrHostTitle">
+    <div class="screen__card">
+      <button class="btn btn--link screen__back" type="button" data-back="choice">‹ Host or join</button>
+      <h1 class="screen__title" id="scrHostTitle">Host a room</h1>
+      <p class="screen__lead" id="hostRoomState" role="status">Opening your room…</p>
+      <select id="hostServer" class="input input--select" hidden aria-hidden="true" tabindex="-1">
+        <option value="">Select server…</option>
+      </select>
+      <button id="btnOpenMedia" class="btn btn--primary btn--lg" type="button" disabled>Choose what to watch</button>
+      <div class="screen__links">
+        <button id="btnHostRandomMovie" class="btn btn--link" type="button" disabled title="Play a random movie from this server">Surprise me</button>
+        <span class="screen__note" id="libraryHint"></span>
       </div>
     </div>
+  </section>
 
-  </div>
-</section>
+  <!-- 3c · Live channels (managers) -->
+  <section class="screen" id="scrChannels" hidden aria-labelledby="scrChannelsTitle">
+    <div class="screen__card screen__card--wide">
+      <button class="btn btn--link screen__back" type="button" data-back="choice">‹ Host or join</button>
+      <h1 class="screen__title" id="scrChannelsTitle">Live channels</h1>
+      <p class="screen__lead">A channel plays shows, seasons, movies, a collection or a playlist around the clock. Everyone with access to the server can tune in.</p>
+      <!-- The programme manager (js/channels.js) -->
+      <div class="panel panel--channels screen__panel" id="panelChannels">
+        <div class="panel__bar">
+          <label class="chLabel" for="chServer">Plex server</label>
+          <select id="chServer" class="input input--select"></select>
+          <span class="panel__barSpacer"></span>
+          <span class="pill pill--quiet" id="chCount">0 / 5</span>
+        </div>
+        <p class="chHint chHint--reason" id="chReason" hidden></p>
+        <p class="chHint" id="chLimits"></p>
+        <div class="panel__bar">
+          <button id="btnChNew" class="btn btn--primary" type="button">New channel</button>
+          <button id="btnChRefresh" class="btn" type="button">Refresh</button>
+        </div>
+        <div class="rows" id="chList"></div>
 
-<!-- ══════════════ Main ══════════════ -->
-<main class="shell" id="shell">
+        <section class="chEditor" id="chEditor" hidden aria-labelledby="chEditorTitle">
+          <h3 class="chEditor__title" id="chEditorTitle">New channel</h3>
+          <div class="chEditor__grid">
+            <label class="field"><span class="field__label">Name</span><input id="chName" class="input" maxlength="60" placeholder="Saturday cartoons" /></label>
+            <label class="field"><span class="field__label">Group heading</span><input id="chGroup" class="input" maxlength="40" placeholder="Kids" /></label>
+            <label class="field"><span class="field__label">Order</span>
+              <select id="chMode" class="input input--select"><option value="inOrder">In order</option><option value="shuffle">Shuffled</option></select>
+            </label>
+          </div>
+          <div class="field__label">On this channel</div>
+          <div class="chSources" id="chSources"></div>
 
-  <!-- ────── Stage: video ────── -->
+          <div class="field__label">Add from your library</div>
+          <div class="chPicker">
+            <select id="chSection" class="input input--select" aria-label="Library"><option value="">All libraries</option></select>
+            <input id="chSearch" class="input" placeholder="Search shows and movies…" aria-label="Search" />
+            <button id="btnChSearch" class="btn" type="button">Search</button>
+            <button id="btnChCollections" class="btn btn--ghost" type="button">Collections</button>
+            <button id="btnChPlaylists" class="btn btn--ghost" type="button">Playlists</button>
+          </div>
+          <div class="rows chResults" id="chResults"></div>
+
+          <p class="chStatus" id="chStatus" role="status" aria-live="polite"></p>
+          <div class="panel__bar">
+            <button id="btnChSave" class="btn btn--primary" type="button" disabled>Save and go live</button>
+            <button id="btnChCancel" class="btn" type="button">Cancel</button>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · Watch: the stage is mounted into #stageMount -->
+  <section class="screen screen--watch" id="scrWatch" hidden aria-label="Watching">
+    <div class="watchBar">
+      <div class="watchBar__titles">
+        <strong id="watchTitle">Room</strong>
+        <span class="watchBar__sub" id="watchSub"></span>
+      </div>
+      <button id="btnLeave" class="btn btn--danger" type="button">Leave room</button>
+    </div>
+    <div class="shell" id="shell">
+      <div class="stageMount" id="stageMount"></div>
+
+      <!-- ────── Dock: library (host) / viewers / chat ────── -->
+      <section class="dock">
+      <div class="tabs" role="tablist">
+        <button class="tab is-active" id="tabLibrary" role="tab" aria-selected="true" data-tab="library" hidden>Library</button>
+        <button class="tab" id="tabViewers" role="tab" aria-selected="false" data-tab="viewers">
+          Viewers <span class="tab__count" id="tabViewersCount">0</span>
+        </button>
+        <button class="tab" id="tabChat" role="tab" aria-selected="false" data-tab="chat">
+          Chat <span class="tab__count" id="tabChatCount" hidden>0</span>
+        </button>
+      </div>
+
+      <!-- Library (host): pick the next thing to play; the picker itself lives in #mediaModal -->
+      <div class="panel libLaunch" id="panelLibrary" role="tabpanel" hidden>
+        <button id="btnOpenMediaWatch" class="btn libLaunch__btn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+          Play something else
+        </button>
+        <span class="libLaunch__hint" id="libraryHintWatch">Everyone in the room switches with you.</span>
+      </div>
+
+      <!-- Viewers -->
+      <div class="panel" id="panelViewers" role="tabpanel" hidden>
+        <div class="rows" id="viewers"></div>
+      </div>
+
+      <!-- Chat -->
+      <div class="panel panel--chat" id="panelChat" role="tabpanel" hidden>
+        <div class="chatLog" id="chatLog"></div>
+        <div class="chatCompose">
+          <select id="chatTo" class="input input--select" disabled>
+            <option value="all">Everyone</option>
+          </select>
+          <input id="chatText" class="input" placeholder="Message the room…" disabled maxlength="500" />
+          <button id="btnChatSend" class="btn btn--primary" disabled>Send</button>
+        </div>
+      </div>
+
+      </section>
+    </div>
+  </section>
+</main>
+
+<!-- The player (cloned into #stageMount on "watch", removed again on "Leave room"). -->
+<template id="tplStage">
   <section class="stage">
     <div class="player" id="playerShell" data-idle="false" data-state="empty" tabindex="-1">
 
@@ -401,113 +541,7 @@
     </div>
   </section>
 
-  <!-- ────── Dock: library / rooms / viewers / chat ────── -->
-  <section class="dock">
-    <div class="tabs" role="tablist">
-      <button class="tab is-active" id="tabLibrary" role="tab" aria-selected="true" data-tab="library" hidden>Library</button>
-      <button class="tab" id="tabRooms" role="tab" aria-selected="false" data-tab="rooms">Rooms</button>
-      <button class="tab" id="tabViewers" role="tab" aria-selected="false" data-tab="viewers">
-        Viewers <span class="tab__count" id="tabViewersCount">0</span>
-      </button>
-      <button class="tab" id="tabChat" role="tab" aria-selected="false" data-tab="chat">
-        Chat <span class="tab__count" id="tabChatCount" hidden>0</span>
-      </button>
-      <button class="tab" id="tabChannels" role="tab" aria-selected="false" data-tab="channels" hidden>Live channels</button>
-    </div>
-
-    <!-- Library (host): the picker itself lives in #mediaModal -->
-    <div class="panel libLaunch" id="panelLibrary" role="tabpanel" hidden>
-      <label class="libLaunch__label" for="hostServer">Plex server</label>
-      <select id="hostServer" class="input input--select" disabled>
-        <option value="">Select server…</option>
-      </select>
-
-      <button id="btnOpenMedia" class="btn btn--primary libLaunch__btn" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
-        Select media
-      </button>
-
-      <div class="libLaunch__row">
-        <span class="libLaunch__hint" id="libraryHint">Sign in to Plex to browse.</span>
-        <button id="btnHostRandomMovie" class="btn btn--ghost" disabled title="Play a random movie from this server">Surprise me</button>
-      </div>
-    </div>
-
-    <!-- Rooms (client) -->
-    <div class="panel" id="panelRooms" role="tabpanel">
-      <div class="panel__bar">
-        <button id="btnRefreshRooms" class="btn" disabled>Refresh</button>
-        <button id="btnLeave" class="btn btn--danger" disabled>Leave room</button>
-        <span class="panel__barSpacer"></span>
-        <span class="pill pill--quiet" id="hostsState">0 rooms</span>
-      </div>
-      <div class="rows" id="hosts"></div>
-    </div>
-
-    <!-- Viewers -->
-    <div class="panel" id="panelViewers" role="tabpanel" hidden>
-      <div class="rows" id="viewers"></div>
-    </div>
-
-    <!-- Chat -->
-    <div class="panel panel--chat" id="panelChat" role="tabpanel" hidden>
-      <div class="chatLog" id="chatLog"></div>
-      <div class="chatCompose">
-        <select id="chatTo" class="input input--select" disabled>
-          <option value="all">Everyone</option>
-        </select>
-        <input id="chatText" class="input" placeholder="Message the room…" disabled maxlength="500" />
-        <button id="btnChatSend" class="btn btn--primary" disabled>Send</button>
-      </div>
-    </div>
-
-    <!-- Live channels (owners): the programme manager -->
-    <div class="panel panel--channels" id="panelChannels" role="tabpanel" hidden>
-      <div class="panel__bar">
-        <label class="chLabel" for="chServer">Plex server</label>
-        <select id="chServer" class="input input--select"></select>
-        <span class="panel__barSpacer"></span>
-        <span class="pill pill--quiet" id="chCount">0 / 5</span>
-      </div>
-      <p class="chHint chHint--reason" id="chReason" hidden></p>
-      <p class="chHint" id="chLimits"></p>
-      <div class="panel__bar">
-        <button id="btnChNew" class="btn btn--primary" type="button">New channel</button>
-        <button id="btnChRefresh" class="btn" type="button">Refresh</button>
-      </div>
-      <div class="rows" id="chList"></div>
-
-      <section class="chEditor" id="chEditor" hidden aria-labelledby="chEditorTitle">
-        <h3 class="chEditor__title" id="chEditorTitle">New channel</h3>
-        <div class="chEditor__grid">
-          <label class="field"><span class="field__label">Name</span><input id="chName" class="input" maxlength="60" placeholder="Saturday cartoons" /></label>
-          <label class="field"><span class="field__label">Group heading</span><input id="chGroup" class="input" maxlength="40" placeholder="Kids" /></label>
-          <label class="field"><span class="field__label">Order</span>
-            <select id="chMode" class="input input--select"><option value="inOrder">In order</option><option value="shuffle">Shuffled</option></select>
-          </label>
-        </div>
-        <div class="field__label">On this channel</div>
-        <div class="chSources" id="chSources"></div>
-
-        <div class="field__label">Add from your library</div>
-        <div class="chPicker">
-          <select id="chSection" class="input input--select" aria-label="Library"><option value="">All libraries</option></select>
-          <input id="chSearch" class="input" placeholder="Search shows and movies…" aria-label="Search" />
-          <button id="btnChSearch" class="btn" type="button">Search</button>
-          <button id="btnChCollections" class="btn btn--ghost" type="button">Collections</button>
-          <button id="btnChPlaylists" class="btn btn--ghost" type="button">Playlists</button>
-        </div>
-        <div class="rows chResults" id="chResults"></div>
-
-        <p class="chStatus" id="chStatus" role="status" aria-live="polite"></p>
-        <div class="panel__bar">
-          <button id="btnChSave" class="btn btn--primary" type="button" disabled>Save and go live</button>
-          <button id="btnChCancel" class="btn" type="button">Cancel</button>
-        </div>
-      </section>
-    </div>
-  </section>
-</main>
+</template>
 
 <!-- ══════════════ Activity log drawer ══════════════ -->
 <!-- ────── Media picker ────── -->

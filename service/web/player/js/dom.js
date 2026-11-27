@@ -1,7 +1,30 @@
 // Single place that reaches into player.html. Everything else takes elements
 // from here, so a markup rename is a one-file change.
 
-const $ = (id) => document.getElementById(id);
+// ✅ The player (video, controls, settings menu) is not in the page until a room is hosted or
+// joined (js/flow.js). Its markup is the #tplStage template: it is cloned here once, detached, so
+// every module can take its elements at import and wire them as before; mountStage() puts the
+// node into the page and unmountStage() takes it out again. A detached <video> must never be
+// given a source: everything that loads media runs after mountStage().
+const tplStage = document.getElementById("tplStage");
+export const stageNode = tplStage?.content?.firstElementChild?.cloneNode(true) || null;
+
+const $ = (id) => document.getElementById(id) || stageNode?.querySelector(`#${CSS.escape(id)}`) || null;
+
+/** Put the player into the page (idempotent). */
+export function mountStage() {
+  const mount = document.getElementById("stageMount");
+  if (stageNode && mount && !stageNode.isConnected) mount.appendChild(stageNode);
+}
+
+/** Take the player out of the page again (idempotent). Stop playback before calling this. */
+export function unmountStage() {
+  if (stageNode?.isConnected) stageNode.remove();
+}
+
+export function isStageMounted() {
+  return !!stageNode?.isConnected;
+}
 
 export const el = {
   // live channels (js/channels.js)
@@ -39,27 +62,45 @@ export const el = {
   btnInvite: $("btnInvite"),
   btnLogToggle: $("btnLogToggle"),
 
-  // setup
-  setupPanel: $("setupPanel"),
-  stepPlex: $("stepPlex"),
-  stepConnect: $("stepConnect"),
-  stepMode: $("stepMode"),
+  // flow (js/flow.js)
+  flowSteps: $("flowSteps"),
+  stepSignin: $("stepSignin"),
+  stepServer: $("stepServer"),
+  stepServerLabel: $("stepServerLabel"),
+  stepChoice: $("stepChoice"),
+  stepWatch: $("stepWatch"),
+  scrSignin: $("scrSignin"),
+  scrServer: $("scrServer"),
+  scrChoice: $("scrChoice"),
+  scrJoin: $("scrJoin"),
+  scrHost: $("scrHost"),
+  scrChannels: $("scrChannels"),
+  scrWatch: $("scrWatch"),
   btnPlexLogin: $("btnPlexLogin"),
   btnPlexLogout: $("btnPlexLogout"),
   plexTokenState: $("plexTokenState"),
+  serverList: $("serverList"),
+  btnServerContinue: $("btnServerContinue"),
   btnRefreshResources: $("btnRefreshResources"),
   resourcesState: $("resourcesState"),
+  choiceServer: $("choiceServer"),
+  btnChooseHost: $("btnChooseHost"),
+  btnChooseJoin: $("btnChooseJoin"),
+  btnOpenChannels: $("btnOpenChannels"),
+  btnChangeServer: $("btnChangeServer"),
   clientName: $("clientName"),
   wsUrl: $("wsUrl"),
   wsStateSub: $("wsStateSub"),
-  btnWsConnect: $("btnWsConnect"),
-  btnWsDisconnect: $("btnWsDisconnect"),
-  modeStateSub: $("modeStateSub"),
-  modeClient: $("modeClient"),
-  modeHost: $("modeHost"),
-  hostStartRow: $("hostStartRow"),
-  btnStartHost: $("btnStartHost"),
-  btnStopHost: $("btnStopHost"),
+  btnWsReconnect: $("btnWsReconnect"),
+  joinServer: $("joinServer"),
+  joinEmpty: $("joinEmpty"),
+  joinEmptyText: $("joinEmptyText"),
+  btnJoinHostInstead: $("btnJoinHostInstead"),
+  btnJoinRefresh: $("btnJoinRefresh"),
+  hostRoomState: $("hostRoomState"),
+  watchTitle: $("watchTitle"),
+  watchSub: $("watchSub"),
+  btnOpenMediaWatch: $("btnOpenMediaWatch"),
 
   // player shell
   shell: $("shell"),
@@ -138,7 +179,6 @@ export const el = {
 
   // dock
   tabLibrary: $("tabLibrary"),
-  tabRooms: $("tabRooms"),
   tabViewers: $("tabViewers"),
   tabViewersCount: $("tabViewersCount"),
   tabChat: $("tabChat"),
