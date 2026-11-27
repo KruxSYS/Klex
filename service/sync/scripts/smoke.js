@@ -410,6 +410,8 @@ async function main() {
     child.kill("SIGTERM");
     await sleep(400);
     child.kill("SIGKILL");
+    // ✅ The plex.tv stand-in kept the event loop alive: the script passed but never exited.
+    await mock.close();
   }
 
   console.log(`\n${checks - failures}/${checks} checks passed`);

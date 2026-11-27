@@ -53,7 +53,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `MAX_CHANNELS_PER_SERVER` | `5` | Live channels per Plex server |
 | `MAX_ITEMS_PER_CHANNEL` | `500` | Movies or episodes per channel |
 | `MAX_SERVERS_PER_ACCOUNT` | `10` | Plex servers one account may run channels on |
-| `CHANNEL_MANAGERS` | `owner` | `owner`: only a server's owner manages its channels. `shared`: users it is shared with too. |
+| `CHANNEL_MANAGERS` | `shared` | `shared` (default since 2.1.1): a server's owner **and** everyone it is shared with manage its channels. `owner`: only the owner; the player then lists shared servers greyed out with "Only the server owner can add channels". |
 | `CHANNEL_PREFIX` | `📺` | Put in front of channel names in room lists; blank for none |
 | `AUTH_TTL_MS` | `300000` | How long a verified token's server list is cached in memory before it is checked again |
 | `AUTH_TIMEOUT_MS` | `60000` | A connection that hasn't sent `auth` by then is closed (4008) |

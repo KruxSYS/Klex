@@ -63,7 +63,7 @@ is unchanged from the original server, so older clients keep working once they s
 | `channelDelete` **(Krex)** | `serverId`, `id` | Viewers of the channel get `ROOM_CLOSED`. |
 | `channelReorder` **(Krex)** | `serverId`, `ids[]` | Every channel of the server, in the new order. |
 
-"Managers" are the owner of `serverId` (or, with `CHANNEL_MANAGERS=shared`, anyone it is shared with); others get `NO_ACCESS`.
+"Managers" are the owner of `serverId` and, with `CHANNEL_MANAGERS=shared` (the default), anyone it is shared with; others get `NOT_MANAGER` (not `NO_ACCESS`, which the player treats as the end of its room). Every verified server is in the `auth` reply with its `canManage`.
 
 ### Server to client
 
@@ -90,7 +90,8 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 - `AUTH_REQUIRED`: no (valid) `auth` yet;
 - `AUTH_FAILED`: plex.tv refused the token;
 - `AUTH_UNAVAILABLE`: plex.tv unreachable, try again later;
-- `NO_ACCESS`: not your Plex server, or you don't manage it. A member whose access is withdrawn is removed with it, plus close 4001;
+- `NOT_MANAGER`: a `channel*` message for a server you may not manage (or a channel id from another server). Never ends a room.
+- `NO_ACCESS`: not your Plex server. A member whose access is withdrawn is removed with it, plus close 4001;
 - `SERVER_MISMATCH`;
 - `LIMIT_REACHED`;
 - `BAD_CHANNEL`;

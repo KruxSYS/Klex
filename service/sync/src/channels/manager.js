@@ -173,7 +173,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
 
     if (input.id) {
       const ch = list.find((c) => c.id === input.id);
-      if (!ch || ch.serverId !== ctx.serverId) return err("NO_ACCESS", "That channel isn't on this Plex server.");
+      if (!ch || ch.serverId !== ctx.serverId) return err("NOT_MANAGER", "That channel isn't on this Plex server.");
       const contentChanged =
         ch.mode !== input.mode || JSON.stringify(ch.items.map((i) => [i.ratingKey, i.durationMs])) !== JSON.stringify(input.items.map((i) => [i.ratingKey, i.durationMs]));
       Object.assign(ch, {
@@ -250,7 +250,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
     const id = String(msg.id || "");
     const list = all();
     const ch = list.find((c) => c.id === id);
-    if (!ch || ch.serverId !== ctx.serverId) return err("NO_ACCESS", "That channel isn't on this Plex server.");
+    if (!ch || ch.serverId !== ctx.serverId) return err("NOT_MANAGER", "That channel isn't on this Plex server.");
     store.setChannels(list.filter((c) => c.id !== id));
     renumber(ctx.serverId);
     store.save();

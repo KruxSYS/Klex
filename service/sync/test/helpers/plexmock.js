@@ -5,18 +5,37 @@
  * Fixtures are fake: three accounts, two servers, made-up ids.
  *
  *   alice  owns X                 bob  owns Y
- *   carol  has X shared with her  (anything else: 401)
+ *   carol  has X shared with her
+ *   dave   owns X, has Y shared   erin owns X and Z (Z listed twice, once by machineIdentifier only)
+ *   (anything else: 401)
  */
 
 const http = require("node:http");
 
 const SERVER_X = "0000000000000000000000000000000000000a01";
 const SERVER_Y = "0000000000000000000000000000000000000b02";
+const SERVER_Z = "0000000000000000000000000000000000000c03";
 
 const ACCOUNTS = {
   "alice-token-0001": { id: 1001, servers: [{ id: SERVER_X, name: "Alice's Plex", owned: true }] },
   "bob-token-000002": { id: 1002, servers: [{ id: SERVER_Y, name: "Bob's Plex", owned: true }] },
   "carol-token-0003": { id: 1003, servers: [{ id: SERVER_X, name: "Alice's Plex", owned: false }] },
+  "dave-token-00004": {
+    id: 1004,
+    servers: [
+      { id: SERVER_X, name: "Dave's Plex", owned: true },
+      { id: SERVER_Y, name: "Bob's Plex", owned: false },
+    ],
+  },
+  "erin-token-00005": {
+    id: 1005,
+    servers: [
+      { id: SERVER_X, name: "Erin Main", owned: true },
+      { id: SERVER_Z, name: "Erin 4K", owned: true },
+      // The same server again, as plex.tv can list a device twice; this row has only machineIdentifier.
+      { id: SERVER_Z, name: "Erin 4K", owned: true, idField: "machineIdentifier" },
+    ],
+  },
 };
 
 function handler(accounts) {
@@ -37,7 +56,7 @@ function handler(accounts) {
         name: s.name,
         product: "Plex Media Server",
         provides: "server",
-        clientIdentifier: s.id,
+        [s.idField || "clientIdentifier"]: s.id,
         owned: s.owned,
         accessToken: "per-server-token-not-used",
         connections: [{ uri: "https://example.invalid:32400", local: false }],
@@ -70,7 +89,7 @@ function startPlexMock({ port = 0, accounts = ACCOUNTS } = {}) {
   );
 }
 
-module.exports = { startPlexMock, ACCOUNTS, SERVER_X, SERVER_Y };
+module.exports = { startPlexMock, ACCOUNTS, SERVER_X, SERVER_Y, SERVER_Z };
 
 // `node test/helpers/plexmock.js` runs it standalone (the compose.mock.yaml stack does this).
 if (require.main === module) {

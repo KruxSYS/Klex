@@ -313,7 +313,10 @@ async function handleChannelMsg(ws, peer, msg) {
   if (!(await ensureAuth(ws, peer))) return;
   const serverId = msg.serverId != null ? String(msg.serverId) : "";
   if (!access.canManage(peer, serverId)) {
-    send(ws, proto.error("NO_ACCESS", "Only the owner of that Plex server can manage its channels."));
+    // ✅ NOT_MANAGER, not NO_ACCESS: the player ends the room it is in on NO_ACCESS, and a host
+    // trying a server it can't manage must keep its room.
+    const name = peer.auth.servers.get(serverId)?.name;
+    send(ws, proto.error("NOT_MANAGER", name ? `Only the server owner can add channels on ${name}.` : "You don't have access to that Plex server."));
     logW("CHANNEL rejected: not a manager", rooms.peerLabel(peer), msg.t);
     return;
   }

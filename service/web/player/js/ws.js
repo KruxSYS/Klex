@@ -44,6 +44,7 @@ export function errorText(code, fallback) {
     case "AUTH_FAILED": return "Plex didn't accept your sign-in. Sign out and sign in again.";
     case "AUTH_UNAVAILABLE": return "Can't check your Plex access right now. Retrying shortly.";
     case "NO_ACCESS": return "You don't have access to that room's Plex server.";
+    case "NOT_MANAGER": return fallback || "Only the server owner can add channels on that Plex server.";
     case "SERVER_MISMATCH": return "This room belongs to another Plex server. Stop hosting and host again from this server.";
     case "LIMIT_REACHED": return fallback || "A limit was reached.";
     case "BAD_CHANNEL": return fallback || "That channel isn't valid.";

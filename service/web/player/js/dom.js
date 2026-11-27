@@ -10,6 +10,7 @@ export const el = {
   chServer: $("chServer"),
   chCount: $("chCount"),
   chLimits: $("chLimits"),
+  chReason: $("chReason"),
   btnChNew: $("btnChNew"),
   btnChRefresh: $("btnChRefresh"),
   chList: $("chList"),

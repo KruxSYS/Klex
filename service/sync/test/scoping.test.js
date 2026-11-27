@@ -28,6 +28,8 @@ test.before(async () => {
   mock = await startPlexMock();
   Object.assign(process.env, {
     KREX_TEST_MODE: "1",
+    // Carol's owner-only check below; the shipped default (shared) is covered in channels-multi-shared.
+    CHANNEL_MANAGERS: "owner",
     PLEX_TV_BASE_URL: mock.url,
     LOG_LEVEL: "quiet",
     DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "krex-scope-")),
@@ -136,7 +138,7 @@ test("a shared user of X sees X's rooms and channels and can join them", async (
   // Carol is not the owner: she can't manage X's channels.
   carol.send({ t: "channelList", serverId: SERVER_X });
   const e = await carol.next((m) => m.t === "error");
-  assert.equal(e.code, "NO_ACCESS");
+  assert.equal(e.code, "NOT_MANAGER");
 
   alice.c.send({ t: "channelDelete", serverId: SERVER_X, id: saved.channels[0].id });
   await alice.c.next((m) => m.t === "channels" && m.channels.length === 0);

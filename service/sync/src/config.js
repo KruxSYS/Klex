@@ -115,7 +115,7 @@ const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max:
 const MAX_ITEMS_PER_CHANNEL = int("MAX_ITEMS_PER_CHANNEL", 500, { min: 1, max: 5000 });
 const MAX_SERVERS_PER_ACCOUNT = int("MAX_SERVERS_PER_ACCOUNT", 10, { min: 1, max: 100 });
 /** owner: only server owners manage channels; shared: users the server is shared with too. */
-const CHANNEL_MANAGERS = (str("CHANNEL_MANAGERS", "owner") || "owner").toLowerCase();
+const CHANNEL_MANAGERS = (str("CHANNEL_MANAGERS", "shared") || "shared").toLowerCase();
 if (!["owner", "shared"].includes(CHANNEL_MANAGERS)) {
   errors.push(`CHANNEL_MANAGERS must be owner|shared, got ${JSON.stringify(CHANNEL_MANAGERS)}`);
 }

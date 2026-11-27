@@ -149,7 +149,8 @@ export async function refreshPlexResources() {
   for (const r of resources) {
     if (!String(r.provides || "").includes("server")) continue;
 
-    const serverId = r.machineIdentifier || r.clientIdentifier || r.resourceIdentifier;
+    // ✅ clientIdentifier first, as the sync server keys servers (plex/verify.js parseServers).
+    const serverId = r.clientIdentifier || r.machineIdentifier || r.resourceIdentifier;
     if (!serverId) continue;
 
     const conns = Array.isArray(r.connections) ? r.connections : [];

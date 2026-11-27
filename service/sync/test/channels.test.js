@@ -76,8 +76,8 @@ test("limits: items per channel, channels per server, servers per account", () =
 test("a channel can't be edited or deleted from another server", () => {
   const { mgr } = fresh();
   const { channel } = mgr.handle({ t: "channelSave", channel: { name: "Mine", items: [ep(1)] } }, ctx());
-  assert.equal(mgr.handle({ t: "channelSave", channel: { id: channel.id, name: "Stolen", items: [ep(1)] } }, ctx(SY, "1002")).error.code, "NO_ACCESS");
-  assert.equal(mgr.handle({ t: "channelDelete", id: channel.id }, ctx(SY, "1002")).error.code, "NO_ACCESS");
+  assert.equal(mgr.handle({ t: "channelSave", channel: { id: channel.id, name: "Stolen", items: [ep(1)] } }, ctx(SY, "1002")).error.code, "NOT_MANAGER");
+  assert.equal(mgr.handle({ t: "channelDelete", id: channel.id }, ctx(SY, "1002")).error.code, "NOT_MANAGER");
   assert.equal(mgr.listForServer(SX)[0].name, "Mine");
   mgr.stop();
 });

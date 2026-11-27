@@ -25,7 +25,7 @@
  *   hosts    : hosts[] gain `serverId`; the message gains servers[] {serverId, serverName, rooms,
  *              channels}. Only rooms on Plex servers the connection verified access to are listed.
  *   channels : serverId, channels[]   (reply to channelList / channelSave / channelDelete / channelReorder)
- *   error    : new codes AUTH_REQUIRED, AUTH_FAILED, AUTH_UNAVAILABLE, NO_ACCESS, SERVER_MISMATCH,
+ *   error    : new codes AUTH_REQUIRED, AUTH_FAILED, AUTH_UNAVAILABLE, NO_ACCESS, NOT_MANAGER, SERVER_MISMATCH,
  *              LIMIT_REACHED (+ limit, max), BAD_CHANNEL, RATE_LIMITED
  *   close    : 4008 AUTH_TIMEOUT, 4009 RATE_LIMITED (4001-4003 unchanged)
  */

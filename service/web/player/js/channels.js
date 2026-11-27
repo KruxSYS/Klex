@@ -26,27 +26,55 @@ const ch = {
 // Visibility and server choice
 // ----------------------------------------------------------------
 
-function manageable() {
-  return (state.authServers || []).filter((s) => s.canManage);
+/** Every server the sync server verified for us, managers or not (the auth reply's order). */
+function allServers() {
+  return state.authServers || [];
 }
 
-/** Show the tab only for managers; keep the server picker in step with the auth reply. */
+/** Whether the channel manager has any server to show (the choice screen's link uses it). */
+export function hasChannelServers() {
+  return allServers().length > 0;
+}
+
+/** The one-line reason under the picker when a server can't be managed by us. */
+const NOT_MANAGER_REASON = "Only the server owner can add channels";
+
+function updateReason() {
+  const s = allServers().find((x) => x.serverId === ch.serverId);
+  const blocked = !!s && !s.canManage;
+  setText(el.chReason, blocked ? `${NOT_MANAGER_REASON} on ${s.serverName}.` : "");
+  show(el.chReason, blocked);
+}
+
+/**
+ * Keep the server picker in step with the auth reply. ✅ Every server is listed, those we can't
+ * manage greyed out with a reason: hiding them made a second (shared) server look broken.
+ */
 export function onAuth() {
-  const servers = manageable();
+  const servers = allServers();
   show(el.tabChannels, servers.length > 0);
   el.chServer.innerHTML = "";
   for (const s of servers) {
     const o = document.createElement("option");
     o.value = s.serverId;
-    o.textContent = s.owned ? s.serverName : `${s.serverName} (shared)`;
+    o.textContent = s.canManage ? (s.owned ? s.serverName : `${s.serverName} (shared)`) : `${s.serverName} (shared – owner only)`;
+    o.disabled = !s.canManage;
     el.chServer.appendChild(o);
   }
-  if (!servers.length) {
-    ch.serverId = null;
+  const manageable = servers.filter((s) => s.canManage);
+  if (!manageable.length) {
+    ch.serverId = servers[0]?.serverId ?? null;
+    if (ch.serverId) el.chServer.value = ch.serverId;
+    ch.list = [];
+    renderList();
+    el.btnChNew.disabled = true;
+    updateReason();
     return;
   }
-  if (!servers.some((s) => s.serverId === ch.serverId)) ch.serverId = servers[0].serverId;
+  // Keep the picked server across re-auths (every reconnect sends one).
+  if (!manageable.some((s) => s.serverId === ch.serverId)) ch.serverId = manageable[0].serverId;
   el.chServer.value = ch.serverId;
+  updateReason();
   const l = state.authLimits;
   setText(
     el.chLimits,
@@ -470,6 +498,7 @@ export function initChannels() {
   el.chServer.addEventListener("change", () => {
     ch.serverId = el.chServer.value;
     ch.editing = null;
+    updateReason();
     renderEditor();
     requestList();
   });
@@ -501,7 +530,7 @@ export function initChannels() {
   const prevErr = wsHooks.onServerError;
   wsHooks.onServerError = (msg) => {
     prevErr(msg);
-    if (!["LIMIT_REACHED", "BAD_CHANNEL", "NO_ACCESS"].includes(msg.code)) return;
+    if (!["LIMIT_REACHED", "BAD_CHANNEL", "NOT_MANAGER"].includes(msg.code)) return;
     ch.busy = false;
     if (ch.editing) {
       ch.editing.saving = false;
