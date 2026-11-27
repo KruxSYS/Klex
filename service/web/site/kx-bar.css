@@ -35,7 +35,7 @@
   color: #8e9bb0; font: 500 .8rem/1 ui-monospace, "SFMono-Regular", "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", monospace;
   letter-spacing: .1em; text-transform: uppercase; transition: color .15s, border-color .15s, background-color .15s; }
 .bar nav a:not(.btn):hover { color: #e8ecf2; border-color: #2a3442; }
-.bar nav a[aria-current="page"] { color: #22d3ee; border-color: rgba(34, 211, 238, .4); background: rgba(34, 211, 238, .14); }
+.bar nav a[aria-current] { color: #22d3ee; border-color: rgba(34, 211, 238, .4); background: rgba(34, 211, 238, .14); }
 .bar .who { font-size: 14px; color: #8e9bb0; min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px; }
 @media (max-width: 600px) {
   .bar .wrap { padding-top: .5rem; padding-bottom: .5rem; }
