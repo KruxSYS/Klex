@@ -10,13 +10,13 @@ import {
   QUALITY_TIERS,
   BUDGET_STEPS_KBPS,
   getQualityById,
-} from "./config.js?v=k300a";
-import { state } from "./state.js?v=k300a";
-import { logLine } from "./log.js?v=k300a";
-import { uuid, toNumOrNull, resolutionClass } from "./util.js?v=k300a";
-import { serverHeaders, plexUrl } from "./plex-api.js?v=k300a";
-import { el } from "./dom.js?v=k300a";
-import { hevcProbe, hevcStreamMode, hevcDecodeLevel } from "./hevc-relabel.js?v=k300a";
+} from "./config.js?v=__ASSET_V__";
+import { state } from "./state.js?v=__ASSET_V__";
+import { logLine } from "./log.js?v=__ASSET_V__";
+import { uuid, toNumOrNull, resolutionClass } from "./util.js?v=__ASSET_V__";
+import { serverHeaders, plexUrl } from "./plex-api.js?v=__ASSET_V__";
+import { el } from "./dom.js?v=__ASSET_V__";
+import { hevcProbe, hevcStreamMode, hevcDecodeLevel } from "./hevc-relabel.js?v=__ASSET_V__";
 
 // ----------------------------------------------------------------
 // Subtitle and audio decisions

@@ -5,12 +5,12 @@
 // because a client must ask the host to move the room rather than moving only
 // itself.
 
-import { el, show, setText } from "./dom.js?v=k300a";
-import { state } from "./state.js?v=k300a";
-import { prefs, savePrefs } from "./prefs.js?v=k300a";
-import { clamp, msToClock } from "./util.js?v=k300a";
-import { positionMs, durationMs, bufferedRangesMs, markerAt, setPlaybackRate } from "./player.js?v=k300a";
-import { hostPositionMs } from "./sync.js?v=k300a";
+import { el, show, setText } from "./dom.js?v=__ASSET_V__";
+import { state } from "./state.js?v=__ASSET_V__";
+import { prefs, savePrefs } from "./prefs.js?v=__ASSET_V__";
+import { clamp, msToClock } from "./util.js?v=__ASSET_V__";
+import { positionMs, durationMs, bufferedRangesMs, markerAt, setPlaybackRate } from "./player.js?v=__ASSET_V__";
+import { hostPositionMs } from "./sync.js?v=__ASSET_V__";
 
 export const actions = {
   play: () => {},

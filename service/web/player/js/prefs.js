@@ -1,6 +1,6 @@
 // Playback preferences. Local to this browser; never synced to the room.
 
-import { DEFAULT_PREFS, LS_PREFS, SUBTITLE_POSITIONS } from "./config.js?v=k300a";
+import { DEFAULT_PREFS, LS_PREFS, SUBTITLE_POSITIONS } from "./config.js?v=__ASSET_V__";
 
 export let prefs = load();
 

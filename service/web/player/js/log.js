@@ -1,8 +1,8 @@
 // Activity log + toasts.
 
-import { el } from "./dom.js?v=k300a";
-import { escapeHtml } from "./util.js?v=k300a";
-import { LS_LOG_LEVEL } from "./config.js?v=k300a";
+import { el } from "./dom.js?v=__ASSET_V__";
+import { escapeHtml } from "./util.js?v=__ASSET_V__";
+import { LS_LOG_LEVEL } from "./config.js?v=__ASSET_V__";
 
 let logLevel = localStorage.getItem(LS_LOG_LEVEL) || "info";
 

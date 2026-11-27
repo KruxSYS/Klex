@@ -9,8 +9,8 @@
 //
 // Image subtitles (PGS, VobSub) cannot travel as text and are still burned in.
 
-import { el } from "./dom.js?v=k300a";
-import { logLine } from "./log.js?v=k300a";
+import { el } from "./dom.js?v=__ASSET_V__";
+import { logLine } from "./log.js?v=__ASSET_V__";
 
 const RECONNECT_MS = 2000;
 const RECONNECT_MAX_MS = 30000;

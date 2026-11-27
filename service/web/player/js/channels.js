@@ -7,12 +7,12 @@
 //
 // Messages: channelList / channelSave / channelDelete / channelReorder -> `channels` reply.
 
-import { el, show, setText } from "./dom.js?v=k300a";
-import { state, wsOpen } from "./state.js?v=k300a";
-import { showToast, logLine } from "./log.js?v=k300a";
-import { escapeHtml, msToClock } from "./util.js?v=k300a";
-import { send, wsHooks, errorText } from "./ws.js?v=k300a";
-import { ensureEndpoint, plexGet, plexUrl, pageParams, listSections, searchLibrary, normaliseMeta, listChildren, listAllLeaves } from "./plex-api.js?v=k300a";
+import { el, show, setText } from "./dom.js?v=__ASSET_V__";
+import { state, wsOpen } from "./state.js?v=__ASSET_V__";
+import { showToast, logLine } from "./log.js?v=__ASSET_V__";
+import { escapeHtml, msToClock } from "./util.js?v=__ASSET_V__";
+import { send, wsHooks, errorText } from "./ws.js?v=__ASSET_V__";
+import { ensureEndpoint, plexGet, plexUrl, pageParams, listSections, searchLibrary, normaliseMeta, listChildren, listAllLeaves } from "./plex-api.js?v=__ASSET_V__";
 
 const ch = {
   serverId: null,

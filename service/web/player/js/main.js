@@ -1,10 +1,10 @@
 // Wiring: setup flow, dock panels, and the glue between the player, the sync
 // engine and the WebSocket layer.
 
-import { LS_TOKEN, LS_WS_URL, LS_NAME, CHAT_MAX_LINES, defaultWsUrl } from "./config.js?v=k300a";
-import { el, show, setText, setDisabled, setTone } from "./dom.js?v=k300a";
-import { state, resetCurrent, clearMediaCaches, wsOpen, isHost, isClient, tokenForCurrent } from "./state.js?v=k300a";
-import { logLine, showToast, setLogLevel, getLogLevel } from "./log.js?v=k300a";
+import { LS_TOKEN, LS_WS_URL, LS_NAME, CHAT_MAX_LINES, defaultWsUrl } from "./config.js?v=__ASSET_V__";
+import { el, show, setText, setDisabled, setTone } from "./dom.js?v=__ASSET_V__";
+import { state, resetCurrent, clearMediaCaches, wsOpen, isHost, isClient, tokenForCurrent } from "./state.js?v=__ASSET_V__";
+import { logLine, showToast, setLogLevel, getLogLevel } from "./log.js?v=__ASSET_V__";
 import {
   escapeHtml,
   buildDisplayTitle,
@@ -12,17 +12,17 @@ import {
   msToClock,
   driftLabel,
   clamp,
-} from "./util.js?v=k300a";
-import { plexLoginPin, refreshPlexResources } from "./plex-api.js?v=k300a";
-import { stopCurrentTranscode, stopTranscodeKeepalive } from "./transcode.js?v=k300a";
-import * as player from "./player.js?v=k300a";
-import * as sync from "./sync.js?v=k300a";
-import * as ws from "./ws.js?v=k300a";
-import * as browser from "./browser.js?v=k300a";
-import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=k300a";
-import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=k300a";
-import { initAutoplay, autoplayHooks } from "./autoplay.js?v=k300a";
-import { initChannels, onAuth as channelsOnAuth } from "./channels.js?v=k300a";
+} from "./util.js?v=__ASSET_V__";
+import { plexLoginPin, refreshPlexResources } from "./plex-api.js?v=__ASSET_V__";
+import { stopCurrentTranscode, stopTranscodeKeepalive } from "./transcode.js?v=__ASSET_V__";
+import * as player from "./player.js?v=__ASSET_V__";
+import * as sync from "./sync.js?v=__ASSET_V__";
+import * as ws from "./ws.js?v=__ASSET_V__";
+import * as browser from "./browser.js?v=__ASSET_V__";
+import { initControls, actions, renderTransport, renderScrub, wakeControls } from "./controls.js?v=__ASSET_V__";
+import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=__ASSET_V__";
+import { initAutoplay, autoplayHooks } from "./autoplay.js?v=__ASSET_V__";
+import { initChannels, onAuth as channelsOnAuth } from "./channels.js?v=__ASSET_V__";
 
 // Boot runs at the very bottom of this file: the `const` declarations below are
 // in their temporal dead zone until then.

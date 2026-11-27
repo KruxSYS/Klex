@@ -13,8 +13,8 @@
 // carry them there (VPS, SPS and PPS). Renaming the tag in the manifest's codec
 // string and in the init segment's sample entry is therefore enough.
 
-import { logLine } from "./log.js?v=k300a";
-import { HEVC_MAIN10_CLIP_BASE64, HEVC_MAIN_CLIP_BASE64 } from "./hevc-probe-clip.js?v=k300a";
+import { logLine } from "./log.js?v=__ASSET_V__";
+import { HEVC_MAIN10_CLIP_BASE64, HEVC_MAIN_CLIP_BASE64 } from "./hevc-probe-clip.js?v=__ASSET_V__";
 
 // Plex writes codec strings like hev1.2.4.L120.90. Browsers differ on which
 // spellings a SourceBuffer accepts - the tag, and the constraint byte format -

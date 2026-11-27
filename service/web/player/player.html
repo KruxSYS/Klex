@@ -6,8 +6,8 @@
   <title>Krex · Web player</title>
   <meta name="description" content="The Krex web player: watch Plex together with Android TV and other browsers, and manage live channels." />
   <meta name="theme-color" content="#07090c" />
-  <link rel="icon" type="image/png" href="img/krex-64.png" />
-  <link rel="apple-touch-icon" href="img/krex-180.png" />
+  <link rel="icon" type="image/png" href="img/krex-64.png?v=__ASSET_V__" />
+  <link rel="apple-touch-icon" href="img/krex-180.png?v=__ASSET_V__" />
   <!-- Content-Security-Policy: script-src has no 'unsafe-inline', which is what blocks
        injected <script> and inline handlers such as <img onerror=...>.
        connect-src/media-src/img-src stay permissive because the player talks to
@@ -28,7 +28,7 @@
     object-src 'none';
   " />
 
-  <link rel="stylesheet" href="style.css?v=k300a" />
+  <link rel="stylesheet" href="style.css?v=__ASSET_V__" />
 
   <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js" integrity="sha384-fl7i8WZxcPlF9b1503+Gm+izr/2hpilydj0i/DlQTIafROZ1NP4rAWjyl6p3s1ev" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js" integrity="sha384-cciJ0zi8d1uMKC2zJd7jvPY4HQt7W4ByUI/FlMkltvBi31aW61rcpVBhpmW8/NwX" crossorigin="anonymous"></script>
@@ -40,8 +40,8 @@
 <a class="skip" href="#shell">Skip to the player</a>
 <header class="site-bar">
   <div class="site-bar__wrap">
-    <a class="site-brand" href="/"><img src="img/krex.svg" width="30" height="30" alt=""><span class="wordmark">Krex</span></a>
-    <a class="by-kx" href="https://kruxsys.com/" title="KruxSYS"><span class="by-text">by</span> <img src="img/kruxsys.svg" width="18" height="18" alt=""><span class="kx-word">Krux<span class="accent">SYS</span></span></a>
+    <a class="site-brand" href="/"><img src="img/krex.svg?v=__ASSET_V__" width="30" height="30" alt=""><span class="wordmark">Krex</span></a>
+    <a class="by-kx" href="https://kruxsys.com/" title="KruxSYS"><span class="by-text">by</span> <img src="img/kruxsys.svg?v=__ASSET_V__" width="18" height="18" alt=""><span class="kx-word">Krux<span class="accent">SYS</span></span></a>
     <nav class="site-nav" aria-label="Site">
       <a href="/#features">Features</a>
       <a href="/#together">Watch parties</a>
@@ -605,6 +605,6 @@
   </nav>
 </footer>
 
-<script type="module" src="js/main.js?v=k300a"></script>
+<script type="module" src="js/main.js?v=__ASSET_V__"></script>
 </body>
 </html>

@@ -10,6 +10,16 @@ COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY site/ /srv/site/
 COPY player/ /srv/player/
 
+# Asset URLs carry ?v=__ASSET_V__; stamp it with a hash of the site and player files, so every
+# change gets new URLs. Cloudflare (and browsers) keep CSS/JS for hours: without this a deploy
+# served new HTML with the old stylesheet (the player's header came out unstyled).
+USER 0
+WORKDIR /srv
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+RUN v="$(find site player -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-12)" \
+ && grep -rlF "__ASSET_V__" /srv/site /srv/player | xargs sed -i "s/__ASSET_V__/${v}/g" \
+ && ! grep -rqF "__ASSET_V__" /srv/site /srv/player
+
 USER 101
 EXPOSE 8080
 

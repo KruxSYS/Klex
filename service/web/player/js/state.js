@@ -4,7 +4,7 @@
 // read-only for importers, so state that several modules write has to live
 // behind an object they all mutate.
 
-import { LS_TOKEN, RATINGKEY_CACHE_MS, METADATA_CACHE_MS, STREAM_META_CACHE_MS } from "./config.js?v=k300a";
+import { LS_TOKEN, RATINGKEY_CACHE_MS, METADATA_CACHE_MS, STREAM_META_CACHE_MS } from "./config.js?v=__ASSET_V__";
 
 export const state = {
   // --- connection ---

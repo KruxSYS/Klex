@@ -6,10 +6,10 @@
 // document and filtered it in JavaScript, which is why it fell over on anything
 // large and could never find an item it had not already loaded.
 
-import { BROWSE_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "./config.js?v=k300a";
-import { el, show, setText, setDisabled } from "./dom.js?v=k300a";
-import { logLine, showToast } from "./log.js?v=k300a";
-import { escapeHtml, debounce, msToClock, episodeCode, resolutionLabel, clamp } from "./util.js?v=k300a";
+import { BROWSE_PAGE_SIZE, SEARCH_DEBOUNCE_MS } from "./config.js?v=__ASSET_V__";
+import { el, show, setText, setDisabled } from "./dom.js?v=__ASSET_V__";
+import { logLine, showToast } from "./log.js?v=__ASSET_V__";
+import { escapeHtml, debounce, msToClock, episodeCode, resolutionLabel, clamp } from "./util.js?v=__ASSET_V__";
 import {
   ensureEndpoint,
   listSections,
@@ -23,7 +23,7 @@ import {
   searchLibrary,
   searchSection,
   imageUrl,
-} from "./plex-api.js?v=k300a";
+} from "./plex-api.js?v=__ASSET_V__";
 
 export const browserHooks = {
   onPlay: async () => {},  // (meta, { startMs }) -> Promise

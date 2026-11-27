@@ -6,9 +6,9 @@
 // films, and sits under the control bar. So the track runs "hidden" - the
 // browser still works out which cues are active - and this module draws them.
 
-import { SUBTITLE_POSITIONS } from "./config.js?v=k300a";
-import { el } from "./dom.js?v=k300a";
-import { prefs } from "./prefs.js?v=k300a";
+import { SUBTITLE_POSITIONS } from "./config.js?v=__ASSET_V__";
+import { el } from "./dom.js?v=__ASSET_V__";
+import { prefs } from "./prefs.js?v=__ASSET_V__";
 
 let track = null;
 let observing = false;

@@ -3,13 +3,13 @@
 // Quality is built from what the file actually is, so a 1080p source never
 // offers a 4K tier.
 
-import { QUALITY_TIERS, QUALITY_PRESETS, getQualityById, SUBTITLE_POSITIONS, SUBTITLE_SIZES } from "./config.js?v=k300a";
-import { layoutSubtitles } from "./subtitle-overlay.js?v=k300a";
-import { el, show, setText } from "./dom.js?v=k300a";
-import { state, tokenForCurrent } from "./state.js?v=k300a";
-import { prefs, savePrefs, getTrackPick, setTrackPick } from "./prefs.js?v=k300a";
-import { escapeHtml, formatBitrate, resolutionLabel, resolutionClass } from "./util.js?v=k300a";
-import { showToast } from "./log.js?v=k300a";
+import { QUALITY_TIERS, QUALITY_PRESETS, getQualityById, SUBTITLE_POSITIONS, SUBTITLE_SIZES } from "./config.js?v=__ASSET_V__";
+import { layoutSubtitles } from "./subtitle-overlay.js?v=__ASSET_V__";
+import { el, show, setText } from "./dom.js?v=__ASSET_V__";
+import { state, tokenForCurrent } from "./state.js?v=__ASSET_V__";
+import { prefs, savePrefs, getTrackPick, setTrackPick } from "./prefs.js?v=__ASSET_V__";
+import { escapeHtml, formatBitrate, resolutionLabel, resolutionClass } from "./util.js?v=__ASSET_V__";
+import { showToast } from "./log.js?v=__ASSET_V__";
 import {
   rebuildStream,
   selectedStreams,
@@ -17,8 +17,8 @@ import {
   applySubtitleState,
   setPlaybackRate,
   hasSidecarTrack,
-} from "./player.js?v=k300a";
-import { subtitleMode, isSidecarText } from "./transcode.js?v=k300a";
+} from "./player.js?v=__ASSET_V__";
+import { subtitleMode, isSidecarText } from "./transcode.js?v=__ASSET_V__";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 

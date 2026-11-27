@@ -4,11 +4,11 @@
 // Krex scopes rooms by Plex server: every connection first sends `auth` with the Plex token, and
 // the server lists and admits only rooms and channels on servers that account can reach.
 
-import { LS_WS_URL, LS_NAME, ROOMS_POLL_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, defaultWsUrl } from "./config.js?v=k300a";
-import { el } from "./dom.js?v=k300a";
-import { state, wsOpen, isClient, isHost } from "./state.js?v=k300a";
-import { logLine, showToast } from "./log.js?v=k300a";
-import { positionMs, durationMs } from "./player.js?v=k300a";
+import { LS_WS_URL, LS_NAME, ROOMS_POLL_MS, RECONNECT_BASE_MS, RECONNECT_MAX_MS, defaultWsUrl } from "./config.js?v=__ASSET_V__";
+import { el } from "./dom.js?v=__ASSET_V__";
+import { state, wsOpen, isClient, isHost } from "./state.js?v=__ASSET_V__";
+import { logLine, showToast } from "./log.js?v=__ASSET_V__";
+import { positionMs, durationMs } from "./player.js?v=__ASSET_V__";
 import {
   addClockSample,
   applySync,
@@ -20,7 +20,7 @@ import {
   stopTelemetry,
   resetSyncState,
   setSender,
-} from "./sync.js?v=k300a";
+} from "./sync.js?v=__ASSET_V__";
 
 /** UI callbacks. */
 export const wsHooks = {
