@@ -15,3 +15,6 @@ png "$here/klex-banner.svg" "$res/drawable-xhdpi/tv_banner.png" 320 180
 png "$here/klex-icon.svg" "$here/../../app/src/main/ic_launcher-playstore.png" 512 512
 png "$here/klex-banner.svg" "$here/klex-banner-1280.png" 1280 720
 command -v optipng >/dev/null && optipng -quiet -o5 "$res"/mipmap-*/ic_launcher*.png "$res/drawable-xhdpi/tv_banner.png" || true
+# README picture (a launcher mock-up around the banner), 2x for sharp display at 960 px.
+png "$here/readme-launcher.svg" "$here/../../docs/screenshots/launcher-tile.png" 1920 880
+command -v optipng >/dev/null && optipng -quiet -o5 "$here/../../docs/screenshots/launcher-tile.png" || true

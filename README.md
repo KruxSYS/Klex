@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.1.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.1.0">
+  <img src="https://img.shields.io/badge/version-2.1.2-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.1.2">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -32,7 +32,7 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
-<p align="center"><img src="docs/screenshots/launcher-tile.png" width="326" alt="The Klex tile in the Android TV launcher"></p>
+<p align="center"><img src="docs/screenshots/launcher-tile.png" width="720" alt="The Klex banner focused in an Android TV app row (mock-up)"></p>
 
 | Discover | A Seerr title |
 |---|---|
