@@ -9,8 +9,9 @@ import com.kruxsys.klex.link.LinkHttp.htmlEscape
 object LinkPage {
 
     private const val STYLE = """
-body{margin:0;background:#0c1016;color:#e8ecf2;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-main{max-width:440px;margin:0 auto;padding:24px 20px}
+body{margin:0;background:#0c1016;color:#e8ecf2;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center}
+main{box-sizing:border-box;width:100%;max-width:440px;padding:24px 20px}
 h1{font-size:22px;margin:0 0 4px}.by{color:#8e9bb0;font-size:13px;margin:0 0 20px}
 p{color:#c9d1dd}label{display:block;margin:16px 0 6px;color:#c9d1dd}
 input[type=text],input[type=url],input[type=email],input[type=password]{box-sizing:border-box;width:100%;padding:12px;

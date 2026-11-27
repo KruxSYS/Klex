@@ -2,8 +2,12 @@
 <!--
   Link a service (Seerr / Tautulli): the form on the left, "Link from phone" (QR + code) on the right on
   wide screens, below it on phones (link_orientation). Fields are added from the service's LinkSpec.
+  ✅ The pair is centred both ways in the screen (layout_gravity="center" inside a viewport-high
+  FrameLayout), not pinned to the top left; the form is at least link_form_min_width wide, which
+  a phone clamps to its own width.
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/linkScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -15,18 +19,26 @@
     android:paddingEnd="@dimen/screen_padding_h"
     android:paddingBottom="@dimen/screen_padding_v">
 
-    <LinearLayout
+    <!-- Not useless: ScrollView stretches it to the screen's height, and the box centres inside it. -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        tools:ignore="UselessParent">
+
+    <LinearLayout
+        android:id="@+id/linkBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
         android:baselineAligned="false"
+        android:gravity="center_horizontal"
         android:orientation="@integer/link_orientation">
 
         <LinearLayout
             android:id="@+id/linkForm"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:maxWidth="560dp"
+            android:minWidth="@dimen/link_form_min_width"
             android:orientation="vertical">
 
             <TextView
@@ -156,4 +168,5 @@
                 android:textAppearance="@style/TextAppearance.Plex.Meta" />
         </LinearLayout>
     </LinearLayout>
+    </FrameLayout>
 </ScrollView>

@@ -58,7 +58,7 @@ class SyncSocket(
     private sealed class Event(val socket: WebSocket) {
         class Open(socket: WebSocket) : Event(socket)
         class Message(socket: WebSocket, val text: String) : Event(socket)
-        class Failure(socket: WebSocket, val error: Throwable) : Event(socket)
+        class Failure(socket: WebSocket, val error: Throwable, val reason: String) : Event(socket)
         class Closed(socket: WebSocket, val code: Int, val reason: String) : Event(socket)
     }
 
@@ -112,6 +112,7 @@ class SyncSocket(
             return
         }
         connecting = true
+        Log.i(SyncProtocol.TAG, "WS connecting to $address")
 
         val request = Request.Builder().url(address).build()
         ws = client.newWebSocket(request, object : WebSocketListener() {
@@ -124,7 +125,10 @@ class SyncSocket(
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                events.trySend(Event.Failure(webSocket, t))
+                // ✅ Keep the handshake's HTTP status: "can't reach" alone made on-device diagnosis guesswork.
+                val code = response?.code
+                try { response?.close() } catch (_: Throwable) {}
+                events.trySend(Event.Failure(webSocket, t, SyncErrors.describeFailure(t, code, address)))
             }
 
             // ✅ Answer the server's close frame. OkHttp only calls onClosed once we have sent ours,
@@ -211,7 +215,7 @@ class SyncSocket(
             is Event.Open -> {
                 connecting = false
                 isOpen = true
-                Log.d(SyncProtocol.TAG, "WS open")
+                Log.i(SyncProtocol.TAG, "WS open")
                 // ✅ auth goes first: the server answers listHosts/hello only for a verified connection
                 // (and holds them until the check is done, so they can follow at once).
                 opening()?.let { first -> try { event.socket.send(first.toString()) } catch (_: Throwable) {} }
@@ -237,13 +241,13 @@ class SyncSocket(
             }
 
             is Event.Failure -> {
-                Log.e(SyncProtocol.TAG, "WS failure", event.error)
-                lost(event.error.message ?: "connection failed", terminal = false)
+                Log.e(SyncProtocol.TAG, "WS failure: ${event.reason}", event.error)
+                lost(event.reason, terminal = false)
             }
 
             is Event.Closed -> {
                 Log.d(SyncProtocol.TAG, "WS closed ${event.code} ${event.reason}")
-                lost("closed ${event.code}", terminal = SyncProtocol.isTerminalCloseCode(event.code))
+                lost(SyncErrors.describeClose(event.code, event.reason), terminal = SyncProtocol.isTerminalCloseCode(event.code))
             }
         }
     }

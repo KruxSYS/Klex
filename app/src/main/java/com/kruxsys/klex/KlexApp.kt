@@ -9,6 +9,12 @@ import coil.memory.MemoryCache
 /** The app: owns the image loader every screen shares. */
 class KlexApp : Application(), ImageLoaderFactory {
 
+    override fun onCreate() {
+        super.onCreate()
+        // 2.1.1: a blank or legacy sync address stored by an older build would hide the build default.
+        AppPrefs(this).migrateSyncServerUrl()
+    }
+
     /**
      * Artwork is kept in memory and on disk (Settings > Image cache size, applied when the app starts).
      * ✅ Plex's caching headers are ignored: when artwork changes, its path changes too (/thumb/<timestamp>),

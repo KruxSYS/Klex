@@ -27,4 +27,19 @@ object SyncUrl {
         while (s.endsWith("/")) s = s.dropLast(1)
         return s
     }
+
+    /** Sync servers that are no longer run (the pre-Krex "209 Plex Sync" one). */
+    private val RETIRED_HOSTS = setOf("plexsync.209.wf")
+
+    /**
+     * Whether a stored address should give way to the build default on upgrade: blank (nothing typed,
+     * which older builds stored) or a retired server, in any scheme, case, port or path.
+     */
+    fun isStale(stored: String?): Boolean {
+        val s = stored?.trim().orEmpty()
+        if (s.isEmpty()) return true
+        val host = s.substringAfter("://", s).substringBefore('/').substringBefore('?').substringBefore(':')
+            .trimEnd('.').lowercase(Locale.ROOT)
+        return host in RETIRED_HOSTS
+    }
 }

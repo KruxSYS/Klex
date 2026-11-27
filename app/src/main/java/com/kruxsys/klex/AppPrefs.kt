@@ -3,6 +3,7 @@ package com.kruxsys.klex
 import android.content.Context
 import androidx.core.content.edit
 import com.kruxsys.klex.playback.NightMode
+import com.kruxsys.klex.sync.SyncUrl
 import com.kruxsys.klex.ui.common.CardSizes
 
 /** Viewer preferences, in the same "plex" SharedPreferences as the sign-in token. */
@@ -306,6 +307,24 @@ class AppPrefs(context: Context) {
     /** Back to the build's default sync server. */
     fun resetSyncServerUrl() = sp.edit { remove(KEY_SYNC_URL) }
 
+    /**
+     * Once per install (2.1.1): a stored sync address that is blank or a retired server
+     * ([SyncUrl.isStale]) is removed, so the build default (wss://krex.kruxsys.com) applies. Klex 2.0.0
+     * had no default, so a blank or old address could be stored and silently win over it. A custom
+     * address someone set on purpose is kept.
+     */
+    fun migrateSyncServerUrl() {
+        if (sp.getBoolean(KEY_SYNC_URL_MIGRATED, false)) return
+        val stored = if (sp.contains(KEY_SYNC_URL)) sp.getString(KEY_SYNC_URL, "") else null
+        sp.edit {
+            if (stored != null && SyncUrl.isStale(stored)) {
+                remove(KEY_SYNC_URL)
+                android.util.Log.i(com.kruxsys.klex.sync.SyncProtocol.TAG, "sync server setting reset to the default (was ${if (stored.isBlank()) "blank" else "a retired server"})")
+            }
+            putBoolean(KEY_SYNC_URL_MIGRATED, true)
+        }
+    }
+
     /** Every viewer setting back to its default, including per-title audio sync. Sign-in and server stay. */
     fun resetViewerSettings() = sp.edit {
         VIEWER_KEYS.forEach(::remove)
@@ -342,6 +361,7 @@ class AppPrefs(context: Context) {
         const val KEY_SEERR_LINKED_AS = "seerrLinkedAs"
         const val KEY_TAUTULLI_URL = "tautulliUrl"
         const val KEY_SYNC_URL = "syncServerUrl"
+        const val KEY_SYNC_URL_MIGRATED = "syncServerUrlMigrated211"
         const val KEY_TAUTULLI_MODE = "tautulliMode"
         const val KEY_TAUTULLI_LINKED_AS = "tautulliLinkedAs"
         const val KEY_SUBTITLE_DELAY_PREFIX = "subtitleDelay_"

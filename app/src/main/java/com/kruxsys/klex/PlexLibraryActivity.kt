@@ -2380,7 +2380,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseWsDisconnected(reason)
         disconnectSync()
         if (browsing) {
-            syncAuthError = SyncErrors.message("UNREACHABLE")
+            syncAuthError = SyncErrors.unreachable(prefs.syncServerUrl, reason)
             rooms = emptyList()
             notifySyncScreen()
         }

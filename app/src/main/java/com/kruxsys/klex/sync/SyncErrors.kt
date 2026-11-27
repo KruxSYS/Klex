@@ -1,5 +1,12 @@
 package com.kruxsys.klex.sync
 
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.Locale
+import javax.net.ssl.SSLException
+
 /**
  * The sync server's error codes in plain words. Pure, so it is unit-tested.
  *
@@ -22,5 +29,51 @@ object SyncErrors {
         // Not a server code: the app couldn't connect at all.
         "UNREACHABLE" -> "Can't reach the sync server. Check Settings › Watch party › Sync server, then try again."
         else -> fallback?.takeIf { it.isNotBlank() } ?: code
+    }
+
+    /**
+     * Why a WebSocket connection to [url] failed, in words that make an on-device diagnosis possible:
+     * the HTTP status of a refused handshake ([httpCode]), else the kind of network error.
+     */
+    fun describeFailure(error: Throwable?, httpCode: Int?, url: String): String {
+        val host = hostOf(url)
+        if (httpCode != null && httpCode > 0) {
+            val what = when (httpCode) {
+                403 -> " (refused)"
+                404 -> " (not a sync server at this address)"
+                426 -> " (upgrade required)"
+                429 -> " (too many connections)"
+                502, 503, 504 -> " (the server behind the proxy is down)"
+                else -> ""
+            }
+            return "HTTP $httpCode$what from $host"
+        }
+        var e: Throwable? = error
+        while (e != null) {
+            when (e) {
+                is UnknownHostException -> return "Can't find $host (DNS lookup failed)"
+                is SSLException -> return "TLS error with $host: ${e.message ?: e.javaClass.simpleName}"
+                is ConnectException, is NoRouteToHostException -> return "Connection to $host refused or unreachable"
+                is SocketTimeoutException -> return "Timed out reaching $host"
+            }
+            e = e.cause
+        }
+        return error?.message?.takeIf { it.isNotBlank() } ?: (error?.javaClass?.simpleName ?: "connection failed")
+    }
+
+    /** A close frame's code and reason (4001–4003 end a room, 4008 = no auth in time, 4009 = rate limited). */
+    fun describeClose(code: Int, reason: String?): String =
+        "closed $code" + (reason?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
+
+    /** The Sync screen's "can't connect" line: the address tried and why it failed. */
+    fun unreachable(url: String, reason: String?): String {
+        val why = reason?.trim()?.takeIf { it.isNotEmpty() }
+        return "Can't reach the sync server ($url)" + (why?.let { ": $it" } ?: "") +
+            ". Check Settings › Watch party › Sync server, then try again."
+    }
+
+    private fun hostOf(url: String): String {
+        val afterScheme = url.substringAfter("://", url)
+        return afterScheme.substringBefore('/').substringBefore('?').ifEmpty { url }.lowercase(Locale.ROOT)
     }
 }

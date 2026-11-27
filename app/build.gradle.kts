@@ -14,8 +14,8 @@ android {
         applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36
-        versionCode = 3
-        versionName = "2.1.0"
+        versionCode = 4
+        versionName = "2.1.1"
 
         // The watch-party server a fresh install starts with (Settings › Watch party can change it):
         // the public Krex server. KRUXSYS_SYNC_URL (in ~/.gradle/gradle.properties or -P) overrides it
@@ -58,6 +58,19 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+
+    // Opt-in inputs for JVM tests, empty by default:
+    //   -PsyncTestUrl=ws://host:port/ -PsyncTestToken=…   SyncSocketLiveTest against a running server
+    //   -PlinkPagePreview=/path/page.html                 LinkPageTest writes the phone page there
+    testOptions {
+        // android.util.Log in code under test (SyncSocket) returns 0 instead of throwing.
+        unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            for (name in listOf("syncTestUrl", "syncTestToken", "linkPagePreview")) {
+                it.systemProperty(name, providers.gradleProperty(name).orNull.orEmpty())
+            }
+        }
+    }
 }
 
 dependencies {
@@ -87,4 +100,5 @@ dependencies {
     // JVM unit tests (app/src/test): pure logic only. android.jar's org.json is a stub, so the real one is added.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20260814")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }

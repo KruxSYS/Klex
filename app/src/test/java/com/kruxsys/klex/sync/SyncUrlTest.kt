@@ -27,4 +27,18 @@ class SyncUrlTest {
         assertNull(SyncUrl.normalise("wss://"))
         assertNull(SyncUrl.normalise("my server"))
     }
+
+    @Test
+    fun blankAndRetiredAddressesAreStale() {
+        org.junit.Assert.assertTrue(SyncUrl.isStale(null))
+        org.junit.Assert.assertTrue(SyncUrl.isStale(""))
+        org.junit.Assert.assertTrue(SyncUrl.isStale("   "))
+        org.junit.Assert.assertTrue(SyncUrl.isStale("wss://plexsync.209.wf"))
+        org.junit.Assert.assertTrue(SyncUrl.isStale("WSS://PlexSync.209.wf:443/ws"))
+        org.junit.Assert.assertTrue(SyncUrl.isStale("plexsync.209.wf"))
+        org.junit.Assert.assertFalse(SyncUrl.isStale("wss://krex.kruxsys.com"))
+        org.junit.Assert.assertFalse(SyncUrl.isStale("ws://192.168.1.10:9010"))
+        org.junit.Assert.assertFalse(SyncUrl.isStale("wss://sync.example.com"))
+        org.junit.Assert.assertFalse(SyncUrl.isStale("wss://plexsync.209.wf.example.com"))
+    }
 }

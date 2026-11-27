@@ -43,4 +43,14 @@ class LinkPageTest {
     fun donePageNamesTheLink() {
         assertTrue(LinkPage.done(spec, "Alex @ host").contains("Linked as Alex @ host."))
     }
+
+    @Test
+    fun pageCentresItsBoxBothWays() {
+        val html = LinkPage.form(spec, "AB12CD")
+        val body = Regex("body\\{[^}]*\\}").find(html)?.value.orEmpty()
+        assertTrue(body, body.contains("display:flex") && body.contains("align-items:center") && body.contains("justify-content:center"))
+        assertTrue(body.contains("min-height:100vh"))
+        // A preview for a browser screenshot (Playwright at phone width): -PlinkPagePreview=<file>.
+        System.getProperty("linkPagePreview")?.takeIf { it.isNotBlank() }?.let { java.io.File(it).writeText(html) }
+    }
 }

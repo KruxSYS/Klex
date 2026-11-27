@@ -80,7 +80,7 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
         phonePanel = view.findViewById(R.id.phonePanel)
         phoneStatus = view.findViewById(R.id.phoneStatus)
 
-        // Phones stack the panel under the form: the weighted column needs the full width there.
+        // Phones stack the panel under the form, both the full width (the box is centred on TV).
         if (resources.getInteger(R.integer.link_orientation) == LinearLayout.VERTICAL) {
             view.findViewById<View>(R.id.linkForm).layoutParams =
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
