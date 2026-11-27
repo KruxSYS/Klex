@@ -146,14 +146,15 @@
                 android:paddingStart="@dimen/content_padding_start"
                 android:paddingTop="4dp"
                 android:paddingBottom="@dimen/screen_padding_v" />
-
-            <com.kruxsys.klex.ui.common.StatusView
-                android:id="@+id/status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:layout_marginStart="@dimen/content_padding_start"
-                android:layout_marginEnd="@dimen/screen_padding_h" />
         </FrameLayout>
     </LinearLayout>
+
+    <!-- ✅ Centred on the whole screen, like Home / Library / Activity. Inside the rows frame it sat under the
+         (hidden) search field and hero, and center gravity with unequal start/end margins moved it right by
+         their whole difference: the "Link your Seerr server" box was low and off to the right. -->
+    <com.kruxsys.klex.ui.common.StatusView
+        android:id="@+id/status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center" />
 </FrameLayout>
