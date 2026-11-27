@@ -138,18 +138,40 @@ body::before{
   gap: var(--s3);
 }
 
-.brand{ display: flex; align-items: center; gap: var(--s2); flex: none; }
-.brand{ color: var(--text); text-decoration: none; }
-.brand__mark{ width: 26px; height: 26px; display: block; }
-.brand__by{ display: inline-flex; align-items: center; gap: 6px; margin-left: var(--s2); padding-left: var(--s3);
-  border-left: 1px solid var(--line-hi); color: var(--text-3); font-size: var(--fs-sm); text-decoration: none; }
-.brand__by img{ width: 16px; height: 16px; }
-.brand__by b{ color: var(--text); font-weight: 700; }
-.brand__by b span{ color: var(--accent); font-family: var(--mono); }
-.appbar__nav{ display: flex; gap: var(--s4); margin-left: auto; margin-right: var(--s3); }
-.appbar__nav a{ color: var(--text-3); font: 600 var(--fs-xs)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; text-decoration: none; }
-.appbar__nav a:hover{ color: var(--accent); }
-@media (max-width: 760px){ .appbar__nav, .brand__by .by-text{ display: none; } }
+.appbar__label{ flex: none; color: var(--text-3); font: 600 var(--fs-xs)/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+
+/* ---- Site header: the same bar as every krex.kruxsys.com page (site/site.css "Header bar", site/_inc/header.html),
+   restated with this stylesheet's tokens. It scrolls away; the player's status bar above stays sticky. ---- */
+.skip{ position: absolute; left: var(--s4); top: -80px; z-index: 100; background: var(--accent); color: var(--on-accent);
+  padding: 10px 16px; font-weight: 650; text-decoration: none; }
+.skip:focus{ top: var(--s3); }
+.site-bar{ position: relative; z-index: 81; background: var(--bg-elev); border-bottom: 1px solid var(--line); font-size: 16px; line-height: 1.6; }
+.site-bar a{ color: var(--text); text-decoration: none; }
+.site-bar__wrap{ max-width: var(--wrap); margin: 0 auto; padding: 0 var(--s4); display: flex; align-items: center; flex-wrap: wrap;
+  gap: .5rem 1rem; min-height: 60px; }
+.site-brand{ display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; flex: none; }
+.site-brand img{ display: block; width: 30px; height: 30px; }
+.site-bar .by-kx{ display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; padding: .15rem .55rem .15rem .45rem;
+  border-left: 1px solid var(--line-hi); color: var(--text-3); font-size: .82rem; }
+.site-bar .by-kx img{ display: block; width: 18px; height: 18px; }
+.site-bar .by-kx .kx-word{ font-size: .92rem; color: var(--text); font-weight: 600; }
+.site-bar .by-kx .accent{ color: var(--accent); font-family: var(--mono); font-weight: 600; letter-spacing: .02em; }
+.site-bar .by-kx:hover{ color: var(--text); }
+.site-nav{ display: flex; align-items: center; gap: .25rem; margin-left: auto; flex-wrap: wrap; min-width: 0; }
+.site-nav a{ display: inline-flex; align-items: center; min-height: 36px; padding: 0 .75rem; border: 1px solid transparent;
+  color: var(--text-3); font: 500 .8rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase;
+  transition: color .15s, border-color .15s, background-color .15s; }
+.site-nav a:hover{ color: var(--text); border-color: var(--line-hi); }
+.site-nav a[aria-current="page"]{ color: var(--accent); border-color: rgba(34,211,238,.4); background: var(--accent-soft); }
+@media (max-width: 600px){
+  .site-bar__wrap{ padding: .5rem var(--s3); }
+  .site-bar .by-kx{ margin-left: auto; min-height: 44px; }
+  .site-nav{ order: 3; width: 100%; margin-left: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .site-nav::-webkit-scrollbar{ display: none; }
+  .site-nav a{ white-space: nowrap; padding: 0 .6rem; min-height: 44px; }
+}
+@media (max-width: 400px){ .site-bar .by-kx .by-text{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
+
 .siteFoot{ max-width: var(--wrap); margin: var(--s6) auto 0; padding: var(--s4) var(--s5) var(--s6); border-top: 1px solid var(--line);
   display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); justify-content: space-between; color: var(--text-3); font: var(--fs-sm)/1.6 var(--mono); letter-spacing: .06em; }
 .siteFoot a{ color: var(--text-3); }
@@ -158,7 +180,6 @@ body::before{
 .advanced{ margin-top: var(--s3); }
 .advanced > summary{ cursor: pointer; color: var(--text-3); font: 600 var(--fs-xs)/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .advanced[open] > summary{ margin-bottom: var(--s3); }
-.brand__name{ font-weight: 700; letter-spacing: .2px; font-size: var(--fs-lg); }
 
 .appbar__status{
   display: flex;
@@ -1229,7 +1250,8 @@ body::before{
 
 .toastArea{
   position: fixed;
-  top: calc(var(--appbar-h) + var(--s3));
+  /* Below the site header (60px) and the status bar, where they start. */
+  top: calc(var(--appbar-h) + 60px + var(--s3));
   right: var(--s4);
   z-index: 9999;
   display: flex;
@@ -1559,8 +1581,6 @@ body:has(.mediaModal[open]){ overflow: hidden; }
   #pillViewers{ display: none !important; }
 
   .appbar__inner{ padding: 0 var(--s3); }
-  /* Keep the product name; the "by KruxSYS" block goes (it is in the footer). */
-  .brand__by{ display: none; }
   .setup{ padding: 0 var(--s3); margin-top: var(--s3); }
   .shell{ padding: var(--s3) var(--s3) var(--s6); gap: var(--s3); }
 
