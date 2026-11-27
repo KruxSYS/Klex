@@ -2,4 +2,5 @@
 !nginx/
 !site/
 !player/
+!release/
 **/.*

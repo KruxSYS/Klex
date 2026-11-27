@@ -3,10 +3,13 @@
 #
 #   service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
 #
-# Copies it to service/downloads/ as krex-<version>.apk and krex-latest.apk (a real copy: a symlink
-# could point outside the read-only bind mount), writes latest.json and the _meta.html fragment that
-# /download includes, and copies the APK to dist/. downloads/ is git-ignored and kept between deploys
-# (service.json "persist"); the running web container sees the new files at once, no restart needed.
+# Writes it to service/web/release/ as krex-<version>.apk, with latest.json and the _meta.html fragment
+# that /download includes, removes any older krex-*.apk there, and copies the APK to dist/.
+#
+# release/ is tracked in git and baked into the web image (service/web/Dockerfile, which also adds
+# krex-latest.apk as a link to the current file): a deploy is a git export, so only a committed APK
+# reaches the site. Then: commit service/web/release/ and deploy (or restage). Only the current
+# version is kept in the tree, so the repository grows by one APK per release.
 set -euo pipefail
 
 apk="${1:?usage: publish-apk.sh <release.apk>}"
@@ -14,7 +17,7 @@ apk="${1:?usage: publish-apk.sh <release.apk>}"
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-out="$repo/service/downloads"
+out="$here/release"
 mkdir -p "$out" "$repo/dist"
 
 # aapt2 from the newest Android build-tools.
@@ -50,7 +53,8 @@ size="$(stat -c %s "$tmp")"
 mb="$(awk -v b="$size" 'BEGIN { printf "%.1f", b / 1048576 }')"
 when="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 mv -f "$tmp" "$out/$name"
-cp -f "$out/$name" "$out/.latest-$$" && mv -f "$out/.latest-$$" "$out/krex-latest.apk"
+# Only the current version stays (and no copy as krex-latest.apk: the image links that name).
+find "$out" -maxdepth 1 -name 'krex-*.apk' ! -name "$name" -delete
 
 cat >"$out/.latest-$$.json" <<JSON
 {
@@ -86,5 +90,5 @@ HTML
 mv -f "$out/.meta-$$.html" "$out/_meta.html"
 
 cp -f "$out/$name" "$repo/dist/$name"
-# Older versions stay downloadable; prune by hand if the folder grows.
 echo "published $name ($size bytes, sha256 $sha, $android+) to $out"
+echo "next: git add service/web/release && git commit, then deploy"

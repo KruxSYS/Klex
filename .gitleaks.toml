@@ -6,6 +6,8 @@ useDefault = true
 description = "Public Plex catalogue ids in test fixtures; the sync server room-key alphabet"
 paths = [
   '''app/src/test/resources/details/.*\.xml''',
+  # The published release APK (binary; service/web/publish-apk.sh).
+  '''service/web/release/.*\.apk''',
 ]
 
 # The sync server's room-key alphabet (service/sync/src/lib/ids.js): a public constant, not a key.

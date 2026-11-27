@@ -47,11 +47,6 @@ services:
     depends_on:
       sync:
         condition: service_healthy
-    volumes:
-      # Published APKs (service/web/publish-apk.sh); listed in service.json "persist". The folder is
-      # in git (.gitkeep) so it always exists before this mount: a missing one is created by Docker as
-      # root, and a root-owned folder can't be carried over between deploys.
-      - ./service/downloads:/srv/downloads:ro
     restart: unless-stopped
     read_only: true
     tmpfs:

@@ -5,4 +5,6 @@
 service/downloads/
 service/sync/node_modules/
 **/*.apk
+# ...except the published release, which the web image carries (service/web/release/).
+!service/web/release/*.apk
 **/.env
