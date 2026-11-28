@@ -66,6 +66,8 @@ import com.kruxsys.klex.playback.PlayerOverlays
 import com.kruxsys.klex.playback.SkipBarOverlay
 import com.kruxsys.klex.playback.touch.ControlsAutoHide
 import com.kruxsys.klex.playback.touch.PlayerGestures
+import com.kruxsys.klex.playback.touch.SeekLabels
+import com.kruxsys.klex.playback.touch.TouchSeekOverlay
 import com.kruxsys.klex.playback.touch.TouchControls
 import com.kruxsys.klex.playback.NightMode
 import com.kruxsys.klex.playback.PictureFit
@@ -216,6 +218,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** Touch only (null on TV): the controls' timer, fades and immersive mode, and the video's gestures. */
     private var touchControls: TouchControls? = null
     private var playerGestures: PlayerGestures? = null
+    private var touchSeekOverlay: TouchSeekOverlay? = null
     /** Settings > Name shown in rooms, else the device model. */
     private val roomDisplayName: String get() = prefs.roomName?.takeIf { it.isNotBlank() } ?: SyncProtocol.defaultName
     private var lastSkipAtUptime = 0L
@@ -519,7 +522,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             playerView.findViewById<View?>(R.id.controller_header)?.let { padForBars(it, chrome, bottom = false) }
             playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, chrome, top = false) }
-            if (DeviceProfile.isTouch(this)) findViewById<View?>(R.id.skipBar)?.let { padForBars(it, chrome, top = false) }
+            if (DeviceProfile.isTouch(this)) {
+                findViewById<View?>(R.id.skipBar)?.let { padForBars(it, chrome, top = false) }
+                findViewById<View?>(R.id.touchScrubBar)?.let { padForBars(it, chrome, top = false) }
+            }
             insets
         }
     }
@@ -778,6 +784,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * double-tap seeks and swipes scrub through the same player calls as the buttons).
      */
     private fun setupTouchPlayer() {
+        // Over the video and the skip bar, under the prompts and the preview image.
+        val overlay = TouchSeekOverlay(playerContainer, playerContainer.indexOfChild(findViewById(R.id.skipBar)) + 1)
+        touchSeekOverlay = overlay
         val controls = TouchControls(
             window = window,
             playerView = playerView,
@@ -805,11 +814,48 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 controls.toggle()
             }
             override fun restoreControls(visible: Boolean) = controls.restore(visible)
-            // Milestones 4 / 5: double-tap seek and swipe scrub.
-            override fun seekStep(forward: Boolean, count: Int) = Unit
-            override fun scrubPreview(targetMs: Long, deltaMs: Long) = Unit
-            override fun scrubCommit(targetMs: Long) = Unit
-            override fun scrubCancel() = Unit
+
+            /** A double-tap (or a chained tap): one skip, what ⏪ / ⏩ do, with the run's total on that side. */
+            override fun seekStep(forward: Boolean, count: Int) {
+                if (player.currentMediaItem == null) return
+                val step = if (forward) prefs.skipForwardSec else prefs.skipBackSec
+                overlay.showSeek(forward, SeekLabels.accumulated(count, step, forward))
+                if (controls.isShown) {
+                    // The time bar is already on screen: just skip, and keep the controls up a while longer.
+                    if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
+                    controls.reevaluate(restart = true)
+                } else {
+                    // Hidden: the progress-only bar, as a remote's LEFT / RIGHT shows on a TV.
+                    skipFromRemote(forward)
+                }
+            }
+
+            override fun scrubPreview(targetMs: Long, deltaMs: Long) {
+                if (!controls.scrubbing) {
+                    // ✅ The scrub panel sits where the centre transport is: the controls step aside.
+                    if (controls.isShown) controls.hideNow()
+                    skipBar.hideNow()
+                    controls.scrubbing = true
+                }
+                overlay.showScrub(targetMs, deltaMs, durationMs, player.bufferedPosition)
+                showSeekThumb(overlay.scrubTimeBar, targetMs)
+            }
+
+            /** Released: one seek, through the same player call as the time bar (a room client's goes to the host). */
+            override fun scrubCommit(targetMs: Long) {
+                endScrub()
+                if (player.currentMediaItem != null) viewPlayer.seekTo(targetMs)
+            }
+
+            override fun scrubCancel() = endScrub()
+
+            private fun endScrub() {
+                controls.scrubbing = false
+                overlay.hideScrub()
+                seekThumbJob?.cancel()
+                seekThumbView.removeCallbacks(hideSeekThumb)
+                seekThumbView.postDelayed(hideSeekThumb, 300L)
+            }
         })
         playerGestures = gestures
         playerView.setOnTouchListener(gestures)
@@ -2401,9 +2447,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.let {
+            it.scrubbing = false
             it.hideNow()
             it.exitImmersive()
         }
+        touchSeekOverlay?.hideAll()
         playerGestures?.reset()
         hostSync.onPlaybackStopped()
         applyFocusBlocking()

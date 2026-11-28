@@ -116,4 +116,15 @@
         <item name="android:focusable">true</item>
         <item name="android:focusableInTouchMode">@bool/focus_in_touch_mode</item>
     </style>
+
+    <!-- Touch double-tap seek label ("+30 s"), on the tapped side of the video. -->
+    <style name="TouchSeekLabel" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:shadowColor">#CC000000</item>
+        <item name="android:shadowRadius">6</item>
+    </style>
 </resources>

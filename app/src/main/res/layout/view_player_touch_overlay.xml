@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  TOUCH ONLY: inflated into playerContainer by PlexLibraryActivity.setupTouchPlayer (a TV never has it).
+  Double-tap seek: a shade and "+30 s" on the tapped side. Swipe scrub: the target time and how far it is,
+  over a progress bar the preview image sits on. Nothing here is clickable or focusable, so touches go
+  through to the video. ✅ Never give a view here an exo_* id.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/touchSeekOverlay"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="false"
+    android:focusable="false"
+    android:importantForAccessibility="noHideDescendants">
+
+    <FrameLayout
+        android:id="@+id/touchSeekLeft"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@drawable/touch_seek_left"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/touchSeekLeftLabel"
+            style="@style/TouchSeekLabel"
+            android:layout_gravity="start|center_vertical"
+            android:layout_marginStart="48dp" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/touchSeekRight"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/touch_seek_right"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/touchSeekRightLabel"
+            style="@style/TouchSeekLabel"
+            android:layout_gravity="end|center_vertical"
+            android:layout_marginEnd="48dp" />
+    </FrameLayout>
+
+    <!-- Swipe scrub: where the finger will land and how far that is. -->
+    <LinearLayout
+        android:id="@+id/touchScrubPanel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/prompt_bg"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/touchScrubTarget"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_primary"
+            android:textSize="28sp" />
+
+        <TextView
+            android:id="@+id/touchScrubDelta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_secondary"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <!-- The progress bar while scrubbing; padded for the system bars by the activity. -->
+    <LinearLayout
+        android:id="@+id/touchScrubBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/scrim_bottom"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="40dp"
+        android:paddingBottom="24dp"
+        android:visibility="gone">
+
+        <androidx.media3.ui.DefaultTimeBar
+            android:id="@+id/touchScrubTimeBar"
+            android:layout_width="match_parent"
+            android:layout_height="36dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            app:bar_height="4dp"
+            app:buffered_color="@color/timebar_buffered"
+            app:played_color="@color/accent"
+            app:scrubber_color="@color/accent"
+            app:scrubber_enabled_size="16dp"
+            app:touch_target_height="36dp"
+            app:unplayed_color="@color/timebar_unplayed" />
+    </LinearLayout>
+</FrameLayout>
