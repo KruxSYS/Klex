@@ -90,6 +90,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
 
     private lateinit var list: RecyclerView
     private lateinit var alphaStrip: LinearLayout
+    /** Touch only: the floating back-to-top button. */
+    private lateinit var backToTop: View
+    private var backToTopShown = false
     /** The strip's letter views, in [LETTERS] order. */
     private val letterViews = ArrayList<TextView>(LETTERS.size)
     /** The highlighted (current) letter, or null for none. */
@@ -130,6 +133,11 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         list = view.findViewById(R.id.libraryList)
         alphaStrip = view.findViewById(R.id.alphaStrip)
         status = view.findViewById(R.id.libraryStatus)
+        backToTop = view.findViewById(R.id.backToTop)
+        // ✅ TV never shows it, and it must never take D-pad focus there (BACK goes to the top instead).
+        backToTop.isFocusable = false
+        backToTop.setOnClickListener { scrollToTop(focusSort = false) }
+        backToTopShown = false
 
         header = HeaderAdapter()
         hubs = HubRowAdapter(
@@ -168,6 +176,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
             // Also called with (0, 0) after any layout that changes what's on screen: jumps, resizes.
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 updateCurrentLetter()
+                updateBackToTop()
             }
         })
 
@@ -510,18 +519,71 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     }
 
     /**
-     * BACK in the rows or the grid goes back up to the Sort chip before the menu opens; from the
-     * chips or the A–Z strip it does what it always did.
+     * BACK first takes a scrolled library back to its top: touch just scrolls, TV then focuses the
+     * Sort chip (from a card, a hub row or the A–Z strip). At the top, or with focus in the menu, it
+     * does what it always did (the menu, then Home).
      */
     override fun onBackPressed(): Boolean {
-        if (DeviceProfile.isTouch(requireContext())) return false
-        val focus = view?.findFocus() ?: return false
-        val item = list.findContainingItemView(focus) ?: return false
-        if (list.getChildAdapterPosition(item) <= 0) return false
-        jumpTarget = null
-        list.scrollToPosition(0)
-        list.post { (list.findViewHolderForAdapterPosition(0) as? HeaderAdapter.VH)?.chipSort?.requestFocus() }
+        val touch = DeviceProfile.isTouch(requireContext())
+        val focus = if (touch) null else view?.findFocus()
+        val focusedItem = focus?.let { list.findContainingItemView(it) }
+        val goesUp = LibraryScroll.backGoesToTop(
+            isTouch = touch,
+            firstVisible = layoutManager.findFirstVisibleItemPosition(),
+            focusInScreen = focus != null,
+            focusedItemPos = focusedItem?.let { list.getChildAdapterPosition(it) }
+        )
+        if (!goesUp) return false
+        scrollToTop(focusSort = !touch)
         return true
+    }
+
+    /**
+     * Straight to the top of the library (BACK, or the touch button). ✅ One jump, never a smooth
+     * scroll: from deep in a big library that crawls through every row, and each page of placeholders
+     * on the way asks Paging for another prepend.
+     */
+    private fun scrollToTop(focusSort: Boolean) {
+        jumpTarget = null
+        unlockLetter(recompute = false)
+        list.stopScroll()
+        layoutManager.scrollToPositionWithOffset(0, 0)
+        setBackToTopShown(false)
+        if (!focusSort) return
+        fun tryFocus(attempt: Int) {
+            val chip = (list.findViewHolderForAdapterPosition(0) as? HeaderAdapter.VH)?.chipSort
+            when {
+                chip != null && chip.isAttachedToWindow -> chip.requestFocus()
+                attempt < 10 -> list.postOnAnimation { tryFocus(attempt + 1) }
+            }
+        }
+        list.post { tryFocus(0) }
+    }
+
+    /** Touch: the back-to-top button follows the scroll position (fades; only acts on a change). */
+    private fun updateBackToTop() {
+        setBackToTopShown(
+            LibraryScroll.showBackToTop(
+                isTouch = DeviceProfile.isTouch(requireContext()),
+                firstVisible = layoutManager.findFirstVisibleItemPosition(),
+                rowsAboveGrid = rowsAboveGrid,
+                spanCount = layoutManager.spanCount
+            )
+        )
+    }
+
+    private fun setBackToTopShown(show: Boolean) {
+        if (show == backToTopShown) return
+        backToTopShown = show
+        val button = backToTop
+        button.animate().cancel()
+        if (show) {
+            button.alpha = 0f
+            button.visibility = View.VISIBLE
+            button.animate().alpha(1f).setDuration(150L).start()
+        } else {
+            button.animate().alpha(0f).setDuration(150L).withEndAction { button.visibility = View.GONE }.start()
+        }
     }
 
     /** Scroll to and focus grid item [pos] (a position within the grid, not the whole list). */

@@ -585,7 +585,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     isOptionsVisible -> if (panelStack.isNotEmpty()) showPanelPage(panelStack.removeLast()) else hidePanel()
                     roomPanel.isVisible -> hideRoomPanel()
                     isPlayerVisible -> handlePlayerBack()
-                    // The screen first (Details: episode -> season chips -> Play), then close it.
+                    // ✅ Touch: an open drawer closes first. The screen comes after it, or a scrolled
+                    // library would take BACK back to its top under the drawer and never let it close.
+                    DeviceProfile.isTouch(this@PlexLibraryActivity) && navRail.isOpen -> navRail.close()
+                    // The screen first (Details: episode -> season chips -> Play; Library: back to its
+                    // top), then close it.
                     (currentScreen() as? BackAwareScreen)?.onBackPressed() == true -> Unit
                     supportFragmentManager.backStackEntryCount > 0 -> popDetails()
                     // ✅ Touch: nothing ever takes focus, so the focus-based rule below can't tell an

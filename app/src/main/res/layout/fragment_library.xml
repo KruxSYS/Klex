@@ -4,6 +4,7 @@
   can scroll over the title or filters. The A–Z strip is fixed on the right and always fits.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="horizontal">
@@ -32,6 +33,25 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center" />
+
+        <!-- Touch only (LibraryFragment shows it once the grid's first row has scrolled off): back to
+             the top in one jump. Never shown or focusable on TV, where BACK does this. Bottom-end of
+             the list's frame, so it clears the A–Z strip; the browse column already clears the bars. -->
+        <ImageButton
+            android:id="@+id/backToTop"
+            android:layout_width="@dimen/back_to_top_size"
+            android:layout_height="@dimen/back_to_top_size"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="@dimen/back_to_top_margin"
+            android:background="@drawable/bg_back_to_top"
+            android:contentDescription="@string/back_to_top"
+            android:elevation="6dp"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:scaleType="center"
+            android:src="@drawable/ic_arrow_upward"
+            app:tint="@color/back_to_top_icon"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- A–Z strip: 27 equal-weight letters, so it always fits the screen height -->

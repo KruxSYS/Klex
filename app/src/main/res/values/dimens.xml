@@ -37,6 +37,10 @@
     <dimen name="alpha_strip_width">24dp</dimen>
     <dimen name="alpha_strip_margin_end">4dp</dimen>
 
+    <!-- Touch back-to-top button over the library grid -->
+    <dimen name="back_to_top_size">48dp</dimen>
+    <dimen name="back_to_top_margin">16dp</dimen>
+
     <!-- Backdrop banner above the stacked Details layout (layout-port) -->
     <dimen name="details_banner_height">200dp</dimen>
 
