@@ -7,8 +7,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTimeBar
 import com.kruxsys.klex.R
+import com.kruxsys.klex.playback.touch.SeekLabels
 import com.kruxsys.klex.ui.common.formatClock
-import kotlin.math.abs
 
 /**
  * The progress bar shown on its own while LEFT / RIGHT skip with the controls hidden: elapsed time, the
@@ -41,7 +41,7 @@ class SkipBarOverlay(private val root: View, private val player: Player) {
     fun onSkip(movedMs: Long) {
         if (root.visibility != View.VISIBLE) totalMs = 0L
         totalMs += movedMs
-        delta.text = deltaLabel(totalMs)
+        delta.text = SeekLabels.delta(totalMs)
 
         root.animate().cancel()
         root.alpha = 1f
@@ -72,12 +72,6 @@ class SkipBarOverlay(private val root: View, private val player: Player) {
         timeBar.setBufferedPosition(player.bufferedPosition)
         position.text = formatClock(pos)
         timeLeft.text = if (duration > 0L) "-" + formatClock((duration - pos).coerceAtLeast(0L)) else ""
-    }
-
-    private fun deltaLabel(ms: Long): String {
-        val sign = if (ms < 0L) "−" else "+"
-        val seconds = abs(ms) / 1000L
-        return if (seconds >= 60L) "%s%d:%02d".format(sign, seconds / 60L, seconds % 60L) else "$sign$seconds s"
     }
 
     private companion object {
