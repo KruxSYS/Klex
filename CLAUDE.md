@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-An **Android TV** Plex client, **Klex** by KruxSYS (version 2.1.2; `applicationId`, `namespace` and Kotlin packages are all `com.kruxsys.klex`; it was called Klex in 2.0.0 and updates it in place). The repository also holds the **Klex service** (`service/`, `compose.yaml`): the klex.kruxsys.com site, the web player and the sync server. It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host. Rooms and live channels are scoped by Plex server: only people with access to the same Plex server see or join them.
+An **Android TV** Plex client, **Klex** by KruxSYS (version 2.2.0; `applicationId`, `namespace` and Kotlin packages are all `com.kruxsys.klex`; it was called Klex in 2.0.0 and updates it in place). The repository also holds the **Klex service** (`service/`, `compose.yaml`): the klex.kruxsys.com site, the web player and the sync server. It browses Plex libraries, plays media via ExoPlayer/Media3, and — the distinguishing feature — supports **watch-party sync**: one device hosts a room over a WebSocket and other devices (Android TV or the web player) join as clients that stay position-locked to the host. Rooms and live channels are scoped by Plex server: only people with access to the same Plex server see or join them.
 
 ## Build / run
 
