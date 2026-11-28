@@ -50,7 +50,7 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 ## Features
 
-- **Browse:** a Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip, search (including by actor), and a Details page with seasons, episodes, cast, extras and related rows. It's built for the D-pad: every screen has a defined focus path and BACK order.
+- **Browse:** a Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip that marks the letter you're on (BACK, or the up-arrow on touch, returns to the top), search (including by actor), and a Details page with seasons, episodes, cast, extras and related rows. It's built for the D-pad: every screen has a defined focus path and BACK order.
 - **Play:**
   - direct play when the device can decode the file, otherwise a Plex transcode that copies HEVC/AC3 where it can
   - quality tiers up to 4K, HDR on or off, audio passthrough
