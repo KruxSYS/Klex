@@ -20,6 +20,8 @@
     <LinearLayout
         android:id="@+id/controller_header"
         android:layout_width="match_parent"
+        android:clickable="true"
+        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:background="@drawable/scrim_top"
@@ -71,9 +73,14 @@
             android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
     </LinearLayout>
 
-    <!-- Transport, centred where a thumb can reach it. -->
+    <!-- Transport, centred where a thumb can reach it.
+         ✅ The header, this group and the bottom panel are clickable so a near-miss beside a button lands
+         on them and does nothing, instead of falling through to the video and hiding the controls. -->
     <LinearLayout
+        android:id="@+id/controller_center"
         android:layout_width="wrap_content"
+        android:clickable="true"
+        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center_vertical"
@@ -108,6 +115,8 @@
     <LinearLayout
         android:id="@+id/controller_panel"
         android:layout_width="match_parent"
+        android:clickable="true"
+        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:background="@drawable/scrim_bottom"

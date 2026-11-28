@@ -108,6 +108,14 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_CONTROLS_HIDE, 5)
         set(value) = sp.edit { putInt(KEY_CONTROLS_HIDE, value) }
 
+    /**
+     * Settings > Controls hide after as the user chose it, or null if they never did. ✅ Touch and TV have
+     * different defaults (playback.touch.ControlsAutoHide), so "unset" is the key being absent - never
+     * "equals 5", or a deliberate 5 on a phone would turn into 3.
+     */
+    val controlsHideSecOrNull: Int?
+        get() = if (sp.contains(KEY_CONTROLS_HIDE)) sp.getInt(KEY_CONTROLS_HIDE, 5) else null
+
     /** Let the TV's screensaver start while nothing is playing. Off (default) keeps the screen on in the app. */
     var allowScreensaver: Boolean
         get() = sp.getBoolean(KEY_SCREENSAVER, false)

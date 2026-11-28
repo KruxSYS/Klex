@@ -64,6 +64,9 @@ import com.kruxsys.klex.playback.PlaybackController.SubtitleChoice
 import com.kruxsys.klex.playback.PlaybackErrors
 import com.kruxsys.klex.playback.PlayerOverlays
 import com.kruxsys.klex.playback.SkipBarOverlay
+import com.kruxsys.klex.playback.touch.ControlsAutoHide
+import com.kruxsys.klex.playback.touch.PlayerGestures
+import com.kruxsys.klex.playback.touch.TouchControls
 import com.kruxsys.klex.playback.NightMode
 import com.kruxsys.klex.playback.PictureFit
 import com.kruxsys.klex.playback.SeekThumbnails
@@ -205,8 +208,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** What the player view is given: skips use the Settings amounts. */
     private val viewPlayer: Player get() = playback.viewPlayer
     private lateinit var skipBar: SkipBarOverlay
-    /** Settings > Controls hide after. */
-    private val controllerTimeoutMs: Int get() = prefs.controlsHideSec * 1000
+    /**
+     * Settings > Controls hide after, as Media3's own timer. ✅ 0 (never) on touch: TouchControls runs the
+     * timer there (holds while paused, fades). The TV branch is exactly what it always was.
+     */
+    private val controllerTimeoutMs: Int get() = if (touchControls != null) 0 else prefs.controlsHideSec * 1000
+    /** Touch only (null on TV): the controls' timer, fades and immersive mode, and the video's gestures. */
+    private var touchControls: TouchControls? = null
+    private var playerGestures: PlayerGestures? = null
     /** Settings > Name shown in rooms, else the device model. */
     private val roomDisplayName: String get() = prefs.roomName?.takeIf { it.isNotBlank() } ?: SyncProtocol.defaultName
     private var lastSkipAtUptime = 0L
@@ -329,7 +338,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 }
                 override fun showMessage(text: String) = this@PlexLibraryActivity.showMessage(text)
                 override fun focusControls() {
-                    if (!isPlayerVisible || isPanelVisible) return
+                    if (!isPlayerVisible || isPanelVisible || touchControls != null) return
                     if (isControllerVisible()) focusPlayerControlsNow() else playerView.requestFocus()
                 }
             }
@@ -376,6 +385,24 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         clientSync.resumeLoopsIfNeeded()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Touch: back from another app or the shade, the player is full screen again.
+        touchControls?.let { if (isPlayerVisible && !inPip) it.enterImmersive() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Touch: a dialog or the system UI took focus and showed the bars; hide them again.
+        touchControls?.let { if (hasFocus && isPlayerVisible && !inPip) it.enterImmersive() }
+    }
+
+    /** Touch: any touch (buttons included) keeps the controls up for a full timeout from now. */
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        touchControls?.onUserInteraction()
+    }
+
     override fun onStop() {
         super.onStop()
         if (!::playback.isInitialized) return
@@ -420,6 +447,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         root.removeCallbacks(releaseRoomRunnable)
         if (::playback.isInitialized) {
             overlays.release()
+            touchControls?.release()
             markers.stop()
             disconnectSync()
             // Report "stopped" if we're being destroyed mid-playback, so the resume point is saved.
@@ -478,8 +506,20 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             padForBars(roomPanelView, Insets.of(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom)))
             // The player keeps the whole screen, but its chrome must clear the bars.
-            playerView.findViewById<View?>(R.id.controller_header)?.let { padForBars(it, bars, bottom = false) }
-            playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, bars, top = false) }
+            // ✅ Touch hides the bars while playing (immersive), so its chrome is padded as if they were
+            // there: the controls never sit under a cutout and don't jump when a swipe shows the bars.
+            // TV keeps getInsets (it reports none).
+            val chrome = if (DeviceProfile.isTouch(this)) {
+                Insets.max(
+                    insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars()),
+                    insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                )
+            } else {
+                bars
+            }
+            playerView.findViewById<View?>(R.id.controller_header)?.let { padForBars(it, chrome, bottom = false) }
+            playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, chrome, top = false) }
+            if (DeviceProfile.isTouch(this)) findViewById<View?>(R.id.skipBar)?.let { padForBars(it, chrome, top = false) }
             insets
         }
     }
@@ -649,6 +689,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // Only swallows touches so they never reach the screen behind the player; there's no click to perform.
         @SuppressLint("ClickableViewAccessibility")
         playerContainer.setOnTouchListener { _, _ -> true }
+        if (DeviceProfile.isTouch(this)) setupTouchPlayer()
 
         playerView.post {
             wireControllerButtons()
@@ -715,6 +756,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 // Time left and the clock update with the position while the controls are showing.
                 setProgressUpdateListener { position, _ -> updateTimeLeft(position) }
             }
+            if (touchControls != null) clearTouchModeFocus()
         }
 
         playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
@@ -723,11 +765,72 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 updateTimeLeft(player.currentPosition)
             }
             updateSubtitlePosition()
+            touchControls?.onControllerVisibility(visibility)
         })
 
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         playerView.controllerAutoShow = false
         playerView.useController = true
+    }
+
+    /**
+     * TOUCH ONLY. The controls' own timer and fades, immersive mode, and gestures on the video (taps toggle;
+     * double-tap seeks and swipes scrub through the same player calls as the buttons).
+     */
+    private fun setupTouchPlayer() {
+        val controls = TouchControls(
+            window = window,
+            playerView = playerView,
+            player = player,
+            timeoutMs = { ControlsAutoHide.timeoutMs(isTouch = true, storedSec = prefs.controlsHideSecOrNull) },
+            errorHold = { errorHold },
+            panelOpen = { isPanelVisible }
+        )
+        touchControls = controls
+        // ✅ The player is never up when the activity is created; a recreation while it was (a display or
+        // theme change) otherwise left the browse screens without status and navigation bars.
+        controls.exitImmersive()
+        player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = controls.reevaluate()
+            override fun onPlaybackStateChanged(playbackState: Int) = controls.onPlaybackStateChanged(playbackState)
+        })
+        val gestures = PlayerGestures(playerView, object : PlayerGestures.Host {
+            override val gesturesEnabled: Boolean
+                get() = isPlayerVisible && !inPip && !isPanelVisible && player.currentMediaItem != null
+            override val controlsVisible: Boolean get() = controls.isShown
+            override val positionMs: Long get() = player.currentPosition
+            override val durationMs: Long get() = player.duration.takeIf { it > 0L } ?: (nowPlaying.meta?.durationMs ?: 0L)
+            override fun toggleControls() {
+                skipBar.hideNow()
+                controls.toggle()
+            }
+            override fun restoreControls(visible: Boolean) = controls.restore(visible)
+            // Milestones 4 / 5: double-tap seek and swipe scrub.
+            override fun seekStep(forward: Boolean, count: Int) = Unit
+            override fun scrubPreview(targetMs: Long, deltaMs: Long) = Unit
+            override fun scrubCommit(targetMs: Long) = Unit
+            override fun scrubCancel() = Unit
+        })
+        playerGestures = gestures
+        playerView.setOnTouchListener(gestures)
+    }
+
+    /**
+     * TOUCH ONLY. ✅ Nothing in the player may take focus from a tap: a view focusable in touch mode spends
+     * its first tap on taking focus (the PlayerView then toggled only every other tap, ⚙ and Skip Intro
+     * needed two taps, and a TV focus ring sat on Play/Pause). Only focusableInTouchMode is cleared:
+     * isFocusable stays, so a keyboard or gamepad on a phone still moves through the controls.
+     */
+    private fun clearTouchModeFocus() {
+        val ids = listOf(
+            androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_ffwd,
+            androidx.media3.ui.R.id.exo_progress, R.id.player_next, R.id.player_tracks, R.id.player_room, R.id.player_stop
+        )
+        for (id in ids) playerView.findViewById<View?>(id)?.isFocusableInTouchMode = false
+        for (id in listOf(R.id.skipPrompt, R.id.upNextCard)) playerContainer.findViewById<View?>(id)?.isFocusableInTouchMode = false
+        playerView.isFocusableInTouchMode = false
+        playerContainer.isFocusableInTouchMode = false
+        currentFocus?.let { if (isDescendant(it, playerContainer)) it.clearFocus() }
     }
 
     /** The custom transport buttons in tv_controller.xml (their focus chain is defined there). */
@@ -1402,6 +1505,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         errorHold = true
         playerView.controllerShowTimeoutMs = 0
         if (isPanelVisible) return
+        touchControls?.let {
+            // Touch: up and held (errorHold), but nothing takes focus.
+            it.show()
+            return
+        }
         playerView.showController()
         playerView.post {
             val stop = playerView.findViewById<View?>(R.id.player_stop)
@@ -1413,6 +1521,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (!errorHold) return
         errorHold = false
         if (isPlayerVisible && !isPanelVisible) playerView.controllerShowTimeoutMs = controllerTimeoutMs
+        touchControls?.reevaluate(restart = true)
     }
 
     /** Keep the controls up while a panel is open over the player, so focus has somewhere to return. */
@@ -1420,6 +1529,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (!isPlayerVisible) return
         playerView.controllerShowTimeoutMs = if (hold || errorHold) 0 else controllerTimeoutMs
         if (hold) playerView.showController()
+        // The panel's open state is read when the timer restarts (a panel holds the controls up).
+        touchControls?.let { c -> playerView.post { c.reevaluate(restart = true) } }
     }
 
     private fun View.asTvButton(onClick: () -> Unit) {
@@ -1941,6 +2052,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         NightMode.apply(playerView, prefs.nightDimPercent)
         PictureFit.apply(playerView, prefs.pictureFit)
         if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
+        touchControls?.reevaluate(restart = true)
         updateKeepScreenOn()
         // A different sync server: leave the old one (a room lives on its server).
         if (prefs.syncServerUrl != syncUrlInUse) {
@@ -2085,6 +2197,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerView.controllerAutoShow = false
         errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
+        touchControls?.onNewItem()
+        playerGestures?.reset()
 
         playback.load(uri, startPosMs, playWhenReady = true)
 
@@ -2162,9 +2276,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun wireSeekThumbs() {
         val bar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress) ?: return
         bar.addListener(object : TimeBar.OnScrubListener {
-            override fun onScrubStart(timeBar: TimeBar, position: Long) = showSeekThumb(bar, position)
+            override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                // Touch: a finger on the time bar holds the controls up.
+                touchControls?.scrubbing = true
+                showSeekThumb(bar, position)
+            }
             override fun onScrubMove(timeBar: TimeBar, position: Long) = showSeekThumb(bar, position)
             override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                touchControls?.scrubbing = false
                 // D-pad scrubbing stops a moment after the last press; leave the image up briefly.
                 seekThumbView.removeCallbacks(hideSeekThumb)
                 seekThumbView.postDelayed(hideSeekThumb, 400L)
@@ -2236,6 +2355,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         applyPlayerOrientation(playing = true)
         refreshPipParams()
 
+        touchControls?.let { controls ->
+            // Touch: full screen, the controls fade in, and nothing takes focus.
+            controls.enterImmersive()
+            playerView.post { controls.show() }
+            return
+        }
         playerView.post {
             playerView.requestFocus()
             playerView.showController()
@@ -2275,6 +2400,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerContainer.visibility = View.GONE
         errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
+        touchControls?.let {
+            it.hideNow()
+            it.exitImmersive()
+        }
+        playerGestures?.reset()
         hostSync.onPlaybackStopped()
         applyFocusBlocking()
 
@@ -2857,6 +2987,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun focusPlayerControlsNow() {
+        // ✅ Touch: nothing in the player takes focus from code either (see clearTouchModeFocus).
+        if (touchControls != null) return
         val target = playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_play_pause)
             ?: playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_progress)
 

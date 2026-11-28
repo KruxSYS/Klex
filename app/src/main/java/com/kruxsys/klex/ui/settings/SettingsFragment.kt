@@ -29,6 +29,7 @@ import com.kruxsys.klex.playback.PictureFit
 import com.kruxsys.klex.playback.Qualities
 import com.kruxsys.klex.playback.SubtitleSizes
 import com.kruxsys.klex.playback.SubtitleStyles
+import com.kruxsys.klex.playback.touch.ControlsAutoHide
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardSizes
@@ -93,7 +94,7 @@ class SettingsFragment : Fragment() {
         header("Remote & player")
         row(Id.SKIP_BACK, "Skip back", "${p.skipBackSec} seconds · LEFT while playing, ⏪ and the rewind key")
         row(Id.SKIP_FORWARD, "Skip forward", "${p.skipForwardSec} seconds · RIGHT while playing, ⏩ and the fast-forward key")
-        row(Id.CONTROLS_HIDE, "Controls hide after", "${p.controlsHideSec} seconds")
+        row(Id.CONTROLS_HIDE, "Controls hide after", "${controlsHideInEffect()} seconds")
         row(Id.PICTURE_FIT, "Picture", PictureFit.label(p.pictureFit) + " · also changeable while playing")
         row(Id.NIGHT_MODE, "Night mode", NightMode.label(p.nightDimPercent) + " · darkens the picture, not subtitles · also changeable while playing")
         row(Id.SCREENSAVER, "Allow the screensaver when not playing", "Off keeps the screen on while the app is open", p.allowScreensaver)
@@ -182,7 +183,7 @@ class SettingsFragment : Fragment() {
             Id.CARD_SIZE -> return pick("Card size", CardSizes.LABELS, p.cardSize) { p.cardSize = it }
             Id.SKIP_BACK -> return pickSeconds("Skip back", SKIP_BACK_STEPS, p.skipBackSec) { p.skipBackSec = it }
             Id.SKIP_FORWARD -> return pickSeconds("Skip forward", SKIP_FORWARD_STEPS, p.skipForwardSec) { p.skipForwardSec = it }
-            Id.CONTROLS_HIDE -> return pickSeconds("Controls hide after", CONTROLS_HIDE_STEPS, p.controlsHideSec) { p.controlsHideSec = it }
+            Id.CONTROLS_HIDE -> return pickSeconds("Controls hide after", CONTROLS_HIDE_STEPS, controlsHideInEffect()) { p.controlsHideSec = it }
             Id.PICTURE_FIT -> return pick("Picture", PictureFit.LABELS, p.pictureFit, PictureFit.NOTES) { p.pictureFit = it }
             Id.NIGHT_MODE -> return pick(
                 "Night mode",
@@ -473,6 +474,16 @@ class SettingsFragment : Fragment() {
         roomNameDialog?.dismiss()
         roomNameDialog = null
         super.onDestroyView()
+    }
+
+    /**
+     * The hide delay actually used: touch defaults to 3 s when nothing was chosen. ✅ TV still reads
+     * controlsHideSec (default 5), so its row is unchanged.
+     */
+    private fun controlsHideInEffect(): Int {
+        val p = browseHost.prefs
+        if (!DeviceProfile.isTouch(requireContext())) return p.controlsHideSec
+        return (ControlsAutoHide.timeoutMs(isTouch = true, storedSec = p.controlsHideSecOrNull) / 1000L).toInt()
     }
 
     @Suppress("DEPRECATION") // getPackageInfo(String, Int) is fine for reading our own version name
