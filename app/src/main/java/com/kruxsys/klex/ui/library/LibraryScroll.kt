@@ -33,16 +33,21 @@ object LibraryScroll {
      * that is the grid's first item. A placeholder there (page not loaded yet) borrows the letter of
      * the first loaded item after it on screen; with none loaded the last letter is kept.
      *
-     * [peek] reads a grid item without loading it (null = placeholder).
+     * [peek] reads a grid item without loading it (null = placeholder). [anchor] is an A–Z jump's
+     * target (grid index) while [anchorHolds]: its letter is the one reached, whatever shares its row.
      */
     fun currentLetter(
         firstVisible: Int,
         lastVisible: Int,
         rowsAboveGrid: Int,
         gridCount: Int,
-        peek: (Int) -> PlexItem?
+        peek: (Int) -> PlexItem?,
+        anchor: Int? = null
     ): LetterPick {
         if (gridCount <= 0) return LetterPick.Clear
+        if (anchor != null && anchor in 0 until gridCount) {
+            return peek(anchor)?.let { LetterPick.Show(letterOf(it)) } ?: LetterPick.Keep
+        }
         if (firstVisible < 0) return LetterPick.Keep
         val from = (firstVisible - rowsAboveGrid).coerceIn(0, gridCount - 1)
         val to = (lastVisible - rowsAboveGrid).coerceIn(from, gridCount - 1)
@@ -51,6 +56,18 @@ object LibraryScroll {
             return LetterPick.Show(letterOf(item))
         }
         return LetterPick.Keep
+    }
+
+    /**
+     * Whether an A–Z jump's target still decides the letter: while its row is the first grid row on
+     * screen. ✅ A jump puts the target's *row* at the top, and that row often starts with the letter
+     * before (a jump to M showed "Lyle, Lyle, Crocodile" first, so the strip said L). Once the user
+     * scrolls that row away the first-visible rule takes over again.
+     */
+    fun anchorHolds(firstVisible: Int, rowsAboveGrid: Int, spanCount: Int, anchor: Int?): Boolean {
+        if (anchor == null || anchor < 0 || firstVisible < rowsAboveGrid) return false
+        val span = spanCount.coerceAtLeast(1)
+        return (firstVisible - rowsAboveGrid) / span == anchor / span
     }
 
     /**

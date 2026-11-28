@@ -72,7 +72,7 @@ class LibraryScrollTest {
 
     @Test
     fun onlyPlaceholdersKeepTheLastLetter() {
-        assertEquals(LetterPick.Keep, LibraryScroll.currentLetter(1, 8, rowsAboveGrid = 1, gridCount = 500) { null })
+        assertEquals(LetterPick.Keep, LibraryScroll.currentLetter(1, 8, rowsAboveGrid = 1, gridCount = 500, peek = { null }))
         assertEquals(LetterPick.Keep, LibraryScroll.currentLetter(-1, -1, rowsAboveGrid = 1, gridCount = 8, peek = loaded))
     }
 
@@ -85,6 +85,24 @@ class LibraryScrollTest {
     fun lastVisibleBeforeTheGridStillReadsTheFirstItem() {
         // Only the header is laid out (lastVisible 0) but the grid has items.
         assertEquals(LetterPick.Show('A'), LibraryScroll.currentLetter(0, 0, rowsAboveGrid = 1, gridCount = 8, peek = loaded))
+    }
+
+    @Test
+    fun jumpAnchorWinsWhileItsRowIsOnTop() {
+        // 5 columns, header only above the grid. A jump to grid index 7 ("Hotel") puts row 1 (5..9) on top,
+        // which starts with "Foxtrot": the anchor's letter is shown, not the row's first.
+        assertTrue(LibraryScroll.anchorHolds(firstVisible = 1 + 5, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
+        assertEquals(LetterPick.Show('H'), LibraryScroll.currentLetter(1 + 5, 1 + 9, 1, 8, loaded, anchor = 7))
+        // Anchor still loading: keep the picked letter.
+        assertEquals(LetterPick.Keep, LibraryScroll.currentLetter(1 + 5, 1 + 9, 1, 8, { null }, anchor = 7))
+    }
+
+    @Test
+    fun jumpAnchorLetsGoOnceItsRowLeavesTheTop() {
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1 + 10, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 0, rowsAboveGrid = 1, spanCount = 5, anchor = 0))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 6, rowsAboveGrid = 1, spanCount = 5, anchor = null))
     }
 
     // ---------------- showBackToTop ----------------

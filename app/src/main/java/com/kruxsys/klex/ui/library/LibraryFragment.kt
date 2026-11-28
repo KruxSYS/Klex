@@ -99,6 +99,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private var shownLetter: Char? = null
     /** Until when an A–Z pick keeps its letter highlighted, whatever the paging does meanwhile. */
     private var letterLockUntil = 0L
+    /** The last A–Z jump's target (grid index); its letter is current while its row is the top row. */
+    private var letterAnchor: Int? = null
     private var letterUpdatePosted = false
     private val releaseLetterLock = Runnable {
         letterLockUntil = 0L
@@ -247,6 +249,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         list.scrollToPosition(0)
         // A new sort or filter: the old letter means nothing until the first page lands.
         unlockLetter(recompute = false)
+        letterAnchor = null
         showLetter(null)
 
         pagingJob = viewLifecycleOwner.lifecycleScope.launch {
@@ -450,12 +453,17 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private fun updateCurrentLetter() {
         if (view == null || alphaStrip.visibility != View.VISIBLE || !query.isTitleSort) return
         if (SystemClock.uptimeMillis() < letterLockUntil) return
+        val first = layoutManager.findFirstVisibleItemPosition()
+        if (first >= 0 && !LibraryScroll.anchorHolds(first, rowsAboveGrid, layoutManager.spanCount, letterAnchor)) {
+            letterAnchor = null
+        }
         val pick = LibraryScroll.currentLetter(
-            firstVisible = layoutManager.findFirstVisibleItemPosition(),
+            firstVisible = first,
             lastVisible = layoutManager.findLastVisibleItemPosition(),
             rowsAboveGrid = rowsAboveGrid,
             gridCount = grid.itemCount,
-            peek = { grid.peek(it) }
+            peek = { grid.peek(it) },
+            anchor = letterAnchor
         )
         when (pick) {
             LibraryScroll.LetterPick.Clear -> showLetter(null)
@@ -508,7 +516,10 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                         query = q
                     )
                 }
-                if (q == query) focusGridPosition(index)
+                if (q == query) {
+                    letterAnchor = index
+                    focusGridPosition(index)
+                }
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -546,6 +557,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private fun scrollToTop(focusSort: Boolean) {
         jumpTarget = null
         unlockLetter(recompute = false)
+        letterAnchor = null
         list.stopScroll()
         layoutManager.scrollToPositionWithOffset(0, 0)
         setBackToTopShown(false)
