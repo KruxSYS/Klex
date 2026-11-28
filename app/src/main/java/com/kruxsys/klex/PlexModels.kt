@@ -21,6 +21,8 @@ data class PlexItem(
     val ratingKey: String,
     val title: String,
     val type: String,                      // movie / show / season / episode ...
+    /** Plex's sort title ("Matrix" for "The Matrix"); the A–Z strip's letter comes from it. */
+    val titleSort: String? = null,
     val year: Int? = null,
     val thumb: String? = null,             // poster or episode still (relative path)
     val art: String? = null,               // backdrop

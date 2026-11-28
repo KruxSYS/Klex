@@ -706,6 +706,7 @@ internal fun parsePlexItem(e: Element): PlexItem? {
         ratingKey = ratingKey,
         title = e.attr("title") ?: "(untitled)",
         type = e.attr("type") ?: e.tagName.lowercase(),
+        titleSort = e.attr("titleSort"),
         year = e.attrInt("year"),
         thumb = e.attr("thumb"),
         art = e.attr("art"),

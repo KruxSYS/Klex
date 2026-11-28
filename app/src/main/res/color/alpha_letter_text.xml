@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A–Z letter text: dark on the focused cyan tile, cyan on the current letter, muted otherwise -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:color="@color/text_on_accent" android:state_focused="true" />
+    <item android:color="@color/accent" android:state_selected="true" />
     <item android:color="@color/text_muted" />
 </selector>

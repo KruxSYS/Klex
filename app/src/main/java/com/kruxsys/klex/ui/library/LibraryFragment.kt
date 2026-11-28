@@ -90,6 +90,17 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
 
     private lateinit var list: RecyclerView
     private lateinit var alphaStrip: LinearLayout
+    /** The strip's letter views, in [LETTERS] order. */
+    private val letterViews = ArrayList<TextView>(LETTERS.size)
+    /** The highlighted (current) letter, or null for none. */
+    private var shownLetter: Char? = null
+    /** Until when an A–Z pick keeps its letter highlighted, whatever the paging does meanwhile. */
+    private var letterLockUntil = 0L
+    private var letterUpdatePosted = false
+    private val releaseLetterLock = Runnable {
+        letterLockUntil = 0L
+        updateCurrentLetter()
+    }
     /** The grid position an A-Z jump is holding, and until when. */
     private var jumpTarget: Int? = null
     private var jumpHoldUntil = 0L
@@ -148,13 +159,28 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 // The user taking hold of the list always wins over a pending jump.
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) jumpTarget = null
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    jumpTarget = null
+                    unlockLetter()
+                }
+            }
+
+            // Also called with (0, 0) after any layout that changes what's on screen: jumps, resizes.
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                updateCurrentLetter()
             }
         })
 
         grid.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = holdJumpTarget()
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = holdJumpTarget()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) {
+                holdJumpTarget()
+                postLetterUpdate()
+            }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                holdJumpTarget()
+                postLetterUpdate()
+            }
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = postLetterUpdate()
         })
 
         observeLoadState()
@@ -193,6 +219,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                                 query == LibraryQuery() -> "This library is empty."
                                 else -> "Nothing matches these filters."
                             }
+                            postLetterUpdate()
                             if (focusFirstAfterLoad && n > 0) {
                                 focusFirstAfterLoad = false
                                 focusGridPosition(0)
@@ -209,6 +236,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         countText = ""
         header.refresh()
         list.scrollToPosition(0)
+        // A new sort or filter: the old letter means nothing until the first page lands.
+        unlockLetter(recompute = false)
+        showLetter(null)
 
         pagingJob = viewLifecycleOwner.lifecycleScope.launch {
             PlexRepository(browseHost.api)
@@ -361,6 +391,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // would be too small to hit (a phone in landscape).
         val room = resources.getBoolean(R.bool.show_alpha_strip)
         alphaStrip.visibility = if (query.isTitleSort && room) View.VISIBLE else View.GONE
+        updateCurrentLetter()
     }
 
     // ------------------- A–Z -------------------
@@ -368,6 +399,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private fun buildAlphaStrip() {
         val ctx = requireContext()
         alphaStrip.removeAllViews()
+        letterViews.clear()
+        shownLetter = null
         for (letter in LETTERS) {
             val tv = TextView(ctx).apply {
                 text = letter
@@ -384,13 +417,76 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                 setOnClickListener { jumpToLetter(letter) }
                 clickOnDpadCenter()
             }
+            letterViews.add(tv)
             alphaStrip.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+    }
+
+    // ------------------- current letter -------------------
+
+    /** Highlight [letter] on the strip (null: none). Only the old and the new letter change state. */
+    private fun showLetter(letter: Char?) {
+        if (letter == shownLetter) return
+        shownLetter?.let { letterView(it)?.isSelected = false }
+        shownLetter = letter
+        letter?.let { letterView(it)?.isSelected = true }
+    }
+
+    private fun letterView(letter: Char): TextView? = letterViews.getOrNull(LETTERS.indexOf(letter.toString()))
+
+    /**
+     * Follow the grid: the letter of the first item on screen. Nothing changes while an A–Z pick
+     * holds its letter, or while only placeholders are on screen.
+     */
+    private fun updateCurrentLetter() {
+        if (view == null || alphaStrip.visibility != View.VISIBLE || !query.isTitleSort) return
+        if (SystemClock.uptimeMillis() < letterLockUntil) return
+        val pick = LibraryScroll.currentLetter(
+            firstVisible = layoutManager.findFirstVisibleItemPosition(),
+            lastVisible = layoutManager.findLastVisibleItemPosition(),
+            rowsAboveGrid = rowsAboveGrid,
+            gridCount = grid.itemCount,
+            peek = { grid.peek(it) }
+        )
+        when (pick) {
+            LibraryScroll.LetterPick.Clear -> showLetter(null)
+            LibraryScroll.LetterPick.Keep -> Unit
+            is LibraryScroll.LetterPick.Show -> showLetter(pick.letter)
+        }
+    }
+
+    /** Pages land in bursts; one update after them is enough. */
+    private fun postLetterUpdate() {
+        if (letterUpdatePosted || view == null) return
+        letterUpdatePosted = true
+        list.post {
+            letterUpdatePosted = false
+            updateCurrentLetter()
+        }
+    }
+
+    /** Keep the picked letter highlighted until [until] (uptime), then follow the grid again. */
+    private fun lockLetter(until: Long) {
+        letterLockUntil = maxOf(letterLockUntil, until)
+        list.removeCallbacks(releaseLetterLock)
+        list.postDelayed(releaseLetterLock, (letterLockUntil - SystemClock.uptimeMillis()).coerceAtLeast(0L))
+    }
+
+    private fun unlockLetter(recompute: Boolean = true) {
+        if (letterLockUntil == 0L) return
+        letterLockUntil = 0L
+        list.removeCallbacks(releaseLetterLock)
+        if (recompute) updateCurrentLetter()
     }
 
     private fun jumpToLetter(letter: String) {
         val server = browseHost.server ?: return
         val q = query
+        // ✅ The picked letter is current at once and stays so while the jump lands: pages loading
+        // around the target move the viewport for a moment, and the highlight mustn't flicker with it.
+        // When the hold ends the grid decides again, so a letter with no titles shows where it landed.
+        showLetter(letter.first())
+        lockLetter(SystemClock.uptimeMillis() + JUMP_HOLD_MS)
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val index = withContext(Dispatchers.IO) {
@@ -408,6 +504,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                 throw c
             } catch (t: Throwable) {
                 Log.e("PlexLibrary", "A-Z jump failed", t)
+                unlockLetter()
             }
         }
     }
@@ -436,6 +533,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // after each page breaks that loop. Released as soon as the user scrolls, or after a moment.
         jumpTarget = absolute
         jumpHoldUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
+        if (letterLockUntil != 0L) lockLetter(jumpHoldUntil)
         layoutManager.scrollToPositionWithOffset(absolute, 0)
 
         // ✅ Touch stops here. Nothing in the grid is focusable in touch mode, so the retry below
