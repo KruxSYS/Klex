@@ -59,15 +59,16 @@ object LibraryScroll {
     }
 
     /**
-     * Whether an A–Z jump's target still decides the letter: while its row is the first grid row on
-     * screen. ✅ A jump puts the target's *row* at the top, and that row often starts with the letter
-     * before (a jump to M showed "Lyle, Lyle, Crocodile" first, so the strip said L). Once the user
-     * scrolls that row away the first-visible rule takes over again.
+     * Whether an A–Z jump's target still decides the letter: while it is anywhere on screen. The
+     * fragment also drops the anchor as soon as the user moves (a drag, or focus leaving the target).
+     * ✅ A jump puts the target's *row* at the top, and that row often starts with the letter before
+     * (on the SHIELD a jump to M showed "Lyle, Lyle, Crocodile" first, so the strip said L). Pages
+     * landing around a fresh jump can also nudge the list a row up (a slow phone emulator ended with
+     * an all-L row above the first M row); only the user scrolling may take the jump's letter away.
      */
-    fun anchorHolds(firstVisible: Int, rowsAboveGrid: Int, spanCount: Int, anchor: Int?): Boolean {
-        if (anchor == null || anchor < 0 || firstVisible < rowsAboveGrid) return false
-        val span = spanCount.coerceAtLeast(1)
-        return (firstVisible - rowsAboveGrid) / span == anchor / span
+    fun anchorHolds(firstVisible: Int, lastVisible: Int, rowsAboveGrid: Int, anchor: Int?): Boolean {
+        if (anchor == null || anchor < 0 || firstVisible < 0) return false
+        return anchor + rowsAboveGrid in firstVisible..maxOf(firstVisible, lastVisible)
     }
 
     /**

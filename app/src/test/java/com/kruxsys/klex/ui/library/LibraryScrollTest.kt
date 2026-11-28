@@ -88,21 +88,24 @@ class LibraryScrollTest {
     }
 
     @Test
-    fun jumpAnchorWinsWhileItsRowIsOnTop() {
+    fun jumpAnchorWinsWhileItIsOnScreen() {
         // 5 columns, header only above the grid. A jump to grid index 7 ("Hotel") puts row 1 (5..9) on top,
         // which starts with "Foxtrot": the anchor's letter is shown, not the row's first.
-        assertTrue(LibraryScroll.anchorHolds(firstVisible = 1 + 5, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
+        assertTrue(LibraryScroll.anchorHolds(firstVisible = 1 + 5, lastVisible = 1 + 9, rowsAboveGrid = 1, anchor = 7))
         assertEquals(LetterPick.Show('H'), LibraryScroll.currentLetter(1 + 5, 1 + 9, 1, 8, loaded, anchor = 7))
         // Anchor still loading: keep the picked letter.
         assertEquals(LetterPick.Keep, LibraryScroll.currentLetter(1 + 5, 1 + 9, 1, 8, { null }, anchor = 7))
     }
 
     @Test
-    fun jumpAnchorLetsGoOnceItsRowLeavesTheTop() {
-        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1 + 10, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
-        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1, rowsAboveGrid = 1, spanCount = 5, anchor = 7))
-        assertFalse(LibraryScroll.anchorHolds(firstVisible = 0, rowsAboveGrid = 1, spanCount = 5, anchor = 0))
-        assertFalse(LibraryScroll.anchorHolds(firstVisible = 6, rowsAboveGrid = 1, spanCount = 5, anchor = null))
+    fun jumpAnchorSurvivesARowOfDriftButNotLeavingTheScreen() {
+        // Pages landing nudged the list a row up: the target's row is second on screen. Still the anchor.
+        assertTrue(LibraryScroll.anchorHolds(firstVisible = 1, lastVisible = 1 + 9, rowsAboveGrid = 1, anchor = 7))
+        // Target scrolled off below or above: the first-visible rule again.
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1, lastVisible = 1 + 4, rowsAboveGrid = 1, anchor = 7))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 1 + 10, lastVisible = 1 + 20, rowsAboveGrid = 1, anchor = 7))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = 6, lastVisible = 12, rowsAboveGrid = 1, anchor = null))
+        assertFalse(LibraryScroll.anchorHolds(firstVisible = -1, lastVisible = -1, rowsAboveGrid = 1, anchor = 0))
     }
 
     // ---------------- showBackToTop ----------------

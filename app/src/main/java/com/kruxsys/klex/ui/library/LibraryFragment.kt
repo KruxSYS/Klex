@@ -99,7 +99,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private var shownLetter: Char? = null
     /** Until when an A–Z pick keeps its letter highlighted, whatever the paging does meanwhile. */
     private var letterLockUntil = 0L
-    /** The last A–Z jump's target (grid index); its letter is current while its row is the top row. */
+    /** The last A–Z jump's target (grid index); its letter is current while it's on screen and the user hasn't moved. */
     private var letterAnchor: Int? = null
     private var letterUpdatePosted = false
     private val releaseLetterLock = Runnable {
@@ -150,7 +150,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         grid = MediaPagingAdapter(
             server = { browseHost.server },
             onClick = { item, _ -> browseHost.openDetails(item) },
-            onFocused = {},
+            // TV: focus moving off a jump's target is the user moving on; the grid decides the letter again.
+            onFocused = { pos -> if (letterAnchor != null && pos != letterAnchor) letterAnchor = null },
             scale = { CardSizes.scale(cardSize) }
         )
 
@@ -171,6 +172,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                 // The user taking hold of the list always wins over a pending jump.
                 if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                     jumpTarget = null
+                    letterAnchor = null
                     unlockLetter()
                 }
             }
@@ -454,12 +456,13 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         if (view == null || alphaStrip.visibility != View.VISIBLE || !query.isTitleSort) return
         if (SystemClock.uptimeMillis() < letterLockUntil) return
         val first = layoutManager.findFirstVisibleItemPosition()
-        if (first >= 0 && !LibraryScroll.anchorHolds(first, rowsAboveGrid, layoutManager.spanCount, letterAnchor)) {
+        val last = layoutManager.findLastVisibleItemPosition()
+        if (first >= 0 && !LibraryScroll.anchorHolds(first, last, rowsAboveGrid, letterAnchor)) {
             letterAnchor = null
         }
         val pick = LibraryScroll.currentLetter(
             firstVisible = first,
-            lastVisible = layoutManager.findLastVisibleItemPosition(),
+            lastVisible = last,
             rowsAboveGrid = rowsAboveGrid,
             gridCount = grid.itemCount,
             peek = { grid.peek(it) },
