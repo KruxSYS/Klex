@@ -8,6 +8,7 @@ import androidx.core.view.isVisible
 import androidx.media3.common.util.UnstableApi
 import coil.load
 import com.kruxsys.klex.AppPrefs
+import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexApi
 import com.kruxsys.klex.PlexMarker
 import com.kruxsys.klex.PlexPlaybackMeta
@@ -80,6 +81,9 @@ class MarkersController(
     private var nextLookupStarted = false
     private var nextMeta: PlexPlaybackMeta? = null
 
+    /** A phone or tablet (the prompts are tapped, not reached with OK). */
+    private val isTouch: Boolean = DeviceProfile.isTouch(root.context)
+
     init {
         // ✅ Reachable from the controls (Up from the timeline): focusable, OK acts, Down goes back.
         // They used to be text only, so with the controls up they couldn't be selected at all.
@@ -89,6 +93,8 @@ class MarkersController(
             prompt.clickOnDpadCenter()
             prompt.nextFocusDownId = androidx.media3.ui.R.id.exo_progress
         }
+        // Touch: there is no OK or BACK to name; the card is tapped.
+        if (isTouch) root.findViewById<TextView?>(R.id.upNextHint)?.text = "Tap to play now"
     }
 
     /** A Skip or Up Next prompt has focus. */
@@ -245,7 +251,9 @@ class MarkersController(
             hideSkip()
             return
         }
-        skipPrompt.text = if (isCredits) "Skip Credits  ·  OK" else "Skip Intro  ·  OK"
+        val label = if (isCredits) "Skip Credits" else "Skip Intro"
+        // The remote's "· OK" hint means nothing on touch.
+        skipPrompt.text = if (isTouch) label else "$label  ·  OK"
         skipPrompt.visibility = View.VISIBLE
     }
 

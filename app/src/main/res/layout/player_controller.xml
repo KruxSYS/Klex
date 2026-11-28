@@ -75,7 +75,9 @@
 
     <!-- Transport, centred where a thumb can reach it.
          ✅ The header, this group and the bottom panel are clickable so a near-miss beside a button lands
-         on them and does nothing, instead of falling through to the video and hiding the controls. -->
+         on them and does nothing, instead of falling through to the video and hiding the controls.
+         ✅ Raised 36dp above the centre (marginBottom 72dp): on a landscape phone the subtitles, lifted
+         above the bottom panel, ran into Play/Pause. The time bar is 48dp tall to grab it easily. -->
     <LinearLayout
         android:id="@+id/controller_center"
         android:layout_width="wrap_content"
@@ -83,6 +85,7 @@
         android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:layout_marginBottom="72dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -154,7 +157,7 @@
             <androidx.media3.ui.DefaultTimeBar
                 android:id="@id/exo_progress"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="48dp"
                 android:layout_marginHorizontal="8dp"
                 android:layout_weight="1"
                 app:ad_marker_color="@color/room_peer"
@@ -164,9 +167,9 @@
                 app:played_ad_marker_color="@color/text_primary"
                 app:played_color="@color/accent"
                 app:scrubber_color="@color/accent"
-                app:scrubber_dragged_size="22dp"
+                app:scrubber_dragged_size="26dp"
                 app:scrubber_enabled_size="16dp"
-                app:touch_target_height="36dp"
+                app:touch_target_height="48dp"
                 app:unplayed_color="@color/timebar_unplayed" />
 
             <TextView
@@ -201,21 +204,21 @@
             <ImageButton
                 android:id="@+id/player_tracks"
                 style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="16dp"
                 android:contentDescription="Playback settings: quality, audio and subtitles"
                 android:src="@drawable/ic_settings" />
 
             <ImageButton
                 android:id="@+id/player_room"
                 style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="16dp"
                 android:contentDescription="Watch together"
                 android:src="@drawable/ic_people" />
 
             <ImageButton
                 android:id="@+id/player_stop"
                 style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="16dp"
                 android:contentDescription="Stop"
                 android:src="@drawable/ic_stop_24" />
         </LinearLayout>

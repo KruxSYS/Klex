@@ -103,4 +103,6 @@
     <dimen name="discover_hero_height">130dp</dimen>
     <!-- Sign-in QR (TV leaves room for the wordmark above it) -->
     <dimen name="auth_qr_size">280dp</dimen>
+    <!-- Skip Intro / Up Next above the bottom edge: unchanged from the fixed 190dp of 2.2.0. -->
+    <dimen name="player_prompt_margin_bottom">190dp</dimen>
 </resources>
