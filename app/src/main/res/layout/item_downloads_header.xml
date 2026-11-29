@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Usage (space used, free, limit, bar), the folder, and the statistics. Nothing here takes focus. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:focusable="false"
+    android:orientation="vertical"
+    android:paddingBottom="12dp">
+
+    <TextView
+        android:id="@+id/downloadsUsage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+    <ProgressBar
+        android:id="@+id/downloadsUsageBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="6dp"
+        android:layout_marginTop="8dp"
+        android:max="1000"
+        android:progressDrawable="@drawable/card_progress" />
+
+    <TextView
+        android:id="@+id/downloadsLocation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="middle"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Plex.Caption"
+        android:textColor="@color/text_muted" />
+
+    <TextView
+        android:id="@+id/downloadsNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:textAppearance="@style/TextAppearance.Plex.Body"
+        android:textColor="@color/status_pending"
+        android:visibility="gone" />
+
+    <GridLayout
+        android:id="@+id/downloadsStats"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:columnCount="@integer/downloads_stat_columns"
+        android:useDefaultMargins="false" />
+</LinearLayout>

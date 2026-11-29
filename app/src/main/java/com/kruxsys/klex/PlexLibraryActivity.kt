@@ -104,12 +104,23 @@ import com.kruxsys.klex.ui.home.HomeFragment
 import com.kruxsys.klex.ui.library.LibraryFragment
 import com.kruxsys.klex.ui.search.SearchFragment
 import com.kruxsys.klex.ui.settings.SettingsFragment
+import com.kruxsys.klex.ui.downloads.DownloadsFragment
 import com.kruxsys.klex.ui.sync.SyncFragment
 import com.kruxsys.klex.ui.activity.ActivityFragment
 import com.kruxsys.klex.ui.ChecklistRow
 import com.kruxsys.klex.ui.seerr.DiscoverFragment
 import com.kruxsys.klex.ui.seerr.SeerrDetailsFragment
 import com.kruxsys.klex.seerr.SeerrApi
+import com.kruxsys.klex.downloads.DownloadController
+import com.kruxsys.klex.downloads.DownloadServers
+import com.kruxsys.klex.downloads.KlexDownloads
+import com.kruxsys.klex.downloads.DownloadStore
+import com.kruxsys.klex.downloads.DownloadUrls
+import com.kruxsys.klex.downloads.LocalSource
+import com.kruxsys.klex.downloads.OfflineProgress
+import com.kruxsys.klex.downloads.ProgressSync
+import kotlinx.coroutines.delay
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,6 +149,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How long a backgrounded phone keeps its sync room before leaving it. */
         private const val ROOM_HOLD_MS = 60_000L
         private const val SKIP_REPEAT_MS = 300L
+        /** How often a playing download's resume point is saved. */
+        private const val LOCAL_PROGRESS_MS = 10_000L
+        /** How long Play on a download waits for its server before playing it offline. */
+        private const val OFFLINE_META_TIMEOUT_MS = 6_000L
         /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
         private const val SKIP_THUMB_MS = 1200L
         /** The host's connection dot on the room timeline line. */
@@ -146,6 +161,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val DEST_HOME = "home"
         private const val DEST_DISCOVER = "discover"
         private const val DEST_SYNC = "sync"
+        private const val DEST_DOWNLOADS = "downloads"
+        /** Set by AuthActivity when plex.tv couldn't be reached and there are downloads: open on Downloads. */
+        const val EXTRA_OFFLINE = "offline"
         private const val DEST_ACTIVITY = "activity"
         private const val DEST_SETTINGS = "settings"
         private const val DEST_LIBRARY_PREFIX = "lib:"
@@ -201,6 +219,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override var connectionError: String? = null
         private set
     override val server: PlexServer? get() = selectedServer
+    override val isOffline: Boolean get() = selectedServer == null && connectionError != null
+    override lateinit var downloads: DownloadController
+        private set
     override var sections: List<PlexSection> = emptyList()
         private set
 
@@ -305,6 +326,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.onNotice = { showMessage(it) }
         playback.onUnplayable = { showPlaybackError(it) }
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
+        downloads = DownloadController(this, lifecycleScope, this, ::playDownload, onQueued = ::followDownloads)
         socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
             prefs.activeToken.takeIf { it.isNotBlank() }?.let { SyncProtocol.auth(it) }
         }
@@ -366,7 +388,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (newFocus != null && isDescendant(newFocus, content)) lastContentFocus = WeakReference(newFocus)
         }
 
-        openTop(DEST_HOME, HomeFragment(), focusContent = false)
+        startDownloads()
+        if (intent.getBooleanExtra(EXTRA_OFFLINE, false) && DownloadStore.hasAny(this)) {
+            // plex.tv was out of reach at sign-in: start on the screen that works; servers still load behind it.
+            openTop(DEST_DOWNLOADS, DownloadsFragment(), focusContent = false)
+        } else {
+            openTop(DEST_HOME, HomeFragment(), focusContent = false)
+        }
         updateSyncUi()
         loadServers()
     }
@@ -409,6 +437,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun onStop() {
         super.onStop()
         if (!::playback.isInitialized) return
+        // A downloaded copy keeps where it got to even if the app is never reopened.
+        if (isPlayerVisible) saveLocalProgress(final = false)
 
         // ✅ On touch the room outlives the backgrounding, so pause first: playWhenReady going false
         // sends the pause to the room. Stopping the loops first would leave clients running on a
@@ -447,6 +477,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     override fun onDestroy() {
+        KlexDownloads.peek()?.removeListener(onDownloadsChanged)
         root.removeCallbacks(releaseRoomRunnable)
         if (::playback.isInitialized) {
             overlays.release()
@@ -594,6 +625,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             for (s in sections) {
                 add(RailItem(DEST_LIBRARY_PREFIX + s.key, if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title))
             }
+            add(RailItem(DEST_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title), downloadBadge))
             add(RailItem(DEST_SYNC, R.drawable.ic_sync, "Watch together", syncBadge()))
             add(RailItem(DEST_ACTIVITY, R.drawable.ic_activity, "Activity"))
             add(RailItem(DEST_SETTINGS, R.drawable.ic_settings, "Settings"))
@@ -1607,6 +1639,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     return@launch
                 }
                 servers = found
+                DownloadServers.update(found)
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
                 loadSections(pick, openHome = currentTopId == DEST_HOME)
                 // The menu is hidden, so say once how to reach it. Touch has the app bar button in view.
@@ -1629,12 +1662,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val (updated, list) = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
                     withContext(Dispatchers.IO) { api.fetchSectionsWithFallback(target) }
                 } ?: throw java.io.IOException("timed out")
+                val wasOffline = isOffline
                 selectedServer = updated
                 pendingServer = null
                 connectionError = null
+                if (wasOffline) {
+                    showMessage("Back online")
+                    (currentScreen() as? ConnectionAwareScreen)?.onConnectionChanged()
+                }
                 prefs.lastServerId = updated.clientIdentifier
                 // Keep the working URL for sync lookups by server id as well.
                 servers = servers.map { if (it.clientIdentifier == updated.clientIdentifier) updated else it }
+                DownloadServers.update(servers)
+                flushOfflineProgress()
                 sections = list
                 rebuildRail()
                 if (openHome) openTop(DEST_HOME, HomeFragment(), focusContent = false)
@@ -1651,6 +1691,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     /** No server to browse: Home shows [message] with Retry; any other screen gets a toast. */
     private fun failConnection(message: String) {
         connectionError = message
+        offerDownloadsOffline()
         val screen = currentScreen()
         if (screen is ConnectionAwareScreen) screen.onConnectionChanged() else showMessage(message)
     }
@@ -1737,6 +1778,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             item.id == DEST_HOME -> HomeFragment()
             item.id == DEST_DISCOVER -> DiscoverFragment()
             item.id == DEST_SYNC -> SyncFragment()
+            item.id == DEST_DOWNLOADS -> DownloadsFragment()
             item.id == DEST_ACTIVITY -> ActivityFragment()
             item.id == DEST_SETTINGS -> SettingsFragment()
             item.id.startsWith(DEST_LIBRARY_PREFIX) -> {
@@ -1772,6 +1814,45 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun openPersonSearch(name: String, actorId: String?) = pushDetails(SearchFragment.forPerson(name, actorId))
 
     override fun openLink(service: LinkService) = pushDetails(LinkServiceFragment.newInstance(service))
+
+    override fun openDownloads() {
+        openTop(DEST_DOWNLOADS, DownloadsFragment(), focusContent = true)
+    }
+
+    // ------------------- downloads: rail badge, offline start -------------------
+
+    /** The rail's Downloads badge: how many are downloading or queued (none when idle). */
+    private var downloadBadge: String? = null
+
+    private val onDownloadsChanged: () -> Unit = {
+        val active = KlexDownloads.peek()?.entries()?.count { it.status.isActive } ?: 0
+        val badge = active.takeIf { it > 0 }?.toString()
+        if (badge != downloadBadge) {
+            downloadBadge = badge
+            rebuildRail()
+        }
+    }
+
+    /** Engine up when this device has downloads: unfinished ones carry on, and the rail shows activity. */
+    private fun startDownloads() {
+        if (!DownloadStore.hasAny(this)) return
+        followDownloads()
+        KlexDownloads.get(this).resumePending()
+    }
+
+    /** The rail's badge follows the downloads (a second call changes nothing). */
+    private fun followDownloads() {
+        KlexDownloads.get(this).addListener(onDownloadsChanged)
+        onDownloadsChanged()
+    }
+
+    /** Offline with downloads and still on Home: Downloads is the screen that works. */
+    private fun offerDownloadsOffline() {
+        if (!DownloadStore.hasAny(this)) return
+        if (currentTopId != DEST_HOME || supportFragmentManager.backStackEntryCount > 0 || isPlayerVisible) return
+        val railHasFocus = currentFocus?.let { isDescendant(it, railView) } == true
+        openTop(DEST_DOWNLOADS, DownloadsFragment(), focusContent = !railHasFocus)
+    }
 
     override fun openSettings() {
         openTop(DEST_SETTINGS, SettingsFragment(), focusContent = true)
@@ -2092,6 +2173,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // ------------------- settings -------------------
 
     override fun settingsChanged() {
+        KlexDownloads.peek()?.applySettings()
         playback.reloadPrefs()
         updateRoomTimeline(markers = true)
         applySubtitleSize()
@@ -2228,17 +2310,124 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
-    /** Local playback (not following a host), from [startPosMs]. */
+    /** Local playback (not following a host), from [startPosMs]; a downloaded copy plays when there is one. */
     private fun startPlayback(server: PlexServer, meta: PlexPlaybackMeta, ratingKey: String, type: String?, startPosMs: Long) {
         if (isFinishing || isDestroyed) return
 
-        val (uri, _) = playback.streamFor(server, meta)
+        val local = localCopyFor(server, meta)
+        val uri = if (local != null) playback.localFor(server, meta, local) else playback.streamFor(server, meta).first
         playingServer = server
         nowPlaying.set(ratingKey, meta, type)
         seekThumbs.load(server, meta)
         nextEpisodes.prefetch(server, meta)
         playback.startTimeline(server, meta)
+        trackLocalProgress(local?.id, offline = false)
+        showLoadedItem(uri, startPosMs)
+    }
 
+    /**
+     * The finished download of [meta] on [server], when it is the same file Plex has now. ✅ Never in a room:
+     * rooms stream as they always have (a host's viewers stream anyway, and a client follows the host).
+     */
+    private fun localCopyFor(server: PlexServer, meta: PlexPlaybackMeta): LocalSource? {
+        if (session.mode != SyncMode.NONE) return null
+        return KlexDownloads.peek()?.localSource(server.clientIdentifier, meta.ratingKey, meta.partId)
+    }
+
+    /** A download played with no server: its saved metadata, no timeline, thumbnails or next episode. */
+    private fun startOfflinePlayback(meta: PlexPlaybackMeta, local: LocalSource, startPosMs: Long) {
+        if (isFinishing || isDestroyed) return
+        val uri = playback.localFor(null, meta, local)
+        playingServer = null
+        nowPlaying.set(meta.ratingKey, meta, meta.type)
+        trackLocalProgress(local.id, offline = true)
+        showLoadedItem(uri, startPosMs)
+    }
+
+    override fun playDownload(id: String, startMs: Long) {
+        if (session.mode != SyncMode.NONE) {
+            showMessage("Downloads don't play in a room. Leave the room first")
+            return
+        }
+        val engine = KlexDownloads.get(this)
+        val r = engine.store.get(id) ?: return
+        lifecycleScope.launch {
+            // Its server reachable: the normal path (the copy still plays, and Plex hears about it).
+            val server = servers.firstOrNull { it.clientIdentifier == r.serverId }?.takeIf { !isOffline }
+            val fresh = server?.let { s ->
+                withTimeoutOrNull(OFFLINE_META_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) { runCatching { api.fetchPlaybackMeta(s.baseUrl, s.accessToken, r.ratingKey) }.getOrNull() }
+                }
+            }
+            if (server != null && fresh != null && fresh.partId == r.partId) {
+                startPlayback(server, fresh, r.ratingKey, fresh.type, startMs)
+                return@launch
+            }
+            val stored = withContext(Dispatchers.IO) {
+                runCatching {
+                    PlexPlaybackParser.parseXml(File(engine.store.itemDir(id), DownloadUrls.META_FILE).readText(), r.ratingKey)
+                }.getOrNull()
+            }
+            val local = engine.localSource(r.serverId, r.ratingKey, null)
+            if (stored == null || local == null) {
+                showMessage("This download isn't finished yet")
+                return@launch
+            }
+            startOfflinePlayback(stored, local, startMs)
+        }
+    }
+
+    // ------------------- downloaded copies: where you stopped -------------------
+
+    private var localProgressId: String? = null
+    private var localProgressOffline = false
+    private var localProgressJob: Job? = null
+
+    /** Keeps a download's resume point (and, offline, the report Plex gets later) while it plays. */
+    private fun trackLocalProgress(id: String?, offline: Boolean) {
+        localProgressJob?.cancel()
+        localProgressId = id
+        localProgressOffline = offline
+        if (id == null) return
+        localProgressJob = lifecycleScope.launch {
+            while (true) {
+                delay(LOCAL_PROGRESS_MS)
+                saveLocalProgress(final = false)
+            }
+        }
+    }
+
+    /** Saves where the downloaded copy is; [final] when it's being left. */
+    private fun saveLocalProgress(final: Boolean) {
+        val id = localProgressId ?: return
+        val engine = KlexDownloads.peek() ?: return
+        val offline = localProgressOffline
+        val pos = player.currentPosition
+        val dur = player.duration.takeIf { it > 0 && it != C.TIME_UNSET }
+        if (final) {
+            localProgressJob?.cancel()
+            localProgressJob = null
+            localProgressId = null
+        }
+        if (pos <= 0L) return
+        val now = System.currentTimeMillis()
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { engine.store.update(id) { OfflineProgress.afterPlay(it, pos, dur, now, queueReport = offline) } }
+            engine.notifyChanged()
+        }
+    }
+
+    /** Sends what was watched offline to every server that answered (best effort, in the background). */
+    private fun flushOfflineProgress() {
+        val engine = KlexDownloads.peek() ?: return
+        if (engine.store.all().none { it.pendingReport != null }) return
+        val targets = servers
+        val clientId = PlexClientId.get(this)
+        lifecycleScope.launch(Dispatchers.IO) { ProgressSync.flush(engine, api, clientId, targets) }
+    }
+
+    /** The player for a loaded item: controls, prompts, header, room timeline. */
+    private fun showLoadedItem(uri: android.net.Uri, startPosMs: Long) {
         playerView.useController = true
         playerView.controllerAutoShow = false
         errorHold = false
@@ -2366,6 +2555,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private suspend fun switchToItem(server: PlexServer, ratingKey: String, startPosMs: Long) {
         val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, ratingKey) }
         // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
+        saveLocalProgress(final = true)
         clientSync.applyingRemoteFor(1500)
         clientSync.resetSpeed()
         // ✅ Close out the item being left (state=stopped at its position, transcoder released),
@@ -2418,6 +2608,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** Close the player. [sendStop] reports a deliberate stop to Plex and, when hosting, to the room. */
     private fun stopPlayerOverlay(sendStop: Boolean) {
+        saveLocalProgress(final = true)
         applyPlayerOrientation(playing = false)
         val lastKey = nowPlaying.ratingKey
         clientSync.resetSpeed()

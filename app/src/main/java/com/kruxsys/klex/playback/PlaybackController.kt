@@ -18,6 +18,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import com.kruxsys.klex.downloads.KlexDownloads
+import com.kruxsys.klex.downloads.LocalSource
 import androidx.media3.common.Format
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -273,6 +275,42 @@ class PlaybackController(
 
     /** The stream URL for [meta] (the file when the device can play it, else an HLS transcode) and a label for it. */
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
+        localSource = null
+        beginItem(meta) { subtitleChoiceFor(it, server) }
+        currentServer = server
+        currentMeta = meta
+        return buildStreamUri(server, meta)
+    }
+
+    /**
+     * The downloaded copy of [meta] ([local]): played from the download cache, with no part selection, decision
+     * or transcode. [server] is the item's server when it can be reached (the timeline still reports to it),
+     * null offline. Pass the result to [load].
+     */
+    fun localFor(server: PlexServer?, meta: PlexPlaybackMeta, local: LocalSource): Uri {
+        localSource = local
+        beginItem(meta) { localSubtitleChoice(it, local) }
+        currentServer = server
+        currentMeta = meta
+        isDirectPlay = true
+        directPlayBlocker = null
+        transcodeDecision = null
+        Log.i("PlexPlayback", "Playing the downloaded copy of ${meta.ratingKey}")
+        return local.uri
+    }
+
+    /** Playing a downloaded copy rather than streaming. */
+    val isLocal: Boolean get() = localSource != null
+
+    private var localSource: LocalSource? = null
+
+    /** Media sources for downloaded copies: read from the download cache only. Streams keep the player's own. */
+    private val localMediaSources by lazy {
+        DefaultMediaSourceFactory(KlexDownloads.get(appContext).readOnlyDataSourceFactory(appContext))
+    }
+
+    /** A new item starts from the viewer's remembered choices. */
+    private inline fun beginItem(meta: PlexPlaybackMeta, subtitleChoiceOf: (PlexStream) -> SubtitleChoice) {
         if (meta.ratingKey != currentMeta?.ratingKey) {
             directPlayFailedFor = null
             hdrOverrideFor = null
@@ -281,11 +319,19 @@ class PlaybackController(
             videoOffsetUs = audioDelayMs * 1000L
             // ✅ A new item starts from the viewer's remembered choices, never Plex's automatic pick.
             audioStreamId = pickAudio(meta)?.id
-            subtitleChoice = pickSubtitle(meta)?.let { subtitleChoiceFor(it, server) } ?: SubtitleChoice.Off
+            subtitleChoice = pickSubtitle(meta)?.let(subtitleChoiceOf) ?: SubtitleChoice.Off
         }
-        currentServer = server
-        currentMeta = meta
-        return buildStreamUri(server, meta)
+    }
+
+    /**
+     * A subtitle of a downloaded copy: the saved srt/vtt beside it, else a track inside the file (picked like
+     * direct play does), else nothing (an external image subtitle wasn't downloaded).
+     */
+    private fun localSubtitleChoice(stream: PlexStream, local: LocalSource): SubtitleChoice {
+        val file = local.subtitles[stream.id]
+        val mime = sidecarMimeType(stream)
+        if (file != null && mime != null) return SubtitleChoice.Sidecar(stream.id, Uri.fromFile(file).toString(), mime, stream.languageKey)
+        return if (DirectPlay.isEmbeddedSubtitle(stream)) SubtitleChoice.Burn(stream.id) else SubtitleChoice.Off
     }
 
     /**
@@ -361,6 +407,7 @@ class PlaybackController(
 
     /** How the current item reaches the screen, for the playback settings. */
     fun streamDescription(): String {
+        if (isLocal) return "Downloaded copy (original file)"
         if (isDirectPlay) return if (hdrOverrideFor == currentMeta?.ratingKey) "Direct play · HDR (Plex can't convert it)" else "Direct play"
         val d = transcodeDecision
         return listOfNotNull(
@@ -409,6 +456,7 @@ class PlaybackController(
     /** How [stream] would be shown for the current item: a sidecar file when possible, else burned in. */
     fun subtitleChoiceFor(stream: PlexStream?): SubtitleChoice? {
         if (stream == null) return SubtitleChoice.Off
+        localSource?.let { return localSubtitleChoice(stream, it) }
         return currentServer?.let { subtitleChoiceFor(stream, it) }
     }
 
@@ -434,6 +482,7 @@ class PlaybackController(
         val subtitleDelay = currentMeta?.let { prefs.subtitleDelayMs(it.ratingKey) } ?: 0
         val ratingKey = currentMeta?.ratingKey
         val direct = isDirectPlay
+        val local = localSource
         // Direct play: the text track is chosen once the file's tracks are known (applyDirectPlayTracks).
         val textDisabled = direct || subtitleChoice !is SubtitleChoice.Sidecar
 
@@ -455,16 +504,16 @@ class PlaybackController(
             val decision = withContext(Dispatchers.IO) {
                 // ✅ Plex burns whichever subtitle is stored as selected on the part, even with
                 // subtitles=none, so the selection is saved first (as webui does before every start).
-                if (server != null && partId != null) {
+                if (local == null && server != null && partId != null) {
                     try {
                         api.setPartStreams(server.baseUrl, server.accessToken, partId, audioId, subtitleId)
                     } catch (t: Throwable) {
                         Log.w("PlexPlayback", "Part stream selection failed; relying on transcode params", t)
                     }
                 }
-                if (direct) null else PlexPlayback.requestDecision(uri, clientId)
+                if (direct || local != null) null else PlexPlayback.requestDecision(uri, clientId)
             }
-            val item = buildMediaItem(uri, sidecar, subtitleDelay, ratingKey)
+            val item = buildMediaItem(uri, sidecar, subtitleDelay, ratingKey, local?.id)
             if (decision != null) {
                 transcodeDecision = decision
                 if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
@@ -503,7 +552,10 @@ class PlaybackController(
                 // rendition the transcoder still exposes must never show on its own.
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
                 .build()
-            player.setMediaItem(item, startPosMs)
+            // ✅ Only a downloaded copy gets its own source (the download cache, read-only); streams go through
+            // the player's factory exactly as before.
+            if (local != null) player.setMediaSource(localMediaSources.createMediaSource(item), startPosMs)
+            else player.setMediaItem(item, startPosMs)
             player.prepare()
             player.playWhenReady = playWhenReady
         }
@@ -531,8 +583,16 @@ class PlaybackController(
     }
 
     /** [sidecar] as loaded: the file itself, or with a subtitle sync a moved copy of it (made here, on IO). */
-    private suspend fun buildMediaItem(uri: Uri, sidecar: SubtitleChoice.Sidecar?, subtitleDelayMs: Int, ratingKey: String?): MediaItem {
+    private suspend fun buildMediaItem(
+        uri: Uri,
+        sidecar: SubtitleChoice.Sidecar?,
+        subtitleDelayMs: Int,
+        ratingKey: String?,
+        cacheKey: String? = null
+    ): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
+        // A download is stored under its id, not its (klex://) URI.
+        if (cacheKey != null) builder.setCustomCacheKey(cacheKey)
         sidecar?.let { s ->
             val source = if (subtitleDelayMs == 0 || ratingKey == null) s.url else withContext(Dispatchers.IO) {
                 val ext = if (s.mimeType == MimeTypes.TEXT_VTT) "vtt" else "srt"
@@ -597,6 +657,15 @@ class PlaybackController(
 
     /** A failed direct play gets one retry through the transcoder; true when that took over the error. */
     fun recoverFromError(error: PlaybackException): Boolean {
+        if (isLocal) {
+            // A broken downloaded copy streams instead when its server is there; offline the error shows.
+            if (currentServer == null || currentMeta == null) return false
+            Log.w("PlexPlayback", "The downloaded copy failed (${error.errorCodeName}); streaming instead")
+            localSource = null
+            beforeAutomaticRestart?.invoke()
+            restartStream(newSession = true)
+            return true
+        }
         if (!isDirectPlay || currentMeta == null) return false
         fallBackToTranscode(error.errorCodeName)
         return true
@@ -611,8 +680,16 @@ class PlaybackController(
     }
 
     private fun restartStream(newSession: Boolean) {
-        val server = currentServer ?: return
         val meta = currentMeta ?: return
+        localSource?.let { local ->
+            // A downloaded copy just reloads at the same place (tracks, subtitle sync); no session to renew.
+            val pendingLocal = loadJob?.isActive == true
+            val pos = if (pendingLocal) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
+            val pwr = if (pendingLocal) pendingPlayWhenReady else player.playWhenReady
+            load(local.uri, pos, pwr)
+            return
+        }
+        val server = currentServer ?: return
         // While a load waits for its decision the player is stopped and empty, so take the pending start.
         val pending = loadJob?.isActive == true
         val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)

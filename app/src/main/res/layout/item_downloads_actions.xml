@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bulk actions; UP from the first download lands here, and BACK from down the list comes back here. -->
+<HorizontalScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:descendantFocusability="afterDescendants"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="horizontal"
+        android:paddingVertical="8dp">
+
+        <TextView
+            android:id="@+id/btnDeleteWatched"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:nextFocusLeft="@id/btnDeleteWatched"
+            android:text="@string/downloads_delete_watched" />
+
+        <TextView
+            android:id="@+id/btnClearAll"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="12dp"
+            android:text="@string/downloads_clear_all" />
+
+        <TextView
+            android:id="@+id/btnDownloadSettings"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="12dp"
+            android:nextFocusRight="@id/btnDownloadSettings"
+            android:text="@string/downloads_settings" />
+    </LinearLayout>
+</HorizontalScrollView>

@@ -17,4 +17,13 @@
     <string name="sync_open_settings">Open Settings</string>
     <string name="sync_start_hosting">Start hosting</string>
     <string name="back_to_top">Back to top</string>
+    <string name="download_channel_name">Downloads</string>
+    <string name="download_channel_description">Progress of titles downloading for offline viewing</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="download_failed_note">%1$s: %2$s</string>
+    <string name="downloads_delete_watched">Delete watched</string>
+    <string name="downloads_clear_all">Clear all downloads</string>
+    <string name="downloads_settings">Download settings</string>
+    <string name="downloads_watched_mark">✓ Watched</string>
+    <string name="details_download">Download</string>
 </resources>

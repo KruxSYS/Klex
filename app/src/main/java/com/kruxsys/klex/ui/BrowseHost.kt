@@ -9,6 +9,7 @@ import com.kruxsys.klex.PlexApi
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexServer
+import com.kruxsys.klex.downloads.DownloadController
 import com.kruxsys.klex.seerr.SeerrApi
 import com.kruxsys.klex.sync.HostRow
 
@@ -80,6 +81,18 @@ interface BrowseHost {
 
     /** Why there's no server to browse (plex.tv or the server unreachable); null while connecting or connected. */
     val connectionError: String?
+
+    /** No server to browse because plex.tv or every server is unreachable: only downloads work. */
+    val isOffline: Boolean
+
+    /** Downloads for offline viewing: starting them and each one's actions (the engine is behind it). */
+    val downloads: DownloadController
+
+    /** The Downloads screen (a top-level screen, like a rail pick). */
+    fun openDownloads()
+
+    /** Play the download [id] from its local copy, from [startMs]. */
+    fun playDownload(id: String, startMs: Long)
 
     /** Try plex.tv, or the chosen server, again after [connectionError]. */
     fun retryConnection()

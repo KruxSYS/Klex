@@ -22,6 +22,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.R
+import com.kruxsys.klex.downloads.DownloadFormat
+import com.kruxsys.klex.downloads.KlexDownloads
+import com.kruxsys.klex.downloads.StorageLimit
 import com.kruxsys.klex.ResumeMode
 import com.kruxsys.klex.playback.AudioEffects
 import com.kruxsys.klex.playback.NightMode
@@ -49,6 +52,7 @@ class SettingsFragment : Fragment() {
         AUDIO_SYNC, VOLUME_BOOST, VOCAL_BOOST,
         SYNC_SERVER, ROOM_NAME, ROOM_TIMELINE, ROOM_CHAT,
         PLAYBACK_BUFFER,
+        DOWNLOAD_LIMIT, DOWNLOAD_UNMETERED, DOWNLOAD_PARALLEL, DOWNLOAD_LOCATION, DOWNLOAD_MANAGE,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
         SERVER, HOME_USER, SIGN_OUT,
         SEERR, TAUTULLI,
@@ -153,9 +157,16 @@ class SettingsFragment : Fragment() {
         )
         row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
 
+        header("Downloads")
+        row(Id.DOWNLOAD_LIMIT, "Storage limit", StorageLimit.label(p.downloadLimitGb) + " · new downloads that would go over it are refused")
+        row(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
+        row(Id.DOWNLOAD_PARALLEL, "Parallel downloads", "${p.downloadParallel} at a time")
+        row(Id.DOWNLOAD_LOCATION, "Storage location", downloadLocation())
+        row(Id.DOWNLOAD_MANAGE, "Manage downloads", "Space used, statistics, and deleting downloads")
+
         header("Storage")
         row(Id.IMAGE_CACHE_SIZE, "Image cache size", "${p.imageCacheMb} MB · for artwork saved on this device; applies the next time the app opens")
-        row(Id.CLEAR_CACHE, "Clear cache", "Saved artwork and temporary files · $cacheSizeText")
+        row(Id.CLEAR_CACHE, "Clear cache", "Saved artwork and temporary files · $cacheSizeText · keeps downloads")
 
         header("Account")
         row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
@@ -255,6 +266,20 @@ class SettingsFragment : Fragment() {
                 }
                 return
             }
+            Id.DOWNLOAD_LIMIT -> return pick(
+                "Download storage limit",
+                StorageLimit.OPTIONS_GB.map(StorageLimit::label),
+                StorageLimit.OPTIONS_GB.indexOf(p.downloadLimitGb).coerceAtLeast(0)
+            ) { p.downloadLimitGb = StorageLimit.OPTIONS_GB[it] }
+            Id.DOWNLOAD_UNMETERED -> p.downloadUnmeteredOnly = !p.downloadUnmeteredOnly
+            Id.DOWNLOAD_PARALLEL -> return pick(
+                "Parallel downloads",
+                listOf("1 at a time", "2 at a time", "3 at a time"),
+                p.downloadParallel - 1,
+                listOf("Each title finishes sooner", null, "Can slow playback on the same network")
+            ) { p.downloadParallel = it + 1 }
+            Id.DOWNLOAD_LOCATION -> return
+            Id.DOWNLOAD_MANAGE -> return browseHost.openDownloads()
             Id.ROOM_NAME -> return editRoomName()
             Id.SYNC_SERVER -> return editSyncServer()
             Id.SEERR -> return manageLink(LinkService.SEERR, "Seerr", browseHost.seerr.isLinked) {
@@ -303,6 +328,14 @@ class SettingsFragment : Fragment() {
         }
         browseHost.settingsChanged()
         render()
+    }
+
+    /** Where downloads are kept (read-only) and the space left there. */
+    private fun downloadLocation(): String {
+        val engine = KlexDownloads.peek()
+        val path = engine?.root?.path ?: browseHost.prefs.downloadRoot ?: return "Chosen at the first download · app storage, removed on uninstall"
+        val free = engine?.let { " · ${DownloadFormat.size(it.freeBytes())} free" }.orEmpty()
+        return path + free
     }
 
     private fun pick(title: String, labels: List<String>, current: Int, notes: List<String?> = emptyList(), save: (Int) -> Unit) {

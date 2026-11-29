@@ -25,7 +25,7 @@ object SubtitleShift {
     private val TIME = Regex("""(?:(\d{1,3}):)?(\d{2}):(\d{2})([.,])(\d{3})""")
 
     /**
-     * Download [url] and write a copy shifted by [offsetMs] into the cache (reused while it's there).
+     * Download [url] (or read a `file://` one) and write a copy shifted by [offsetMs] into the cache (reused while it's there).
      * Blocking; call on IO.
      */
     fun shiftedFile(context: Context, url: String, name: String, extension: String, offsetMs: Int): File {
@@ -35,7 +35,9 @@ object SubtitleShift {
             target.setLastModified(System.currentTimeMillis())
             return target
         }
-        val bytes = PlexHttp.client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+        // A downloaded subtitle is a local file; otherwise it comes from the server.
+        val bytes = if (url.startsWith("file:")) File(java.net.URI(url)).readBytes()
+        else PlexHttp.client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             resp.body.bytes()
         }

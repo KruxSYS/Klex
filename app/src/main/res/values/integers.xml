@@ -3,4 +3,6 @@
     <!-- Link screen: 1 = vertical (phone panel under the form), 0 = horizontal (beside it). -->
     <integer name="link_orientation">1</integer>
     <integer name="discover_hero_overview_lines">2</integer>
+    <!-- Downloads screen statistics tiles per row -->
+    <integer name="downloads_stat_columns">3</integer>
 </resources>

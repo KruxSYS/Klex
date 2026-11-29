@@ -98,6 +98,41 @@ class AppPrefs(context: Context) {
         get() = sp.getInt(KEY_IMAGE_CACHE_MB, 250)
         set(value) = sp.edit { putInt(KEY_IMAGE_CACHE_MB, value) }
 
+    // ------------------- downloads -------------------
+
+    /** Settings > Downloads > Storage limit in GB; 0 = no limit (downloads.StorageLimit). */
+    var downloadLimitGb: Int
+        get() = sp.getInt(KEY_DOWNLOAD_LIMIT, 0)
+        set(value) = sp.edit { putInt(KEY_DOWNLOAD_LIMIT, value) }
+
+    /** Download only on Wi-Fi or Ethernet (Media3 NETWORK_UNMETERED). */
+    var downloadUnmeteredOnly: Boolean
+        get() = sp.getBoolean(KEY_DOWNLOAD_UNMETERED, true)
+        set(value) = sp.edit { putBoolean(KEY_DOWNLOAD_UNMETERED, value) }
+
+    /** How many downloads run at once (1–3). */
+    var downloadParallel: Int
+        get() = sp.getInt(KEY_DOWNLOAD_PARALLEL, 1).coerceIn(1, 3)
+        set(value) = sp.edit { putInt(KEY_DOWNLOAD_PARALLEL, value.coerceIn(1, 3)) }
+
+    /**
+     * The downloads folder, chosen once (downloads.DownloadPaths): the media cache can't move afterwards.
+     * Not a viewer setting, so Reset settings and Sign out leave it.
+     */
+    var downloadRoot: String?
+        get() = sp.getString(KEY_DOWNLOAD_ROOT, null)
+        set(value) = sp.edit { putString(KEY_DOWNLOAD_ROOT, value) }
+
+    /** Bytes of every download that has finished on this device, deleted ones included ("downloaded to date"). */
+    var downloadedBytesTotal: Long
+        get() = sp.getLong(KEY_DOWNLOADED_TOTAL, 0L)
+        set(value) = sp.edit { putLong(KEY_DOWNLOADED_TOTAL, value) }
+
+    /** True once the notification permission has been asked for (Android 13+), so it's asked only once. */
+    var askedNotificationPermission: Boolean
+        get() = sp.getBoolean(KEY_ASKED_NOTIFICATIONS, false)
+        set(value) = sp.edit { putBoolean(KEY_ASKED_NOTIFICATIONS, value) }
+
     /** Settings > Playback buffer: Large buffers up to 60 s ahead and keeps 15 s back (PlaybackBufferControl). */
     var largePlaybackBuffer: Boolean
         get() = sp.getBoolean(KEY_LARGE_BUFFER, false)
@@ -393,6 +428,12 @@ class AppPrefs(context: Context) {
         const val KEY_ROOM_NAME = "roomName"
         const val KEY_ROOM_CHAT = "showRoomChat"
         const val KEY_STREAM_INFO = "showStreamInfo"
+        const val KEY_DOWNLOAD_LIMIT = "downloadLimitGb"
+        const val KEY_DOWNLOAD_UNMETERED = "downloadUnmeteredOnly"
+        const val KEY_DOWNLOAD_PARALLEL = "downloadParallel"
+        const val KEY_DOWNLOAD_ROOT = "downloadRoot"
+        const val KEY_DOWNLOADED_TOTAL = "downloadedBytesTotal"
+        const val KEY_ASKED_NOTIFICATIONS = "askedNotificationPermission"
 
         val VIEWER_KEYS = listOf(
             KEY_AUTO_NEXT, KEY_SKIP_INTRO, KEY_SKIP_CREDITS, KEY_SUBS_ON, KEY_SUBS_LANG, KEY_AUDIO_LANG, KEY_QUALITY,
@@ -400,7 +441,8 @@ class AppPrefs(context: Context) {
             KEY_CONTROLS_HIDE, KEY_SCREENSAVER, KEY_DIRECT_PLAY, KEY_RESUME_MODE, KEY_SUBTITLE_SIZE,
             KEY_ROOM_NAME, KEY_ROOM_CHAT, KEY_STREAM_INFO, KEY_AUDIO_DELAY_DEFAULT, KEY_CARD_SIZE,
             KEY_IMAGE_CACHE_MB, KEY_LARGE_BUFFER, KEY_HDR, KEY_ROOM_TIMELINE, KEY_NIGHT_DIM,
-            KEY_PICTURE_FIT, KEY_SUBTITLE_STYLE, KEY_SUBTITLE_COLOR
+            KEY_PICTURE_FIT, KEY_SUBTITLE_STYLE, KEY_SUBTITLE_COLOR,
+            KEY_DOWNLOAD_LIMIT, KEY_DOWNLOAD_UNMETERED, KEY_DOWNLOAD_PARALLEL
         )
     }
 }

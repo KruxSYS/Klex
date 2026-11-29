@@ -2,4 +2,5 @@
 <resources>
     <integer name="link_orientation">0</integer>
     <integer name="discover_hero_overview_lines">3</integer>
+    <integer name="downloads_stat_columns">4</integer>
 </resources>
