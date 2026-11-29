@@ -56,6 +56,7 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
   - quality tiers up to 4K, HDR on or off, audio passthrough
   - subtitle size, style and sync, audio sync, volume and vocal boost, night mode
   - chapters, preview thumbnails, Skip Intro/Credits, and Up Next
+- **Downloads:** save a movie or episode (the original file, its text subtitles and poster) and watch it with no network. The Downloads screen shows the space used and free, statistics, and every download with its state, and deletes one, a show, a season, the watched ones or all of them. Details has a Download button (a show downloads an episode, a season or its unwatched episodes). With no network the app still opens, on Downloads.
 - **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. It works with the companion web player.
 - **Plex Home:** "Who's watching?" at start, with PINs for protected users.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
@@ -75,6 +76,15 @@ Then open **Klex** from the TV's app row. Sign in by scanning the QR code with y
 *Upgrading:* every version since 2.0.0 is the same app (`com.kruxsys.klex`; 2.1.0 and 2.1.1 were briefly called "Krex"), so a new APK installs over it and keeps your sign-in and settings.
 
 *Upgrading from "209 Plex Sync":* that was a different app id, so Klex installs alongside it. Uninstall the old one and sign in again.
+
+## Downloads
+
+- **What is saved:** the original file of the first part (no conversion), its srt/vtt subtitles, the poster, and Plex's metadata for it, so it plays offline with its tracks, chapters and Skip Intro. Before downloading, Klex checks whether this device can play the file and asks if it may not.
+- **Where:** app-specific storage on the device (`Android/data/com.kruxsys.klex/files/downloads`, or the app's internal storage when that is missing or full). Settings › Downloads shows the folder. Clear cache leaves downloads alone; uninstalling Klex deletes them.
+- **Limits:** Settings › Downloads sets a storage limit (5–100 GB or none; a download that would go over it is refused), Wi-Fi/Ethernet only (on by default) and 1–3 downloads at a time. Downloads run in the background with a notification, survive restarts, and resume after a dropped connection.
+- **Offline:** if plex.tv can't be reached at start and there are downloads, Klex opens on Downloads (your sign-in, user and server are kept). Where you stop is saved on the device and sent to Plex (a resume point, or watched at 90 %) the next time the server answers. Online, a finished download plays instead of streaming, and Plex gets the usual progress reports. Watch-party rooms always stream.
+- **Clearing:** on the Downloads screen use Delete watched, OK on a show (the show or one season), Clear all downloads, or OK on one download › Delete. Each asks first and says how much space it frees.
+- **Not yet:** downloading at a lower quality (a converted copy) isn't supported; that is a possible follow-up. Only the first part of a multi-part item is downloaded, and image-based external subtitles aren't saved.
 
 ## Linking Seerr and Tautulli
 
@@ -138,6 +148,7 @@ Without them, `assembleRelease` produces an unsigned APK. Keystores and property
 - **Kotlin, XML views and fragments, no Compose.** `AuthActivity` handles sign-in. `PlexLibraryActivity` is the shell: nav rail, content screens, player overlay, side panel and room panel.
 - **`PlexApi`** is a synchronous OkHttp + XML client. It uses per-server tokens and races each server's connection URLs, and fetches Plex's own `https` connections only.
 - **`playback/`** contains `PlaybackController` (ExoPlayer, the transcode session, the decision check, track choice, timeline reporting), `MarkersController` (skip and Up Next) and the audio effects.
+- **`downloads/`** contains `KlexDownloads` (Media3 `DownloadManager` over a never-evicting `SimpleCache`, the `klex://` URI resolver), `KlexDownloadService` (foreground, dataSync), `DownloadStore` (one JSON record per download), `DownloadController` (checks, extras, actions), `ProgressSync`, and the pure, tested logic (records, URLs, stats, grouping, limits, offline progress).
 - **`sync/`** contains `SyncSocket` (one WebSocket, events in arrival order), `HostSyncController` (state broadcast and pacing) and `ClientSyncController` (drift correction against the server clock).
 - **`link/`** contains:
   - `SecretStore`: API keys and cookies, AES-GCM with an Android Keystore key
@@ -156,6 +167,7 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - the link helpers (URL clean-up, one-time codes, request and form parsing, escaping, log redaction)
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
+- downloads: record JSON, `klex://` URIs and the storage folder (never in the cache, no token anywhere), statistics, list grouping, bulk-delete selection, the storage limit, the offline progress queue, and the playback metadata parser (fixtures in `app/src/test/resources/downloads`)
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
@@ -163,7 +175,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 
 ## Privacy
 
-- The Plex token stays in the app's private storage. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
+- The Plex token stays in the app's private storage. Downloads never store it: a download's address names the server, and the token is added only to each request as it is made. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
 - Klex talks only to plex.tv, your Plex servers, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.

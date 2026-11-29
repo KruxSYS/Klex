@@ -19,7 +19,11 @@ object AppCache {
         context.cacheDir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
     }
 
-    /** Empties the image caches (memory and disk) and the rest of the cache folder. Sign-in and settings stay. */
+    /**
+     * Empties the image caches (memory and disk) and the rest of the cache folder. Sign-in and settings stay.
+     * ✅ Downloads stay too: they live under getExternalFilesDir/filesDir (downloads.DownloadPaths refuses any
+     * folder inside cacheDir), and this only ever lists cacheDir.
+     */
     @OptIn(ExperimentalCoilApi::class) // DiskCache.clear()
     suspend fun clear(context: Context) = withContext(Dispatchers.IO) {
         val loader = context.imageLoader

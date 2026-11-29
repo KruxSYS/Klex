@@ -14,8 +14,8 @@ android {
         applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36
-        versionCode = 8
-        versionName = "2.3.1"
+        versionCode = 9
+        versionName = "2.4.0"
 
         // The watch-party server a fresh install starts with (Settings › Watch party can change it):
         // the public Klex server. KRUXSYS_SYNC_URL (in ~/.gradle/gradle.properties or -P) overrides it

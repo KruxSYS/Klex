@@ -13,8 +13,12 @@ object PlexPlaybackParser {
 
     /** Parses [xml] text (a stored reply). */
     fun parseXml(xml: String, ratingKey: String): PlexPlaybackMeta {
-        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder()
-            .parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+        val factory = DocumentBuilderFactory.newInstance().apply {
+            // A stored file is only ever Plex's reply: no DTDs or entities (where the platform parser supports saying so).
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            isExpandEntityReferences = false
+        }
+        val doc = factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
         return parse(doc.documentElement, ratingKey)
     }
 
