@@ -93,6 +93,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:5.3.2")
     implementation("androidx.media3:media3-exoplayer-dash:1.9.2")
+    // Downloads (SimpleCache, CacheDataSource, the download index); already pulled in by exoplayer, used directly.
+    implementation("androidx.media3:media3-datasource:1.9.2")
+    implementation("androidx.media3:media3-database:1.9.2")
     implementation("io.coil-kt:coil:2.7.0")
 
     implementation("androidx.cardview:cardview:1.0.0")

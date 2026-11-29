@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "id": "0000000000000000000000000000000000000000-1001",
+  "serverId": "0000000000000000000000000000000000000000",
+  "serverName": "Example Server",
+  "ratingKey": "1001",
+  "type": "movie",
+  "title": "Example Movie",
+  "year": 2020,
+  "durationMs": 6000000,
+  "partId": "2001",
+  "partKey": "/library/parts/2001/1600000000/file.mkv",
+  "sizeBytes": 2300000000,
+  "quality": "1080p HEVC · EAC3 5.1",
+  "poster": "poster.jpg",
+  "subtitles": [
+    {"streamId": "3001", "language": "English", "languageCode": "eng", "codec": "srt", "title": "English (SRT External)", "file": "3001.srt"}
+  ],
+  "addedAt": 1764000000000,
+  "resumeMs": 1234000,
+  "watched": false,
+  "pendingReport": {"posMs": 1234000, "durMs": 6000000, "atMs": 1764000100000, "scrobble": false},
+  "counted": true,
+  "futureField": {"ignored": true}
+}

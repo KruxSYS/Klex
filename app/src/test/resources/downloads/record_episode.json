@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "0000000000000000000000000000000000000000-1102",
+  "serverId": "0000000000000000000000000000000000000000",
+  "ratingKey": "1102",
+  "type": "episode",
+  "title": "Second Episode",
+  "showTitle": "Example Show",
+  "showRatingKey": "1100",
+  "seasonRatingKey": "1101",
+  "seasonNumber": 1,
+  "episodeNumber": 2,
+  "durationMs": 1500000,
+  "partId": "2102",
+  "partKey": "/library/parts/2102/1600000000/file.mp4",
+  "sizeBytes": 450000000,
+  "addedAt": 1764000000000,
+  "watched": true
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="1" allowSync="1" identifier="com.plexapp.plugins.library" librarySectionID="2" mediaTagPrefix="/system/bundle/media/flags/">
+  <Video ratingKey="1102" key="/library/metadata/1102" parentRatingKey="1101" grandparentRatingKey="1100" type="episode" title="Second Episode" grandparentTitle="Example Show" parentTitle="Season 1" parentIndex="1" index="2" year="2021" summary="An example." thumb="/library/metadata/1102/thumb/1600000000" grandparentThumb="/library/metadata/1100/thumb/1600000000" duration="1500000" viewOffset="60000" viewCount="1">
+    <Media id="4102" duration="1500000" bitrate="4000" width="1920" height="1080" audioChannels="6" audioCodec="eac3" videoCodec="hevc" videoResolution="1080" container="mp4">
+      <Part id="2102" key="/library/parts/2102/1600000000/file.mp4" duration="1500000" file="/data/example/file.mp4" size="450000000" container="mp4" indexes="sd">
+        <Stream id="5001" streamType="1" codec="hevc" index="0" bitDepth="10" colorTrc="smpte2084" />
+        <Stream id="5002" streamType="2" codec="eac3" index="1" channels="6" language="English" languageCode="eng" displayTitle="English (EAC3 5.1)" selected="1" default="1" />
+        <Stream id="5003" streamType="3" codec="srt" key="/library/streams/5003" language="English" languageCode="eng" displayTitle="English (SRT External)" />
+        <Stream id="5004" streamType="3" codec="pgs" index="2" language="French" languageCode="fra" displayTitle="Français (PGS)" />
+      </Part>
+    </Media>
+    <Chapter id="1" tag="Opening" index="1" startTimeOffset="0" endTimeOffset="90000" />
+    <Chapter id="2" tag="Part Two" index="2" startTimeOffset="90000" endTimeOffset="1500000" />
+    <Marker id="1" type="intro" startTimeOffset="10000" endTimeOffset="70000" />
+    <Marker id="2" type="credits" startTimeOffset="1440000" endTimeOffset="1500000" final="1" />
+  </Video>
+</MediaContainer>

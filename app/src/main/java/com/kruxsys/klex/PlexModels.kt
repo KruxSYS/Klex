@@ -206,7 +206,10 @@ data class PlexPlaybackMeta(
     val streams: List<PlexStream> = emptyList(),
     val chapters: List<PlexChapter> = emptyList(),
     /** The part has Plex preview thumbnails (`indexes="sd"`), for scrubbing. */
-    val hasPreviewThumbs: Boolean = false
+    val hasPreviewThumbs: Boolean = false,
+    /** The part's file size in bytes (Part `size`), for downloads. */
+    val partSize: Long? = null,
+    val audioChannels: Int? = null
 ) {
     /** The kind of HDR the video has, or null for SDR. */
     val hdrFormat: String?
