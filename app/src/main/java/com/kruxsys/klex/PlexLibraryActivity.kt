@@ -115,6 +115,7 @@ import com.kruxsys.klex.downloads.DownloadController
 import com.kruxsys.klex.downloads.DownloadServers
 import com.kruxsys.klex.downloads.KlexDownloads
 import com.kruxsys.klex.downloads.DownloadStore
+import com.kruxsys.klex.downloads.DownloadFormat
 import com.kruxsys.klex.downloads.DownloadUrls
 import com.kruxsys.klex.downloads.LocalSource
 import com.kruxsys.klex.downloads.OfflineProgress
@@ -2151,7 +2152,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 add(PanelOption(if (group) "Mark all unwatched" else "Mark unwatched", note) to false)
             }
         }
-        showOptions(target.title, actions.map { it.first }) { i ->
+        // A movie or an episode can also be downloaded (or, once it is, offers its download's actions).
+        val canDownload = target.type == "movie" || target.type == "episode"
+        val downloadStatus = if (canDownload) KlexDownloads.peek()?.statusOf(srv.clientIdentifier, target.ratingKey) else null
+        val downloadRow = if (canDownload) PanelOption(
+            if (downloadStatus == null) getString(R.string.details_download) else "Download: " + DownloadFormat.buttonLabel(downloadStatus),
+            "Watch it without a network".takeIf { downloadStatus == null }
+        ) else null
+        showOptions(target.title, actions.map { it.first } + listOfNotNull(downloadRow)) { i ->
+            if (downloadRow != null && i == actions.size) {
+                downloads.downloadOrShow(srv, target.ratingKey)
+                return@showOptions
+            }
             val watched = actions.getOrNull(i)?.second ?: return@showOptions
             lifecycleScope.launch {
                 val ok = withContext(Dispatchers.IO) {

@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.loadUrlImage
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.seerr.SeerrApi
@@ -237,6 +238,15 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
 
     private fun load() {
         loadedFor = linkKey()
+        if (browseHost.isOffline) {
+            // No Plex server reachable (offline start): Downloads is what works.
+            clearHero()
+            input.visibility = View.GONE
+            adapter.submitList(emptyList())
+            status.showAction(OfflineText.MESSAGE, OfflineText.OPEN) { browseHost.openDownloads() }
+            loadedFor = null
+            return
+        }
         if (!seerr.isLinked) {
             showUnlinked()
             return

@@ -104,7 +104,8 @@ class DownloadController(
     /** The Details panel for a show's season: the selected episode, the whole season, its unwatched episodes. */
     fun showSeasonPanel(server: PlexServer, seasonLabel: String, episodes: List<PlexEpisode>, selected: PlexEpisode?) {
         val sid = server.clientIdentifier
-        val statuses = episodes.associate { it.ratingKey to engine.statusOf(sid, it.ratingKey) }
+        val all = engine.statusesFor(sid)
+        val statuses = episodes.associate { it.ratingKey to all[it.ratingKey] }
         val unwatched = episodes.filter { !it.isWatched && statuses[it.ratingKey] == null }
         val missing = episodes.filter { statuses[it.ratingKey] == null }
         val have = episodes.size - missing.size

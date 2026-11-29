@@ -24,6 +24,8 @@ import com.kruxsys.klex.ui.ConnectionAwareScreen
 import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.OfflineText
+import com.kruxsys.klex.downloads.DownloadStore
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.formatRuntime
@@ -205,7 +207,9 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private fun load(quiet: Boolean = false) {
         val server = browseHost.server ?: run {
             val error = browseHost.connectionError
-            if (error != null) status.showError(error) { browseHost.retryConnection() }
+            // Offline with downloads: say what still works (Downloads is in the menu); Retry as before.
+            val text = if (error != null && browseHost.isOffline && DownloadStore.hasAny(requireContext())) "${OfflineText.MESSAGE}.\n$error" else error
+            if (text != null) status.showError(text) { browseHost.retryConnection() }
             else status.text = "Loading Plex servers…"
             return
         }

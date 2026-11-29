@@ -147,6 +147,17 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/btnDownload"
+                style="@style/Widget.Plex.Button"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="12dp"
+                android:drawableStart="@drawable/ic_download"
+                android:drawablePadding="8dp"
+                android:drawableTint="@color/btn_text"
+                android:text="@string/details_download"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/btnWatched"
                 style="@style/Widget.Plex.Button"
                 android:layout_width="wrap_content"

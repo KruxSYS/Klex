@@ -15,6 +15,7 @@ import com.kruxsys.klex.PlexClientId
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.tautulli.TautulliException
 import com.kruxsys.klex.tautulli.TautulliPlay
 import com.kruxsys.klex.tautulli.TautulliReply
@@ -128,6 +129,11 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         // stop, and that restarted this 5 s poll until the app came back.
         if (!viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         loadedFor = browseHost.tautulli.linkedAs
+        if (browseHost.isOffline) {
+            adapter.submitList(emptyList())
+            status.showAction(OfflineText.MESSAGE, OfflineText.OPEN) { browseHost.openDownloads() }
+            return
+        }
         if (!browseHost.tautulli.isLinked) {
             showUnlinked()
             return

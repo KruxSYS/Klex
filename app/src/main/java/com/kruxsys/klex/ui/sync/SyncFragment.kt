@@ -9,6 +9,7 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.sync.HostRow
@@ -64,6 +65,20 @@ class SyncFragment : Fragment(), SyncAwareScreen {
     private fun render() {
         val s = browseHost.syncStatus
         val inRoom = s.mode != "none"
+
+        // No Plex server reachable: rooms need one (and downloads never play in rooms).
+        if (browseHost.isOffline && !inRoom) {
+            status.text = OfflineText.MESSAGE + ". Rooms need your Plex server."
+            btnHost.text = OfflineText.OPEN
+            btnHost.setOnClickListener { browseHost.openDownloads() }
+            btnHost.visibility = View.VISIBLE
+            btnRefresh.visibility = View.GONE
+            btnLeave.visibility = View.GONE
+            rooms.visibility = View.GONE
+            roomsHeader.visibility = View.GONE
+            if (view?.isShown == true && activity?.currentFocus?.isShown != true) btnHost.requestFocus()
+            return
+        }
 
         // No server set: one way forward, to Settings (F21).
         if (!browseHost.hasSyncServer && !inRoom) {

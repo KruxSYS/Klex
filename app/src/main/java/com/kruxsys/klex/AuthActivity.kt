@@ -1,6 +1,7 @@
 package com.kruxsys.klex
 
 import android.annotation.SuppressLint
+import com.kruxsys.klex.downloads.DownloadStore
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -257,6 +258,12 @@ class AuthActivity : AppCompatActivity() {
         status.text = "Checking sign-in…"
         lifecycleScope.launch {
             val users = withContext(Dispatchers.IO) { HomeUserSwitch.usersOrNull(this@AuthActivity, prefs) }
+            if (users == null && DownloadStore.hasAny(this@AuthActivity)) {
+                // ✅ Offline with downloads: straight in, on the Downloads screen, as whoever watched last
+                // (the token, user and server are all kept). The library keeps trying plex.tv behind it.
+                goPlexLibrary(offline = true)
+                return@launch
+            }
             if (users == null) {
                 // Offline at start: say so and offer Retry here, before the library has nothing to show.
                 status.text = "Can't reach plex.tv. Check the network, then try again."
@@ -304,8 +311,8 @@ class AuthActivity : AppCompatActivity() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun goPlexLibrary() {
-        startActivity(Intent(this, PlexLibraryActivity::class.java))
+    private fun goPlexLibrary(offline: Boolean = false) {
+        startActivity(Intent(this, PlexLibraryActivity::class.java).putExtra(PlexLibraryActivity.EXTRA_OFFLINE, offline))
         finish()
     }
 

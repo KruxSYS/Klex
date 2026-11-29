@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardAdapter
@@ -102,7 +103,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             }
         }
 
-        status.text = "Type to search your libraries"
+        status.text = if (browseHost.isOffline) OfflineText.MESSAGE else "Type to search your libraries"
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -187,7 +188,10 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             return
         }
 
-        val server = browseHost.server ?: return
+        val server = browseHost.server ?: run {
+            if (browseHost.isOffline) status.text = OfflineText.MESSAGE
+            return
+        }
         val seerr = browseHost.seerr
         searchJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(debounceMs)

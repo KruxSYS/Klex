@@ -25,6 +25,9 @@ import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.PlexSeason
 import com.kruxsys.klex.R
 import com.kruxsys.klex.applyFocusScale
+import com.kruxsys.klex.downloads.DownloadFormat
+import com.kruxsys.klex.downloads.DownloadStatus
+import com.kruxsys.klex.downloads.KlexDownloads
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.ui.BackAwareScreen
@@ -46,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -161,6 +165,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 renderEpisodeInfo(e)
             }
         )
+        episodeAdapter.downloadBadge = { e -> DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
         infoRow = SingleViewAdapter(R.layout.item_details_episode_info, 3, onBind = { (it as TextView).text = episodeInfoText })
         castAdapter = CastRowAdapter({ browseHost.server }, getString(R.string.details_cast), ::onPersonClicked)
         val cardSize = browseHost.prefs.cardSize
@@ -551,13 +556,14 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     // ------------------- header -------------------
 
     private fun setupHeader(v: View) {
-        for (id in listOf(R.id.btnPrimary, R.id.btnSecondary, R.id.btnTrailer, R.id.btnWatched)) {
+        for (id in listOf(R.id.btnPrimary, R.id.btnSecondary, R.id.btnTrailer, R.id.btnDownload, R.id.btnWatched)) {
             val b = v.findViewById<View>(id)
             b.clickOnDpadCenter()
             b.applyFocusScale(1.04f)
         }
         v.findViewById<View>(R.id.btnTrailer).setOnClickListener { trailer()?.let { play(it.item.ratingKey, 0L) } }
         v.findViewById<View>(R.id.btnWatched).setOnClickListener { toggleWatched() }
+        v.findViewById<View>(R.id.btnDownload).setOnClickListener { onDownloadClicked() }
     }
 
     /** Renders the header from the fragment's state; called on bind and to update it in place. */
@@ -670,6 +676,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         }
 
         v.findViewById<View>(R.id.btnTrailer).visibility = if (trailer() != null) View.VISIBLE else View.GONE
+        bindDownloadButton(v.findViewById(R.id.btnDownload), d)
 
         val watched = v.findViewById<TextView>(R.id.btnWatched)
         watched.visibility = if (browseHost.isRoomClient) View.GONE else View.VISIBLE
@@ -678,6 +685,78 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     }
 
     private fun trailer(): PlexExtra? = extras.firstOrNull { it.isTrailer }
+
+    // ------------------- downloads -------------------
+
+    /** This server's downloads by rating key, read once per refresh. */
+    private var downloadStatuses: Map<String, DownloadStatus> = emptyMap()
+    private var downloadTick: Job? = null
+
+    private val onDownloadsChanged: () -> Unit = { if (view != null) refreshDownloads() }
+
+    override fun onStart() {
+        super.onStart()
+        KlexDownloads.peek()?.addListener(onDownloadsChanged)
+        refreshDownloads()
+    }
+
+    override fun onStop() {
+        KlexDownloads.peek()?.removeListener(onDownloadsChanged)
+        downloadTick?.cancel()
+        super.onStop()
+    }
+
+    /** Re-reads the download states and updates the button and the episode badges in place. */
+    private fun refreshDownloads() {
+        if (view == null) return
+        val server = browseHost.server
+        val engine = KlexDownloads.peek()
+        downloadStatuses = if (server != null && engine != null) engine.statusesFor(server.clientIdentifier) else emptyMap()
+        headerAdapter.current?.let { h -> details?.let { bindDownloadButton(h.findViewById(R.id.btnDownload), it) } }
+        if (page.isComputingLayout) page.post { if (view != null) episodeAdapter.refreshBadges() } else episodeAdapter.refreshBadges()
+        // Percentages move without an engine event: look again shortly while something is downloading.
+        downloadTick?.cancel()
+        if (downloadStatuses.values.any { it.isActive }) {
+            downloadTick = viewLifecycleOwner.lifecycleScope.launch {
+                delay(1500)
+                refreshDownloads()
+            }
+        }
+    }
+
+    /** Movie: its state ("Downloading 42%", "Downloaded ✓"). Show: the selected season's count. */
+    private fun bindDownloadButton(button: TextView, d: PlexDetails) {
+        if (browseHost.server == null || (d.isShow && episodeAdapter.itemCount == 0)) {
+            button.visibility = View.GONE
+            return
+        }
+        button.visibility = View.VISIBLE
+        button.text = if (!d.isShow) DownloadFormat.buttonLabel(downloadStatuses[d.ratingKey]) else {
+            val eps = episodeAdapter.episodes
+            val done = eps.count { downloadStatuses[it.ratingKey] == DownloadStatus.Done }
+            val busy = eps.count { downloadStatuses[it.ratingKey]?.isUnfinished == true }
+            when {
+                busy > 0 -> "Downloading $busy…"
+                done > 0 -> "Downloaded $done of ${eps.size}"
+                else -> getString(R.string.details_download) + "…"
+            }
+        }
+    }
+
+    private fun onDownloadClicked() {
+        val d = details ?: return
+        val server = browseHost.server ?: return
+        // From now on this page follows the downloads it starts.
+        KlexDownloads.get(requireContext()).addListener(onDownloadsChanged)
+        if (!d.isShow) {
+            browseHost.downloads.downloadOrShow(server, d.ratingKey)
+            return
+        }
+        val season = seasons.getOrNull(chipAdapter.selectedIndex)
+        val label = season?.title?.takeIf { it.isNotBlank() } ?: season?.index?.let { "Season $it" } ?: "this season"
+        val selected = episodeAdapter.episodes.getOrNull(lastEpisodeIndex) ?: nextEpisode
+        browseHost.downloads.showSeasonPanel(server, label, episodeAdapter.episodes, selected)
+    }
 
     // ------------------- actions -------------------
 

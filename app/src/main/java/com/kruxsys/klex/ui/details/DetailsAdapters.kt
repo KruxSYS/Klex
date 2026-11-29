@@ -168,6 +168,14 @@ class EpisodeAdapter(
     var episodes: List<PlexEpisode> = emptyList()
         private set
 
+    /** A short download state for an episode ("Downloaded ✓", "↓ 42%"), shown after its runtime; null = none. */
+    var downloadBadge: (PlexEpisode) -> String? = { null }
+
+    /** Re-reads the download badges in place (a payload bind: focus and stills stay). */
+    fun refreshBadges() {
+        if (episodes.isNotEmpty()) notifyItemRangeChanged(0, episodes.size, BADGE)
+    }
+
     class VH(parent: ViewGroup) : RecyclerView.ViewHolder(
         LayoutInflater.from(parent.context).inflate(R.layout.card_episode, parent, false)
     ) {
@@ -235,22 +243,30 @@ class EpisodeAdapter(
         itemView.applyFocusScale(if (itemView.findViewById<View>(R.id.epSummary) != null) 1.02f else 1.05f)
     }
 
+    override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty() && payloads.all { it === BADGE }) bindCode(holder, episodes[position])
+        else onBindViewHolder(holder, position)
+    }
+
+    /** Runtime (TV) or "Episode N · runtime" (touch), then the download badge. */
+    private fun bindCode(holder: VH, e: PlexEpisode) {
+        val base = if (holder.summary != null) listOfNotNull(e.durationMs?.let { formatRuntime(it) })
+        else listOfNotNull(e.episodeIndex?.let { "Episode $it" }, e.durationMs?.let { formatRuntime(it) })
+        holder.code.text = (base + listOfNotNull(downloadBadge(e))).joinToString(" · ")
+    }
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val e = episodes[position]
         val summary = holder.summary
         if (summary != null) {
             // TV row: "3. Title", runtime on the right, synopsis below.
             holder.title.text = listOfNotNull(e.episodeIndex?.let { "$it." }, e.title).joinToString(" ")
-            holder.code.text = e.durationMs?.let { formatRuntime(it) }.orEmpty()
             summary.text = e.summary.orEmpty()
             summary.visibility = if (e.summary.isNullOrBlank()) View.GONE else View.VISIBLE
         } else {
-            holder.code.text = listOfNotNull(
-                e.episodeIndex?.let { "Episode $it" },
-                e.durationMs?.let { formatRuntime(it) }
-            ).joinToString(" · ")
             holder.title.text = e.title
         }
+        bindCode(holder, e)
 
         // Rounded in the bitmap too: clipToOutline alone left square corners on a SHIELD.
         holder.still.loadPlexImage(
@@ -264,3 +280,6 @@ class EpisodeAdapter(
         holder.watched.visibility = if (e.isWatched && pct == null) View.VISIBLE else View.GONE
     }
 }
+
+/** EpisodeAdapter payload: only the download badge changed. */
+private val BADGE = Any()

@@ -160,6 +160,7 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
             }
             Download.STATE_QUEUED, Download.STATE_DOWNLOADING, Download.STATE_RESTARTING ->
                 if (store.get(id)?.failure != null) store.update(id) { it.copy(failure = null) }
+            else -> Unit // stopped (paused) or being removed: nothing to record
         }
         notifyChanged()
     }
@@ -224,6 +225,10 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
     fun idFor(serverId: String, ratingKey: String) = DownloadUrls.idFor(serverId, ratingKey)
 
     fun statusOf(serverId: String, ratingKey: String): DownloadStatus? = entry(idFor(serverId, ratingKey))?.status
+
+    /** Every download from [serverId] by rating key, with where it stands (one pass, for a page of episodes). */
+    fun statusesFor(serverId: String): Map<String, DownloadStatus> =
+        entries().filter { it.record.serverId == serverId }.associate { it.record.ratingKey to it.status }
 
     /**
      * The local copy of [ratingKey] on [serverId] when it is fully downloaded and still the same file as
