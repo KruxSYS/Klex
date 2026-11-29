@@ -15,20 +15,23 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.3.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.3.1">
+  <img src="https://img.shields.io/badge/version-2.4.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.4.0">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#web-player">Web player</a> ·
+  <a href="#watch-parties-sync">Watch parties</a> ·
+  <a href="#live-channels">Live channels</a> ·
   <a href="#linking-seerr-and-tautulli">Linking Seerr and Tautulli</a> ·
   <a href="#self-hosting-the-sync-server">Sync server</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or a web player, follow it in lock-step. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
@@ -57,7 +60,8 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
   - subtitle size, style and sync, audio sync, volume and vocal boost, night mode
   - chapters, preview thumbnails, Skip Intro/Credits, and Up Next
 - **Downloads:** save a movie or episode (the original file, its text subtitles and poster) and watch it with no network. The Downloads screen shows the space used and free, statistics, and every download with its state, and deletes one, a show, a season, the watched ones or all of them. Details has a Download button (a show downloads an episode, a season or its unwatched episodes). With no network the app still opens, on Downloads.
-- **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. It works with the companion web player.
+- **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. TVs, phones and the [web player](#web-player) can share a room. See [Watch parties](#watch-parties-sync).
+- **Live channels:** emulated live TV from a Plex library. A channel plays its shows and movies on a fixed schedule, so every viewer joins mid-programme at the same point, as with broadcast TV. See [Live channels](#live-channels).
 - **Plex Home:** "Who's watching?" at start, with PINs for protected users.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
@@ -76,6 +80,39 @@ Then open **Klex** from the TV's app row. Sign in by scanning the QR code with y
 *Upgrading:* every version since 2.0.0 is the same app (`com.kruxsys.klex`; 2.1.0 and 2.1.1 were briefly called "Krex"), so a new APK installs over it and keeps your sign-in and settings.
 
 *Upgrading from "209 Plex Sync":* that was a different app id, so Klex installs alongside it. Uninstall the old one and sign in again.
+
+## Web player
+
+**[klex.kruxsys.com/player](https://klex.kruxsys.com/player/)** is Klex in a browser, with nothing to install. It joins the same rooms and channels as the Android app, so a friend on a laptop can watch with you while you're on the TV.
+
+1. **Sign in with Plex.** This uses Plex's own sign-in page; your token stays in your browser.
+2. **Choose a server.** This step is skipped when you have only one, and your choice is remembered.
+3. Pick one of:
+   - **Host a room:** browse or search your libraries (sort and filter by genre, unwatched or in progress, Collections, Playlists, or *Surprise me* for a random movie), then press Play. **Copy invite** gives a link that joins your room straight away.
+   - **Join a room:** the rooms and live channels on that server, people's rooms first, then channels under their group headings.
+   - **Live channels:** create and manage channels (see [below](#live-channels)).
+
+The player streams from your own access to the Plex server. It direct-plays when the browser can and otherwise asks Plex for a transcode. It has quality, audio and subtitle choices, playback speed, Skip intro / Skip credits, Up next with autoplay, picture-in-picture, fullscreen, a viewer list and room chat. **Leave room** takes you back to the choice. The player only appears once you're in a room.
+
+## Watch parties (sync)
+
+A room has one **host** and any number of **viewers**, on Android TV, phones and tablets, or the web player, in any mix.
+
+- **Hosting:** on the TV, press *Start hosting* on the Sync screen, or *Start hosting this* in the player's room panel; in a browser, use *Host a room*. Whatever the host plays, the viewers play too. That includes the next episode, Up Next and skipping intros.
+- **Joining:** the Sync screen ("Rooms on *your server*") or the web player's *Join a room* lists the rooms you can join. You only see rooms on Plex servers your account can reach, and each viewer streams from their own access to that server.
+- **Staying in step:** every device measures its offset from the sync server's clock and projects the host's position to *now*. A viewer that drifts gets a gentle speed nudge (up to ±8 %); one that is 1.2 s or more out seeks. The host pauses itself when a viewer falls more than 8 s behind while buffering, and carries on once they're within 3 s.
+- **Controls:** viewers can play, pause and seek for everyone. Audio, subtitles and quality are each viewer's own. There is room chat, and with the player's controls up, the time bar shows where everyone else is.
+- **Connection drops:** playback keeps going and the app reconnects by itself, from 1 s up to 30 s between tries. A viewer rejoins the same room; a host gets a new room.
+- **Server:** builds use `wss://klex.kruxsys.com`; *Settings › Watch party › Sync server* changes it, for example to [your own](#the-klex-service-klexkruxsyscom). To stop floods, an account can hold 3 open rooms and open 10 a minute.
+
+## Live channels
+
+Live channels emulate live TV on top of Plex. Instead of everyone picking their own title, a channel is always "on". It plays a list of movies and episodes back to back on a fixed schedule, and anyone who tunes in joins mid-programme, at exactly the same point as everyone else watching.
+
+- **Making one** (web player › **Live channels**): choose the Plex server, give the channel a name and a group heading (for example *Kids* or *Movies*), add content from your library (whole shows, seasons, movies, collections or playlists) and choose **In order** or **Shuffled**. *Save and go live* starts it at once. You can reorder channels and edit or delete them later. By default the server's owner and everyone it is shared with can make channels; a self-hosted service can limit this to owners (`CHANNEL_MANAGERS=owner`).
+- **Watching:** a channel is listed with the rooms of its server, under its group heading, on the TV's Sync screen and in the web player's *Join a room*. Pick it and you're watching whatever is on now. Nobody can pause or seek a channel for the others.
+- **How it stays live:** the sync server runs each channel as a room with no human host. The item and offset are computed, not tracked, from the channel's start time and the running times of its items. Shuffled channels use a seeded order for each pass through the list. Every viewer therefore gets the same item at the same second, and a server restart doesn't move the schedule. Renaming or regrouping a channel keeps it running; changing its content starts it again from the top.
+- **Privacy and limits:** the browser reads your library and sends the sync server only the item metadata (titles, rating keys, running times), never a token. Each viewer plays the item through their own Plex access. A Plex server can have up to 5 channels of up to 500 items each.
 
 ## Downloads
 
