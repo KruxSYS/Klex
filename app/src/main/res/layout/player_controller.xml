@@ -76,8 +76,8 @@
     <!-- Transport, centred where a thumb can reach it.
          ✅ The header, this group and the bottom panel are clickable so a near-miss beside a button lands
          on them and does nothing, instead of falling through to the video and hiding the controls.
-         ✅ Raised 36dp above the centre (marginBottom 72dp): on a landscape phone the subtitles, lifted
-         above the bottom panel, ran into Play/Pause. The time bar is 48dp tall to grab it easily. -->
+         ✅ Vertically centred: 2.3.0 raised it 36dp to clear lifted subtitles on a landscape phone, and
+         the operator found it sat too near the top. The time bar is 48dp tall to grab it easily. -->
     <LinearLayout
         android:id="@+id/controller_center"
         android:layout_width="wrap_content"
@@ -85,7 +85,6 @@
         android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:layout_marginBottom="72dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
