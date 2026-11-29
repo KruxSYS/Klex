@@ -87,12 +87,16 @@ Then open **Klex** from the TV's app row. Sign in by scanning the QR code with y
 
 1. **Sign in with Plex.** This uses Plex's own sign-in page; your token stays in your browser.
 2. **Choose a server.** This step is skipped when you have only one, and your choice is remembered.
-3. Pick one of:
+3. **Host or join:**
    - **Host a room:** browse or search your libraries (sort and filter by genre, unwatched or in progress, Collections, Playlists, or *Surprise me* for a random movie), then press Play. **Copy invite** gives a link that joins your room straight away.
    - **Join a room:** the rooms and live channels on that server, people's rooms first, then channels under their group headings.
-   - **Live channels:** create and manage channels (see [below](#live-channels)).
+   - **Manage live channels** opens the channel manager (see [below](#live-channels)).
 
 The player streams from your own access to the Plex server. It direct-plays when the browser can and otherwise asks Plex for a transcode. It has quality, audio and subtitle choices, playback speed, Skip intro / Skip credits, Up next with autoplay, picture-in-picture, fullscreen, a viewer list and room chat. **Leave room** takes you back to the choice. The player only appears once you're in a room.
+
+| Choosing what to watch | Hosting a room |
+|---|---|
+| ![The web player's library: a Movies grid of posters with the details of the selected film and Play](docs/screenshots/web-library-detail.png) | ![Hosting a room in the web player: the film playing, and the viewer list with a browser and a TV following within a second](docs/screenshots/web-watch-host.png) |
 
 ## Watch parties (sync)
 
@@ -105,6 +109,10 @@ A room has one **host** and any number of **viewers**, on Android TV, phones and
 - **Connection drops:** playback keeps going and the app reconnects by itself, from 1 s up to 30 s between tries. A viewer rejoins the same room; a host gets a new room.
 - **Server:** builds use `wss://klex.kruxsys.com`; *Settings › Watch party › Sync server* changes it, for example to [your own](#the-klex-service-klexkruxsyscom). To stop floods, an account can hold 3 open rooms and open 10 a minute.
 
+| Rooms and channels on a server | A viewer in the room, with chat |
+|---|---|
+| ![Join a room: one person's room, then the live channels under their group headings (Kids, Movies, Comedy, Drama), each with what is on now](docs/screenshots/web-join.png) | ![A viewer following the host in the web player, synced, with the room chat open](docs/screenshots/web-watch-chat.png) |
+
 ## Live channels
 
 Live channels emulate live TV on top of Plex. Instead of everyone picking their own title, a channel is always "on". It plays a list of movies and episodes back to back on a fixed schedule, and anyone who tunes in joins mid-programme, at exactly the same point as everyone else watching.
@@ -113,6 +121,14 @@ Live channels emulate live TV on top of Plex. Instead of everyone picking their 
 - **Watching:** a channel is listed with the rooms of its server, under its group heading, on the TV's Sync screen and in the web player's *Join a room*. Pick it and you're watching whatever is on now. Nobody can pause or seek a channel for the others.
 - **How it stays live:** the sync server runs each channel as a room with no human host. The item and offset are computed, not tracked, from the channel's start time and the running times of its items. Shuffled channels use a seeded order for each pass through the list. Every viewer therefore gets the same item at the same second, and a server restart doesn't move the schedule. Renaming or regrouping a channel keeps it running; changing its content starts it again from the top.
 - **Privacy and limits:** the browser reads your library and sends the sync server only the item metadata (titles, rating keys, running times), never a token. Each viewer plays the item through their own Plex access. A Plex server can have up to 5 channels of up to 500 items each.
+
+| The channel manager | Making a channel |
+|---|---|
+| ![Live channels: four channels on one server, each with its group, order, what is on now and how far in, and its loop length](docs/screenshots/web-channels.png) | ![The channel editor: name, group heading, shuffled order, a collection and two movies on the channel, and a library search](docs/screenshots/web-channel-editor.png) |
+| **Tuned in to a channel** | **On a phone** |
+| ![Watching the Saturday cartoons channel 17 minutes into an episode; the channel is the host, nobody can pause it](docs/screenshots/web-watch-channel.png) | <img src="docs/screenshots/web-phone-join.png" width="300" alt="The web player's Join a room list on a phone"> |
+
+*The web player screenshots come from the service's mock stack ([`service/test/readme-shots.mjs`](service/test/readme-shots/README.md)). The accounts, the server, the "Living room TV" and the library are stand-ins; the titles are invented and their artwork was generated for them.*
 
 ## Downloads
 
