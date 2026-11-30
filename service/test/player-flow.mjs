@@ -476,6 +476,21 @@ async function channelRights(browser) {
   }
 }
 
+/**
+ * After an upgrade from a v1 klex.json (seeded into the volume by hand; see service/README.md):
+ * the owner's manager is empty. FLOW_ONLY=upgrade.
+ */
+async function afterUpgrade(browser) {
+  console.log("\n== after the v1 -> v2 upgrade");
+  const alice = await signedIn(browser, ALICE, "Alice");
+  await openManager(alice.page);
+  ok((await alice.page.locator("#chList .chRow").count()) === 0, "alice: no channels left after the upgrade");
+  ok(/No channels on this server yet/.test(await alice.page.textContent("#chList")), "alice: the empty state is shown");
+  fs.mkdirSync(path.join(SHOTS, "channels-v2"), { recursive: true });
+  await alice.page.screenshot({ path: path.join(SHOTS, "channels-v2", "e-manager-after-upgrade.png") });
+  await alice.context.close();
+}
+
 const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
 try {
   const mode = process.env.FLOW_ONLY || "all";
@@ -483,6 +498,7 @@ try {
     await flow(browser, "desktop");
     await flow(browser, "phone");
   }
+  if (mode === "upgrade") await afterUpgrade(browser);
   if (mode === "all" || mode === "rights") await channelRights(browser);
   if (mode === "all" || mode === "channels") {
     const managers = process.env.EXPECT_MANAGERS || "shared";
