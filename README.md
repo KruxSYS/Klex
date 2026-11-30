@@ -33,7 +33,7 @@
 
 Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
-> **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
+> **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the TV's phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
 <p align="center"><img src="docs/screenshots/launcher-tile.png" width="720" alt="The Klex banner focused in an Android TV app row (mock-up)"></p>
 
@@ -144,7 +144,7 @@ Live channels emulate live TV on top of Plex. Instead of everyone picking their 
 
 ## Linking Seerr and Tautulli
 
-Both are linked in **Settings › Connected services**. You can also use the **Link** button that Discover and Activity show when nothing is linked. Each service has a TV form, plus **Link from phone**.
+Both are linked in **Settings › Connected services**. You can also use the **Link** button that Discover and Activity show when nothing is linked. Each service has a form; on Android TV there is also **Link from phone**.
 
 **Seerr** (Overseerr or Jellyseerr). Enter its address, for example `https://seerr.example.com`; `/api/v1` is added for you. Then choose how to sign in:
 
@@ -158,7 +158,7 @@ Each method is checked against Seerr's `/auth/me` before anything is saved. Sett
 
 **Tautulli.** Enter its address and API key (Tautulli › Settings › Web Interface). Klex calls Tautulli's `/api/v2` directly. If you'd rather keep the key off the TV, use the **Proxy script** method with [`server/tautulli-status.php`](server/README.md) on your own web server.
 
-**Link from phone.** Typing a long API key with a remote is slow, so choose **Link from phone**:
+**Link from phone** (Android TV only). Typing a long API key with a remote is slow, so choose **Link from phone**. Phones and tablets don't show it: you type into the form on the device you're holding.
 
 1. The TV starts a small web server on its home-network address, on a random port, and shows a QR code plus the address and a six-character one-time code.
 2. Scan it and fill in the same form on your phone.

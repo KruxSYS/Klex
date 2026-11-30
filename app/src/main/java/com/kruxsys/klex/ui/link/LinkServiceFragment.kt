@@ -13,6 +13,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.os.bundleOf
+import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -93,8 +94,16 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
 
         submit.setOnClickListener { linkFromTv() }
         submit.clickOnDpadCenter()
-        phoneButton.setOnClickListener { togglePhone() }
-        phoneButton.clickOnDpadCenter()
+        if (phoneLinkAllowed) {
+            phoneButton.setOnClickListener { togglePhone() }
+            phoneButton.clickOnDpadCenter()
+        } else {
+            // ✅ Phones and tablets: the user is already on a handheld, so there is no "Link from phone" button,
+            // no panel and no LAN server. Gone (not invisible), so the Link button row and form close up.
+            phoneButton.isGone = true
+            phoneButton.isFocusable = false
+            phonePanel.isGone = true
+        }
 
         // Start on the first empty field (the URL on a fresh link), else on Link.
         view.post {
@@ -211,8 +220,12 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
 
     // ------------------- Link from phone -------------------
 
+    /** `R.bool.link_from_phone`: true only on TV (`values-television`). */
+    private val phoneLinkAllowed: Boolean get() = resources.getBoolean(R.bool.link_from_phone)
+
     private fun togglePhone() {
         if (server != null) { stopPhone(); return }
+        if (!phoneLinkAllowed) return
         val address = PhoneLinkServer.lanAddress(requireContext())
         if (address == null) {
             showStatus("The TV has no network address to share. Connect it to your home network and try again.", isError = true)

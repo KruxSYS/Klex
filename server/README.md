@@ -18,6 +18,6 @@ If you'd rather not put the Tautulli API key on every TV, use `tautulli-status.p
    - `TAUTULLI_API_KEY`: from Tautulli › Settings › Web Interface › API key.
    - Optional: `REQUIRE_PLEX_USER`, `HISTORY_LENGTH`, `STATS_DAYS`, the cache times, and `CORS_ORIGIN` (only needed if a browser page on another origin reads it).
 3. Serve it over **https**, because the app sends the viewer's Plex token to it. Requirements: PHP 7.4+ with the curl extension.
-4. In Klex, open Settings › Connected services › Tautulli, choose **Proxy script** and enter the script's full URL. You can also use **Link from phone**.
+4. In Klex, open Settings › Connected services › Tautulli, choose **Proxy script** and enter the script's full URL. On Android TV you can also use **Link from phone**.
 
 The copy in this repository keeps placeholder values (`TAUTULLI_URL_HERE`, `TAUTULLI_API_KEY_HERE`), and the script refuses to run until they're replaced. Never commit a copy with real values.

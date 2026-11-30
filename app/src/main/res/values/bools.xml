@@ -16,4 +16,9 @@
     <bool name="focus_in_touch_mode">false</bool>
     <!-- The focused episode's summary line under the episode grid; TV rows carry their own synopsis -->
     <bool name="episode_info_line">true</bool>
+    <!--
+      "Link from phone" (Seerr / Tautulli link screen) is a TV feature: on a phone or tablet the user is already
+      holding the handheld, so the button and its QR panel are gone and PhoneLinkServer never starts.
+    -->
+    <bool name="link_from_phone">false</bool>
 </resources>

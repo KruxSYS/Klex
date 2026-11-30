@@ -4,4 +4,6 @@
     <bool name="focus_in_touch_mode">true</bool>
     <!-- The focused episode's summary line under the episode grid; TV rows carry their own synopsis -->
     <bool name="episode_info_line">false</bool>
+    <!-- Link from phone (QR + one-time code) is offered only on TV. See values/bools.xml. -->
+    <bool name="link_from_phone">true</bool>
 </resources>
