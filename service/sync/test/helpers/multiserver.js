@@ -16,6 +16,8 @@ const { connectAuthed } = require("./client");
 const DAVE = "dave-token-00004";
 const ERIN = "erin-token-00005";
 const CAROL = "carol-token-0003";
+const ALICE = "alice-token-0001";
+const FRANK = "frank-token-0006";
 
 const ITEM = (rk, min = 22) => ({ ratingKey: String(rk), type: "episode", title: `Episode ${rk}`, grandparentTitle: "A Show", parentIndex: 1, index: rk, durationMs: min * 60000 });
 
@@ -56,8 +58,8 @@ async function authed(url, token) {
 }
 
 /** channelSave on `serverId`; resolves with the `channels` reply or the `error`. */
-async function save(c, serverId, name, rk) {
-  c.send({ t: "channelSave", serverId, channel: { name, group: "Test", items: [ITEM(rk)] } });
+async function save(c, serverId, name, rk, extra = []) {
+  c.send({ t: "channelSave", serverId, channel: { name, group: "Test", items: [ITEM(rk), ...extra.map((x) => ITEM(x))] } });
   return c.next((m) => m.t === "error" || (m.t === "channels" && m.serverId === serverId));
 }
 
@@ -66,4 +68,4 @@ async function list(c, serverId) {
   return c.next((m) => m.t === "error" || (m.t === "channels" && m.serverId === serverId));
 }
 
-module.exports = { useServer, authed, save, list, DAVE, ERIN, CAROL };
+module.exports = { useServer, authed, save, list, ITEM, DAVE, ERIN, CAROL, ALICE, FRANK };

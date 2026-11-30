@@ -7,6 +7,7 @@
  *   alice  owns X                 bob  owns Y
  *   carol  has X shared with her
  *   dave   owns X, has Y shared   erin owns X and Z (Z listed twice, once by machineIdentifier only)
+ *   frank  has X shared with him (a second shared user, for the channel-rights tests)
  *   (anything else: 401)
  */
 
@@ -17,9 +18,10 @@ const SERVER_Y = "0000000000000000000000000000000000000b02";
 const SERVER_Z = "0000000000000000000000000000000000000c03";
 
 const ACCOUNTS = {
-  "alice-token-0001": { id: 1001, servers: [{ id: SERVER_X, name: "Alice's Plex", owned: true }] },
-  "bob-token-000002": { id: 1002, servers: [{ id: SERVER_Y, name: "Bob's Plex", owned: true }] },
-  "carol-token-0003": { id: 1003, servers: [{ id: SERVER_X, name: "Alice's Plex", owned: false }] },
+  "alice-token-0001": { id: 1001, title: "Alice", servers: [{ id: SERVER_X, name: "Alice's Plex", owned: true }] },
+  "bob-token-000002": { id: 1002, title: "Bob", servers: [{ id: SERVER_Y, name: "Bob's Plex", owned: true }] },
+  "carol-token-0003": { id: 1003, title: "Carol", servers: [{ id: SERVER_X, name: "Alice's Plex", owned: false }] },
+  "frank-token-0006": { id: 1006, title: "Frank", servers: [{ id: SERVER_X, name: "Alice's Plex", owned: false }] },
   "dave-token-00004": {
     id: 1004,
     servers: [
@@ -49,7 +51,7 @@ function handler(accounts) {
       return res.end(JSON.stringify({ errors: [{ code: 1001, message: "User could not be authenticated" }] }));
     }
     if (url.pathname === "/api/v2/user") {
-      return res.end(JSON.stringify({ id: acct.id, uuid: `uuid-${acct.id}`, username: `user${acct.id}` }));
+      return res.end(JSON.stringify({ id: acct.id, uuid: `uuid-${acct.id}`, username: `user${acct.id}`, ...(acct.title ? { title: acct.title } : {}) }));
     }
     if (url.pathname === "/api/v2/resources") {
       const list = acct.servers.map((s) => ({

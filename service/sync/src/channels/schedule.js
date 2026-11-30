@@ -105,4 +105,63 @@ function nowPlaying(channel, nowMs) {
   return { index, item, offsetMs, remainingMs, loop, slot, endsAtMs: nowMs + remainingMs };
 }
 
-module.exports = { nowPlaying, passOrder, mulberry32, passSeed, findSlot, prefixStarts };
+const DAY_MS = 24 * 3600 * 1000;
+
+/** The fields of an item a schedule row shows. */
+function rowOf(item, startMs) {
+  return {
+    ratingKey: item.ratingKey,
+    type: item.type,
+    title: item.title,
+    grandparentTitle: item.grandparentTitle ?? null,
+    parentIndex: item.parentIndex ?? null,
+    index: item.index ?? null,
+    year: item.year ?? null,
+    durationMs: item.durationMs,
+    startMs,
+    endMs: startMs + item.durationMs,
+  };
+}
+
+/**
+ * What is on now and what comes next: the current item, then the following slots in schedule
+ * order (crossing into later passes, each with its own shuffle), up to `count` items or until
+ * an item would start at or after `nowMs + horizonMs`.
+ *
+ * A paused channel (`pausedAt` set) is listed from where it stopped, with the times it would have
+ * if play resumed at `nowMs`; `paused` says so.
+ *
+ * @param {{items: Array<object>, epochMs: number, mode?: string, seed?: number, pausedAt?: number|null}} channel
+ * @param {number} nowMs
+ * @param {{count?: number, horizonMs?: number}} [opts]
+ * @returns {{paused: boolean, items: Array<object>}}
+ */
+function upcoming(channel, nowMs, { count = 50, horizonMs = DAY_MS } = {}) {
+  const paused = Number.isFinite(channel.pausedAt);
+  const np = nowPlaying(channel, paused ? channel.pausedAt : nowMs);
+  if (!np) return { paused, items: [] };
+  const items = channel.items;
+  const mode = channel.mode === "shuffle" ? "shuffle" : "inOrder";
+  const seed = Number.isFinite(channel.seed) ? channel.seed >>> 0 : 0;
+  const limit = nowMs + horizonMs;
+
+  const out = [rowOf(np.item, nowMs - np.offsetMs)];
+  let loop = np.loop;
+  let slot = np.slot;
+  let order = passOrder(items.length, mode, seed, loop);
+  let start = out[0].endMs;
+  while (out.length < count && start < limit) {
+    slot += 1;
+    if (slot >= order.length) {
+      slot = 0;
+      loop += 1;
+      order = passOrder(items.length, mode, seed, loop);
+    }
+    const row = rowOf(items[order[slot]], start);
+    out.push(row);
+    start = row.endMs;
+  }
+  return { paused, items: out };
+}
+
+module.exports = { nowPlaying, upcoming, passOrder, mulberry32, passSeed, findSlot, prefixStarts };

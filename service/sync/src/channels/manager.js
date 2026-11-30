@@ -9,17 +9,35 @@
  * join, so every viewer gets the same item at the same offset. Viewers play the item from their
  * own access to that Plex server: the server streams nothing and holds no token.
  *
+ * Ownership: a channel stores the Plex account id of the person who made it (`creatorAccountId`).
+ * Its creator or the Plex server's owner may edit, delete and control it (access.canAdminChannel);
+ * any manager of the server may still create channels and reorder the list.
+ *
+ * Live control (pause / play / skip) only moves the schedule's inputs, so the room stays
+ * deterministic and survives a restart:
+ *   pause  pausedAt = now                    (the schedule is read at pausedAt while it is set)
+ *   play   epochMs += now - pausedAt          (resumes at exactly the paused offset)
+ *   skip   epochMs -= remaining of the item   (the next slot starts "now", across passes too)
+ *
  * Limits (env): MAX_CHANNELS_PER_SERVER, MAX_ITEMS_PER_CHANNEL, MAX_SERVERS_PER_ACCOUNT.
  */
 
 const crypto = require("node:crypto");
 const { wallNow, monoMs } = require("../lib/clock");
+const { config } = require("../config");
 const { logI, logW } = require("../lib/log");
 const { makeRoomKey } = require("../lib/ids");
 const rooms = require("../domain/rooms");
 const { bumpSemantic } = require("../domain/sync");
-const { nowPlaying } = require("./schedule");
+const { sendNotification } = require("../domain/notify");
+const access = require("../domain/access");
+const { sendClients } = require("../ws/transport");
+const proto = require("../ws/protocol");
+const { nowPlaying, upcoming } = require("./schedule");
 const { validateChannel } = require("./validate");
+
+const SCHEDULE_COUNT = 50;
+const SCHEDULE_HORIZON_MS = 24 * 3600 * 1000;
 
 /** The media payload the clients expect (mirrors the web player's buildHostMediaPayload). */
 function mediaFor(item) {
@@ -41,10 +59,29 @@ function mediaFor(item) {
   };
 }
 
-/** What a manager sees of a channel (the full item list, for editing). */
-function publicChannel(ch, room) {
-  const now = wallNow();
-  const np = nowPlaying(ch, now);
+/** The instant the schedule is read at: the pause moment while paused, else now. */
+function effectiveNow(ch, now) {
+  return Number.isFinite(ch.pausedAt) ? ch.pausedAt : now;
+}
+
+/** Episode label for announcements: "Show · S01E02" or the title. */
+function itemLabel(item) {
+  if (!item) return "the next item";
+  if (item.type === "episode" && item.grandparentTitle) {
+    const pad = (n) => String(n ?? 0).padStart(2, "0");
+    return `${item.grandparentTitle} · S${pad(item.parentIndex)}E${pad(item.index)}`;
+  }
+  return item.title || "the next item";
+}
+
+/**
+ * What a manager sees of a channel (the full item list, for editing), with the rights of the
+ * peer asking: `mine` (made by them), `canAdmin` (may edit, delete, control), and the creator's
+ * name when this process happens to know it (never stored).
+ */
+function publicChannel(ch, room, peer, names, now) {
+  const np = nowPlaying(ch, effectiveNow(ch, now));
+  const creatorName = names.get(String(ch.creatorAccountId));
   return {
     id: ch.id,
     name: ch.name,
@@ -58,7 +95,22 @@ function publicChannel(ch, room) {
     totalMs: ch.items.reduce((s, it) => s + it.durationMs, 0),
     epochMs: ch.epochMs,
     viewers: room ? room.clients.size : 0,
-    now: np ? { ratingKey: np.item.ratingKey, title: np.item.title, grandparentTitle: np.item.grandparentTitle, offsetMs: np.offsetMs } : null,
+    now: np
+      ? {
+          ratingKey: np.item.ratingKey,
+          title: np.item.title,
+          grandparentTitle: np.item.grandparentTitle,
+          parentIndex: np.item.parentIndex ?? null,
+          index: np.item.index ?? null,
+          type: np.item.type,
+          offsetMs: np.offsetMs,
+          durationMs: np.item.durationMs,
+        }
+      : null,
+    paused: Number.isFinite(ch.pausedAt),
+    mine: !!peer?.auth && String(peer.auth.accountId) === String(ch.creatorAccountId),
+    canAdmin: access.canAdminChannel(peer, ch),
+    ...(creatorName ? { creatorName } : {}),
     updatedAt: ch.updatedAt,
   };
 }
@@ -67,9 +119,11 @@ function publicChannel(ch, room) {
  * @param {{store: ReturnType<import("../store").openStore>, limits: {channelsPerServer, itemsPerChannel,
  *          serversPerAccount}, prefix?: string, now?: () => number}} opts
  */
-function createChannelManager({ store, limits, prefix = "" }) {
+function createChannelManager({ store, limits, prefix = "", now = wallNow }) {
   /** @type {Map<string, object>} channel id -> room */
   const roomsById = new Map();
+  /** @type {Map<string, string>} Plex account id -> display name, from this process's sign-ins only */
+  const names = new Map();
 
   const all = () => store.channels();
   const forServer = (serverId) =>
@@ -83,28 +137,43 @@ function createChannelManager({ store, limits, prefix = "" }) {
 
   /** Point the room's state at the schedule's current item and offset. */
   function applySchedule(room, ch) {
-    const now = wallNow();
-    const np = nowPlaying(ch, now);
+    const t = now();
+    const paused = Number.isFinite(ch.pausedAt);
+    const np = nowPlaying(ch, effectiveNow(ch, t));
     if (!np) {
       room.state = null;
       return;
     }
     const prevKey = room.state?.media?.ratingKey ?? null;
+    const prevPlaying = room.state ? !!room.state.playing : null;
     room.state = {
       source: { serverId: ch.serverId, serverName: ch.serverName },
       media: mediaFor(np.item),
-      playing: true,
+      playing: !paused,
       posMs: np.offsetMs,
       rate: 1.0,
       durMs: np.item.durationMs,
-      updatedAt: now,
+      updatedAt: t,
     };
-    room.hostClock = now;
+    room.hostClock = t;
     room.advanceMono = monoMs();
-    room.updatedAt = now;
+    room.updatedAt = t;
     room.stateV = (room.stateV | 0) + 1;
-    // A new item (or the first one) is a semantic change, so stale controls can't apply to it.
-    if (prevKey !== np.item.ratingKey || room.stateV === 1) bumpSemantic(room);
+    // A new item (or the first one) or a pause/play is a semantic change, so stale controls can't
+    // apply to it.
+    if (prevKey !== np.item.ratingKey || prevPlaying !== !paused || room.stateV === 1) bumpSemantic(room);
+    // The item rolled over on its own: viewers' Schedule tabs move on with it.
+    if (prevKey != null && prevKey !== np.item.ratingKey && room.clients.size) pushSchedule(room, ch);
+  }
+
+  function scheduleMessage(room, ch) {
+    const t = now();
+    const up = upcoming(ch, t, { count: SCHEDULE_COUNT, horizonMs: SCHEDULE_HORIZON_MS });
+    return proto.schedule({ key: room.key, channelId: ch.id, paused: up.paused, items: up.items, serverTime: t });
+  }
+
+  function pushSchedule(room, ch) {
+    if (room.clients.size) sendClients(room, scheduleMessage(room, ch));
   }
 
   function ensureRoom(ch) {
@@ -128,7 +197,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
     const room = roomsById.get(id);
     if (!room) return;
     roomsById.delete(id);
-    rooms.handleHostLoss(room, "ROOM_CLOSED", "This channel was removed by its owner.");
+    rooms.handleHostLoss(room, "ROOM_CLOSED", "This channel was removed.");
   }
 
   /** Start every stored channel. */
@@ -169,11 +238,14 @@ function createChannelManager({ store, limits, prefix = "" }) {
     if (!v.ok) return err(v.code, v.message, v.extra);
     const input = v.channel;
     const list = all();
-    const now = wallNow();
+    const t = now();
 
     if (input.id) {
       const ch = list.find((c) => c.id === input.id);
       if (!ch || ch.serverId !== ctx.serverId) return err("NOT_MANAGER", "That channel isn't on this Plex server.");
+      if (!access.canAdminChannel(ctx.peer, ch)) {
+        return err("NOT_CHANNEL_OWNER", "Only the channel's creator or the server owner can change it.");
+      }
       const contentChanged =
         ch.mode !== input.mode || JSON.stringify(ch.items.map((i) => [i.ratingKey, i.durationMs])) !== JSON.stringify(input.items.map((i) => [i.ratingKey, i.durationMs]));
       Object.assign(ch, {
@@ -183,7 +255,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
         sources: input.sources,
         items: input.items,
         serverName: ctx.serverName,
-        updatedAt: now,
+        updatedAt: t,
       });
       if (input.order != null && input.order !== ch.order) {
         const others = forServer(ctx.serverId).filter((c) => c.id !== ch.id);
@@ -192,12 +264,18 @@ function createChannelManager({ store, limits, prefix = "" }) {
       }
       // New content starts from its beginning; a rename or regroup keeps the programme running.
       if (contentChanged) {
-        ch.epochMs = now;
+        ch.epochMs = t;
         ch.seed = crypto.randomInt(0, 2 ** 31);
+        ch.pausedAt = null;
       }
       store.setChannels(list);
       renumber(ctx.serverId);
-      ensureRoom(ch);
+      const room = ensureRoom(ch);
+      if (contentChanged) {
+        bumpSemantic(room);
+        sendClients(room, proto.sync(room));
+      }
+      pushSchedule(room, ch);
       logI("[channels] updated", ch.id, `items=${ch.items.length}`, contentChanged ? "restarted" : "kept schedule");
       return { channel: ch };
     }
@@ -209,7 +287,7 @@ function createChannelManager({ store, limits, prefix = "" }) {
         max: limits.channelsPerServer,
       });
     }
-    const accountServers = new Set(list.filter((c) => c.ownerAccountId === ctx.accountId).map((c) => c.serverId));
+    const accountServers = new Set(list.filter((c) => c.creatorAccountId === ctx.accountId).map((c) => c.serverId));
     if (!accountServers.has(ctx.serverId) && accountServers.size >= limits.serversPerAccount) {
       return err("LIMIT_REACHED", `One account can run channels on up to ${limits.serversPerAccount} Plex servers.`, {
         limit: "serversPerAccount",
@@ -221,18 +299,19 @@ function createChannelManager({ store, limits, prefix = "" }) {
       id: crypto.randomUUID(),
       serverId: ctx.serverId,
       serverName: ctx.serverName,
-      ownerAccountId: ctx.accountId,
+      creatorAccountId: ctx.accountId,
       name: input.name,
       group: input.group,
       order: onServer.length,
       mode: input.mode,
       seed: crypto.randomInt(0, 2 ** 31),
-      epochMs: now,
+      epochMs: t,
+      pausedAt: null,
       roomKey: makeRoomKey((k) => !!rooms.getRoom(k) || list.some((c) => c.roomKey === k)),
       sources: input.sources,
       items: input.items,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: t,
+      updatedAt: t,
     };
     if (input.order != null && input.order < onServer.length) {
       onServer.splice(input.order, 0, ch);
@@ -251,6 +330,9 @@ function createChannelManager({ store, limits, prefix = "" }) {
     const list = all();
     const ch = list.find((c) => c.id === id);
     if (!ch || ch.serverId !== ctx.serverId) return err("NOT_MANAGER", "That channel isn't on this Plex server.");
+    if (!access.canAdminChannel(ctx.peer, ch)) {
+      return err("NOT_CHANNEL_OWNER", "Only the channel's creator or the server owner can remove it.");
+    }
     store.setChannels(list.filter((c) => c.id !== id));
     renumber(ctx.serverId);
     store.save();
@@ -274,11 +356,101 @@ function createChannelManager({ store, limits, prefix = "" }) {
     return {};
   }
 
+  /**
+   * Pause, play or skip a channel for everyone watching it. The one entry point for both the
+   * in-room `control` and the manager's `channelControl`.
+   *
+   * @param {string} id channel id
+   * @param {"pause"|"play"|"skip"} action
+   * @param {object} peer the verified peer asking
+   * @param {{ratingKey?: string}} [opts] act only if this item is still on (stale guard)
+   * @returns {{ok: true, changed: boolean} | {error: {code, message}}}
+   */
+  function control(id, action, peer, { ratingKey } = {}) {
+    const ch = all().find((c) => c.id === String(id || ""));
+    if (!ch) return err("NOT_MANAGER", "That channel no longer exists.");
+    if (!["pause", "play", "skip"].includes(action)) return err("BAD_CHANNEL", "A channel can be paused, played or skipped.");
+    if (!access.canAdminChannel(peer, ch)) {
+      return err("NOT_CHANNEL_OWNER", "Only the channel's creator or the server owner can control it.");
+    }
+    const t = now();
+    if (t - (peer.lastControlAt || 0) < config.CONTROL_COOLDOWN_MS) return { ok: true, changed: false };
+    peer.lastControlAt = t;
+
+    const paused = Number.isFinite(ch.pausedAt);
+    const np = nowPlaying(ch, effectiveNow(ch, t));
+    if (!np) return { ok: true, changed: false };
+    if (ratingKey != null && String(ratingKey) !== String(np.item.ratingKey)) {
+      return err("STALE_CONTROL", "The channel has moved on; look again.");
+    }
+
+    if (action === "pause") {
+      if (paused) return { ok: true, changed: false };
+      ch.pausedAt = t;
+    } else if (action === "play") {
+      if (!paused) return { ok: true, changed: false };
+      ch.epochMs += t - ch.pausedAt;
+      ch.pausedAt = null;
+    } else {
+      // The rest of this item, taken off the clock: the next slot (in this pass or, from the last
+      // slot, the first of the next pass with its own shuffle) starts at the effective "now".
+      ch.epochMs -= np.remainingMs;
+    }
+    ch.updatedAt = t;
+    store.save();
+
+    const room = roomsById.get(ch.id) || ensureRoom(ch);
+    applySchedule(room, ch);
+    bumpSemantic(room);
+    sendClients(room, proto.sync(room));
+    const who = peer.name || names.get(String(peer.auth?.accountId)) || "Someone";
+    const text =
+      action === "pause"
+        ? `${who} paused the channel`
+        : action === "play"
+          ? `${who} resumed the channel`
+          : `${who} skipped to ${itemLabel(nowPlaying(ch, effectiveNow(ch, t))?.item)}`;
+    sendNotification(room, peer, { text, level: "info", ttlMs: 3000 });
+    pushSchedule(room, ch);
+    logI("[channels] control", ch.id, action, `by=${peer.id}`, Number.isFinite(ch.pausedAt) ? "paused" : "playing");
+    return { ok: true, changed: true };
+  }
+
+  /** The channel behind a room, or null for a people's room. */
+  function channelForRoom(room) {
+    const id = room?.channelId || room?.autoHostMeta?.channelId;
+    return id ? all().find((c) => c.id === id) || null : null;
+  }
+
+  /** `welcome.channel` for a peer joining a channel room. */
+  function welcomeInfo(room, peer) {
+    const ch = channelForRoom(room);
+    if (!ch) return null;
+    return { id: ch.id, name: ch.name, canControl: access.canAdminChannel(peer, ch), paused: Number.isFinite(ch.pausedAt) };
+  }
+
+  /** The `schedule` reply for a channel room, or null for a people's room. */
+  function scheduleForRoom(room) {
+    const ch = channelForRoom(room);
+    return ch ? scheduleMessage(room, ch) : null;
+  }
+
+  /** Remember a display name for an account (memory only; shown as a channel's creator). */
+  function noteName(accountId, name) {
+    if (accountId == null || typeof name !== "string" || !name.trim()) return;
+    names.set(String(accountId), name.trim().slice(0, 48));
+    if (names.size > 5000) names.delete(names.keys().next().value);
+  }
+
   /** Handle a channel* message for a verified manager. */
   function handle(msg, ctx) {
     switch (msg.t) {
       case "channelList":
         return {};
+      case "channelControl": {
+        const r = control(msg.id, msg.action, ctx.peer, { ratingKey: msg.ratingKey });
+        return r.error ? r : {};
+      }
       case "channelSave":
         return save(msg, ctx);
       case "channelDelete":
@@ -291,8 +463,9 @@ function createChannelManager({ store, limits, prefix = "" }) {
     }
   }
 
-  function listForServer(serverId) {
-    return forServer(serverId).map((c) => publicChannel(c, roomsById.get(c.id)));
+  function listForServer(serverId, peer) {
+    const t = now();
+    return forServer(serverId).map((c) => publicChannel(c, roomsById.get(c.id), peer, names, t));
   }
 
   /** Per tick: every channel room follows its schedule (the tick loop then sends `sync`). */
@@ -303,7 +476,19 @@ function createChannelManager({ store, limits, prefix = "" }) {
     }
   }
 
-  return { start, stop, tick, handle, listForServer, roomFor: (id) => roomsById.get(id) || null };
+  return {
+    start,
+    stop,
+    tick,
+    handle,
+    control,
+    listForServer,
+    welcomeInfo,
+    scheduleForRoom,
+    channelForRoom,
+    noteName,
+    roomFor: (id) => roomsById.get(id) || null,
+  };
 }
 
-module.exports = { createChannelManager, mediaFor };
+module.exports = { createChannelManager, mediaFor, itemLabel };

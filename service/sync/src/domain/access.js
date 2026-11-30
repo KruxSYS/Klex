@@ -26,6 +26,18 @@ function canManage(peer, serverId) {
   return s.owned || config.CHANNEL_MANAGERS === "shared";
 }
 
+/**
+ * May this peer remove, edit or control a live channel? Its creator (the Plex account id stored as
+ * `creatorAccountId`, while they still reach the channel's server) or the owner of that server.
+ */
+function canAdminChannel(peer, ch) {
+  if (!peer?.auth || !ch?.serverId) return false;
+  const s = peer.auth.servers?.get(String(ch.serverId));
+  if (!s) return false;
+  if (s.owned === true) return true;
+  return ch.creatorAccountId != null && String(peer.auth.accountId) === String(ch.creatorAccountId);
+}
+
 /** A room is visible to a peer when it is tagged with a server the peer can reach. */
 function canSeeRoom(peer, room) {
   return !!room?.serverId && canAccess(peer, room.serverId);
@@ -39,4 +51,4 @@ function serverList(peer) {
     .sort((a, b) => Number(b.owned) - Number(a.owned) || a.serverName.localeCompare(b.serverName));
 }
 
-module.exports = { isAuthed, canAccess, canManage, canSeeRoom, serverList };
+module.exports = { isAuthed, canAccess, canManage, canAdminChannel, canSeeRoom, serverList };

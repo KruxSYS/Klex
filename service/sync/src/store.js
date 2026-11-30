@@ -3,7 +3,11 @@
 /**
  * Durable state: one JSON document in DATA_DIR (the `sync-data` named volume).
  *
- *   { version: 1, serverClientId: "<uuid>", channels: [Channel, ...] }
+ *   { version: 2, serverClientId: "<uuid>", channels: [Channel, ...] }
+ *
+ * Version 2 (live channels bound to their creator, `creatorAccountId`): a document of an older
+ * version (or without one, including a legacy krex.json) keeps its serverClientId but loses its
+ * channels, once, with one warning. The first save then leaves the old file as klex.json.bak.
  *
  * Writes are atomic and coalesced (one background write for a burst of changes; flushSync on
  * shutdown): the new document goes to a temp file, is fsynced, the previous file is kept
@@ -24,8 +28,23 @@ const FILE = "klex.json";
  */
 const LEGACY_FILES = ["krex.json", "krex.json.bak"];
 
+const VERSION = 2;
+
 function emptyDoc() {
-  return { version: 1, serverClientId: crypto.randomUUID(), channels: [] };
+  return { version: VERSION, serverClientId: crypto.randomUUID(), channels: [] };
+}
+
+/**
+ * ✅ v1 channels had no creator, so nobody could be allowed to remove or control them: the operator
+ * approved deleting them on upgrade. Only a document older than v2 is ever wiped.
+ * @returns {number} channels removed (0 when the document is already current)
+ */
+function upgrade(doc) {
+  if (Number(doc.version) >= VERSION) return 0;
+  const removed = Array.isArray(doc.channels) ? doc.channels.length : 0;
+  doc.channels = [];
+  doc.version = VERSION;
+  return removed;
 }
 
 function readJson(file) {
@@ -63,7 +82,14 @@ function openStore(dir, log = {}) {
       }
     }
   }
-  const fresh = !doc || migrated;
+  let upgraded = false;
+  if (doc && !(Number(doc.version) >= VERSION)) {
+    const from = doc.version ?? 1;
+    const removed = upgrade(doc);
+    upgraded = true;
+    log.warn?.(`[store] data v${from} -> v${VERSION}: removed ${removed} live channel(s) (channels now belong to their creator; see README)`);
+  }
+  const fresh = !doc || migrated || upgraded;
   if (!doc) doc = emptyDoc();
   if (typeof doc.serverClientId !== "string" || !doc.serverClientId) doc.serverClientId = crypto.randomUUID();
 
@@ -186,4 +212,4 @@ function openStore(dir, log = {}) {
   };
 }
 
-module.exports = { openStore };
+module.exports = { openStore, upgrade, VERSION };

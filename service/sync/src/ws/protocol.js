@@ -28,6 +28,18 @@
  *   error    : new codes AUTH_REQUIRED, AUTH_FAILED, AUTH_UNAVAILABLE, NO_ACCESS, NOT_MANAGER, SERVER_MISMATCH,
  *              LIMIT_REACHED (+ limit, max), BAD_CHANNEL, RATE_LIMITED
  *   close    : 4008 AUTH_TIMEOUT, 4009 RATE_LIMITED (4001-4003 unchanged)
+ *
+ * Live channels v2 (creator-bound channels; all additive, older clients ignore them):
+ *   welcome  : `channel` {id, name, canControl, paused} when a client joins a channel's room
+ *   channels : channels[] gain paused, mine, canAdmin, creatorName (only when known), now.durationMs
+ *   schedule : key, channelId, paused, serverTime, items[] {ratingKey, type, title, grandparentTitle,
+ *              parentIndex, index, year, durationMs, startMs, endMs}   (reply to channelSchedule, and
+ *              pushed to a channel room after a control, an edit or a change of item)
+ *   error    : new code NOT_CHANNEL_OWNER; STALE_CONTROL also answers a channelControl whose
+ *              ratingKey is no longer on
+ *   Inbound  : control {action: play|pause|skip} in a channel room (creator / server owner only),
+ *              channelControl {serverId, id, action, ratingKey?}, channelSchedule {key}.
+ *              A channel control is never relayed as a `control` frame: viewers follow the `sync`.
  */
 
 const { wallNow } = require("../lib/clock");
@@ -56,12 +68,18 @@ function statePayload(state) {
   };
 }
 
-function welcome({ role = null, id, key = undefined, tickMs }) {
+function welcome({ role = null, id, key = undefined, tickMs, channel = null }) {
   const msg = { t: "welcome", role, id, serverTime: wallNow(), tickMs };
   // `key` is omitted entirely (not null) for the pre-join welcome, matching the
   // original server: the player tests `msg.role === "host" && msg.key`.
   if (key !== undefined) msg.key = key;
+  if (channel) msg.channel = channel;
   return msg;
+}
+
+/** A channel's programme: what is on now and next, with start/end times (server wall clock). */
+function schedule({ key, channelId, paused, items, serverTime }) {
+  return { t: "schedule", key, channelId, paused: !!paused, items, serverTime: serverTime ?? wallNow() };
 }
 
 function error(code, message, extra = null) {
@@ -159,6 +177,7 @@ module.exports = {
   hosts,
   authResult,
   channels,
+  schedule,
   sync,
   syncCleared,
   control,

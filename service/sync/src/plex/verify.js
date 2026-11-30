@@ -33,6 +33,19 @@ function providesServer(provides) {
 }
 
 /**
+ * A short display name for the account (Plex "title", else "username"), shown as a live channel's
+ * creator. Kept in memory only; anything that looks like an email address is dropped.
+ */
+function displayName(user) {
+  for (const v of [user?.title, user?.username]) {
+    if (typeof v !== "string") continue;
+    const s = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 48);
+    if (s && !s.includes("@")) return s;
+  }
+  return null;
+}
+
+/**
  * Servers from a /api/v2/resources reply.
  * @returns {Map<string, {name: string, owned: boolean}>}
  */
@@ -117,11 +130,11 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
     const accountId = user && (user.id ?? user.uuid);
     if (accountId == null) throw new VerifyError("AUTH_FAILED", "plex.tv did not return an account.");
     const resources = await getJson("/api/v2/resources?includeHttps=1", token);
-    return { accountId: String(accountId), servers: parseServers(resources), verifiedAt: now() };
+    return { accountId: String(accountId), name: displayName(user), servers: parseServers(resources), verifiedAt: now() };
   }
 
   /**
-   * @returns {Promise<{accountId: string, servers: Map<string,{name,owned}>, verifiedAt: number}>}
+   * @returns {Promise<{accountId: string, name: string|null, servers: Map<string,{name,owned}>, verifiedAt: number}>}
    * @throws {VerifyError}
    */
   async function verify(token) {
@@ -152,4 +165,4 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
   return { verify, cacheSize: () => cache.size, clear: () => cache.clear() };
 }
 
-module.exports = { createVerifier, parseServers, providesServer, VerifyError };
+module.exports = { createVerifier, parseServers, providesServer, displayName, VerifyError };

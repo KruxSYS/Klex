@@ -4,7 +4,7 @@
  * Inbound message dispatch.
  *
  * Accepted types: auth, listHosts, hello, state, clientState, control, notify, ping,
- * channelList, channelSave, channelDelete, channelReorder.
+ * channelList, channelSave, channelDelete, channelReorder, channelControl, channelSchedule.
  *
  * Klex scoping: a connection proves its Plex access with `auth` first. Until then it can only
  * ping; `listHosts` answers an empty list plus AUTH_REQUIRED and `hello` answers AUTH_REQUIRED.
@@ -81,6 +81,7 @@ async function handleAuth(ws, peer, msg) {
     const auth = await deps.verifier.verify(token);
     peer.token = token;
     peer.auth = auth;
+    deps.channels?.noteName(auth.accountId, auth.name);
     send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits() }));
     logI("AUTH ok", rooms.peerLabel(peer), `servers=${auth.servers.size}`);
   } catch (e) {
@@ -231,8 +232,9 @@ async function handleHello(ws, peer, msg) {
   room.clients.add(peer);
   room.updatedAt = wallNow();
 
-  send(ws, proto.welcome({ role: "client", id: peer.id, key: room.key, tickMs: config.TICK_MS }));
-  logI("CLIENT joined", rooms.roomLabel(room), "peer", rooms.peerLabel(peer));
+  const channel = room.host?.isAuto ? deps.channels?.welcomeInfo(room, peer) || null : null;
+  send(ws, proto.welcome({ role: "client", id: peer.id, key: room.key, tickMs: config.TICK_MS, channel }));
+  logI("CLIENT joined", rooms.roomLabel(room), "peer", rooms.peerLabel(peer), channel ? `channel canControl=${channel.canControl}` : "");
 
   broadcastRoom(room, proto.peerEvent("join", peer));
 
@@ -241,6 +243,11 @@ async function handleHello(ws, peer, msg) {
     // joining mid-item does not start out a tick behind.
     send(ws, freshSync(room));
     logD("CLIENT got initial sync", room.key, peer.id);
+  }
+  // A channel's viewers get its programme straight away (the web player's Schedule tab).
+  if (channel) {
+    const sched = deps.channels.scheduleForRoom(room);
+    if (sched) send(ws, sched);
   }
 }
 
@@ -285,17 +292,40 @@ function handleClientState(peer, room, msg) {
   );
 }
 
+const CHANNEL_ACTIONS = ["play", "pause", "skip"];
+
 function handleControlMsg(ws, peer, room, msg) {
   const action = msg.action;
-  if (!isValidAction(action)) return;
+  if (!isValidAction(action) && action !== "skip") return;
 
-  // A live channel runs on its schedule, the same for every viewer: nobody can pause, seek or
-  // stop it for the others.
+  // A live channel runs on its schedule, the same for every viewer. Only its creator or the Plex
+  // server's owner may pause, play or skip it (for everyone); nobody can seek or stop it.
   if (room.host && room.host.isAuto && peer.id !== room.host.id) {
-    logD("[channel] ignored control from viewer", rooms.peerLabel(peer), action, "room", room.key);
-    notifyPeer(room, peer, "warn", "This is a live channel: it plays on its own schedule.", 2500);
+    const ch = deps.channels?.channelForRoom(room) || null;
+    const admin = !!ch && access.canAdminChannel(peer, ch);
+    if (admin && CHANNEL_ACTIONS.includes(action)) {
+      const baseV = Number.isFinite(msg.baseV) ? msg.baseV | 0 : undefined;
+      if (baseV !== undefined && baseV < (room.lastSemanticV | 0)) {
+        send(ws, proto.error("STALE_CONTROL", "Your playback view is out of date; resyncing.", { curV: room.stateV }));
+        send(ws, freshSync(room));
+        return;
+      }
+      const r = deps.channels.control(ch.id, action, peer);
+      if (r.error) send(ws, proto.error(r.error.code, r.error.message));
+      return;
+    }
+    logD("[channel] ignored control", rooms.peerLabel(peer), action, "room", room.key, admin ? "(admin)" : "");
+    notifyPeer(
+      room,
+      peer,
+      "warn",
+      admin ? "A live channel can't seek: pause, play or skip it instead." : "This is a live channel: it plays on its own schedule.",
+      2500
+    );
     return;
   }
+  // `skip` exists only for channels; a people's room never relays it to its host.
+  if (action === "skip") return;
 
   const posMs = Number.isFinite(msg.posMs) ? msg.posMs : undefined;
   const baseV = Number.isFinite(msg.baseV) ? msg.baseV | 0 : undefined;
@@ -346,14 +376,30 @@ async function handleChannelMsg(ws, peer, msg) {
     serverId,
     serverName: peer.auth.servers.get(serverId)?.name || "Plex server",
     accountId: peer.auth.accountId,
+    peer,
   };
   const result = deps.channels.handle(msg, ctx);
   if (result.error) {
     send(ws, proto.error(result.error.code, result.error.message, result.error.extra || null));
+    if (result.error.code === "NOT_CHANNEL_OWNER") logW("CHANNEL rejected: not creator/owner", rooms.peerLabel(peer), msg.t);
     return;
   }
-  send(ws, proto.channels(serverId, deps.channels.listForServer(serverId)));
-  if (msg.t !== "channelList") logI("CHANNEL", msg.t, rooms.peerLabel(peer), `channels=${deps.channels.listForServer(serverId).length}`);
+  const list = deps.channels.listForServer(serverId, peer);
+  send(ws, proto.channels(serverId, list));
+  if (msg.t !== "channelList") logI("CHANNEL", msg.t, rooms.peerLabel(peer), `channels=${list.length}`);
+}
+
+/** `channelSchedule {key}`: a channel room's programme, for anyone who may see that room. */
+async function handleChannelSchedule(ws, peer, msg) {
+  if (!(await ensureAuth(ws, peer))) return;
+  const room = rooms.getRoom(normalizeRoomKey(msg.key));
+  const sched = room && access.canSeeRoom(peer, room) && deps.channels ? deps.channels.scheduleForRoom(room) : null;
+  if (!sched) {
+    // ✅ NO_CHANNEL, not NO_ROOM / NO_ACCESS: the player ends the room it is in on those.
+    send(ws, proto.error("NO_CHANNEL", "That isn't a live channel you can see."));
+    return;
+  }
+  send(ws, sched);
 }
 
 // --- dispatch ---------------------------------------------------------------------------------
@@ -374,7 +420,10 @@ function dispatch(ws, peer, msg) {
     case "channelSave":
     case "channelDelete":
     case "channelReorder":
+    case "channelControl":
       return handleChannelMsg(ws, peer, msg);
+    case "channelSchedule":
+      return handleChannelSchedule(ws, peer, msg);
     default:
       break;
   }

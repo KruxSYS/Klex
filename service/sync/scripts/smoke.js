@@ -113,6 +113,95 @@ function isNum(v) {
   return typeof v === "number" && Number.isFinite(v);
 }
 
+const channelPeers = [];
+
+/**
+ * Live channels v2: carol (shared on X) makes a channel; alice (owns X) pauses, plays and skips it
+ * while frank (another shared user) watches; frank can't remove it; the schedule's shape.
+ */
+async function liveChannels() {
+  section("live channels: creator-bound, owner controls, schedule");
+  const mk = async (label, token) => {
+    const p = new Peer(label);
+    channelPeers.push(p);
+    await p.open();
+    await p.waitFor((m) => m.t === "welcome", 4000, `${label} welcome`);
+    p.sendMsg({ t: "auth", token });
+    await p.waitFor((m) => m.t === "auth", 4000, `${label} auth`);
+    return p;
+  };
+  const carol = await mk("carol", "carol-token-0003");
+  const alice = await mk("alice", "alice-token-0001");
+  const frank = await mk("frank", "frank-token-0006");
+  const ep = (rk) => ({ ratingKey: String(rk), type: "episode", title: `Episode ${rk}`, grandparentTitle: "Smoke Show", parentIndex: 1, index: rk, durationMs: 1200000 });
+
+  carol.sendMsg({ t: "channelSave", serverId: SERVER_X, channel: { name: "Smoke TV", items: [ep(1), ep(2), ep(3)] } });
+  const made = await carol.waitFor((m) => m.t === "channels" || m.t === "error", 4000, "channelSave reply");
+  ok(made.t === "channels", "a shared user creates a channel (CHANNEL_MANAGERS=shared)", made.code);
+  const ch = (made.channels || []).find((c) => c.name === "Smoke TV") || {};
+  ok(ch.mine === true && ch.canAdmin === true && ch.paused === false, "channels row: mine, canAdmin, paused", JSON.stringify(ch).slice(0, 200));
+  ok(ch.creatorName === "Carol", "channels row: creatorName from memory", ch.creatorName);
+
+  frank.sendMsg({ t: "channelDelete", serverId: SERVER_X, id: ch.id });
+  const denied = await frank.waitFor((m) => m.t === "error", 4000, "frank's delete refused");
+  ok(denied.code === "NOT_CHANNEL_OWNER", "another shared user can't remove it: NOT_CHANNEL_OWNER", denied.code);
+  frank.sendMsg({ t: "channelList", serverId: SERVER_X });
+  const fl = await frank.waitFor((m) => m.t === "channels", 4000, "frank's list");
+  const frow = fl.channels.find((c) => c.id === ch.id) || {};
+  ok(frow.mine === false && frow.canAdmin === false, "frank's row: not mine, no admin");
+
+  frank.sendMsg({ t: "hello", role: "client", key: ch.roomKey, name: "Frank" });
+  const fw = await frank.waitFor((m) => m.t === "welcome" && m.role === "client", 4000, "frank joins the channel");
+  ok(fw.channel && fw.channel.id === ch.id && fw.channel.canControl === false && fw.channel.paused === false, "welcome.channel for a viewer", JSON.stringify(fw.channel));
+  const sch = await frank.waitFor((m) => m.t === "schedule", 4000, "schedule on join");
+  const row = sch.items?.[0] || {};
+  ok(sch.key === ch.roomKey && sch.paused === false && Array.isArray(sch.items) && sch.items.length >= 3, "schedule: key, paused, items[]");
+  ok(
+    ["ratingKey", "type", "title", "grandparentTitle", "parentIndex", "index", "durationMs", "startMs", "endMs"].every((k) => k in row) && row.endMs - row.startMs === row.durationMs,
+    "schedule rows: display fields and start/end"
+  );
+  ok(sch.items[1].startMs === row.endMs, "schedule rows run back to back");
+
+  alice.sendMsg({ t: "hello", role: "client", key: ch.roomKey, name: "Alice" });
+  const aw = await alice.waitFor((m) => m.t === "welcome" && m.role === "client", 4000, "alice joins");
+  ok(aw.channel?.canControl === true, "welcome.channel.canControl for the server owner");
+
+  frank.clear();
+  frank.sendMsg({ t: "control", action: "pause" });
+  const no = await frank.waitFor((m) => m.t === "notify", 4000, "viewer refusal");
+  ok(/live channel/.test(no.text), "a viewer's pause is refused with the live-channel notify");
+
+  frank.clear();
+  alice.sendMsg({ t: "control", action: "pause" });
+  const paused = await frank.waitFor((m) => m.t === "sync" && m.state?.playing === false, 3000, "paused sync");
+  ok(paused.state.media?.ratingKey === "1", "the owner's pause reaches the viewer as a paused sync");
+  await sleep(1300);
+  const later = frank.last("sync");
+  ok(later.state.playing === false && later.state.posMs === paused.state.posMs, "the position stays frozen while paused");
+  ok(frank.ofType("schedule").some((m) => m.paused === true), "a schedule push says paused");
+  ok(!frank.ofType("control").length, "no control frame reaches viewers");
+
+  frank.clear();
+  alice.sendMsg({ t: "control", action: "skip" });
+  const skipped = await frank.waitFor((m) => m.t === "sync" && m.state?.media?.ratingKey === "2", 3000, "skip sync");
+  ok(skipped.state.posMs === 0 && skipped.state.playing === false, "skip: the next item from 0, still paused");
+
+  await sleep(400);
+  frank.clear();
+  alice.sendMsg({ t: "control", action: "play" });
+  const playing = await frank.waitFor((m) => m.t === "sync" && m.state?.playing === true, 3000, "play sync");
+  ok(playing.state.media?.ratingKey === "2" && playing.state.posMs < 1500, "play resumes where it was paused");
+
+  frank.clear();
+  frank.sendMsg({ t: "channelSchedule", key: ch.roomKey });
+  const asked = await frank.waitFor((m) => m.t === "schedule", 3000, "channelSchedule reply");
+  ok(asked.items[0].ratingKey === "2" && asked.paused === false, "channelSchedule answers with the current programme");
+
+  carol.sendMsg({ t: "channelDelete", serverId: SERVER_X, id: ch.id });
+  const gone = await frank.waitFor((m) => m.t === "error" && m.code === "ROOM_CLOSED", 4000, "room closed on delete");
+  ok(!!gone, "the creator removes it; viewers get ROOM_CLOSED");
+}
+
 async function main() {
   section("starting server");
   const mock = await startPlexMock();
@@ -402,10 +491,13 @@ async function main() {
     ok(!!leave, "clients are told the host left");
     const closedErr = c2.ofType("error").find((m) => m.code === "HOST_DISCONNECTED");
     ok(!!closedErr, "clients get HOST_DISCONNECTED rather than silence");
+
+    await liveChannels();
   } finally {
     host.close();
     c1.close();
     c2.close();
+    for (const p of channelPeers) p.close();
     await sleep(150);
     child.kill("SIGTERM");
     await sleep(400);
