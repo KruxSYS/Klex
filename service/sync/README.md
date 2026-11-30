@@ -19,7 +19,7 @@ DATA_DIR=./data node src/index.js
 src/
   index.js              start(): store -> plex.tv verifier -> channels -> HTTP -> WebSocket, tick loop
   config.js             all env parsing and validation; nothing else reads process.env
-  store.js              /data/klex.json, written atomically (+ .bak)
+  store.js              /data/klex.json (version 2), written atomically (+ .bak); drops v1 channels once
   lib/                  clock (wall vs monotonic), ids, log (with credential redaction), util, ratelimit
   ws/protocol.js        EVERY outgoing message shape (see "Wire contract")
   ws/transport.js       send / broadcast, serialising once per message
@@ -32,9 +32,9 @@ src/
   domain/notify.js      room notifications (chat)
   domain/snapshots.js   peer list, and the per-viewer room list
   plex/verify.js        plex.tv token check and the in-memory server-set cache
-  channels/schedule.js  the deterministic live schedule (pure)
+  channels/schedule.js  the deterministic live schedule and upcoming() (pure)
   channels/validate.js  what a channelSave may contain (pure)
-  channels/manager.js   stored channels <-> AutoHost rooms, limits
+  channels/manager.js   stored channels <-> AutoHost rooms, limits, creator rights, pause/play/skip
   http/routes.js        /health
 test/                   node --test; helpers/plexmock.js stands in for plex.tv
 scripts/smoke.js        a host and two clients through a real session; asserts every shape clients read
@@ -54,25 +54,30 @@ is unchanged from the original server, so older clients keep working once they s
 | `hello` | `role` (`host`\|`client`), `name`, `key` (clients), `serverId` (hosts, **Klex**) | Needs `auth`. A host gets a new room tagged with `serverId`, which is required and must be one of its verified servers (else `NO_ACCESS`; a plex.tv account with no server can't host). Hosting is limited per Plex account and per client address (`MAX_ROOMS_PER_ACCOUNT`, `MAX_ROOMS_PER_IP` open rooms; `HOST_RATE_PER_MIN` new rooms a minute): a refusal is `TOO_MANY_ROOMS` with a message saying which limit, and a host should stop trying on it. A client may join only a room on one of its servers (else `NO_ACCESS`). |
 | `state` | `source{serverId,serverName}`, `media`, `playing`, `posMs`, `rate`, `durMs` | Host only, every 1000 ms. A `source.serverId` other than the room's is refused with `SERVER_MISMATCH`. |
 | `clientState` | `posMs`, `bufferedMs`, `playing`, `playbackState` | Viewer telemetry, shown in the peer list. |
-| `control` | `action` (`play`\|`pause`\|`seek`\|`stop`), `posMs`, `baseV` | `baseV` is the last `stateV` seen. On a live channel, viewers' controls are refused with a `notify`. |
+| `control` | `action` (`play`\|`pause`\|`seek`\|`stop`; `skip` on channels), `posMs`, `baseV` | `baseV` is the last `stateV` seen. On a live channel only its creator or the Plex server's owner may send `play` / `pause` / `skip` (**channels v2**): it moves the channel for everyone, and viewers follow the next `sync` (no `control` frame is relayed). `seek` / `stop`, and anything from other viewers, are refused with a `notify`. `skip` in a people's room is ignored. |
 | `notify` | `text`, `level`, `ttlMs` (a number), `to` | Chat and toasts; `to` targets one peer id. |
 | `listHosts` | none | Needs `auth`; without it the reply is an empty list plus `AUTH_REQUIRED`. |
 | `ping` | `ts` | Answered with `pong`, even before `auth`. |
 | `channelList` **(Klex)** | `serverId` | The server's channels (managers only). |
 | `channelSave` **(Klex)** | `serverId`, `channel{id?, name, group, order?, mode: inOrder\|shuffle, sources[], items[]}` | Create (no `id`) or update. `items[]`: `{ratingKey, type: movie\|episode, title, grandparentTitle, parentTitle, parentIndex, index, year, guid, durationMs}` (30 s to 12 h). `sources[]`: `{kind: show\|season\|movie\|collection\|playlist, ratingKey, title}`, kept for editing. Any other field is dropped; no token is ever accepted. Up to `MAX_CHANNEL_MSG_BYTES`. |
-| `channelDelete` **(Klex)** | `serverId`, `id` | Viewers of the channel get `ROOM_CLOSED`. |
-| `channelReorder` **(Klex)** | `serverId`, `ids[]` | Every channel of the server, in the new order. |
+| `channelDelete` **(Klex)** | `serverId`, `id` | Creator or server owner only (`NOT_CHANNEL_OWNER`). Viewers of the channel get `ROOM_CLOSED`. |
+| `channelReorder` **(Klex)** | `serverId`, `ids[]` | Every channel of the server, in the new order. Any manager. |
+| `channelControl` **(channels v2)** | `serverId`, `id`, `action` (`pause`\|`play`\|`skip`), `ratingKey?` | Creator or server owner only. The same as the in-room `control`; with `ratingKey`, refused as `STALE_CONTROL` when that item is no longer on. Answered with `channels`. |
+| `channelSchedule` **(channels v2)** | `key` (the channel's room key) | Anyone who may see the room. Answered with `schedule`, or `NO_CHANNEL`. |
 
-"Managers" are the owner of `serverId` and, with `CHANNEL_MANAGERS=shared` (the default), anyone it is shared with; others get `NOT_MANAGER` (not `NO_ACCESS`, which the player treats as the end of its room). Every verified server is in the `auth` reply with its `canManage`.
+"Managers" are the owner of `serverId` and, with `CHANNEL_MANAGERS=shared` (the default), anyone it is shared with; others get `NOT_MANAGER` (not `NO_ACCESS`, which the player treats as the end of its room). Every verified server is in the `auth` reply with its `canManage`. Every `channel*` message needs a manager.
+
+**Who owns a channel (channels v2).** A channel stores the numeric Plex account id of the person who made it (`creatorAccountId`). It may be edited (`channelSave` with an `id`), deleted and controlled only by that **creator** or by the **owner of its Plex server** (`access.canAdminChannel`: `servers.get(serverId).owned`, or `accountId === creatorAccountId`); others get `NOT_CHANNEL_OWNER`. Creating channels still follows `CHANNEL_MANAGERS`, and any manager may reorder. With `CHANNEL_MANAGERS=owner` a shared user is not a manager, so the `channel*` messages answer `NOT_MANAGER` first.
 
 ### Server to client
 
 | Message | Fields |
 |---|---|
-| `welcome` | `role`, `id`, `key` (omitted before joining), `serverTime`, `tickMs`. The first one, on connect, has `role: null`. |
+| `welcome` | `role`, `id`, `key` (omitted before joining), `serverTime`, `tickMs`. The first one, on connect, has `role: null`. A client joining a live channel's room also gets `channel{id, name, canControl, paused}` (**channels v2**), `canControl` for that peer. |
 | `auth` **(Klex)** | `ok`, `servers[]`: `serverId`, `serverName`, `owned`, `canManage`; `limits`: `channelsPerServer`, `itemsPerChannel`, `serversPerAccount`; `serverTime`. With `ok: false` an `error` follows. No account details or token are echoed. |
 | `hosts` | `hosts[]`: `key`, `hostName`, `clientCount`, `hasState`, `source{serverId,serverName}`, `media`, `playing`, `posMs`, `updatedAt`, `stateV`, `isAutoHost`, `channel{group,order}` (channels), `serverId` **(Klex)**; `servers[]` **(Klex)**: `serverId`, `serverName`, `rooms`, `channels`, owned servers first; `serverTime`. Only rooms on the connection's verified servers. |
-| `channels` **(Klex)** | `serverId`, `channels[]`: `id`, `name`, `group`, `order`, `mode`, `roomKey`, `sources`, `items`, `itemCount`, `totalMs`, `epochMs`, `viewers`, `now{ratingKey,title,grandparentTitle,offsetMs}`, `updatedAt` |
+| `channels` **(Klex)** | `serverId`, `channels[]`: `id`, `name`, `group`, `order`, `mode`, `roomKey`, `sources`, `items`, `itemCount`, `totalMs`, `epochMs`, `viewers`, `now{ratingKey,title,grandparentTitle,parentIndex,index,type,offsetMs,durationMs}`, `updatedAt`; **channels v2**, computed for the connection asking: `paused`, `mine` (made by this account), `canAdmin` (may edit, delete, control), `creatorName` (only when this process knows it; never stored) |
+| `schedule` **(channels v2)** | `key`, `channelId`, `paused`, `serverTime`, `items[]`: `ratingKey`, `type`, `title`, `grandparentTitle`, `parentIndex`, `index`, `year`, `durationMs`, `startMs`, `endMs` (server wall clock). The item on now first, then up to 50 items or 24 hours, across loops. While paused, the times are those it would have if play resumed now. Sent on joining a channel, after every pause / play / skip or edit, when the item changes, and in reply to `channelSchedule`. |
 | `sync` | `serverTime`, `hostClock`, `stateV`, `state{source,media,playing,posMs,rate,durMs,updatedAt}` |
 | `control` | `action`, `posMs`, `ctlSeq`, `baseV`, `by{id,name,role}`, `at` |
 | `notify` | `id`, `key`, `level`, `text`, `ttlMs`, `from{id,name,role}`, `at` |
@@ -91,6 +96,8 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 - `AUTH_FAILED`: plex.tv refused the token;
 - `AUTH_UNAVAILABLE`: plex.tv unreachable, try again later;
 - `NOT_MANAGER`: a `channel*` message for a server you may not manage (or a channel id from another server). Never ends a room.
+- `NOT_CHANNEL_OWNER` (channels v2): editing, deleting or controlling a channel you neither made nor own the server of ("Only the channel's creator or the server owner can remove it."). Never ends a room.
+- `NO_CHANNEL` (channels v2): `channelSchedule` for a key that isn't a live channel you can see. Never ends a room.
 - `NO_ACCESS`: not your Plex server. A member whose access is withdrawn is removed with it, plus close 4001;
 - `SERVER_MISMATCH`;
 - `LIMIT_REACHED`;
@@ -146,3 +153,19 @@ item   = binary search of offset in the prefix sums of that order
 
 Every `sync` (per tick, on join, on resync) recomputes it for the moment it is sent, so two
 viewers asking at the same time get the same item and offset, also after a restart.
+
+**Pause, play and skip (channels v2)** only change the stored inputs, so the schedule stays
+deterministic and survives a restart (`channels/manager.js` `control()`):
+
+```
+pause   pausedAt = now                    the schedule is read at pausedAt while it is set
+play    epochMs += now - pausedAt         resumes at exactly the paused offset; pausedAt = null
+skip    epochMs -= remaining of the item  the next slot starts "now" (from the last slot, the
+                                          first of the next pass, with that pass's own shuffle)
+```
+
+A skip while paused lands on the next item's start and stays paused. Each control is a semantic
+change (so a control made against the old view is `STALE_CONTROL`), is saved, and is pushed at once
+as a `sync` plus a `schedule`. New content (a `channelSave` that changes the items or the mode)
+restarts the channel from the top and clears a pause. `schedule.js` `upcoming()` lists the
+programme from the same maths; its tests check it against `nowPlaying()` at every start time.

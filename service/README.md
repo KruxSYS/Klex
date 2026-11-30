@@ -82,12 +82,14 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 
 ## Stored data and backups
 
-Back up **only the `sync-data` volume**: everything else (site, player, the published APK) is in git and in the images, and `service.json` persists nothing else. The only persistent data is `/data/klex.json` in the named volume `sync-data`, written atomically, with the previous version kept as `klex.json.bak`. It holds:
+Back up **only the `sync-data` volume**: everything else (site, player, the published APK) is in git and in the images, and `service.json` persists nothing else. The only persistent data is `/data/klex.json` in the named volume `sync-data` (`"version": 2`), written atomically, with the previous version kept as `klex.json.bak`. It holds:
 
 - this server's random Plex client identifier;
-- the live channels. Each one has: name, group, order, mode, a shuffle seed and start time, its room key, the Plex server's id and name, the owner's numeric Plex account id, and the titles, rating keys, numbers, guids and running times of its items.
+- the live channels. Each one has: name, group, order, mode, a shuffle seed and start time (`epochMs`), `pausedAt` (set while its creator or the server owner has it paused), its room key, the Plex server's id and name, its **creator's** numeric Plex account id (`creatorAccountId`), and the titles, rating keys, numbers, guids and running times of its items.
 
-It holds **no tokens, no names, no emails and no chat**. Rooms exist only in memory.
+It holds **no tokens, no names, no emails and no chat**. Rooms exist only in memory. A creator's display name, shown as "Created by …", is kept in memory only, from that person's own sign-in since the server started.
+
+**Upgrading from version 1 deletes the live channels.** Version 1 channels (before channels belonged to their creator) can't be attributed to anyone, so the first start of this version drops them, once, keeping the server's client identifier, and logs `[store] data v1 -> v2: removed N live channel(s)`. The old file is left as `klex.json.bak` by that first save (until the next change rotates it); copy it out first if you want it. A legacy `krex.json` is treated the same way. Rooms and watch parties are unaffected.
 
 ```bash
 # back up (project name as ai-pipe runs it, e.g. live-androidplexplayer)
@@ -121,11 +123,14 @@ The script:
 
 ## Live channels
 
-In the web player, a Plex server owner opens **Live channels**, then:
+In the web player, a Plex server owner (and, with `CHANNEL_MANAGERS=shared`, the default, anyone the server is shared with) opens **Live channels**, then:
 
 - picks the server;
 - creates a channel: a name, a group heading, in order or shuffled, and content from their own library (whole shows, seasons, movies, collections or playlists);
-- reorders channels with ↑/↓, or edits and deletes them.
+- reorders channels with ↑/↓;
+- on the channels they may run: pauses, plays or skips them, edits and deletes them.
+
+**A channel belongs to whoever made it.** Each row says "Created by you" or "Created by <name>". Only the channel's **creator** or the **Plex server's owner** can edit, delete, pause, play or skip it; everyone else sees it read-only (and may still reorder the list). The server enforces this (`NOT_CHANNEL_OWNER`).
 
 The browser reads the library from the owner's Plex server and sends the sync server only item metadata, never a token.
 
@@ -135,13 +140,17 @@ Each channel runs as an AutoHost room (`isAutoHost`, `channel {group, order}` in
 - the list loops;
 - shuffle uses a seeded order per pass.
 
-So every viewer lands on the same item at the same second, after restarts too. Viewers play the item from their own access to that Plex server, and nobody can pause or seek a channel for the others. Renaming or regrouping a channel keeps it running; changing its content starts it again from the top.
+So every viewer lands on the same item at the same second, after restarts too. Viewers play the item from their own access to that Plex server.
+
+**Live control.** The creator or the server owner can pause, play and skip a channel, from its row in the manager or from the player while watching it (play/pause and a Skip button next to it). Every viewer follows within about a second, in the web player and in the Android TV app. Pause freezes the schedule (`pausedAt`), play shifts its start time by the pause, and skip moves it on to the next item's start; all three are saved, so a restart keeps them. Nobody can seek a channel, and other viewers' play/pause are refused with "This is a live channel…". Renaming or regrouping a channel keeps it running; changing its content starts it again from the top (and un-pauses it).
+
+**Schedule tab.** Watching a channel opens the player's **Schedule** tab (beside Viewers and Chat): the item on now with its progress, then what comes next with local start times (up to 50 items or 24 hours), and a Paused badge while paused. It comes from the `schedule` message (`channelSchedule {key}` asks for it).
 
 ## Tests
 
 ```bash
 cd service/sync && npm ci
-node --test test/*.test.js     # 72 tests: scoping, channels on several servers, schedule, channels, store, controls, sync
+node --test test/*.test.js     # 95 tests: scoping, channels on several servers, channel rights and controls, schedule, channels, store, controls, sync
 npm run smoke                  # a host and two clients over a real server (plex.tv mocked)
 
 # The whole stack with plex.tv mocked (TEST ONLY), then the scripted two-client check over nginx:
@@ -154,9 +163,11 @@ NODE_PATH=service/sync/node_modules node service/test/ws-probe.mjs ws://<host>:<
 docker compose -f compose.yaml -f service/test/compose.mock.yaml down -v
 ```
 
-The mock (`service/sync/test/helpers/plexmock.js`) has five fake accounts: alice owns server X, bob owns server Y, carol is a shared user of X, dave owns X and has Y shared with him, and erin owns X and Z (Z listed twice by plex.tv, once only by `machineIdentifier`). Their tokens are `alice-token-0001`, `bob-token-000002`, `carol-token-0003`, `dave-token-00004` and `erin-token-00005`.
+The mock (`service/sync/test/helpers/plexmock.js`) has six fake accounts: alice owns server X, bob owns server Y, carol and frank are shared users of X, dave owns X and has Y shared with him, and erin owns X and Z (Z listed twice by plex.tv, once only by `machineIdentifier`). Their tokens are `alice-token-0001`, `bob-token-000002`, `carol-token-0003`, `dave-token-00004`, `erin-token-00005` and `frank-token-0006`.
 
-`player-flow.mjs` checks that the page has no `<video>` before a room is hosted or joined and after Leave room, plays a generated test pattern as host, follows it from a second account, and creates live channels on both of dave's and both of erin's servers (`EXPECT_MANAGERS=owner` when `sync` runs with `CHANNEL_MANAGERS=owner`: dave's shared server must then be greyed out).
+`player-flow.mjs` checks that the page has no `<video>` before a room is hosted or joined and after Leave room, plays a generated test pattern as host, follows it from a second account, and creates live channels on both of dave's and both of erin's servers (`EXPECT_MANAGERS=owner` when `sync` runs with `CHANNEL_MANAGERS=owner`: dave's shared server must then be greyed out). Its channel-rights part (`FLOW_ONLY=rights`) has carol (shared) make a channel, frank (shared) see it read-only and watch it on the Schedule tab, and alice (the owner) pause it (frank's player pauses) and skip it (both move on); screenshots go to `<shots>/channels-v2/`. `FLOW_ONLY=upgrade` checks the owner's empty manager after starting `sync` on a version 1 `klex.json` (seed one into the `sync-data` volume while `sync` is stopped).
+
+These browser checks need the mock stack: the staging stack verifies tokens with the real plex.tv, so the test accounts can't sign in there.
 
 ## Troubleshooting
 
