@@ -152,6 +152,7 @@ So every viewer lands on the same item at the same second, after restarts too. V
 cd service/sync && npm ci
 node --test test/*.test.js     # 95 tests: scoping, channels on several servers, channel rights and controls, schedule, channels, store, controls, sync
 npm run smoke                  # a host and two clients over a real server (plex.tv mocked)
+node --test service/test/schedule-format.test.mjs   # (from the repo root) the player's Schedule rows: S01E02 labels, durations
 
 # The whole stack with plex.tv mocked (TEST ONLY), then the scripted two-client check over nginx:
 docker compose -f compose.yaml -f service/test/compose.mock.yaml up -d --build

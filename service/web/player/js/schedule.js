@@ -12,8 +12,9 @@
 
 import { el, show, setText } from "./dom.js?v=__ASSET_V__";
 import { state } from "./state.js?v=__ASSET_V__";
-import { escapeHtml, episodeCode } from "./util.js?v=__ASSET_V__";
+import { escapeHtml } from "./util.js?v=__ASSET_V__";
 import { requestSchedule } from "./ws.js?v=__ASSET_V__";
+import { rowTitles, minutes } from "./schedule-format.js?v=__ASSET_V__";
 
 let timer = null;
 let lastAskAt = 0;
@@ -27,21 +28,6 @@ function serverNow() {
 export function clockLabel(serverMs) {
   const local = new Date(serverMs - (state.clockOffsetMs || 0));
   return local.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
-/** "Show · S01E02" + the episode title, or the movie title + year. */
-export function rowTitles(it) {
-  if (it.type === "episode" && it.grandparentTitle) {
-    const code = episodeCode(it);
-    return { title: it.grandparentTitle, sub: [code, it.title].filter(Boolean).join(" · ") };
-  }
-  return { title: it.title || "Untitled", sub: it.year ? String(it.year) : "" };
-}
-
-function minutes(ms) {
-  const m = Math.max(0, Math.round(ms / 60000));
-  if (m < 60) return `${m} min`;
-  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 }
 
 /** Where the room's current item is now (ms), from the last sync; null when it isn't the list's first. */
