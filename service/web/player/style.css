@@ -1744,3 +1744,24 @@ body:has(.mediaModal[open]){ overflow: hidden; }
 
 /* Live channel manager rows: the creator line */
 .chRow__by{ color: var(--text-2); }
+
+/* ============================================================
+   Surprise me: library picker
+   ============================================================ */
+
+.pickModal{
+  width: min(440px, calc(100vw - 32px));
+  padding: var(--s5);
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+}
+.pickModal::backdrop{ background: rgba(3,5,9,.74); backdrop-filter: blur(6px); }
+.pickModal__title{ margin: 0 0 var(--s2); font-size: 18px; }
+.pickModal__lead{ margin: 0 0 var(--s3); color: var(--text-3); font-size: var(--fs-sm); }
+.pickModal__lead[hidden]{ display: none; }
+.pickModal__list{ display: grid; gap: var(--s2); max-height: 60vh; overflow-y: auto; }
+.pickModal__opt{ display: flex; justify-content: space-between; align-items: center; gap: var(--s3); width: 100%; text-align: left; padding: var(--s3); }
+.pickModal__opt span{ color: var(--text-3); font-size: var(--fs-xs); font-weight: 500; }
+.pickModal__bar{ display: flex; justify-content: flex-end; margin-top: var(--s4); }

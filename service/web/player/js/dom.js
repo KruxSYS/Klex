@@ -200,6 +200,11 @@ export const el = {
   hostServer: $("hostServer"),
   btnOpenMedia: $("btnOpenMedia"),
   btnHostRandomMovie: $("btnHostRandomMovie"),
+  btnHostRandomWatch: $("btnHostRandomWatch"),
+  randomModal: $("randomModal"),
+  randomModalStatus: $("randomModalStatus"),
+  randomLibs: $("randomLibs"),
+  btnRandomCancel: $("btnRandomCancel"),
   libraryHint: $("libraryHint"),
 
   // media picker modal

@@ -918,39 +918,41 @@ function clearSearchSilently() {
 // Random pick
 // ----------------------------------------------------------------
 
-/** Play a random movie from the server, without needing the picker open. */
-export async function playRandom() {
+/** The libraries "Surprise me" can pick from: movie and TV sections of the current server. */
+export async function randomSections() {
+  await ensureContext();
+  return nav.sections.filter((s) => s.type === "movie" || s.type === "show");
+}
+
+/**
+ * Play something random from one library: a movie from a movie library, an episode from a TV one.
+ * One request learns the size, a second fetches the item at a random offset.
+ */
+export async function playRandomFrom(sec) {
   try {
     await ensureContext();
   } catch (e) {
     showToast("warn", "Surprise me", e?.message || "Could not reach this Plex server.", 6500);
     return;
   }
-
-  const movies = nav.sections.filter((s) => s.type === "movie");
-  if (!movies.length) {
-    showToast("warn", "Surprise me", "This server has no movie libraries.", 6500);
-    return;
-  }
-
-  const sec = movies[Math.floor(Math.random() * movies.length)];
+  const type = sec.type === "show" ? 4 : 1; // 4 = episode, 1 = movie
   const { endpoint, token } = nav.ctx;
   try {
-    // One item to learn the size, then one at a random offset.
-    const head = await listSectionItems(endpoint, token, sec.key, { start: 0, size: 1, type: 1 });
+    const head = await listSectionItems(endpoint, token, sec.key, { start: 0, size: 1, type });
     if (!head.totalSize) {
       showToast("warn", "Surprise me", `${sec.title} is empty.`, 6500);
       return;
     }
     const idx = Math.floor(Math.random() * head.totalSize);
-    const res = idx === 0 ? head : await listSectionItems(endpoint, token, sec.key, { start: idx, size: 1, type: 1 });
+    const res = idx === 0 ? head : await listSectionItems(endpoint, token, sec.key, { start: idx, size: 1, type });
     const pick = res.items[0];
     if (!pick) return;
-    showToast("success", "Surprise me", pick.title || "Something good", 4000);
+    const label = pick.type === "episode" && pick.grandparentTitle ? `${pick.grandparentTitle} · ${pick.title}` : pick.title;
+    showToast("success", "Surprise me", label || "Something good", 4000);
     await browserHooks.onPlay(pick, { startMs: resumeStartMs(pick) });
   } catch (e) {
     logLine("warn", "random pick failed", e?.message || String(e));
-    showToast("error", "Surprise me", "Could not pick a movie.", 6500);
+    showToast("error", "Surprise me", `Could not pick something from ${sec.title}.`, 6500);
   }
 }
 

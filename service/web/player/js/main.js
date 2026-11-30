@@ -348,7 +348,48 @@ function renderFlow() {
 }
 
 function renderRandomButton() {
-  setDisabled(el.btnHostRandomMovie, !(isHost() && !!state.wsKey && !!state.plexToken && !!el.hostServer.value));
+  const off = !(isHost() && !!state.wsKey && !!state.plexToken && !!el.hostServer.value);
+  setDisabled(el.btnHostRandomMovie, off);
+  setDisabled(el.btnHostRandomWatch, off);
+}
+
+/** "Surprise me": the server's movie and TV libraries as buttons; a pick plays something random from it. */
+async function openRandomPicker() {
+  el.randomLibs.innerHTML = "";
+  setText(el.randomModalStatus, "Loading libraries…");
+  show(el.randomModalStatus, true);
+  if (!el.randomModal.open) el.randomModal.showModal();
+  el.btnRandomCancel.focus();
+  let sections;
+  try {
+    sections = await browser.randomSections();
+  } catch (e) {
+    setText(el.randomModalStatus, e?.message || "Could not reach this Plex server.");
+    return;
+  }
+  if (!sections.length) {
+    setText(el.randomModalStatus, "This server has no movie or TV libraries.");
+    return;
+  }
+  show(el.randomModalStatus, false);
+  for (const sec of sections) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn pickModal__opt";
+    b.innerHTML = `<strong>${escapeHtml(sec.title)}</strong><span>${sec.type === "show" ? "A random episode" : "A random movie"}</span>`;
+    b.addEventListener("click", async () => {
+      el.randomModal.close();
+      setDisabled(el.btnHostRandomMovie, true);
+      setDisabled(el.btnHostRandomWatch, true);
+      try {
+        await browser.playRandomFrom(sec);
+      } finally {
+        renderRandomButton();
+      }
+    });
+    el.randomLibs.appendChild(b);
+  }
+  el.randomLibs.firstElementChild?.focus();
 }
 
 // ----------------------------------------------------------------
@@ -420,13 +461,12 @@ function wireTabs() {
 function wireLibrary() {
   el.btnOpenMedia.addEventListener("click", () => browser.openPicker());
   el.btnOpenMediaWatch.addEventListener("click", () => browser.openPicker());
-  el.btnHostRandomMovie.addEventListener("click", async () => {
-    setDisabled(el.btnHostRandomMovie, true);
-    try {
-      await browser.playRandom();
-    } finally {
-      renderRandomButton();
-    }
+  // Surprise me (host screen and the Library tab): pick a library first, then play something random from it.
+  el.btnHostRandomMovie.addEventListener("click", openRandomPicker);
+  el.btnHostRandomWatch.addEventListener("click", openRandomPicker);
+  el.btnRandomCancel.addEventListener("click", () => el.randomModal.close());
+  el.randomModal.addEventListener("click", (e) => {
+    if (e.target === el.randomModal) el.randomModal.close(); // a click on the backdrop
   });
 
   browser.initPicker();

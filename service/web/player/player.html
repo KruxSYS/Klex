@@ -196,7 +196,7 @@
       </select>
       <button id="btnOpenMedia" class="btn btn--primary btn--lg" type="button" disabled>Choose what to watch</button>
       <div class="screen__links">
-        <button id="btnHostRandomMovie" class="btn btn--link" type="button" disabled title="Play a random movie from this server">Surprise me</button>
+        <button id="btnHostRandomMovie" class="btn btn--link" type="button" disabled title="Play something random from a library you pick">Surprise me</button>
         <span class="screen__note" id="libraryHint"></span>
       </div>
     </div>
@@ -288,6 +288,10 @@
         <button id="btnOpenMediaWatch" class="btn libLaunch__btn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
           Play something else
+        </button>
+        <button id="btnHostRandomWatch" class="btn libLaunch__btn" type="button" title="Play something random from a library you pick">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><circle cx="8.5" cy="8.5" r="1.2"/><circle cx="15.5" cy="8.5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="8.5" cy="15.5" r="1.2"/><circle cx="15.5" cy="15.5" r="1.2"/></svg>
+          Surprise me
         </button>
         <span class="libLaunch__hint" id="libraryHintWatch">Everyone in the room switches with you.</span>
       </div>
@@ -568,6 +572,14 @@
 
 <!-- ══════════════ Activity log drawer ══════════════ -->
 <!-- ────── Media picker ────── -->
+<!-- Surprise me: pick the library to choose from -->
+<dialog class="pickModal" id="randomModal" aria-labelledby="randomModalTitle">
+  <h2 class="pickModal__title" id="randomModalTitle">Surprise me from…</h2>
+  <p class="pickModal__lead" id="randomModalStatus">Loading libraries…</p>
+  <div class="pickModal__list" id="randomLibs"></div>
+  <div class="pickModal__bar"><button class="btn" id="btnRandomCancel" type="button">Cancel</button></div>
+</dialog>
+
 <dialog class="mediaModal" id="mediaModal" aria-labelledby="mediaModalTitle">
   <div class="mm">
     <header class="mm__head">

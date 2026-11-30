@@ -240,7 +240,12 @@ async function flow(browser, vp) {
   await page.waitForTimeout(800);
   await shot(page, `flow-5b-host-picker-${vp}`);
   await page.click("#btnMediaClose");
+  // Surprise me asks which library first, then plays something random from it.
   await page.click("#btnHostRandomMovie");
+  await page.waitForSelector("#randomModal[open] #randomLibs .pickModal__opt", { timeout: 10000 });
+  ok((await page.locator("#randomLibs .pickModal__opt").count()) === 1, "surprise me: lists the server's movie/TV libraries");
+  await shot(page, `flow-5c-surprise-libraries-${vp}`);
+  await page.locator("#randomLibs .pickModal__opt", { hasText: "Movies" }).click();
   await page.waitForSelector("#scrWatch:not([hidden]) video", { timeout: 10000 });
   ok((await page.locator("video").count()) === 1, "watch (host): the player is mounted");
   await page.waitForFunction(() => { const v = document.querySelector("video"); return v && v.currentTime > 0.5; }, null, { timeout: 20000 }).then(
@@ -248,6 +253,17 @@ async function flow(browser, vp) {
     () => ok(false, "watch (host): the test stream plays")
   );
   await shot(page, `flow-6-watch-host-${vp}`);
+  // The Library tab offers Surprise me under "Play something else", with the same library picker.
+  await page.click("#tabLibrary").catch(() => {});
+  ok(await page.locator("#btnHostRandomWatch").isVisible(), "watch (host): Surprise me under Play something else");
+  await page.click("#btnHostRandomWatch");
+  await page.waitForSelector("#randomModal[open] #randomLibs .pickModal__opt", { timeout: 10000 }).then(
+    () => ok(true, "watch (host): Surprise me opens the library picker"),
+    () => ok(false, "watch (host): Surprise me opens the library picker")
+  );
+  await shot(page, `flow-6b-surprise-watch-${vp}`);
+  await page.click("#btnRandomCancel");
+  ok(!(await page.locator("#randomModal[open]").count()), "watch (host): Cancel closes the picker");
 
   // Erin joins Dave's room from server X.
   const viewer = await newPage(browser, ERIN, vp, `Erin ${vp}`);
