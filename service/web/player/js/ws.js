@@ -34,6 +34,8 @@ export const wsHooks = {
   onHostMediaWanted: () => null, // host: build the media payload
   onAuth: () => {},          // { ok, servers[], limits } from the sync server
   onChannels: () => {},      // channel manager replies
+  onChannelRoom: () => {},   // joined a room: welcome.channel (null = a people's room)
+  onSchedule: () => {},      // a channel room's programme (`schedule`)
   onServerError: () => {},   // every server error, after the default handling
 };
 
@@ -45,6 +47,8 @@ export function errorText(code, fallback) {
     case "AUTH_UNAVAILABLE": return "Can't check your Plex access right now. Retrying shortly.";
     case "NO_ACCESS": return "You don't have access to that room's Plex server.";
     case "NOT_MANAGER": return fallback || "Only the server owner can add channels on that Plex server.";
+    case "NOT_CHANNEL_OWNER": return fallback || "Only the channel's creator or the server owner can do that.";
+    case "NO_CHANNEL": return "That live channel isn't available.";
     case "SERVER_MISMATCH": return "This room belongs to another Plex server. Stop hosting and host again from this server.";
     case "LIMIT_REACHED": return fallback || "A limit was reached.";
     case "BAD_CHANNEL": return fallback || "That channel isn't valid.";
@@ -293,8 +297,21 @@ function route(msg) {
         wsHooks.onChat({ at: Date.now(), fromName: "system", text: `Hosting room ${state.wsKey}`, level: "success" });
         sendHostState();
       } else {
+        if (msg.role === "client") {
+          // A live channel's room says so, and whether we may pause / play / skip it.
+          state.channel = msg.channel && typeof msg.channel === "object" ? { ...msg.channel } : null;
+          if (!state.channel) state.schedule = null;
+          wsHooks.onChannelRoom(state.channel);
+        }
         attemptAutoJoin();
       }
+      return;
+
+    case "schedule":
+      if (!state.wsKey || String(msg.key || "").toUpperCase() !== state.wsKey) return;
+      state.schedule = msg;
+      if (state.channel) state.channel.paused = !!msg.paused;
+      wsHooks.onSchedule(msg);
       return;
 
     case "auth":
@@ -440,6 +457,8 @@ export function joinRoom(key) {
   resetSyncState();
   state.wsRole = "client";
   state.wsKey = key;
+  state.channel = null;
+  state.schedule = null;
 
   send({ t: "hello", role: "client", name: el.clientName.value.trim() || "WebClient", key });
 
@@ -451,6 +470,8 @@ export function joinRoom(key) {
 export function leaveRoom() {
   state.wsRole = null;
   state.wsKey = null;
+  state.channel = null;
+  state.schedule = null;
   state.hostState = null;
   state.lastSyncMsg = null;
   state.lastSyncStateV = -1;
@@ -592,6 +613,12 @@ export function sendControl(action, posMs) {
   if (Number.isFinite(posMs)) msg.posMs = Math.max(0, Math.floor(posMs));
   if (Number.isFinite(state.lastSyncStateV) && state.lastSyncStateV >= 0) msg.baseV = state.lastSyncStateV;
   send(msg);
+}
+
+/** Ask for the programme of the channel room we are in (answered with `schedule`). */
+export function requestSchedule() {
+  if (!wsOpen() || !state.wsKey || !state.channel) return;
+  send({ t: "channelSchedule", key: state.wsKey });
 }
 
 export function sendChat({ text, to = "all", level = "info", ttlMs = 6000 }) {

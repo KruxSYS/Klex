@@ -271,7 +271,10 @@
       <!-- ────── Dock: library (host) / viewers / chat ────── -->
       <section class="dock">
       <div class="tabs" role="tablist">
-        <button class="tab is-active" id="tabLibrary" role="tab" aria-selected="true" data-tab="library" hidden>Library</button>
+        <button class="tab is-active" id="tabLibrary" role="tab" aria-selected="true" aria-controls="panelLibrary" data-tab="library" hidden>Library</button>
+        <button class="tab" id="tabSchedule" role="tab" aria-selected="false" aria-controls="panelSchedule" data-tab="schedule" hidden>
+          Schedule <span class="tab__count tab__count--warn" id="tabSchedulePaused" hidden>Paused</span>
+        </button>
         <button class="tab" id="tabViewers" role="tab" aria-selected="false" data-tab="viewers">
           Viewers <span class="tab__count" id="tabViewersCount">0</span>
         </button>
@@ -287,6 +290,19 @@
           Play something else
         </button>
         <span class="libLaunch__hint" id="libraryHintWatch">Everyone in the room switches with you.</span>
+      </div>
+
+      <!-- Schedule (live channel rooms): what is on now and next -->
+      <div class="panel panel--schedule" id="panelSchedule" role="tabpanel" aria-labelledby="tabSchedule" hidden>
+        <div class="sched__head">
+          <strong class="sched__title" id="schedTitle">On this channel</strong>
+          <span class="pill pill--warn" id="schedPaused" hidden>Paused</span>
+          <span class="panel__barSpacer"></span>
+          <span class="sched__hint" id="schedHint"></span>
+        </div>
+        <ol class="rows sched" id="schedList" aria-label="Channel schedule">
+          <li class="row row--empty">Loading the schedule…</li>
+        </ol>
       </div>
 
       <!-- Viewers -->
@@ -394,6 +410,11 @@
           <button class="btn btn--icon" id="btnPlayPause" aria-label="Play">
             <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
             <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"/></svg>
+          </button>
+
+          <!-- Live channel, creator / server owner only: skip to the next item for everyone -->
+          <button class="btn btn--icon" id="btnChannelSkip" aria-label="Skip to the next item for everyone" title="Skip to the next item" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.2v13.6L15.5 12zM16.5 5h2.6v14h-2.6z"/></svg>
           </button>
 
           <button class="btn btn--icon" id="btnSeekBack" aria-label="Back 10 seconds">

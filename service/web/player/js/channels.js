@@ -5,12 +5,20 @@
 // read here, in the browser, from the owner's own Plex server; the sync server receives only item
 // metadata (rating key, type, titles, numbers, guid, running time) and never a token.
 //
-// Messages: channelList / channelSave / channelDelete / channelReorder -> `channels` reply.
+// Messages: channelList / channelSave / channelDelete / channelReorder / channelControl -> `channels`
+// reply. A channel belongs to whoever made it: its creator and the server's owner see Pause/Play,
+// Skip, Edit and Delete on its row (`canAdmin`); other managers see it read-only (and may reorder).
 
 import { el, show, setText } from "./dom.js?v=__ASSET_V__";
 import { state, wsOpen } from "./state.js?v=__ASSET_V__";
 import { showToast, logLine } from "./log.js?v=__ASSET_V__";
 import { escapeHtml, msToClock } from "./util.js?v=__ASSET_V__";
+
+/** "Created by you" / "by Carol" / "by another user". */
+export function creatorLabel(c) {
+  if (c.mine) return "Created by you";
+  return c.creatorName ? `Created by ${c.creatorName}` : "Created by another user";
+}
 import { send, wsHooks, errorText } from "./ws.js?v=__ASSET_V__";
 import { ensureEndpoint, plexGet, plexUrl, pageParams, listSections, searchLibrary, normaliseMeta, listChildren, listAllLeaves } from "./plex-api.js?v=__ASSET_V__";
 
@@ -136,15 +144,17 @@ function renderList() {
   ch.list.forEach((c, i) => {
     const row = document.createElement("div");
     row.className = "row chRow";
+    row.dataset.channelId = c.id;
     const now = c.now ? `${c.now.grandparentTitle ? c.now.grandparentTitle + " · " : ""}${c.now.title} (${msToClock(c.now.offsetMs)} in)` : "—";
     row.innerHTML = `
       <div class="row__main">
         <div class="row__title">${escapeHtml(c.name)}
           <span class="pill pill--quiet">${escapeHtml(c.group || "Channels")}</span>
           <span class="pill pill--quiet">${c.mode === "shuffle" ? "shuffle" : "in order"}</span>
+          ${c.paused ? `<span class="pill pill--warn chRow__paused">Paused</span>` : ""}
         </div>
-        <div class="row__sub">On now: ${escapeHtml(now)}</div>
-        <div class="row__meta">${c.itemCount} items · ${fmtDuration(c.totalMs)} loop · ${c.viewers} watching · room ${escapeHtml(c.roomKey || "")}</div>
+        <div class="row__sub">${c.paused ? "Paused on" : "On now"}: ${escapeHtml(now)}</div>
+        <div class="row__meta"><span class="chRow__by">${escapeHtml(creatorLabel(c))}</span> · ${c.itemCount} items · ${fmtDuration(c.totalMs)} loop · ${c.viewers} watching · room ${escapeHtml(c.roomKey || "")}</div>
       </div>
       <div class="row__actions chRow__actions"></div>`;
     const actions = row.querySelector(".chRow__actions");
@@ -159,10 +169,17 @@ function renderList() {
       b.addEventListener("click", onClick);
       actions.appendChild(b);
     };
+    if (c.canAdmin) {
+      btn(c.paused ? "Play" : "Pause", c.paused ? "Resume the channel for everyone" : "Pause the channel for everyone", () => control(c, c.paused ? "play" : "pause"), false, "btn btn--sm chRow__toggle");
+      btn("Skip", "Skip to the next item for everyone", () => control(c, "skip"), false, "btn btn--sm chRow__skip");
+    }
     btn("↑", "Move up", () => move(i, -1), i === 0);
     btn("↓", "Move down", () => move(i, 1), i === ch.list.length - 1);
-    btn("Edit", "Edit", () => startEdit(c));
-    btn("Delete", "Delete", () => remove(c), false, "btn btn--sm btn--danger");
+    // ✅ Only the creator and the server owner may change or remove a channel (the server checks too).
+    if (c.canAdmin) {
+      btn("Edit", "Edit", () => startEdit(c));
+      btn("Delete", "Delete", () => remove(c), false, "btn btn--sm btn--danger");
+    }
     el.chList.appendChild(row);
   });
 }
@@ -174,6 +191,13 @@ function move(i, d) {
   [ids[i], ids[j]] = [ids[j], ids[i]];
   ch.busy = true;
   send({ t: "channelReorder", serverId: ch.serverId, ids });
+}
+
+/** Pause, play or skip a channel for everyone watching it (creator / server owner only). */
+function control(c, action) {
+  ch.busy = true;
+  renderList();
+  send({ t: "channelControl", serverId: ch.serverId, id: c.id, action, ratingKey: c.now?.ratingKey });
 }
 
 function remove(c) {
@@ -541,8 +565,10 @@ export function initChannels() {
   const prevErr = wsHooks.onServerError;
   wsHooks.onServerError = (msg) => {
     prevErr(msg);
-    if (!["LIMIT_REACHED", "BAD_CHANNEL", "NOT_MANAGER"].includes(msg.code)) return;
+    if (!["LIMIT_REACHED", "BAD_CHANNEL", "NOT_MANAGER", "NOT_CHANNEL_OWNER", "STALE_CONTROL"].includes(msg.code)) return;
     ch.busy = false;
+    // The list moved on (another control, the next item): fetch it again.
+    if (msg.code === "STALE_CONTROL" || msg.code === "NOT_CHANNEL_OWNER") requestList();
     if (ch.editing) {
       ch.editing.saving = false;
       setText(el.chStatus, errorText(msg.code, msg.message));

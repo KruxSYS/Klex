@@ -26,6 +26,11 @@ export const state = {
   // --- current media ---
   current: emptyCurrent(),
 
+  // --- live channel room (client): welcome.channel {id, name, canControl, paused} and the last
+  // `schedule` message; null in a people's room ---
+  channel: null,
+  schedule: null,
+
   // --- client sync ---
   hostState: null,
   lastSyncAt: 0,

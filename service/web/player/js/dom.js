@@ -140,6 +140,7 @@ export const el = {
   scrubHandle: $("scrubHandle"),
   scrubTip: $("scrubTip"),
   btnPlayPause: $("btnPlayPause"),
+  btnChannelSkip: $("btnChannelSkip"),
   btnSeekBack: $("btnSeekBack"),
   btnSeekFwd: $("btnSeekFwd"),
   seekBackLabel: $("seekBackLabel"),
@@ -179,6 +180,13 @@ export const el = {
 
   // dock
   tabLibrary: $("tabLibrary"),
+  tabSchedule: $("tabSchedule"),
+  tabSchedulePaused: $("tabSchedulePaused"),
+  panelSchedule: $("panelSchedule"),
+  schedTitle: $("schedTitle"),
+  schedPaused: $("schedPaused"),
+  schedHint: $("schedHint"),
+  schedList: $("schedList"),
   tabViewers: $("tabViewers"),
   tabViewersCount: $("tabViewersCount"),
   tabChat: $("tabChat"),

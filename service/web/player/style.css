@@ -1712,3 +1712,35 @@ body:has(.mediaModal[open]){ overflow: hidden; }
   .btn--lg{ justify-self: stretch; }
   .screen__title{ font-size: var(--fs-xl); }
 }
+
+/* ============================================================
+   Schedule tab (live channel rooms)
+   ============================================================ */
+
+.tab__count--warn{ background: var(--warn-soft); color: var(--warn); }
+.tab.is-active .tab__count--warn{ background: var(--warn-soft); color: var(--warn); }
+
+.panel--schedule{ grid-template-rows: auto minmax(0, 1fr); }
+.sched__head{ display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.sched__title{ font-weight: 700; }
+.sched__hint{ font-size: var(--fs-xs); color: var(--text-3); }
+
+.sched{ list-style: none; margin: 0; padding: 0; }
+.sched__row{ cursor: default; }
+.sched__row:focus-visible{ outline: 2px solid var(--accent); outline-offset: -2px; }
+.sched__row.is-now{ border-color: rgba(34,211,238,.4); background: var(--accent-soft); }
+.sched__time{
+  flex: none;
+  width: 48px;
+  font: 700 var(--fs-sm)/1 var(--mono);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.sched__row.is-now .sched__time{ color: var(--accent); }
+.sched__name{ font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sched__dur{ flex: none; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sched__bar{ height: 3px; margin-top: 4px; background: var(--line-hi); }
+.sched__bar > i{ display: block; height: 100%; width: 0; background: var(--accent); transition: width .9s linear; }
+
+/* Live channel manager rows: the creator line */
+.chRow__by{ color: var(--text-2); }

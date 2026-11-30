@@ -24,6 +24,7 @@ import { initControls, actions, renderTransport, renderScrub, wakeControls } fro
 import { initSettingsMenu, onTracksChanged as menuTracksChanged, renderAll as renderMenu } from "./settings-menu.js?v=__ASSET_V__";
 import { initAutoplay, autoplayHooks } from "./autoplay.js?v=__ASSET_V__";
 import { initChannels, onAuth as channelsOnAuth, hasChannelServers } from "./channels.js?v=__ASSET_V__";
+import { initSchedule, renderSchedule, renderScheduleChrome } from "./schedule.js?v=__ASSET_V__";
 
 // Boot runs at the very bottom of this file: the `const` declarations below are
 // in their temporal dead zone until then.
@@ -87,7 +88,7 @@ function ensureConnected() {
 /** Enter the room screen: mount the player, then play/join. */
 function enterWatch() {
   if (currentScreen() !== "watch") go("watch");
-  selectTab(isHost() ? "library" : "viewers");
+  selectTab(isHost() ? "library" : state.channel ? "schedule" : "viewers");
   renderFlow();
 }
 
@@ -326,6 +327,7 @@ function renderFlow() {
   setText(el.watchSub, serverName);
   show(el.btnLeave, currentScreen() === "watch");
   show(el.tabLibrary, isHost());
+  renderChannelRoom();
 
   // Header: a client's pill follows its sync state (setSyncBadge); a host's says it is hosting.
   if (isHost()) {
@@ -355,27 +357,57 @@ function renderRandomButton() {
 
 const TABS = {
   library: [el.tabLibrary, el.panelLibrary],
+  schedule: [el.tabSchedule, el.panelSchedule],
   viewers: [el.tabViewers, el.panelViewers],
   chat: [el.tabChat, el.panelChat],
 };
 
 let unreadChat = 0;
 
-function selectTab(name) {
+function selectTab(name, { focusChat = true } = {}) {
   for (const [key, [tab, panel]] of Object.entries(TABS)) {
     const on = key === name;
     tab.classList.toggle("is-active", on);
     tab.setAttribute("aria-selected", String(on));
+    // Roving tabindex: Tab reaches the selected tab, the arrows the others.
+    tab.tabIndex = on ? 0 : -1;
     show(panel, on);
   }
   if (name === "chat") {
     unreadChat = 0;
     show(el.tabChatCount, false);
-    el.chatText.focus({ preventScroll: true });
+    if (focusChat) el.chatText.focus({ preventScroll: true });
   }
 }
 
+/** The tab that is selected now. */
+function activeTab() {
+  return Object.entries(TABS).find(([, [tab]]) => tab.getAttribute("aria-selected") === "true")?.[0] || null;
+}
+
+/**
+ * A live channel's room: the Schedule tab and, for its creator / the server owner, the Skip button.
+ * A hidden tab never stays selected.
+ */
+function renderChannelRoom() {
+  renderScheduleChrome();
+  show(el.btnChannelSkip, !!state.channel?.canControl && isClient());
+  const cur = activeTab();
+  if (cur && TABS[cur][0].hidden) selectTab("viewers");
+}
+
 function wireTabs() {
+  // Left / Right (and Home / End) move between the visible tabs, as a tablist should.
+  el.tabViewers.parentElement.addEventListener("keydown", (e) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    const tabs = Object.values(TABS).map(([tab]) => tab).filter((t) => !t.hidden);
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const j = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[j].focus();
+    selectTab(tabs[j].dataset.tab, { focusChat: false });
+  });
   for (const [key, [tab]] of Object.entries(TABS)) {
     tab.addEventListener("click", () => selectTab(key));
   }
@@ -861,6 +893,17 @@ function wireWsHooks() {
 
   ws.wsHooks.onRooms = (hosts, servers) => renderRooms(hosts, servers);
 
+  // Joining a live channel opens its Schedule; a people's room has none.
+  ws.wsHooks.onChannelRoom = (channel) => {
+    renderSchedule();
+    renderChannelRoom();
+    if (channel) selectTab("schedule");
+  };
+  ws.wsHooks.onSchedule = () => {
+    renderSchedule();
+    renderChannelRoom();
+  };
+
   ws.wsHooks.onPeers = () => {
     rebuildChatRecipients();
     renderViewers();
@@ -997,6 +1040,11 @@ function boot() {
   initAutoplay();
   wireFlow();
   wireTabs();
+  initSchedule();
+  // A live channel's creator / server owner: skip to the next item for everyone.
+  el.btnChannelSkip.addEventListener("click", () => {
+    if (state.channel?.canControl) ws.sendControl("skip");
+  });
   wireLibrary();
   wireRooms();
   wireChat();

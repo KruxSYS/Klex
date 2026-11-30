@@ -11,6 +11,9 @@
 //   - the join screen's empty state;
 //   - live channels: created on both servers by an owner of one + shared user of another (dave),
 //     and by an owner of two servers (erin); the form lists every server.
+//   - live channels v2 (FLOW_ONLY=rights): carol (shared) creates a channel; frank (another shared
+//     user) sees it read-only in the manager, joins it (Schedule tab by default, no Skip); alice (the
+//     server owner) joins, pauses it (frank's player pauses) and skips it (both move to the next item).
 
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
@@ -28,6 +31,9 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const DAVE = "dave-token-00004";
 const ERIN = "erin-token-00005";
+const ALICE = "alice-token-0001";
+const CAROL = "carol-token-0003";
+const FRANK = "frank-token-0006";
 
 let failures = 0;
 const ok = (cond, label, detail = "") => {
@@ -48,6 +54,22 @@ if (!fs.existsSync(path.join(HLS_DIR, "index.m3u8"))) {
     "-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
     "-hls_segment_filename", path.join(HLS_DIR, "seg%02d.ts"),
     path.join(HLS_DIR, "index.m3u8"),
+  ]);
+}
+
+// A 5-minute stream for the channel features (a channel starts them part-way in).
+const HLS_LONG = path.join(os.tmpdir(), "klex-flow-hls-long");
+if (!fs.existsSync(path.join(HLS_LONG, "index.m3u8"))) {
+  fs.mkdirSync(HLS_LONG, { recursive: true });
+  execFileSync("ffmpeg", [
+    "-loglevel", "error", "-y",
+    "-f", "lavfi", "-i", "testsrc2=size=960x540:rate=25:duration=300",
+    "-f", "lavfi", "-i", "sine=frequency=330:duration=300",
+    "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "main", "-pix_fmt", "yuv420p", "-g", "50",
+    "-c:a", "aac", "-b:a", "64k",
+    "-f", "hls", "-hls_time", "4", "-hls_playlist_type", "vod",
+    "-hls_segment_filename", path.join(HLS_LONG, "seg%03d.ts"),
+    path.join(HLS_LONG, "index.m3u8"),
   ]);
 }
 
@@ -76,7 +98,13 @@ const MOVIE = {
   }],
 };
 // A feature-length title for the channel tests (channels skip anything under a minute).
-const FEATURE = { ...MOVIE, ratingKey: "102", key: "/library/metadata/102", guid: "plex://movie/000000000000000000000102", title: "Feature Presentation", duration: 5400000, Media: [{ ...MOVIE.Media[0], duration: 5400000 }] };
+const feature = (rk, title, min) => ({
+  ...MOVIE, ratingKey: rk, key: `/library/metadata/${rk}`, guid: `plex://movie/000000000000000000000${rk}`, title,
+  duration: min * 60000, Media: [{ ...MOVIE.Media[0], duration: min * 60000, Part: [{ ...MOVIE.Media[0].Part[0], duration: min * 60000 }] }],
+});
+const FEATURE = feature("102", "Feature Presentation", 90);
+const FEATURES = [FEATURE, feature("103", "Second Feature", 45), feature("104", "Late Show", 60)];
+const BY_KEY = new Map([MOVIE, ...FEATURES].map((m) => [m.ratingKey, m]));
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
 function pmsReply(url) {
@@ -89,10 +117,14 @@ function pmsReply(url) {
   if (p.startsWith("/hubs/sections/")) return mc({ size: 0, Hub: [] });
   if (/^\/library\/sections\/1\/all$/.test(p)) return mc({ size: 1, totalSize: 1, offset: 0, Metadata: [MOVIE] });
   if (/^\/library\/sections\/1\/(genre|collections)$/.test(p) || p === "/playlists") return mc({ size: 0, Directory: [], Metadata: [] });
-  if (p === "/library/search") return mc({ size: 1, SearchResult: [{ score: 1, Metadata: FEATURE }] });
-  if (p === "/library/metadata/101") return mc({ size: 1, Metadata: [MOVIE] });
-  if (p === "/library/metadata/102") return mc({ size: 1, Metadata: [FEATURE] });
-  if (p.startsWith("/library/metadata/101/")) return mc({ size: 0, Metadata: [] });
+  if (p === "/library/search") {
+    const q = (url.searchParams.get("query") || "").toLowerCase();
+    const hits = q.includes("feature") || q.includes("show") ? FEATURES : [FEATURE];
+    return mc({ size: hits.length, SearchResult: hits.map((m) => ({ score: 1, Metadata: m })) });
+  }
+  const meta = p.match(/^\/library\/metadata\/(\d+)$/);
+  if (meta && BY_KEY.has(meta[1])) return mc({ size: 1, Metadata: [BY_KEY.get(meta[1])] });
+  if (/^\/library\/metadata\/\d+\//.test(p)) return mc({ size: 0, Metadata: [] });
   if (p === "/video/:/transcode/universal/decision") {
     return mc({ generalDecisionCode: 1000, generalDecisionText: "OK", transcodeDecisionCode: 1001, Metadata: [{ ...MOVIE, Media: [{ ...MOVIE.Media[0], Part: [{ ...MOVIE.Media[0].Part[0], decision: "transcode" }] }] }] });
   }
@@ -105,7 +137,7 @@ async function routePlex(context, token) {
     const url = new URL(route.request().url());
     const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "content-type": "application/json" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
-    if (url.pathname === "/api/v2/user") return route.fulfill({ headers: cors, body: JSON.stringify({ id: acct.id, uuid: `uuid-${acct.id}`, username: `user${acct.id}`, title: `User ${acct.id}` }) });
+    if (url.pathname === "/api/v2/user") return route.fulfill({ headers: cors, body: JSON.stringify({ id: acct.id, uuid: `uuid-${acct.id}`, username: `user${acct.id}`, title: acct.title || `User ${acct.id}` }) });
     if (url.pathname === "/api/v2/resources") {
       const seen = new Set();
       const list = acct.servers.filter((s) => !seen.has(s.id) && seen.add(s.id)).map((s) => ({
@@ -124,10 +156,14 @@ async function routePlex(context, token) {
     if (url.pathname.startsWith("/photo/") || /\/(thumb|art)\//.test(url.pathname)) return route.fulfill({ headers: { ...cors, "content-type": "image/png" }, body: PNG });
     if (url.pathname.endsWith("/start.mpd")) return route.fulfill({ status: 404, headers: cors, body: "" });
     if (url.pathname.endsWith("/start.m3u8")) {
-      const body = fs.readFileSync(path.join(HLS_DIR, "index.m3u8"), "utf8").replace(/^(seg\d+\.ts)$/gm, `https://${url.host}/hls/$1`);
+      // The channel features (102-104) get the 5-minute stream.
+      const long = /metadata%2F10[2-4]|metadata\/10[2-4]/.test(url.search);
+      const dir = long ? HLS_LONG : HLS_DIR;
+      const body = fs.readFileSync(path.join(dir, "index.m3u8"), "utf8").replace(/^(seg\d+\.ts)$/gm, `https://${url.host}/${long ? "hlslong" : "hls"}/$1`);
       return route.fulfill({ headers: { ...cors, "content-type": "application/vnd.apple.mpegurl" }, body });
     }
     if (url.pathname.startsWith("/hls/")) return route.fulfill({ headers: { ...cors, "content-type": "video/mp2t" }, body: fs.readFileSync(path.join(HLS_DIR, path.basename(url.pathname))) });
+    if (url.pathname.startsWith("/hlslong/")) return route.fulfill({ headers: { ...cors, "content-type": "video/mp2t" }, body: fs.readFileSync(path.join(HLS_LONG, path.basename(url.pathname))) });
     if (url.pathname.includes("/subtitles")) return route.fulfill({ status: 404, headers: cors, body: "" });
     return route.fulfill({ headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(pmsReply(url)) });
   });
@@ -307,6 +343,139 @@ async function channels(browser, token, label, expectServers, vp = "desktop") {
   await context.close();
 }
 
+/** Signed in with one Plex server (the server screen is skipped): the choice screen. */
+async function signedIn(browser, token, name) {
+  const { context, page } = await newPage(browser, token, "desktop", name);
+  await page.goto(`${BASE}/player/`);
+  await page.waitForSelector("#scrChoice:not([hidden])", { timeout: 15000 });
+  await page.waitForSelector("#btnChooseJoin:not([disabled])", { timeout: 15000 });
+  return { context, page };
+}
+
+async function openManager(page) {
+  await page.waitForSelector("#btnOpenChannels:not([hidden])", { timeout: 15000 });
+  await page.click("#btnOpenChannels");
+  await page.waitForSelector("#scrChannels:not([hidden])");
+  await page.waitForTimeout(600);
+}
+
+/** From the choice screen: join the channel named `name` from the Join list; resolves when it plays. */
+async function joinChannel(page, name) {
+  await page.click("#btnChooseJoin");
+  const row = page.locator("#hosts .row", { hasText: name }).first();
+  await row.waitFor({ timeout: 10000 });
+  await row.locator("button").first().click();
+  await page.waitForSelector("#scrWatch:not([hidden]) video", { timeout: 10000 });
+  return page
+    .waitForFunction(() => { const v = document.querySelector("video"); return v && v.currentTime > 0.5 && !v.paused; }, null, { timeout: 30000 })
+    .then(() => true, () => false);
+}
+
+const nowTitle = (page) => page.locator("#schedList .is-now .sched__name").textContent().catch(() => "");
+const videoPaused = (page) => page.evaluate(() => document.querySelector("video")?.paused ?? null);
+
+/** Click a player control, waking the (auto-hiding) controls first. */
+async function playerClick(page, sel) {
+  await page.hover("#playerShell");
+  await page.waitForTimeout(200);
+  await page.locator(sel).click({ timeout: 5000 });
+}
+
+async function channelRights(browser) {
+  console.log("\n== live channels v2: creator, owner, another shared user");
+  const NAME = "Carol TV";
+  const dir = path.join(SHOTS, "channels-v2");
+  fs.mkdirSync(dir, { recursive: true });
+  const snap = (page, name) => page.screenshot({ path: path.join(dir, `${name}.png`) });
+
+  // Carol (X shared with her) makes a channel of three features.
+  const carol = await signedIn(browser, CAROL, "Carol");
+  await openManager(carol.page);
+  ok(/Alice's Plex/.test(await carol.page.textContent("#chServer")), "carol: the shared server is in the form");
+  await carol.page.click("#btnChNew");
+  await carol.page.fill("#chName", NAME);
+  await carol.page.fill("#chSearch", "Feature");
+  await carol.page.click("#btnChSearch");
+  await carol.page.locator("#chResults button", { hasText: "Add movie" }).first().waitFor({ timeout: 10000 });
+  for (let i = 0; i < 3; i++) await carol.page.locator("#chResults button", { hasText: "Add movie" }).nth(i).click();
+  await carol.page.click("#btnChSave");
+  const carolRow = carol.page.locator("#chList .chRow", { hasText: NAME });
+  await carolRow.waitFor({ timeout: 15000 }).then(() => ok(true, "carol (shared user) creates a channel"), () => ok(false, "carol (shared user) creates a channel"));
+  ok(/Created by you/.test(await carolRow.textContent()), "carol: 'Created by you'");
+  for (const b of ["Pause", "Skip", "Edit", "Delete"]) ok((await carolRow.locator("button", { hasText: b }).count()) === 1, `carol: ${b} on her own channel`);
+  await snap(carol.page, "manager-creator-carol");
+
+  // Frank (also shared on X): read-only in the manager.
+  const frank = await signedIn(browser, FRANK, "Frank");
+  await openManager(frank.page);
+  const frankRow = frank.page.locator("#chList .chRow", { hasText: NAME });
+  await frankRow.waitFor({ timeout: 10000 });
+  ok(/Created by Carol/.test(await frankRow.textContent()), "frank: 'Created by Carol'", await frankRow.textContent());
+  for (const b of ["Pause", "Skip", "Edit", "Delete"]) ok((await frankRow.locator("button", { hasText: b }).count()) === 0, `frank: no ${b} on carol's channel`);
+  ok((await frankRow.locator("button", { hasText: "↑" }).count()) === 1, "frank: may still reorder");
+  await snap(frank.page, "d-manager-noncreator-frank");
+  await frank.page.click("#scrChannels [data-back]");
+  await frank.page.waitForSelector("#scrChoice:not([hidden])");
+
+  // Frank joins: the Schedule tab is open, with the feature on now and start times; no Skip.
+  ok(await joinChannel(frank.page, NAME), "frank: the channel plays");
+  ok((await frank.page.getAttribute("#tabSchedule", "aria-selected")) === "true", "frank: Schedule is the default tab");
+  const rows = await frank.page.locator("#schedList .sched__row").count();
+  ok(rows >= 6, `frank: schedule lists now + next (${rows} rows, across loops)`);
+  const times = await frank.page.$$eval("#schedList .sched__row .sched__time", (els) => els.slice(1, 4).map((e) => e.textContent));
+  ok(times.every((t) => /^\d{2}:\d{2}$/.test(t)), "frank: upcoming rows show HH:MM", JSON.stringify(times));
+  ok((await nowTitle(frank.page)) === "Feature Presentation", "frank: the first feature is on now");
+  ok(!(await frank.page.locator("#btnChannelSkip").isVisible()), "frank: no Skip button");
+  await snap(frank.page, "a-schedule-tab-frank");
+
+  // Alice (owns X) joins: she gets Skip; Pause pauses Frank.
+  const alice = await signedIn(browser, ALICE, "Alice");
+  ok(await joinChannel(alice.page, NAME), "alice: the channel plays");
+  await alice.page.hover("#playerShell");
+  ok(await alice.page.locator("#btnChannelSkip").isVisible(), "alice (server owner): Skip shown");
+  await snap(alice.page, "b-owner-controls-alice");
+  await playerClick(alice.page, "#btnPlayPause");
+  await frank.page
+    .waitForFunction(() => document.querySelector("video")?.paused === true, null, { timeout: 6000 })
+    .then(() => ok(true, "frank: the player pauses when the owner pauses"), () => ok(false, "frank: the player pauses when the owner pauses"));
+  await frank.page.waitForSelector("#schedPaused:not([hidden])", { timeout: 5000 }).then(
+    () => ok(true, "frank: Schedule shows Paused"),
+    () => ok(false, "frank: Schedule shows Paused")
+  );
+  await frank.page.waitForTimeout(1500);
+  ok((await videoPaused(frank.page)) === true, "frank: stays paused (the sync keeps it paused)");
+  await snap(frank.page, "b-viewer-paused-frank");
+  await snap(alice.page, "b-owner-paused-alice");
+
+  // Skip: both move to the second feature (still paused), then Play resumes it.
+  await playerClick(alice.page, "#btnChannelSkip");
+  for (const [who, p] of [["alice", alice.page], ["frank", frank.page]]) {
+    await p
+      .waitForFunction(() => document.querySelector("#schedList .is-now .sched__name")?.textContent === "Second Feature", null, { timeout: 8000 })
+      .then(() => ok(true, `${who}: on the next item after Skip`), async () => ok(false, `${who}: on the next item after Skip`, await nowTitle(p)));
+  }
+  await alice.page.waitForTimeout(700);
+  await playerClick(alice.page, "#btnPlayPause");
+  await frank.page
+    .waitForFunction(() => { const v = document.querySelector("video"); return v && !v.paused && v.currentTime > 0.3; }, null, { timeout: 20000 })
+    .then(() => ok(true, "frank: plays the next item after the owner resumes"), () => ok(false, "frank: plays the next item after the owner resumes"));
+  await frank.page.waitForTimeout(1500);
+  await snap(frank.page, "c-after-skip-frank");
+  await snap(alice.page, "c-after-skip-alice");
+
+  // Clean up: Carol (the creator) deletes it; frank and alice are dropped from the room.
+  carol.page.on("dialog", (d) => d.accept());
+  await carolRow.locator("button", { hasText: "Delete" }).click();
+  await carol.page.waitForFunction((n) => ![...document.querySelectorAll("#chList .chRow")].some((r) => r.textContent.includes(n)), NAME, { timeout: 10000 }).then(
+    () => ok(true, "carol: deletes her channel"),
+    () => ok(false, "carol: deletes her channel")
+  );
+  for (const [who, x] of [["carol", carol], ["frank", frank], ["alice", alice]]) {
+    ok(x.page.errors.length === 0, `${who}: no page errors`, x.page.errors.join(" | "));
+    await x.context.close();
+  }
+}
+
 const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
 try {
   const mode = process.env.FLOW_ONLY || "all";
@@ -314,6 +483,7 @@ try {
     await flow(browser, "desktop");
     await flow(browser, "phone");
   }
+  if (mode === "all" || mode === "rights") await channelRights(browser);
   if (mode === "all" || mode === "channels") {
     const managers = process.env.EXPECT_MANAGERS || "shared";
     await channels(browser, DAVE, `dave-${managers}`, [
