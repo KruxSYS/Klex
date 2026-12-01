@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""
+TEST / DOCS ONLY: turn the raw captures in out/raw/ into the published screenshots.
+
+  python3 -I tools/screenshots/finish.py            # docs/screenshots/*.png and service/web/site/img/*.webp
+
+* BLUR: boxes (x, y, w, h on the 1920x1080 capture) blurred beyond reading: QR codes, one-time codes, addresses.
+* README: raw name -> docs/screenshots/<name>.png (pngquant, then optipng when they're installed).
+* SITE: raw name -> service/web/site/img/<name>.webp, 960x540 (the hero and the gallery).
+"""
+import os
+import shutil
+import subprocess
+import sys
+
+from PIL import Image, ImageFilter
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.abspath(os.path.join(HERE, "../.."))
+RAW = os.path.join(HERE, "out", "raw")
+DOCS = os.path.join(SRC, "docs", "screenshots")
+SITE = os.path.join(SRC, "service", "web", "site", "img")
+
+# Filled in from the actual captures (see README.md, "Blurring").
+BLUR = {
+    "link-phone-qr": [],
+}
+
+README = [
+    "home", "library", "details-movie", "details-show", "player", "player-settings", "sync-rooms", "sync-room",
+    "search", "discover", "seerr-title", "activity", "link-seerr", "link-phone-qr", "settings-connected", "downloads",
+    "phone-home", "phone-details", "phone-link-seerr",
+]
+SITE_SET = ["home", "library", "details-movie", "details-show", "player", "sync-room", "discover", "activity"]
+
+
+def blur(im, boxes):
+    for x, y, w, h in boxes:
+        region = im.crop((x, y, x + w, y + h))
+        # Pixelate, then blur: nothing of a QR code or a code survives.
+        small = region.resize((max(1, w // 24), max(1, h // 24)), Image.BILINEAR)
+        region = small.resize((w, h), Image.NEAREST).filter(ImageFilter.GaussianBlur(12))
+        im.paste(region, (x, y))
+    return im
+
+
+def main():
+    os.makedirs(DOCS, exist_ok=True)
+    os.makedirs(SITE, exist_ok=True)
+    missing = []
+    for name in README:
+        p = os.path.join(RAW, name + ".png")
+        if not os.path.exists(p):
+            missing.append(name)
+            continue
+        im = Image.open(p).convert("RGB")
+        im = blur(im, BLUR.get(name, []))
+        out = os.path.join(DOCS, name + ".png")
+        im.save(out, optimize=True)
+        if shutil.which("pngquant"):
+            subprocess.run(["pngquant", "--force", "--skip-if-larger", "--quality", "80-95", "--speed", "1",
+                            "--output", out, out], check=False)
+        if shutil.which("optipng"):
+            subprocess.run(["optipng", "-quiet", "-o2", out], check=False)
+        if name in SITE_SET:
+            im.resize((960, 540), Image.LANCZOS).save(os.path.join(SITE, name + ".webp"), "WEBP", quality=80, method=6)
+        print(f"{name}: {os.path.getsize(out) // 1024} KB")
+    if missing:
+        print("missing captures:", ", ".join(missing), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

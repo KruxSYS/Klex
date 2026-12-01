@@ -1,0 +1,79 @@
+# App screenshots (README and klex.kruxsys.com) — TEST / DOCS ONLY
+
+The screenshots in `docs/screenshots/` (all but the `web-*` ones, which come from `service/test/readme-shots.mjs`) and the
+images on the landing page (`service/web/site/img/`) are taken with this rig. The TV runs Klex against mock servers,
+so the screenshots never contain a real server, account, title or person.
+
+* **`mockplex.py`** is a mitmproxy addon. It answers plex.tv, the Plex server (`*.plex.direct`), Seerr
+  (`seerr.example.com`), Tautulli (`tautulli.example.com`) and TMDB images (`image.tmdb.org`). It also relays the sync
+  WebSocket (`sync.example.com`) to the mock sync stack. Every other connection passes through untouched, because the
+  TV's proxy setting is device-wide while you take the shots.
+* **`catalog.py`** holds the invented library: 22 movies, 3 shows with seasons and episodes, cast, Continue Watching,
+  collections, Seerr titles with request statuses, and Tautulli streams and history. The token and server are those of
+  the mock sync stack's plex.tv (`service/sync/test/helpers/plexmock.js`, account `alice`, server `…0a01`), so the TV
+  can host rooms on it and `carol` can join.
+* **Artwork** comes from `art/` (prompt table in `ART.md`, `art-prompts.tsv`) and `service/test/readme-shots/art/`. It
+  is all generated, with invented titles and people.
+* **The "video"** is `make-media.sh`'s slow pan over a generated backdrop, looped to 2 h. It lives in `media/`, which
+  is not committed.
+* **`build-shots-apk.sh`** builds a debug APK that installs as **`com.kruxsys.klex.shots`** (`-PklexIdSuffix=.shots`),
+  next to the signed release. The release keeps its sign-in and is never uninstalled. The APK trusts the local
+  mitmproxy CA through a temporary overlay that is never committed, and starts with `ws://sync.example.com` as its
+  sync server.
+* **`shield.sh`** wakes the TV, points its proxy at the rig, installs and seeds the APK, sends keys, takes screenshots,
+  and finally restores the proxy and uninstalls the `.shots` app.
+* **`finish.py`** blurs the QR code, one-time code and address, compresses the PNGs into `docs/screenshots/`, and
+  writes the 960×540 webp files for the site.
+
+## Run
+
+```bash
+cd src
+tools/screenshots/make-media.sh                       # once: media/clip.mp4, media/big.mp4 (~1.5 GB)
+tools/screenshots/build-shots-apk.sh                  # out/klex-shots.apk, copies the mitmproxy CA to .ca/
+docker compose -f compose.yaml -f service/test/compose.mock.yaml -f tools/screenshots/compose.shots.yaml up -d --build --wait
+
+# The TV must reach the proxy (dind port 8098). On this pipeline that needs a host port forwarded to dind:8098.
+adb connect <tv-ip>:5555
+SHOTS_HOST=<host-ip>:8098 tools/screenshots/shield.sh start
+tools/screenshots/shield.sh key DPAD_DOWN 2           # drive with the D-pad, 2.5 s between keys
+tools/screenshots/shield.sh shot home                 # -> out/raw/home.png (1920x1080)
+...                                                    # the shot list below
+tools/screenshots/shield.sh stop                      # proxy restored, com.kruxsys.klex.shots removed
+
+python3 -I tools/screenshots/finish.py                # docs/screenshots/*.png, service/web/site/img/*.webp
+docker compose -f compose.yaml -f service/test/compose.mock.yaml -f tools/screenshots/compose.shots.yaml down -v
+```
+
+Check the proxy without a TV:
+`curl --proxy http://dind:8098 --cacert ~/.mitmproxy/mitmproxy-ca-cert.pem https://plex.tv/api/resources`.
+
+**Linking in the app:** Seerr uses address `http://seerr.example.com`, method API key, key `goodkey`. Tautulli uses
+`http://tautulli.example.com`, key `goodkey`. `shield.sh text` types into the focused field.
+
+**Phone shots** come from a phone emulator with the same APK. Its proxy is `<dind address>:8098` (the emulator's NAT
+reaches it). The screenshots are taken with `adb emu screenrecord screenshot`.
+
+## Shot list
+
+Each shot is listed with how to get it, starting from Home after `shield.sh start`.
+
+| File | What | How |
+|---|---|---|
+| home | Home billboard + hub rows | as it opens (focus on the first Continue Watching card) |
+| library | Movies grid, chips, A–Z strip | menu › Movies, DOWN into the grid |
+| details-movie | Velvet Static: ratings, buttons, cast, extras | OK on its card, DOWN to the cast row |
+| details-show | The Cartographers: season chips + episodes | menu › TV Shows › OK, DOWN to the episodes |
+| player | paused mid-film, controls up, Skip Intro / Up Next | Resume Velvet Static, pause |
+| player-settings | the player's settings panel | ⚙ in the player |
+| sync-rooms | rooms on Alice's Plex + live channels | menu › Watch together (rooms/channels made by `rooms.mjs`) |
+| sync-room | hosting with viewers on the time bar + room panel | host, play; `rooms.mjs join` adds viewers |
+| search | results for "the" | menu › Search |
+| discover | Discover with badges | menu › Discover (after linking Seerr) |
+| seerr-title | a Seerr title page | OK on Saltwater Kings |
+| activity | Tautulli streams + history | menu › Activity (after linking Tautulli) |
+| link-seerr | the Link Seerr form | Settings › Connected services › Seerr |
+| link-phone-qr | Link from phone panel (blurred) | Link from phone on that screen |
+| settings-connected | Settings › Connected services | Settings |
+| downloads | Downloads with finished + running items | Download a few titles, menu › Downloads |
+| phone-* | phone: Home, Details, Link Seerr (no Link from phone) | phone emulator |
