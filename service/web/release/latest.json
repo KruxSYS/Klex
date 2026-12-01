@@ -1,14 +1,14 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.4.0",
-  "versionCode": 9,
-  "file": "klex-2.4.0.apk",
-  "url": "/downloads/klex-2.4.0.apk",
+  "version": "2.4.1",
+  "versionCode": 10,
+  "file": "klex-2.4.1.apk",
+  "url": "/downloads/klex-2.4.1.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21433665,
-  "sha256": "89178dcf6e1a29bd3a817ff35bc6bb3e01a5583038c61b6809e57907718b19a0",
+  "sizeBytes": 21434033,
+  "sha256": "de6638d583a114008483b910ddc557c6334dadede5aca934cdfef3f974fe0c7a",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-11-29T20:11:04Z"
+  "publishedAt": "2026-12-01T03:25:03Z"
 }
