@@ -11,15 +11,21 @@
 #   ./shield.sh focus            print the focused view (from dumpsys)
 #   ./shield.sh stop             restore the proxy, uninstall com.kruxsys.klex.shots (never the release)
 #
+# An Android TV emulator instead: TV_ADB='adb -s emulator-5558' TV_EMU=1 SHOTS_HOST=<dind address>:8098 ./shield.sh ...
+#   (TV_EMU=1 takes screenshots with `adb emu screenrecord screenshot`, which also shows video surfaces).
 # The TV's address is never printed or written anywhere; the rig's address is the TV's adb peer (the Docker host).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PKG=com.kruxsys.klex.shots
 PORT=8098
 SAVED="$HERE/out/.proxy-before"
-SER=$(adb devices | awk '/:5555[[:space:]]+device/{print $1; exit}')
-[ -n "$SER" ] || { echo "No TV on adb (adb connect <tv-ip>:5555)" >&2; exit 1; }
-A() { adb -s "$SER" "$@"; }
+if [ -n "${TV_ADB:-}" ]; then
+  A() { $TV_ADB "$@"; }
+else
+  SER=$(adb devices | awk '/:5555[[:space:]]+device/{print $1; exit}')
+  [ -n "$SER" ] || { echo "No TV on adb (adb connect <tv-ip>:5555)" >&2; exit 1; }
+  A() { adb -s "$SER" "$@"; }
+fi
 
 rig_host() {
   # The adb connection's remote end on port 5555, from the TV's own socket table (little-endian hex).
@@ -59,7 +65,12 @@ XML
     ;;
   shot)
     mkdir -p "$HERE/out/raw"
-    A exec-out screencap -p > "$HERE/out/raw/$2.png"
+    if [ -n "${TV_EMU:-}" ]; then
+      rm -f "/tmp/tvshot-$2.png"; timeout 90 $TV_ADB emu screenrecord screenshot "/tmp/tvshot-$2.png" >/dev/null
+      mv "/tmp/tvshot-$2.png" "$HERE/out/raw/$2.png"
+    else
+      A exec-out screencap -p > "$HERE/out/raw/$2.png"
+    fi
     python3 -c "
 from PIL import Image; p='$HERE/out/raw/$2.png'; im=Image.open(p)
 if im.size != (1920, 1080): im.convert('RGB').resize((1920, 1080), Image.LANCZOS).save(p)
