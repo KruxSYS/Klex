@@ -7,7 +7,7 @@
 #                                default: the TV's adb peer, port 8098
 #   ./shield.sh key DPAD_DOWN 3  press a key (3 times), 2.5 s apart (the SHIELD lags)
 #   ./shield.sh text 'abc'       type into the focused field
-#   ./shield.sh shot NAME        screenshot -> out/raw/NAME.png (1920x1080)
+#   ./shield.sh shot NAME        screenshot -> out/raw/NAME.png (the screen's size, at most 1920 wide)
 #   ./shield.sh focus            print the focused view (from dumpsys)
 #   ./shield.sh stop             restore the proxy, uninstall com.kruxsys.klex.shots (never the release)
 #
@@ -73,7 +73,7 @@ XML
     fi
     python3 -c "
 from PIL import Image; p='$HERE/out/raw/$2.png'; im=Image.open(p)
-if im.size != (1920, 1080): im.convert('RGB').resize((1920, 1080), Image.LANCZOS).save(p)
+if im.width > 1920: im.convert('RGB').resize((1920, im.height * 1920 // im.width), Image.LANCZOS).save(p)  # 4K screencap -> 1080p; never upscaled
 print(p, im.size)"
     ;;
   focus)
