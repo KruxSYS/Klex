@@ -47,6 +47,7 @@ case "${1:-}" in
     <string name="plexToken">alice-token-0001</string>
     <string name="lastServerId">0000000000000000000000000000000000000a01</string>
     <int name="menuHintsShown" value="3" />
+    <string name="roomName">Living room TV</string>
     <boolean name="syncServerUrlMigrated212" value="true" />
 </map>
 XML

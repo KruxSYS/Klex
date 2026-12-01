@@ -33,7 +33,8 @@ tools/screenshots/make-media.sh                       # once: media/clip.mp4, me
 tools/screenshots/build-shots-apk.sh                  # out/klex-shots.apk, copies the mitmproxy CA to .ca/
 docker compose -f compose.yaml -f service/test/compose.mock.yaml -f tools/screenshots/compose.shots.yaml up -d --build --wait
 
-# The TV must reach the proxy (dind port 8098). On this pipeline that needs a host port forwarded to dind:8098.
+# The TV must reach the proxy (dind port 8098): a host port forwarded to dind:8098 for a real TV, or a relay on the
+# worker for the pipeline's TV emulator (see the shot list).
 adb connect <tv-ip>:5555
 SHOTS_HOST=<host-ip>:8098 tools/screenshots/shield.sh start
 tools/screenshots/shield.sh key DPAD_DOWN 2           # drive with the D-pad, 2.5 s between keys
@@ -54,26 +55,26 @@ Check the proxy without a TV:
 **Phone shots** come from a phone emulator with the same APK. Its proxy is `<dind address>:8098` (the emulator's NAT
 reaches it). The screenshots are taken with `adb emu screenrecord screenshot`.
 
-## Shot list
+## Shot list (2.4.1)
 
-Each shot is listed with how to get it, starting from Home after `shield.sh start`.
+The 2.4.1 set was taken on the pipeline's Android TV emulator (`android-emulator start tv`: 1920×1080 at 320 dpi, the
+SHIELD's layout). The emulator reached the proxy through a relay on the worker (`<worker address on the android
+network>:8098` → `dind:8098`) and was driven with `TV_ADB='adb -s emulator-5556' SHOTS_HOST=<that address>:8098
+./shield.sh …`. On the emulator `screencap` shows video, so no special capture was needed. Each shot is listed with
+how to get it, starting from Home after `shield.sh start`.
 
 | File | What | How |
 |---|---|---|
-| home | Home billboard + hub rows | as it opens (focus on the first Continue Watching card) |
-| library | Movies grid, chips, A–Z strip | menu › Movies, DOWN into the grid |
-| details-movie | Velvet Static: ratings, buttons, cast, extras | OK on its card, DOWN to the cast row |
-| details-show | The Cartographers: season chips + episodes | menu › TV Shows › OK, DOWN to the episodes |
-| player | paused mid-film, controls up, Skip Intro / Up Next | Resume Velvet Static, pause |
-| player-settings | the player's settings panel | ⚙ in the player |
-| sync-rooms | rooms on Alice's Plex + live channels | menu › Watch together (rooms/channels made by `rooms.mjs`) |
-| sync-room | hosting with viewers on the time bar + room panel | host, play; `rooms.mjs join` adds viewers |
-| search | results for "the" | menu › Search |
-| discover | Discover with badges | menu › Discover (after linking Seerr) |
-| seerr-title | a Seerr title page | OK on Saltwater Kings |
-| activity | Tautulli streams + history | menu › Activity (after linking Tautulli) |
-| link-seerr | the Link Seerr form | Settings › Connected services › Seerr |
-| link-phone-qr | Link from phone panel (blurred) | Link from phone on that screen |
-| settings-connected | Settings › Connected services | Settings |
-| downloads | Downloads with finished + running items | Download a few titles, menu › Downloads |
-| phone-* | phone: Home, Details, Link Seerr (no Link from phone) | phone emulator |
+| home | Home billboard + Continue Watching | as it opens |
+| library / library-grid | Movies: chips + hub rows / poster grid + A–Z | menu › Movies; DOWN ×4 into the grid |
+| details-movie / details-rows | Ember Crown: header and cast / Extras + "More with" | OK on its card; DOWN ×2 |
+| details-show / details-episodes | The Cartographers: buttons + chips / episode list | menu › TV Shows › OK; DOWN ×4 |
+| player / player-settings | Velvet Static playing / the ⚙ panel | Resume on Home; reveal + RIGHT ×3 + OK in one burst (the controls hide between slow keys) |
+| sync-room | hosting, two viewers and a chat line | 👥 › Start hosting this, then `node rooms.mjs join ws://dind:8899/ <KEY>`, open the room panel |
+| sync-rooms | rooms + live channels on Alice's Plex | menu › Watch together › Refresh (`rooms.mjs setup` running) |
+| search | an actor's titles | OK on a cast card |
+| link-seerr / link-phone-qr | the form / Link from phone (blurred by `finish.py`) | Settings › Connected services › Seerr; API key, `http://seerr.example.com`, `goodkey` |
+| settings-connected | both services linked | after linking Seerr and Tautulli (`http://tautulli.example.com`, `goodkey`) |
+| activity, discover, seerr-title | Tautulli / Seerr screens | menu › Activity, menu › Discover, OK on Saltwater Kings |
+| downloads | statistics + the list | Download on a few titles and a season's unwatched episodes, menu › Downloads |
+| phone-* | phone: Home, Details, Link Seerr (no Link from phone) | phone emulator, same APK |

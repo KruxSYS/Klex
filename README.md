@@ -37,19 +37,37 @@ Klex is a Plex client for Android TV that you drive with a remote; it also runs 
 
 <p align="center"><img src="docs/screenshots/launcher-tile.png" width="720" alt="The Klex banner focused in an Android TV app row (mock-up)"></p>
 
-| Discover | A Seerr title |
+| Home | Library |
 |---|---|
-| ![Discover: the hero follows the focused card, here a pending request with its amber badge](docs/screenshots/discover-hero.png) | ![A Seerr title: ratings, credits, Trailer and the cast row](docs/screenshots/seerr-title.png) |
-| **Link Seerr** | **Link from phone** |
-| ![Link Seerr on the TV: sign-in method chips, address and API key](docs/screenshots/link-seerr.png) | ![Link from phone: QR code, address and one-time code (blurred here)](docs/screenshots/link-phone-qr.png) |
-| **Activity (Tautulli)** | **Settings › Connected services** |
-| ![Activity: what's playing, with stream totals, and recently watched](docs/screenshots/activity-linked.png) | ![Settings: Seerr and Tautulli linked, About](docs/screenshots/settings-connected.png) |
-| **Sign-in** | **Discover before linking** |
-| ![Sign-in with the Klex wordmark (QR and code blurred)](docs/screenshots/signin.png) | ![Discover asking to link Seerr, Link focused](docs/screenshots/discover-unlinked.png) |
-| **Activity before linking** | **Watch together without a server** |
-| ![Activity asking to link Tautulli](docs/screenshots/activity-unlinked.png) | ![Watch together asking for a sync server, Open Settings focused](docs/screenshots/sync-no-server.png) |
+| ![Home: the billboard for Velvet Static, which you're partway through, above the Continue Watching row](docs/screenshots/home.png) | ![The Movies library: a poster grid with watched ticks and a progress bar, and the A–Z strip down the right](docs/screenshots/library-grid.png) |
+| **Library header** | **Movie details** |
+| ![The Movies library header: Sort, filter, genre and card size chips above the Continue Watching and Recently Added rows](docs/screenshots/library.png) | ![Ember Crown's Details page: year, runtime, rating, 4K HDR10 and audio badges, ratings by source, tagline, summary, credits, Play, Trailer, Download and Mark watched, and the cast row](docs/screenshots/details-movie.png) |
+| **Extras and related** | **Show details** |
+| ![Further down a movie's Details page: the Extras row (trailer, behind the scenes) and a "More with" row for the lead actor](docs/screenshots/details-rows.png) | ![The Cartographers: two seasons, Resume S1 E4, From start, Trailer, Download, season chips and the first episode](docs/screenshots/details-show.png) |
+| **Episodes** | **Player** |
+| ![The episode list with thumbnails, summaries, watched ticks and the progress of the episode in progress](docs/screenshots/details-episodes.png) | ![The player over the film: title, clock, time bar with chapter marks, time left and end time, and the transport buttons](docs/screenshots/player.png) |
+| **Playback settings** | **Hosting a watch party** |
+| ![The player's settings panel: quality (Auto · Direct play), HDR, chapters, audio, subtitles, subtitle look, audio effects and picture](docs/screenshots/player-settings.png) | ![Hosting a room: the room panel lists the TV and two viewers with their drift and a chat line, and the viewers' positions sit above the time bar](docs/screenshots/sync-room.png) |
+| **Watch together** | **Search by actor** |
+| ![Watch together: a friend's room on the same Plex server with what it's playing, then live channels under their group headings](docs/screenshots/sync-rooms.png) | ![Search results for an actor: every movie and show they appear in](docs/screenshots/search.png) |
+| **Discover (Seerr)** | **A Seerr title** |
+| ![Discover: the focused title's backdrop and details above the Trending row, with Pending, Available, Partly available and Requested badges](docs/screenshots/discover.png) | ![A requested title: ratings, tagline, credits, Approve or decline, Trailer, who requested it, and the cast](docs/screenshots/seerr-title.png) |
+| **Activity (Tautulli)** | **Downloads** |
+| ![Activity: three streams now playing with stream totals and bandwidth, each with its user, player and direct play or transcode, then recently watched](docs/screenshots/activity.png) | ![Downloads: space used and free, statistics, Delete watched, Clear all and Download settings, then the downloaded movies](docs/screenshots/downloads.png) |
+| **Link Seerr (TV)** | **Link from phone (TV only)** |
+| ![Link Seerr on the TV: sign-in method chips, address, API key, Link and Link from phone](docs/screenshots/link-seerr.png) | ![Link from phone: the QR code, address and one-time code (blurred here) beside the form, with a countdown](docs/screenshots/link-phone-qr.png) |
+| **Settings › Connected services** | |
+| ![Settings: the account rows and Seerr and Tautulli, both linked](docs/screenshots/settings-connected.png) | |
 
-*Captured on an NVIDIA SHIELD (1080p), driven with the remote. The titles and people come from stand-in Seerr and Tautulli servers; the QR codes, codes and the TV's address are blurred.*
+On a phone the same screens adapt to touch. Link Seerr has no Link from phone button there, because you're already holding the phone:
+
+<p align="center">
+  <img src="docs/screenshots/phone-home.png" width="250" alt="Home on a phone: the billboard and the Continue Watching row">
+  <img src="docs/screenshots/phone-details.png" width="250" alt="A movie's Details page on a phone, with the cast row">
+  <img src="docs/screenshots/phone-link-seerr.png" width="250" alt="Link Seerr on a phone: the form and the Link button, with no Link from phone">
+</p>
+
+*Captured with D-pad input on an Android TV emulator (1920×1080, the SHIELD's screen size) and on an Android phone emulator, against mock Plex, Seerr and Tautulli servers ([`tools/screenshots`](tools/screenshots/README.md)). Every title, person and picture is a generated placeholder; the QR code, one-time code and the TV's address are blurred.*
 
 ## Features
 

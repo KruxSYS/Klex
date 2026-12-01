@@ -23,15 +23,16 @@ SITE = os.path.join(SRC, "service", "web", "site", "img")
 
 # Filled in from the actual captures (see README.md, "Blurring").
 BLUR = {
-    "link-phone-qr": [],
+    # QR code, its address and the one-time code (1920x1080 capture)
+    "link-phone-qr": [(1256, 186, 456, 456), (1180, 652, 560, 58), (1260, 720, 440, 100)],
 }
 
 README = [
-    "home", "library", "details-movie", "details-show", "player", "player-settings", "sync-rooms", "sync-room",
-    "search", "discover", "seerr-title", "activity", "link-seerr", "link-phone-qr", "settings-connected", "downloads",
-    "phone-home", "phone-details", "phone-link-seerr",
+    "home", "library", "library-grid", "details-movie", "details-rows", "details-show", "details-episodes", "player",
+    "player-settings", "sync-rooms", "sync-room", "search", "discover", "seerr-title", "activity", "link-seerr",
+    "link-phone-qr", "settings-connected", "downloads", "phone-home", "phone-details", "phone-link-seerr",
 ]
-SITE_SET = ["home", "library", "details-movie", "details-show", "player", "sync-room", "discover", "activity"]
+SITE_SET = ["home", "seerr-title", "library-grid", "details-movie", "details-show", "player", "sync-room", "discover", "activity"]
 
 
 def blur(im, boxes):

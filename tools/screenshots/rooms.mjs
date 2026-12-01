@@ -3,7 +3,7 @@
 //
 //   node tools/screenshots/rooms.mjs setup [ws://dind:8899/]   alice makes two live channels; carol hosts a room
 //                                                               playing an episode (runs until Ctrl-C)
-//   node tools/screenshots/rooms.mjs join  [ws://dind:8899/]   carol and frank join the room the TV hosts (Alice's
+//   node tools/screenshots/rooms.mjs join  [ws://dind:8899/] [KEY]   carol and frank join the room the TV hosts (Alice's
 //                                                               TV) and keep up with it (runs until Ctrl-C)
 // Accounts and the server are the mock plex.tv's (plexmock.js); titles are tools/screenshots/catalog.py's.
 import { createRequire } from "node:module";
@@ -76,6 +76,11 @@ async function setup() {
 }
 
 async function join() {
+  if (process.argv[4]) {  // the TV's room key, given
+    viewer(TOK.carol, process.argv[4], "Carol's TV");
+    viewer(TOK.frank, process.argv[4], "Frank's phone", -900);
+    return;
+  }
   // Find the TV's room (hosted by alice, whose hello name is the TV's room name) and join it as carol and frank.
   const probe = connect(TOK.dave, "probe", (m, ws) => {
     if (m.t === "auth" && m.ok) send(ws, { t: "listHosts" });
@@ -95,6 +100,10 @@ function viewer(token, key, name, lagMs = 0) {
   let last = null;
   const ws = connect(token, name, (m) => {
     if (m.t === "auth" && m.ok) send(ws, { t: "hello", role: "client", key, name });
+    if (m.t === "welcome" && m.role === "client" && name === "Carol's TV" && !ws.said) {
+      ws.said = true;
+      setTimeout(() => send(ws, { t: "notify", text: "Popcorn's ready 🍿", ttlMs: 8000 }), 2500);
+    }
     if (m.t === "sync" && m.state) last = { state: m.state, at: Date.now() };
     if (m.t === "error") console.log(`  ${name} error:`, m.code, m.message);
   });

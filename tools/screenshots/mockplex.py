@@ -737,7 +737,9 @@ def request(flow: http.HTTPFlow):
     elif host == "tautulli.example.com":
         flow.response = tautulli(u.path, q)
     elif host == "image.tmdb.org":
-        flow.response = jpeg(art(u.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]))
+        name = u.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+        bare = name.split("-", 1)[1] if name.startswith(("poster-", "backdrop-")) else name
+        flow.response = jpeg(art(name, bare) if name.startswith("poster-") else art(name, "still-" + bare, "poster-" + bare, bare))
     # Anything else goes upstream untouched: the TV's proxy is device-wide while the shots are taken, so other apps
     # and Android's connectivity check keep working. HTTPS to other hosts isn't even decrypted (allow_hosts in
     # compose.shots.yaml).
