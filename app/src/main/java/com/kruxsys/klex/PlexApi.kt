@@ -86,24 +86,29 @@ class PlexApi(
     // Servers and sections
     // =====================================================================================
 
+    /** [uris] with their race ranks ([PlexConnections.rank]; an address not in [connections] ranks best). */
+    private fun ranked(uris: List<String>, connections: List<PlexConnection>): List<Pair<String, Int>> =
+        uris.map { u -> u to (PlexConnections.find(connections, u)?.let(PlexConnections::rank) ?: 0) }
+
     /**
-     * Parallel probe: pick first reachable candidate (keeps original priority ordering but probes concurrently).
-     * If none respond reachable within the probe window, returns first candidate (or null if empty).
+     * Parallel probe of every candidate's /identity. ✅ The winner is the first to answer among the best
+     * ranked ([PlexConnections.Race]: https before http, direct before relay), so a quick relay or plain-http
+     * reply no longer beats a direct https one that is still on its way.
+     * If none answers within the probe window, returns the first candidate (or null if empty).
      */
     private fun selectBestCandidateParallel(
         candidates: List<String>,
+        connections: List<PlexConnection>,
         serverToken: String
     ): String? {
         if (candidates.isEmpty()) return null
         if (candidates.size == 1) return candidates[0]
 
-        val ecs = ExecutorCompletionService<String?>(PROBE_EXEC)
+        val ecs = ExecutorCompletionService<Pair<String, Boolean>>(PROBE_EXEC)
+        val race = PlexConnections.Race(ranked(candidates, connections))
 
-        // Submit in priority order, but whichever returns first "wins".
         for (c in candidates) {
-            ecs.submit(Callable {
-                if (isConnectionReachable(c, serverToken)) c else null
-            })
+            ecs.submit(Callable { c to isConnectionReachable(c, serverToken) })
         }
 
         val deadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(5) // overall budget
@@ -117,32 +122,40 @@ class PlexApi(
             remaining--
 
             try {
-                val ok = fut.get()
-                if (ok != null) return ok // "Best reachable" found quickly
+                val (uri, ok) = fut.get()
+                race.result(uri, ok)?.let { return it }
             } catch (_: Exception) {
                 // ignore and keep waiting
             }
         }
 
-        // Fallback: just return first in priority list
-        return candidates.firstOrNull()
+        // Best that answered, else just the first in priority order.
+        return race.finish() ?: candidates.firstOrNull()
     }
 
     /**
-     * Parallel fallback: try /library/sections across candidates in parallel and return first success.
+     * Parallel fallback: try /library/sections across candidates in parallel; the best-ranked success wins
+     * (see [selectBestCandidateParallel]).
      */
     fun fetchSectionsWithFallback(server: PlexServer): Pair<PlexServer, List<PlexSection>> {
         var lastErr: Throwable? = null
-        // Current baseUrl first: it's the connection most recently proven to work.
-        val candidates = (listOf(server.baseUrl) + server.candidates).distinct()
+        // Current baseUrl first: it's the connection most recently proven to work (only while it is a candidate:
+        // the connection settings may have ruled it out).
+        val candidates = (listOf(server.baseUrl).filter { server.candidates.isEmpty() || it in server.candidates } +
+                server.candidates).filter { it.isNotBlank() }.distinct()
         if (candidates.isEmpty()) throw RuntimeException("No candidates on server ${server.name}")
 
         val ecs = ExecutorCompletionService<Pair<String, List<PlexSection>>>(PROBE_EXEC)
+        val race = PlexConnections.Race(ranked(candidates, server.connections))
+        val results = HashMap<String, List<PlexSection>>()
 
         for (base in candidates) {
             ecs.submit(Callable {
-                val sections = fetchSections(base, server.accessToken)
-                base to sections
+                try {
+                    base to fetchSections(base, server.accessToken)
+                } catch (t: Throwable) {
+                    throw CandidateFailure(base, t)
+                }
             })
         }
 
@@ -156,27 +169,39 @@ class PlexApi(
             val fut = ecs.poll(leftNs, TimeUnit.NANOSECONDS) ?: break
             remaining--
 
-            try {
+            val winner = try {
                 val (base, sections) = fut.get()
-                return server.copy(baseUrl = base) to sections
+                results[base] = sections
+                race.result(base, ok = true)
             } catch (t: Throwable) {
                 // Keep trying the others (auth or network issues; the rest are already in flight).
-                lastErr = t
+                val failure = t.cause as? CandidateFailure
+                lastErr = failure?.cause ?: t
+                failure?.let { race.result(it.uri, ok = false) }
             }
+            if (winner != null) return server.copy(baseUrl = winner) to results.getValue(winner)
         }
 
+        race.finish()?.let { return server.copy(baseUrl = it) to results.getValue(it) }
         throw lastErr ?: RuntimeException("No candidates worked")
     }
+
+    private class CandidateFailure(val uri: String, cause: Throwable) : RuntimeException(cause)
 
     /**
      * Discover servers (Resources). Requires the plex.tv account token.
      * Candidate /identity probes run in parallel, and all servers are probed at once.
+     * [policy] (Settings › Plex connection) decides which connections are tried; the names of servers it
+     * leaves without any (only plain-http connections while Secure connections only is on) go to [blocked].
      */
-    fun fetchServers(): List<PlexServer> {
+    fun fetchServers(policy: ConnectionPolicy = ConnectionPolicy(), blocked: MutableList<String>? = null): List<PlexServer> {
         val root = getXml("https://plex.tv/api/resources?includeHttps=1&includeRelay=1")
         val devices = root.getElementsByTagName("Device")
 
-        data class Found(val name: String, val cid: String, val token: String, val candidates: List<String>)
+        data class Found(
+            val name: String, val cid: String, val token: String,
+            val connections: List<PlexConnection>, val candidates: List<PlexConnection>
+        )
         val found = mutableListOf<Found>()
 
         for (i in 0 until devices.length) {
@@ -195,39 +220,39 @@ class PlexApi(
             Log.d(TAG_RES, "accessTokenLen=${accessToken.length}")
 
             val conns = d.getElementsByTagName("Connection")
-            val ordered = mutableListOf<String>()
+            val all = mutableListOf<PlexConnection>()
 
             for (j in 0 until conns.length) {
                 val c = conns.item(j) as? Element ?: continue
-
-                val uri = c.getAttribute("uri")
-                val protocol = c.getAttribute("protocol")
-                val local = c.getAttribute("local")
-
-                if (uri.isBlank()) continue
-                // ✅ Cleartext is allowed app-wide now (self-hosted Seerr/Tautulli on http). Plex's plain-http
-                // connections were always refused before that, so skip them: the token stays on https.
-                if (uri.startsWith("http://", ignoreCase = true)) continue
-
-                Log.d(TAG_RES, "Conn #$j uri=$uri protocol=$protocol local=$local")
-
-                if (local == "1") ordered.add(0, uri) else ordered.add(uri)
+                val conn = PlexConnections.parse { name -> c.getAttribute(name) } ?: continue
+                Log.d(TAG_RES, "Conn #$j secure=${conn.secure} local=${conn.local} relay=${conn.relay}")
+                all.add(conn)
             }
 
-            found.add(Found(name, cid, accessToken, ordered.distinct()))
+            // ✅ Cleartext is allowed app-wide (self-hosted Seerr/Tautulli on http), so Plex's plain-http
+            // connections are left out unless Settings › Secure connections only is off: the token stays on https.
+            val candidates = PlexConnections.candidates(cid, all, policy)
+            if (candidates.isEmpty()) {
+                if (PlexConnections.blockedBySecureOnly(all, policy)) blocked?.add(name)
+                Log.d(TAG_RES, "No usable connection for $name (${all.size} listed)")
+                continue
+            }
+            found.add(Found(name, cid, accessToken, all, candidates))
         }
 
         // ✅ Probe every server at once (each probe already races its own candidates), so one slow
         // or dead server no longer delays the rest by its whole probe budget.
         val futures = found.map { f ->
             SERVER_EXEC.submit(Callable {
-                selectBestCandidateParallel(f.candidates, f.token)?.let { url ->
+                val uris = f.candidates.map { it.uri }
+                selectBestCandidateParallel(uris, f.connections, f.token)?.let { url ->
                     PlexServer(
                         name = f.name,
                         clientIdentifier = f.cid,
                         baseUrl = url,
-                        candidates = f.candidates,
-                        accessToken = f.token
+                        candidates = uris,
+                        accessToken = f.token,
+                        connections = f.connections
                     )
                 }
             })

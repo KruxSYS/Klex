@@ -283,6 +283,29 @@ class AppPrefs(context: Context) {
         get() = sp.getString(KEY_LAST_SERVER, null)
         set(value) = sp.edit { putString(KEY_LAST_SERVER, value) }
 
+    /**
+     * Settings › Plex connection: only https to Plex servers (default; the token never goes over plain http).
+     * Off, http is used when no https connection answers. Not a viewer setting: Reset keeps it.
+     */
+    var secureConnectionsOnly: Boolean
+        get() = sp.getBoolean(KEY_SECURE_ONLY, true)
+        set(value) = sp.edit { putBoolean(KEY_SECURE_ONLY, value) }
+
+    /** The connection uri chosen for server [serverId], or null for Automatic. Reset keeps it. */
+    fun serverEndpoint(serverId: String): String? = sp.getString(KEY_ENDPOINT_PREFIX + serverId, null)
+
+    fun setServerEndpoint(serverId: String, uri: String?) = sp.edit {
+        if (uri.isNullOrBlank()) remove(KEY_ENDPOINT_PREFIX + serverId) else putString(KEY_ENDPOINT_PREFIX + serverId, uri)
+    }
+
+    /** Both connection settings, as [PlexApi.fetchServers] takes them. */
+    fun connectionPolicy(): ConnectionPolicy = ConnectionPolicy(
+        secureOnly = secureConnectionsOnly,
+        pins = sp.all.mapNotNull { (k, v) ->
+            if (k.startsWith(KEY_ENDPOINT_PREFIX) && v is String && v.isNotBlank()) k.removePrefix(KEY_ENDPOINT_PREFIX) to v else null
+        }.toMap()
+    )
+
     fun signOut() = sp.edit {
         remove("plexToken")
         remove(KEY_ACCOUNT_TOKEN)
@@ -380,6 +403,8 @@ class AppPrefs(context: Context) {
         const val KEY_SKIP_INTRO = "autoSkipIntro"
         const val KEY_SKIP_CREDITS = "autoSkipCredits"
         const val KEY_LAST_SERVER = "lastServerId"
+        const val KEY_SECURE_ONLY = "secureConnectionsOnly"
+        const val KEY_ENDPOINT_PREFIX = "serverEndpoint_"
         const val KEY_MENU_HINTS = "menuHintsShown"
         const val MENU_HINT_LAUNCHES = 3
         const val KEY_SUBS_ON = "subtitlesOn"

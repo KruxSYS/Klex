@@ -97,6 +97,7 @@ import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.RailItem
 import com.kruxsys.klex.ui.SyncAwareScreen
+import com.kruxsys.klex.ui.ServerAwareScreen
 import com.kruxsys.klex.ui.SyncStatus
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import com.kruxsys.klex.ui.details.DetailsFragment
@@ -1628,7 +1629,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lifecycleScope.launch {
             try {
                 // ✅ Bounded: offline, Home used to say "Loading Plex servers…" for good.
-                val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { api.fetchServers() } }
+                val policy = prefs.connectionPolicy()
+                connectionPolicyInUse = policy
+                val blocked = java.util.Collections.synchronizedList(mutableListOf<String>())
+                val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { api.fetchServers(policy, blocked) } }
                 if (found == null) {
                     navRail.setServerName("Offline")
                     failConnection("No Plex server reachable. Check the network, then Retry.")
@@ -1636,8 +1640,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 }
                 if (found.isEmpty()) {
                     navRail.setServerName("No servers")
-                    failConnection("No Plex server reachable on this account. Check the server is on, then Retry.")
+                    failConnection(
+                        if (blocked.isNotEmpty()) secureOnlyBlockedMessage(blocked)
+                        else "No Plex server reachable on this account. Check the server is on, then Retry."
+                    )
                     return@launch
+                }
+                // The server opened last time is left out by Secure connections only: say why another opens.
+                if (blocked.isNotEmpty() && found.none { it.clientIdentifier == prefs.lastServerId } && prefs.lastServerId != null) {
+                    showMessage(secureOnlyBlockedMessage(blocked))
                 }
                 servers = found
                 DownloadServers.update(found)
@@ -1679,6 +1690,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 sections = list
                 rebuildRail()
                 if (openHome) openTop(DEST_HOME, HomeFragment(), focusContent = false)
+                (currentScreen() as? ServerAwareScreen)?.onServerChanged()
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -1689,12 +1701,41 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
+    /** The connection settings the server list was loaded with; a change in Settings reconnects. */
+    private var connectionPolicyInUse: ConnectionPolicy? = null
+
+    private fun secureOnlyBlockedMessage(names: List<String>): String =
+        "${names.joinToString(", ")} only offers unencrypted (http) connections. " +
+                "Turn off Settings › Secure connections only to use it, then Retry."
+
+    /**
+     * Settings › Plex connection changed: list the servers again under the new settings and reconnect to the
+     * current one (the rail and Home follow; a video already playing keeps its address until it ends).
+     */
+    private fun applyConnectionSettings() {
+        val policy = prefs.connectionPolicy()
+        if (policy == connectionPolicyInUse) return
+        connectionPolicyInUse = policy
+        val current = selectedServer
+        // An address the new settings rule out (plain http with Secure connections only on) stops being used now.
+        if (current != null && PlexConnections.apply(current, policy)?.candidates?.contains(current.baseUrl) != true) {
+            selectedServer = null
+            sections = emptyList()
+            rebuildRail()
+        }
+        navRail.setServerName("Connecting…")
+        connectionError = null
+        pendingServer = null
+        loadServers()
+    }
+
     /** No server to browse: Home shows [message] with Retry; any other screen gets a toast. */
     private fun failConnection(message: String) {
         connectionError = message
         offerDownloadsOffline()
         val screen = currentScreen()
         if (screen is ConnectionAwareScreen) screen.onConnectionChanged() else showMessage(message)
+        (screen as? ServerAwareScreen)?.onServerChanged()
     }
 
     override fun retryConnection() {
@@ -2194,6 +2235,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (isPlayerVisible && playerView.controllerShowTimeoutMs > 0) playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.reevaluate(restart = true)
         updateKeepScreenOn()
+        applyConnectionSettings()
         // A different sync server: leave the old one (a room lives on its server).
         if (prefs.syncServerUrl != syncUrlInUse) {
             syncUrlInUse = prefs.syncServerUrl

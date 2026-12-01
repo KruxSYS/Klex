@@ -6,8 +6,11 @@ data class PlexServer(
     val name: String,
     val clientIdentifier: String,
     val baseUrl: String,
+    /** Addresses to try, best first: [PlexConnections.candidates] of [connections] under the policy in use. */
     val candidates: List<String>,
-    val accessToken: String // per-server token from plex.tv resources
+    val accessToken: String, // per-server token from plex.tv resources
+    /** Every address plex.tv lists for the server (Settings › Plex connection picks from these). */
+    val connections: List<PlexConnection> = emptyList()
 )
 
 data class PlexSection(

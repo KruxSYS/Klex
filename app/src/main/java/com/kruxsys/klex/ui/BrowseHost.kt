@@ -156,6 +156,11 @@ interface ConnectionAwareScreen {
     fun onConnectionChanged()
 }
 
+/** Screens that show the connected Plex server (Settings), refreshed when a connection attempt ends. */
+interface ServerAwareScreen {
+    fun onServerChanged()
+}
+
 /** Screens that refresh when the sync state or room list changes. */
 interface SyncAwareScreen {
     fun onSyncChanged()

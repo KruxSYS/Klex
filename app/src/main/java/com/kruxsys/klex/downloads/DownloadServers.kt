@@ -43,10 +43,11 @@ object DownloadServers {
             val now = SystemClock.elapsedRealtime()
             if (lastFetchAt == 0L || now - lastFetchAt > REFETCH_MS) {
                 lastFetchAt = now
-                val token = AppPrefs(context).activeToken
+                val prefs = AppPrefs(context)
+                val token = prefs.activeToken
                 if (token.isBlank()) throw DownloadAuthException("Sign in to Plex to download")
                 try {
-                    update(PlexApi(token, PlexClientId.get(context)).fetchServers())
+                    update(PlexApi(token, PlexClientId.get(context)).fetchServers(prefs.connectionPolicy()))
                 } catch (t: Throwable) {
                     Log.w(TAG, "Couldn't list Plex servers for a download: ${t.javaClass.simpleName}")
                 }

@@ -21,6 +21,8 @@ import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
+import com.kruxsys.klex.PlexConnections
+import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
 import com.kruxsys.klex.downloads.DownloadFormat
 import com.kruxsys.klex.downloads.KlexDownloads
@@ -34,13 +36,14 @@ import com.kruxsys.klex.playback.SubtitleSizes
 import com.kruxsys.klex.playback.SubtitleStyles
 import com.kruxsys.klex.playback.touch.ControlsAutoHide
 import com.kruxsys.klex.ui.PanelOption
+import com.kruxsys.klex.ui.ServerAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import java.util.Locale
 
 /** App-wide settings in sections: remote & player, playback, audio & subtitles, watch party, account, about. */
-class SettingsFragment : Fragment() {
+class SettingsFragment : Fragment(), ServerAwareScreen {
 
     private lateinit var adapter: OptionsAdapter
 
@@ -54,7 +57,7 @@ class SettingsFragment : Fragment() {
         PLAYBACK_BUFFER,
         DOWNLOAD_LIMIT, DOWNLOAD_UNMETERED, DOWNLOAD_PARALLEL, DOWNLOAD_LOCATION, DOWNLOAD_MANAGE,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
-        SERVER, HOME_USER, SIGN_OUT,
+        SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
         SEERR, TAUTULLI,
         STREAM_INFO, RESET, ABOUT
     }
@@ -170,6 +173,13 @@ class SettingsFragment : Fragment() {
 
         header("Account")
         row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
+        row(Id.SERVER_ENDPOINT, "Server connection", endpointSummary())
+        row(
+            Id.SECURE_ONLY, "Secure connections only",
+            if (p.secureConnectionsOnly) "Only https to Plex servers · your Plex token never travels unencrypted"
+            else "Off · plain http is used when no https connection answers",
+            p.secureConnectionsOnly
+        )
         row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
         row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
 
@@ -299,6 +309,25 @@ class SettingsFragment : Fragment() {
                 ) { i -> browseHost.switchServer(servers[i]) }
                 return
             }
+            Id.SERVER_ENDPOINT -> return pickEndpoint()
+            Id.SECURE_ONLY -> {
+                if (p.secureConnectionsOnly) {
+                    browseHost.showOptions(
+                        "Allow unencrypted connections?",
+                        listOf(
+                            PanelOption("Allow http", "Only when no https one answers · readable on the network"),
+                            PanelOption("Cancel", "Keep secure connections only")
+                        )
+                    ) { i ->
+                        if (i != 0) return@showOptions
+                        browseHost.prefs.secureConnectionsOnly = false
+                        browseHost.settingsChanged()
+                        if (view != null) render()
+                    }
+                    return
+                }
+                p.secureConnectionsOnly = true
+            }
             Id.HOME_USER -> {
                 browseHost.showUserPicker()
                 return
@@ -328,6 +357,52 @@ class SettingsFragment : Fragment() {
         }
         browseHost.settingsChanged()
         render()
+    }
+
+    /** The server whose connection Settings › Server connection shows: the one in use, else the one being opened. */
+    private fun endpointServer(): PlexServer? =
+        browseHost.server ?: browseHost.servers.firstOrNull { it.clientIdentifier == browseHost.prefs.lastServerId }
+
+    private fun endpointSummary(): String {
+        val server = endpointServer() ?: return "Not connected"
+        val policy = browseHost.prefs.connectionPolicy()
+        val inUse = PlexConnections.find(server.connections, server.baseUrl)?.let { c ->
+            PlexConnections.label(c) + if (c.secure) "" else " (http, not encrypted)"
+        }
+        val pin = PlexConnections.activePin(server.clientIdentifier, server.connections, policy)
+        return when {
+            pin != null -> "${PlexConnections.label(pin)} · chosen for ${server.name}"
+            policy.pins.containsKey(server.clientIdentifier) -> "Automatic · the chosen connection isn't available now" +
+                    (inUse?.let { " · using $it" } ?: "")
+            else -> "Automatic" + (inUse?.let { " · using $it" } ?: "") + " · the fastest that answers"
+        }
+    }
+
+    /** Automatic, or one of the server's connections (plain http ones only with Secure connections only off). */
+    private fun pickEndpoint() {
+        val server = endpointServer() ?: return browseHost.showMessage("Connect to a Plex server first")
+        val p = browseHost.prefs
+        val policy = p.connectionPolicy()
+        val shown = PlexConnections.allowed(server.connections, policy.secureOnly)
+        if (shown.isEmpty()) return browseHost.showMessage("Plex lists no connections for ${server.name}")
+        val pin = PlexConnections.activePin(server.clientIdentifier, server.connections, policy)
+        val hidden = server.connections.distinctBy { it.uri }.size - shown.size
+        val options = buildList {
+            // One line: the hidden-http note replaces the preference note.
+            val note = if (hidden > 0) "Fastest secure one that answers · $hidden http not shown" else "Fastest that answers · secure and direct first"
+            add(PanelOption("Automatic", note, checked = pin == null))
+            shown.forEach { c ->
+                val note = if (c.uri.equals(server.baseUrl, ignoreCase = true)) " · in use" else ""
+                add(PanelOption(PlexConnections.label(c), PlexConnections.detail(c) + note, checked = c == pin))
+            }
+        }
+        browseHost.showOptions("Connection to ${server.name}", options) { i ->
+            if (i > shown.size) return@showOptions
+            val uri = if (i == 0) null else shown[i - 1].uri
+            p.setServerEndpoint(server.clientIdentifier, uri)
+            browseHost.settingsChanged()
+            if (view != null) render()
+        }
     }
 
     /** Where downloads are kept (read-only) and the space left there. */
@@ -419,6 +494,11 @@ class SettingsFragment : Fragment() {
     }
 
     /** Back from the link screen (pushed over Settings): the service rows may have changed. */
+    /** A reconnect (e.g. after a connection setting) finished: the server and connection rows follow it. */
+    override fun onServerChanged() {
+        if (view != null) render()
+    }
+
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         if (!hidden && view != null) render()

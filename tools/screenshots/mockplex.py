@@ -30,6 +30,8 @@ import catalog as C  # noqa: E402
 ART_DIRS = [os.path.join(HERE, "art"), os.environ.get("README_ART", os.path.join(HERE, "../../service/test/readme-shots/art"))]
 MEDIA_DIR = os.environ.get("SHOTS_MEDIA", os.path.join(HERE, "media"))
 SERVER_HOST = "192-0-2-10.%s.plex.direct" % ("0" * 32)
+REMOTE_HOST = "198-51-100-20.%s.plex.direct" % ("0" * 32)
+RELAY_HOST = "198-51-100-30.%s.plex.direct" % ("0" * 32)
 SYNC_UPSTREAM = (os.environ.get("SYNC_UPSTREAM_HOST", "web"), int(os.environ.get("SYNC_UPSTREAM_PORT", "8080")))
 API_KEY = "goodkey"
 
@@ -482,7 +484,12 @@ def plex_tv(path, q):
                                   {"Content-Type": "application/json"})
     if path.startswith("/api/resources") or path.startswith("/api/v2/resources"):
         dev = (f'<Device {a(name=C.SERVER_NAME, product="Plex Media Server", productVersion="1.42.2", platform="Linux", provides="server", clientIdentifier=C.MACHINE, accessToken=C.TOKEN, owned=1, presence=1, httpsRequired=1, publicAddressMatches=1)}>'
-               f'<Connection {a(protocol="https", address="192.0.2.10", port=32400, uri=f"https://{SERVER_HOST}:32400", local=1)}/></Device>')
+               f'<Connection {a(protocol="https", address="192.0.2.10", port=32400, uri=f"https://{SERVER_HOST}:32400", local=1)}/>'
+               # More addresses for Settings › Server connection: remote and relay answer like the local one; the
+               # plain-http one (TEST-NET, never answers) only shows with Secure connections only off.
+               f'<Connection {a(protocol="https", address="198.51.100.20", port=32400, uri=f"https://{REMOTE_HOST}:32400", local=0)}/>'
+               f'<Connection {a(protocol="https", address="198.51.100.30", port=8443, uri=f"https://{RELAY_HOST}:8443", local=0, relay=1)}/>'
+               f'<Connection {a(protocol="http", address="192.0.2.10", port=32400, uri="http://192.0.2.10:32400", local=1)}/></Device>')
         return http.Response.make(200, f'<?xml version="1.0" encoding="UTF-8"?>\n<MediaContainer size="1">{dev}</MediaContainer>',
                                   {"Content-Type": "text/xml;charset=utf-8"})
     if path.startswith("/api/home/users"):
