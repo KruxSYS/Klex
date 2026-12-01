@@ -45,6 +45,14 @@ android {
     }
 
     buildTypes {
+        // Opt-in, debug only: -PklexIdSuffix=.shots installs a debug build beside the signed release (a separate
+        // app, so the release keeps its sign-in). The screenshot rig (tools/screenshots) uses it; default builds
+        // are unchanged.
+        debug {
+            providers.gradleProperty("klexIdSuffix").orNull
+                ?.takeIf { Regex("""\.[a-z][a-z0-9_]*""").matches(it) }
+                ?.let { applicationIdSuffix = it }
+        }
         release {
             if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
