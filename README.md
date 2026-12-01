@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.4.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.4.0">
+  <img src="https://img.shields.io/badge/version-2.4.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.4.1">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>

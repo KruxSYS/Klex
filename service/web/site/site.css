@@ -142,6 +142,14 @@ section.block.alt + section.block, section.block + section.block.alt { border-to
 @media (min-width: 901px) { .showcase { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .showcase h3 { font-size: 1.45rem; margin: 0 0 .6rem; }
 .showcase p { color: var(--muted); margin: 0; }
+/* Screens: a gallery of app screenshots, 3 / 2 / 1 across. */
+.gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+.shot { margin: 0; border: 1px solid var(--border); background: var(--card); transition: border-color 200ms; }
+.shot:hover { border-color: var(--line-2); }
+.shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.shot figcaption { padding: .55rem .8rem; border-top: 1px solid var(--border); color: var(--muted); font: .74rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+@media (max-width: 900px) { .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
 .checklist { list-style: none; padding: 0; margin: 0; display: grid; gap: .4rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
 .checklist li { position: relative; padding-left: 1.6rem; color: var(--fg); }
 .checklist li::before { content: ""; position: absolute; left: .2rem; top: .62em; width: 7px; height: 7px; background: var(--accent); }
