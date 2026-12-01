@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.4.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.4.1">
+  <img src="https://img.shields.io/badge/version-2.4.2-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.4.2">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -81,6 +81,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. TVs, phones and the [web player](#web-player) can share a room. See [Watch parties](#watch-parties-sync).
 - **Live channels:** emulated live TV from a Plex library. A channel plays its shows and movies on a fixed schedule, so every viewer joins mid-programme at the same point, as with broadcast TV. See [Live channels](#live-channels).
 - **Plex Home:** "Who's watching?" at start, with PINs for protected users.
+- **Connections:** Automatic picks the fastest secure, direct address of your Plex server; *Settings › Server connection* can fix one instead (local, remote or Plex Relay), and *Secure connections only* (on by default) can be turned off for servers without https.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
 
@@ -253,7 +254,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
 - Klex talks only to plex.tv, your Plex servers, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
-- Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is always reached over `https`. Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
+- Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is reached over `https` only, unless you turn off *Settings › Secure connections only* (then a plain `http` address, which carries your Plex token unencrypted, is used when no `https` one answers). Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 
 ## Other KruxSYS projects

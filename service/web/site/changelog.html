@@ -20,6 +20,7 @@
   <nav class="toc versions" aria-label="Versions">
     <h2>Versions</h2>
     <ol>
+      <li><a href="#v2.4.2">2.4.2</a></li>
       <li><a href="#v2.4.1">2.4.1</a></li>
       <li><a href="#channels-2026-11-30">Live channels · 30 Nov</a></li>
       <li><a href="#v2.4.0">2.4.0</a></li>
@@ -35,6 +36,13 @@
   <article class="prose">
     <h1>Changelog</h1>
     <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+
+    <h2 id="v2.4.2">2.4.2 <small>· 1 December 2026</small></h2>
+    <ul>
+      <li><strong>Choose how Klex reaches your Plex server.</strong> Settings › Server connection lists every address Plex knows for it (local, remote, Plex Relay), each marked secure or not, with the one in use. Keep Automatic or pick one for that server; if it stops being listed, Klex goes back to Automatic.</li>
+      <li><strong>Secure connections only</strong> (on by default) keeps every request to Plex on https, as before. Turn it off to let Klex use a plain http address when no secure one answers, for servers that don't offer https.</li>
+      <li>Automatic now prefers a direct, secure connection: a quick answer from Plex Relay or plain http no longer wins over a direct https address that is still answering.</li>
+    </ul>
 
     <h2 id="v2.4.1">2.4.1 <small>· 1 December 2026</small></h2>
     <ul>
