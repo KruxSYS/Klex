@@ -40,6 +40,14 @@ import com.kruxsys.klex.NetworkClass
 import com.kruxsys.klex.AppPrefs
 import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexApi
+import com.kruxsys.klex.jellyfin.JellyfinApi
+import com.kruxsys.klex.jellyfin.JellyfinClient
+import com.kruxsys.klex.jellyfin.JellyfinDecision
+import com.kruxsys.klex.jellyfin.JellyfinProfile
+import com.kruxsys.klex.jellyfin.JellyfinReports
+import com.kruxsys.klex.link.LinkHttp
+import com.kruxsys.klex.ui.common.ErrorText
+import kotlinx.coroutines.SupervisorJob
 import com.kruxsys.klex.PlexPlayback
 import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexServer
@@ -107,6 +115,21 @@ class PlaybackController(
     private var currentSpeed = 1f
 
     // Timeline target for the current item: set by startTimeline, cleared by stopTimeline.
+    // ------------------- Jellyfin -------------------
+
+    /** Jellyfin is the server for this player (fixed per activity, as the api is). */
+    private val jellyfin: JellyfinApi? get() = api as? JellyfinApi
+
+    /** The PlaySessionId / MediaSourceId of the stream PlaybackInfo gave for [jfSessionItem]. */
+    private var jfPlaySessionId: String? = null
+    private var jfMediaSourceId: String? = null
+    private var jfSessionItem: String? = null
+    /** Why Jellyfin converts (its TranscodeReasons), for the stream description. */
+    private var jfTranscodeReasons: String? = null
+    /** The item `/Sessions/Playing` (start) was sent for. */
+    private var jfStartedItem: String? = null
+    private var jfTick = 0
+
     private var timelineBaseUrl: String? = null
     private var timelineToken: String? = null
     private var timelineSessionId: String? = null
@@ -137,7 +160,7 @@ class PlaybackController(
                     "X-Plex-Device-Name" to (Build.MODEL ?: "AndroidTV"),
                     "Accept-Language" to "en-GB",
                     "User-Agent" to "Klex/2.1 (AndroidTV)"
-                )
+                ) + jellyfinHeaders(context)
             )
 
         // Settings > Playback buffer: Standard (tuned for constrained TV hardware) or Large, per stream.
@@ -367,6 +390,9 @@ class PlaybackController(
             if (isDirectPlay) "Direct play ${meta.ratingKey}"
             else "Transcoding ${meta.ratingKey} (${directPlayBlocker?.let { "can't direct play: $it" } ?: "quality ${quality.label}"})"
         )
+        // Jellyfin: whether to ask for direct play is decided here, the same way; the URL itself comes from
+        // PlaybackInfo when the stream loads (it needs the server's answer).
+        if (server.isJellyfin) return Uri.parse("$JELLYFIN_SCHEME://${meta.ratingKey}") to (if (isDirectPlay) "Direct play" else "Transcode (HLS)")
         return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
@@ -410,6 +436,13 @@ class PlaybackController(
     fun streamDescription(): String {
         if (isLocal) return "Downloaded copy (original file)"
         if (isDirectPlay) return if (hdrOverrideFor == currentMeta?.ratingKey) "Direct play · HDR (Plex can't convert it)" else "Direct play"
+        if (currentServer?.isJellyfin == true) {
+            return listOfNotNull(
+                if (jfTranscodeReasons?.contains("ContainerNotSupported") == true && jfTranscodeReasons?.contains("Codec") != true) "Direct stream" else "Transcode",
+                jfTranscodeReasons?.let { "Jellyfin: " + it.replace(",", ", ") },
+                directPlayBlocker?.let { "can't direct play: $it" }
+            ).joinToString(" · ")
+        }
         val d = transcodeDecision
         return listOfNotNull(
             when (d?.videoDecision) {
@@ -465,7 +498,8 @@ class PlaybackController(
         val key = stream.key
         val mime = sidecarMimeType(stream)
         if (key == null || mime == null) return SubtitleChoice.Burn(stream.id)
-        val url = server.baseUrl.trimEnd('/') + key + (if ('?' in key) "&" else "?") + "X-Plex-Token=" + server.accessToken
+        val url = if (server.isJellyfin) server.baseUrl.trimEnd('/') + key
+        else server.baseUrl.trimEnd('/') + key + (if ('?' in key) "&" else "?") + "X-Plex-Token=" + server.accessToken
         return SubtitleChoice.Sidecar(stream.id, url, mime, stream.languageKey)
     }
 
@@ -496,6 +530,11 @@ class PlaybackController(
         loadJob?.cancel()
         loadJob = scope.launch(Dispatchers.Main.immediate) {
             val server = currentServer
+            // Jellyfin: PlaybackInfo instead of Plex's part selection + decision; then the same player setup.
+            if (local == null && server != null && server.isJellyfin) {
+                loadJellyfin(server, startPosMs, playWhenReady, wantDirect = direct, subtitleDelay = subtitleDelay)
+                return@launch
+            }
             val partId = currentMeta?.partId
             val audioId = audioStreamId
             // ✅ While transcoding, only a subtitle Plex should burn is saved on the part: the Android profile
@@ -560,6 +599,100 @@ class PlaybackController(
             player.prepare()
             player.playWhenReady = playWhenReady
         }
+    }
+
+    /**
+     * A Jellyfin stream: `POST /Items/{id}/PlaybackInfo` with a DeviceProfile built from the same device
+     * checks as direct play ([DirectPlay.jellyfinCaps]); the file itself when the player wanted it and
+     * Jellyfin agrees, else Jellyfin's HLS conversion (its token taken out of the URL: the player sends
+     * the Authorization header). A new PlaySessionId ends the previous conversion.
+     */
+    private suspend fun loadJellyfin(server: PlexServer, startPosMs: Long, playWhenReady: Boolean, wantDirect: Boolean, subtitleDelay: Int) {
+        val jf = jellyfin ?: return
+        val meta = currentMeta ?: return
+        val quality = effectiveQuality()
+        val maxBitrate = quality.maxVideoBitrateKbps?.let { it * 1000L }
+        val caps = DirectPlay.jellyfinCaps(appContext, meta, passthroughOn(), maxBitrate, quality.height, hdr = hdrAllowed(meta))
+        val audio = streamById(meta, audioStreamId)
+        val profile = JellyfinProfile.deviceProfile(
+            caps,
+            directContainer = meta.mediaContainer.takeIf { wantDirect },
+            directVideo = meta.videoCodec,
+            directAudio = audio?.codec ?: meta.audioCodec
+        )
+        // Only a subtitle to burn in is Jellyfin's job; a text one is shown by the player.
+        val burn = (subtitleChoice as? SubtitleChoice.Burn)?.streamId?.toIntOrNull()?.takeIf { !wantDirect }
+        val body = JellyfinProfile.playbackInfoBody(
+            userId = jf.userId,
+            mediaSourceId = meta.partId,
+            profile = profile,
+            startMs = startPosMs,
+            audioIndex = audio?.id?.toIntOrNull(),
+            subtitleIndex = burn,
+            allowDirect = wantDirect,
+            maxBitrate = maxBitrate
+        )
+        val previous = jfPlaySessionId
+        val decision = withContext(Dispatchers.IO) {
+            try {
+                JellyfinDecision.choose(jf.playbackInfo(server.baseUrl, server.accessToken, meta.ratingKey, body), meta.ratingKey, wantDirect)
+            } catch (e: Exception) {
+                Log.w("JellyfinPlayback", "PlaybackInfo for ${meta.ratingKey} failed: ${e.message}")
+                JellyfinDecision.Fail("Couldn't reach ${server.name} (${ErrorText.describe(e)}).")
+            }
+        }
+        if (currentMeta?.ratingKey != meta.ratingKey) return
+        if (previous != null && previous != decision.playSessionId) stopJellyfinEncoding(server, previous)
+        val path = when (decision) {
+            is JellyfinDecision.Fail -> {
+                Log.w("JellyfinPlayback", "Not starting ${meta.ratingKey}: ${decision.reason}")
+                onUnplayable?.invoke(decision.reason)
+                return
+            }
+            is JellyfinDecision.Direct -> {
+                jfTranscodeReasons = null
+                decision.path
+            }
+            is JellyfinDecision.Transcode -> {
+                if (isDirectPlay) {
+                    // The player could play the file but Jellyfin won't serve it as it is (e.g. a bitrate limit).
+                    isDirectPlay = false
+                    if (directPlayBlocker == null) directPlayBlocker = "the server converts it"
+                }
+                jfTranscodeReasons = decision.reasons?.takeIf { it.isNotBlank() }
+                decision.path
+            }
+        }
+        jfPlaySessionId = decision.playSessionId
+        jfMediaSourceId = decision.mediaSourceId
+        jfSessionItem = meta.ratingKey
+        val url = Uri.parse(server.baseUrl.trimEnd('/') + path)
+        val direct = isDirectPlay
+        Log.i("JellyfinPlayback", "${if (direct) "Direct play" else "Transcode"} ${meta.ratingKey}: ${LinkHttp.redactUrl(url.toString())}")
+
+        val sidecar = attachedSidecar()
+        val textDisabled = direct || subtitleChoice !is SubtitleChoice.Sidecar
+        val item = buildMediaItem(url, sidecar, subtitleDelay, meta.ratingKey)
+        directTracksApplied = !direct
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
+            .build()
+        player.setMediaItem(item, startPosMs)
+        player.prepare()
+        player.playWhenReady = playWhenReady
+        // Jellyfin learns the session now (Sessions/Playing), with the PlaySessionId it just gave.
+        reportTimelineNow()
+    }
+
+    /** Ends a Jellyfin conversion on the server, off the main thread (no-op for direct play). */
+    private fun stopJellyfinEncoding(server: PlexServer, playSessionId: String) {
+        val jf = jellyfin ?: return
+        val base = server.baseUrl
+        val token = server.accessToken
+        JELLYFIN_BACKGROUND.launch { runCatching { jf.stopEncoding(base, token, playSessionId) } }
     }
 
     /** The subtitle file attached beside the stream, if any. Direct play shows the file's own tracks from inside it. */
@@ -697,13 +830,14 @@ class PlaybackController(
         val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
         val wasTranscoding = !isDirectPlay
 
-        if (newSession) {
+        if (newSession && !server.isJellyfin) {
             // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.
+            // (Jellyfin: the new PlaybackInfo in load ends the old conversion.)
             PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
         }
         val (uri, _) = buildStreamUri(server, meta)
-        if (!newSession && wasTranscoding && isDirectPlay) {
+        if (!newSession && wasTranscoding && isDirectPlay && !server.isJellyfin) {
             // Now playing the file itself: the transcoder is no longer needed.
             PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
@@ -892,7 +1026,7 @@ class PlaybackController(
         val prevKey = timelineRatingKey
         val prevBase = timelineBaseUrl
         val prevToken = timelineToken
-        if (prevKey != null && prevKey != ratingKey && prevBase != null && prevToken != null) {
+        if (prevKey != null && prevKey != ratingKey && prevBase != null && prevToken != null && !server.isJellyfin) {
             PlexPlayback.stopTranscode(prevBase, prevToken, clientId, prevKey)
         }
 
@@ -936,7 +1070,15 @@ class PlaybackController(
         val base = timelineBaseUrl
         val token = timelineToken
         val ratingKey = timelineRatingKey
-        if (base != null && token != null && ratingKey != null) {
+        if (jellyfin != null) {
+            // Jellyfin: end the conversion (the Stopped report above already did when it was sent).
+            val session = jfPlaySessionId
+            val server = currentServer
+            if (!sendStop && session != null && server != null) stopJellyfinEncoding(server, session)
+            jfPlaySessionId = null
+            jfSessionItem = null
+            jfStartedItem = null
+        } else if (base != null && token != null && ratingKey != null) {
             PlexPlayback.stopTranscode(base, token, clientId, ratingKey)
         }
 
@@ -991,6 +1133,30 @@ class PlaybackController(
                 else -> "paused"
             }
 
+            val jf = jellyfin
+            if (jf != null) {
+                // Jellyfin: Sessions/Playing once per stream, then Progress (ticks), once its PlaySessionId is known.
+                val session = jfPlaySessionId?.takeIf { jfSessionItem == ratingKey } ?: return@launch
+                val kind = if (jfStartedItem == ratingKey) JellyfinApi.ReportKind.PROGRESS else JellyfinApi.ReportKind.START
+                jfStartedItem = ratingKey
+                val body = JellyfinReports.body(
+                    itemId = ratingKey,
+                    mediaSourceId = jfMediaSourceId,
+                    playSessionId = session,
+                    positionMs = timeMs,
+                    paused = !player.playWhenReady,
+                    direct = isDirectPlay,
+                    audioIndex = audioStreamId?.toIntOrNull(),
+                    subtitleIndex = subtitleChoice.streamId?.toIntOrNull(),
+                    event = if (kind == JellyfinApi.ReportKind.PROGRESS) "TimeUpdate" else null
+                )
+                withContext(Dispatchers.IO) {
+                    runCatching { jf.report(base, token, kind, body) }
+                        .onFailure { Log.w("JellyfinPlayback", "${kind.name} report failed: ${it.message}") }
+                }
+                return@launch
+            }
+
             // ✅ Network on IO using only captured primitives
             withContext(Dispatchers.IO) {
                 try {
@@ -1019,7 +1185,8 @@ class PlaybackController(
         timelineJob = scope.launch(Dispatchers.Main.immediate) {
             while (isActive) {
                 if (isPlayerVisible()) {
-                    reportTimelineNow()
+                    // Jellyfin's Progress about every 10 s (every other 5 s tick); pause/seek report at once.
+                    if (jellyfin == null || jfTick++ % 2 == 0) reportTimelineNow()
                     keepTranscodeAliveIfPaused()
                 }
                 delay(5000)
@@ -1032,6 +1199,28 @@ class PlaybackController(
         val token = timelineToken ?: return
         val sessionId = timelineSessionId ?: return
         val ratingKey = timelineRatingKey ?: return
+
+        val jf = jellyfin
+        if (jf != null) {
+            val session = jfPlaySessionId?.takeIf { jfSessionItem == ratingKey } ?: return
+            val body = JellyfinReports.body(
+                itemId = ratingKey,
+                mediaSourceId = jfMediaSourceId,
+                playSessionId = session,
+                positionMs = player.currentPosition.coerceAtLeast(0L),
+                paused = true,
+                direct = isDirectPlay,
+                audioIndex = audioStreamId?.toIntOrNull(),
+                subtitleIndex = subtitleChoice.streamId?.toIntOrNull()
+            )
+            // ✅ Like Plex's stopped report: on a scope that outlives the screen, so the resume point is saved.
+            JELLYFIN_BACKGROUND.launch {
+                runCatching { jf.report(base, token, JellyfinApi.ReportKind.STOPPED, body) }
+                    .onFailure { Log.w("JellyfinPlayback", "Stopped report failed: ${it.message}") }
+                runCatching { jf.stopEncoding(base, token, session) }
+            }
+            return
+        }
 
         PlexPlayback.sendTimelineInBackground(
             serverBaseUrl = base,
@@ -1047,7 +1236,8 @@ class PlaybackController(
 
     /** Plex reaps idle transcode sessions, which would kill playback for a paused viewer. */
     private fun keepTranscodeAliveIfPaused() {
-        if (player.playWhenReady || isDirectPlay) return
+        // Jellyfin keeps a conversion while Progress reports arrive (they continue while paused).
+        if (player.playWhenReady || isDirectPlay || jellyfin != null) return
         val now = SystemClock.uptimeMillis()
         if (now - lastTranscodePingAtUptime < TRANSCODE_KEEPALIVE_MS) return
         lastTranscodePingAtUptime = now
@@ -1058,7 +1248,20 @@ class PlaybackController(
         PlexPlayback.pingTranscode(base, token, clientId, ratingKey)
     }
 
+    /** The Authorization header on every media request while Jellyfin is the server (streams, playlists, subtitles). */
+    private fun jellyfinHeaders(context: Context): Map<String, String> {
+        if (api !is JellyfinApi) return emptyMap()
+        val token = prefs.jellyfinToken ?: return emptyMap()
+        return mapOf("Authorization" to JellyfinClient.forDevice(context).header(token))
+    }
+
     companion object {
+        /** A Jellyfin item's stream before PlaybackInfo has given its URL. */
+        private const val JELLYFIN_SCHEME = "jellyfin"
+
+        /** Jellyfin's last reports and conversion stops, which must outlive the screen. */
+        private val JELLYFIN_BACKGROUND = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         private const val TIMELINE_MIN_INTERVAL_MS = 1200L
         private const val TIMELINE_TRAILING_SLACK_MS = 150L
         private const val TRANSCODE_KEEPALIVE_MS = 20_000L

@@ -10,6 +10,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioCapabilities
 import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexStream
+import com.kruxsys.klex.jellyfin.JellyfinCaps
 import java.util.Locale
 
 /**
@@ -139,6 +140,18 @@ object DirectPlay {
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=8&replace=true)"
         }
         return parts.joinToString("+").ifBlank { null }
+    }
+
+    /**
+     * The same checks as [blocker], as Jellyfin's DeviceProfile wants them: the video codecs this device
+     * decodes at [meta]'s size, the audio codecs it decodes (or may pass through), and the quality limits.
+     */
+    fun jellyfinCaps(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean, maxBitrate: Long?, maxHeight: Int?, hdr: Boolean): JellyfinCaps {
+        val video = listOf("h264", "hevc", "vp9", "av1", "mpeg2video")
+            .filter { codec -> VIDEO_MIME[codec]?.let { hasVideoDecoder(it, meta.sourceWidth, meta.sourceHeight) } == true }
+        val audio = listOf("aac", "mp3", "ac3", "eac3", "opus", "flac", "vorbis", "dts", "truehd")
+            .filter { canPlayAudio(context, it, passthrough) }
+        return JellyfinCaps(videoCodecs = video, audioCodecs = audio, maxBitrate = maxBitrate, maxHeight = maxHeight, hdr = hdr)
     }
 
     private fun canShowSubtitle(stream: PlexStream): Boolean =

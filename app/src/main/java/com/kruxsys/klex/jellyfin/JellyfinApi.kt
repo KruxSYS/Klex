@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * all have (no legacy `/Users/{id}/…` ones).
  */
 class JellyfinApi(
-    private val userId: String,
+    val userId: String,
     private val client: JellyfinClient
 ) : LibraryApi {
 

@@ -191,6 +191,7 @@ class AuthActivity : AppCompatActivity() {
      */
     @SuppressLint("SetTextI18n")
     private fun startSignIn() {
+        setQrSize(resources.getDimensionPixelSize(R.dimen.auth_qr_size))
         hideJellyfinViews()
         backendChoice.visibility = View.GONE
         status.text = "Requesting Plex sign-in code…"
@@ -439,6 +440,15 @@ class AuthActivity : AppCompatActivity() {
         }
     }
 
+    private fun setQrSize(px: Int) {
+        val lp = qrView.layoutParams
+        if (lp.width != px || lp.height != px) {
+            lp.width = px
+            lp.height = px
+            qrView.layoutParams = lp
+        }
+    }
+
     private fun hideKeyboard(v: View) {
         getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
     }
@@ -527,8 +537,9 @@ class AuthActivity : AppCompatActivity() {
         jellyfinPoll++
         jfCode.visibility = View.GONE
         qrView.visibility = View.GONE
-        status.text = "Sign in to ${info.name}"
-        fallback.text = message ?: serverLine(info)
+        // A problem (Quick Connect off, a failed sign-in) is the heading: the line below is often off screen.
+        status.text = message ?: "Sign in to ${info.name}"
+        fallback.text = serverLine(info)
         jellyfinForm.visibility = View.VISIBLE
         jfCredentials.visibility = View.VISIBLE
         jfPassword.setText("") // ✅ never prefilled
@@ -550,12 +561,12 @@ class AuthActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) { JellyfinAuth.initiate(url, jellyfinClient) }
             } catch (e: Exception) {
                 Log.w(TAG_JF, "Quick Connect failed: ${e.message}")
-                showPasswordForm("Quick Connect didn't start (${ErrorText.describe(e)}). Sign in with your user name and password.")
+                showPasswordForm("Quick Connect didn't start (${ErrorText.describe(e)}): use your password")
                 return@launch
             }
             if (generation != jellyfinPoll || destroyed) return@launch
             if (qc == null) {
-                showPasswordForm("Quick Connect is turned off on ${info.name}. Sign in with your user name and password.")
+                showPasswordForm("Quick Connect is off on ${info.name}: use your password")
                 return@launch
             }
             status.text = "Enter this code in Jellyfin"
@@ -568,6 +579,8 @@ class AuthActivity : AppCompatActivity() {
             if (!DeviceProfile.isTouch(this@AuthActivity)) {
                 val bmp = withContext(Dispatchers.Default) { runCatching { qrBitmap(JellyfinUrl.quickConnectPage(url), 800) }.getOrNull() }
                 if (generation == jellyfinPoll && bmp != null) {
+                    // Smaller than Plex's: here the code is the main way in, the QR only opens the server's page.
+                    setQrSize(resources.getDimensionPixelSize(R.dimen.auth_qr_size_jellyfin))
                     qrView.setImageBitmap(bmp)
                     qrView.visibility = View.VISIBLE
                 }
@@ -596,7 +609,7 @@ class AuthActivity : AppCompatActivity() {
                         finishJellyfin(url, info, signIn)
                     } catch (e: Exception) {
                         Log.w(TAG_JF, "Quick Connect sign-in failed: ${e.message}")
-                        showPasswordForm("Quick Connect sign-in failed (${ErrorText.describe(e)}).")
+                        showPasswordForm("Quick Connect sign-in failed (${ErrorText.describe(e)})")
                     }
                     return@launch
                 }
@@ -622,7 +635,7 @@ class AuthActivity : AppCompatActivity() {
             jfUser.requestFocus()
             return
         }
-        fallback.text = "Signing in…"
+        status.text = "Signing in…"
         jfSignIn.isEnabled = false
         lifecycleScope.launch {
             try {
@@ -631,8 +644,9 @@ class AuthActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 jfSignIn.isEnabled = true
                 jfPassword.setText("")
-                fallback.text = if ((e as? PlexApi.HttpStatusException)?.code == 401) "Wrong user name or password."
-                else "Sign-in failed (${ErrorText.describe(e)})."
+                status.text = if ((e as? PlexApi.HttpStatusException)?.code == 401) "Wrong user name or password"
+                else "Sign-in failed (${ErrorText.describe(e)})"
+                fallback.text = serverLine(info)
                 jfPassword.requestFocus()
             }
         }
