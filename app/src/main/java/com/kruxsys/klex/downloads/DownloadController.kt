@@ -146,7 +146,8 @@ class DownloadController(
             keys.map { key ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
-                        val xml = host.api.fetchPlaybackMetaXml(server.baseUrl, server.accessToken, key)
+                        val xml = (host.api as? com.kruxsys.klex.PlexApi ?: error("Downloads are for Plex servers"))
+                            .fetchPlaybackMetaXml(server.baseUrl, server.accessToken, key)
                         // ✅ The kept copy never carries the token (Plex doesn't echo it, but make sure).
                         val clean = DownloadSecrets.scrub(xml, server.accessToken)
                         Fetched(PlexPlaybackParser.parseXml(clean, key), clean)

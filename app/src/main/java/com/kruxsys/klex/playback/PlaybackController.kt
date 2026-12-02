@@ -38,6 +38,7 @@ import androidx.media3.common.MimeTypes
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.NetworkClass
 import com.kruxsys.klex.AppPrefs
+import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexApi
 import com.kruxsys.klex.PlexPlayback
 import com.kruxsys.klex.PlexPlaybackMeta
@@ -61,7 +62,7 @@ class PlaybackController(
     context: Context,
     private val scope: CoroutineScope,
     private val clientId: String,
-    private val api: PlexApi,
+    private val api: LibraryApi,
     private val prefs: AppPrefs,
     private val isPlayerVisible: () -> Boolean
 ) {
@@ -506,7 +507,7 @@ class PlaybackController(
                 // subtitles=none, so the selection is saved first (as webui does before every start).
                 if (local == null && server != null && partId != null) {
                     try {
-                        api.setPartStreams(server.baseUrl, server.accessToken, partId, audioId, subtitleId)
+                        (api as? PlexApi)?.setPartStreams(server.baseUrl, server.accessToken, partId, audioId, subtitleId)
                     } catch (t: Throwable) {
                         Log.w("PlexPlayback", "Part stream selection failed; relying on transcode params", t)
                     }

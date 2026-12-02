@@ -76,8 +76,8 @@ class JellyfinApi(
     /** Home: Continue Watching, Next Up, then the newest titles of each library. */
     override fun fetchHomeHubs(serverBaseUrl: String, serverToken: String, count: Int): List<PlexHub> {
         val hubs = mutableListOf<PlexHub>()
-        hub(serverBaseUrl, serverToken, JellyfinQuery.HUB_RESUME, "Continue Watching", count)?.let(hubs::add)
-        hub(serverBaseUrl, serverToken, JellyfinQuery.HUB_NEXT_UP, "Next Up", count)?.let(hubs::add)
+        hub(serverBaseUrl, serverToken, "jf.continue", JellyfinQuery.HUB_RESUME, "Continue Watching", count)?.let(hubs::add)
+        hub(serverBaseUrl, serverToken, "jf.nextup", JellyfinQuery.HUB_NEXT_UP, "Next Up", count)?.let(hubs::add)
         val sections = runCatching { fetchSections(serverBaseUrl, serverToken) }.getOrElse { emptyList() }
         for (s in sections) latest(serverBaseUrl, serverToken, s, count)?.let(hubs::add)
         return hubs
@@ -87,7 +87,7 @@ class JellyfinApi(
     override fun fetchSectionHubs(serverBaseUrl: String, serverToken: String, sectionKey: String, count: Int): List<PlexHub> {
         val section = PlexSection(sectionKey, "", sectionType(serverBaseUrl, serverToken, sectionKey))
         return listOfNotNull(
-            hub(serverBaseUrl, serverToken, JellyfinQuery.resumeHub(section), "Continue Watching", count),
+            hub(serverBaseUrl, serverToken, "jf.continue.$sectionKey", JellyfinQuery.resumeHub(section), "Continue Watching", count),
             latest(serverBaseUrl, serverToken, section, count, title = "Recently Added")
         )
     }
@@ -101,9 +101,13 @@ class JellyfinApi(
         return PlexPage(totalSize = JellyfinParser.total(reply), items = JellyfinParser.items(reply))
     }
 
-    private fun hub(baseUrl: String, token: String, key: String, title: String, count: Int): PlexHub? = try {
+    /**
+     * A row. [identifier] reads like Plex's hub identifiers ("…continue…", "…recentlyadded…"), which the
+     * screens match on; [key] is what "See all" pages through ([fetchHubItems]).
+     */
+    private fun hub(baseUrl: String, token: String, identifier: String, key: String, title: String, count: Int): PlexHub? = try {
         val page = fetchHubItems(baseUrl, token, key, 0, count)
-        page.items.takeIf { it.isNotEmpty() }?.let { PlexHub(key, key, title, it.first().type, page.totalSize > it.size, it) }
+        page.items.takeIf { it.isNotEmpty() }?.let { PlexHub(identifier, key, title, it.first().type, page.totalSize > it.size, it) }
     } catch (e: Exception) {
         Log.w(TAG, "Row \"$title\" failed: ${e.message}")
         null
@@ -119,7 +123,7 @@ class JellyfinApi(
         val items = JellyfinParser.items(reply)
         val key = JellyfinQuery.latestHub(section)
         items.takeIf { it.isNotEmpty() }?.let {
-            PlexHub(key, key, title ?: "Recently Added in ${section.title}", it.first().type, it.size >= count, it)
+            PlexHub("jf.recentlyadded.${section.key}", key, title ?: "Recently Added in ${section.title}", it.first().type, it.size >= count, it)
         }
     } catch (e: Exception) {
         Log.w(TAG, "Latest row for ${section.key} failed: ${e.message}")

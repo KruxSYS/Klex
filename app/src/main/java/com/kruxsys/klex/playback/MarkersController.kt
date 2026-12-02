@@ -9,7 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import coil.load
 import com.kruxsys.klex.AppPrefs
 import com.kruxsys.klex.DeviceProfile
-import com.kruxsys.klex.PlexApi
+import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexMarker
 import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexServer
@@ -40,7 +40,7 @@ class MarkersController(
     private val nowPlaying: NowPlaying,
     private val prefs: AppPrefs,
     private val nextEpisodes: NextEpisodeResolver,
-    private val api: PlexApi,
+    private val api: LibraryApi,
     root: View,
     private val ui: Ui
 ) {

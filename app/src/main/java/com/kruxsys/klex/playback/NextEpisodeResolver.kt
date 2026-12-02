@@ -1,6 +1,6 @@
 package com.kruxsys.klex.playback
 
-import com.kruxsys.klex.PlexApi
+import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexEpisode
 import com.kruxsys.klex.PlexSeason
 import com.kruxsys.klex.PlexPlaybackMeta
@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 
 /** Finds the episode after the one playing, prefetched as playback starts so Next is instant. */
 class NextEpisodeResolver(
-    private val api: PlexApi,
+    private val api: LibraryApi,
     private val scope: CoroutineScope
 ) {
     private var prefetchJob: Job? = null

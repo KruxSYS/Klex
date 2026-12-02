@@ -165,7 +165,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 renderEpisodeInfo(e)
             }
         )
-        episodeAdapter.downloadBadge = { e -> DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
+        episodeAdapter.downloadBadge = { e -> if (browseHost.isJellyfin) null else DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
         infoRow = SingleViewAdapter(R.layout.item_details_episode_info, 3, onBind = { (it as TextView).text = episodeInfoText })
         castAdapter = CastRowAdapter({ browseHost.server }, getString(R.string.details_cast), ::onPersonClicked)
         val cardSize = browseHost.prefs.cardSize
@@ -726,7 +726,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     /** Movie: its state ("Downloading 42%", "Downloaded ✓"). Show: the selected season's count. */
     private fun bindDownloadButton(button: TextView, d: PlexDetails) {
-        if (browseHost.server == null || (d.isShow && episodeAdapter.itemCount == 0)) {
+        // Downloads are for Plex servers only: no button (so no focus stop) with Jellyfin.
+        if (browseHost.server == null || browseHost.isJellyfin || (d.isShow && episodeAdapter.itemCount == 0)) {
             button.visibility = View.GONE
             return
         }

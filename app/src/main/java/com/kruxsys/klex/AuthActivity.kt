@@ -8,7 +8,22 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.util.Log
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.ImageView
+import androidx.activity.OnBackPressedCallback
+import com.kruxsys.klex.jellyfin.JellyfinAuth
+import com.kruxsys.klex.jellyfin.JellyfinClient
+import com.kruxsys.klex.jellyfin.JellyfinQuickConnect
+import com.kruxsys.klex.jellyfin.JellyfinServerInfo
+import com.kruxsys.klex.jellyfin.JellyfinSignIn
+import com.kruxsys.klex.jellyfin.JellyfinUrl
+import com.kruxsys.klex.jellyfin.JellyfinVersion
+import com.kruxsys.klex.link.LinkHttp
+import com.kruxsys.klex.ui.common.ErrorText
+import kotlinx.coroutines.delay
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
@@ -33,6 +48,14 @@ import kotlin.concurrent.thread
 
 
 class AuthActivity : AppCompatActivity() {
+
+    companion object {
+        /** Open straight on one sign-in (Settings › Switch to …): [SIGN_IN_PLEX] or [SIGN_IN_JELLYFIN]. */
+        const val EXTRA_SIGN_IN = "com.kruxsys.klex.SIGN_IN"
+        const val SIGN_IN_PLEX = "plex"
+        const val SIGN_IN_JELLYFIN = "jellyfin"
+        private const val TAG_JF = "JellyfinAuth"
+    }
 
     private lateinit var status: TextView
     private lateinit var fallback: TextView
@@ -110,7 +133,32 @@ class AuthActivity : AppCompatActivity() {
         signInButton = findViewById(R.id.signIn)
         signInButton.clickOnDpadCenter()
 
-        // If already signed in, skip
+        bindJellyfinViews()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // From a sign-in started on the choice screen, BACK returns to the choice; otherwise it leaves.
+                when {
+                    // From a Quick Connect code back to the address field.
+                    jfCode.visibility == View.VISIBLE || jfCredentials.visibility == View.VISIBLE -> showJellyfinSignIn()
+                    choiceShown && backendChoice.visibility != View.VISIBLE -> showBackendChoice()
+                    else -> finish()
+                }
+            }
+        })
+
+        val prefs = AppPrefs(this)
+        // Settings › Switch to Plex / Jellyfin, when that side isn't signed in yet: straight to its sign-in.
+        when (intent.getStringExtra(EXTRA_SIGN_IN)) {
+            SIGN_IN_JELLYFIN -> { showJellyfinSignIn(); return }
+            SIGN_IN_PLEX -> { startSignIn(); return }
+        }
+        if (prefs.backend == Backend.JELLYFIN) {
+            if (prefs.hasSignIn(Backend.JELLYFIN)) checkJellyfinThenGo() else showBackendChoice()
+            return
+        }
+
+        // Plex. ✅ Exactly the old start: a saved token goes straight in (an install signed in before 2.5.0
+        // has no backend key, which reads as Plex), and never sees the choice screen.
         val sp = getSharedPreferences("plex", MODE_PRIVATE)
         val token = sp.getString("plexToken", null)
 
@@ -131,7 +179,7 @@ class AuthActivity : AppCompatActivity() {
                 }
             }
         } else {
-            startSignIn()
+            showBackendChoice()
         }
     }
 
@@ -143,6 +191,8 @@ class AuthActivity : AppCompatActivity() {
      */
     @SuppressLint("SetTextI18n")
     private fun startSignIn() {
+        hideJellyfinViews()
+        backendChoice.visibility = View.GONE
         status.text = "Requesting Plex sign-in code…"
         signInButton.visibility = View.GONE
         qrView.visibility = View.GONE
@@ -316,8 +366,319 @@ class AuthActivity : AppCompatActivity() {
         finish()
     }
 
+    // =====================================================================================
+    // Choice of server, and Jellyfin sign-in
+    // =====================================================================================
+
+    private lateinit var backendChoice: View
+    private lateinit var jellyfinForm: View
+    private lateinit var jfUrl: EditText
+    private lateinit var jfConnect: TextView
+    private lateinit var jfCredentials: View
+    private lateinit var jfUser: EditText
+    private lateinit var jfPassword: EditText
+    private lateinit var jfSignIn: TextView
+    private lateinit var jfCode: TextView
+    private lateinit var jfAlternative: TextView
+
+    /** The choice screen was shown, so BACK from a sign-in goes back to it. */
+    private var choiceShown = false
+
+    /** The server checked by Connect (address and what it said about itself). */
+    private var jfServer: Pair<String, JellyfinServerInfo>? = null
+
+    /** Bumped to stop a running Quick Connect poll (a newer attempt, password instead, leaving). */
+    @Volatile private var jellyfinPoll = 0
+
+    private val jellyfinClient by lazy { JellyfinClient.forDevice(this) }
+
+    private fun bindJellyfinViews() {
+        backendChoice = findViewById(R.id.backendChoice)
+        jellyfinForm = findViewById(R.id.jellyfinForm)
+        jfUrl = findViewById(R.id.jfUrl)
+        jfConnect = findViewById(R.id.jfConnect)
+        jfCredentials = findViewById(R.id.jfCredentials)
+        jfUser = findViewById(R.id.jfUser)
+        jfPassword = findViewById(R.id.jfPassword)
+        jfSignIn = findViewById(R.id.jfSignIn)
+        jfCode = findViewById(R.id.jfCode)
+        jfAlternative = findViewById(R.id.jfAlternative)
+
+        findViewById<TextView>(R.id.choosePlex).apply {
+            setOnClickListener { startSignIn() }
+            clickOnDpadCenter()
+        }
+        findViewById<TextView>(R.id.chooseJellyfin).apply {
+            setOnClickListener { showJellyfinSignIn() }
+            clickOnDpadCenter()
+        }
+        jfConnect.setOnClickListener { connectJellyfin() }
+        jfConnect.clickOnDpadCenter()
+        jfSignIn.setOnClickListener { signInWithPassword() }
+        jfSignIn.clickOnDpadCenter()
+        jfAlternative.clickOnDpadCenter()
+        jfUrl.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                hideKeyboard(v)
+                connectJellyfin()
+                true
+            } else false
+        }
+        jfPassword.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                hideKeyboard(v)
+                jfSignIn.requestFocus()
+                true
+            } else false
+        }
+        // ✅ Same secret-field rules as the link form: no personalised learning, and the TV keyboard
+        // goes away once focus leaves the fields.
+        jfPassword.imeOptions = jfPassword.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        for (field in listOf(jfUrl, jfUser, jfPassword)) {
+            field.setOnFocusChangeListener { v, hasFocus -> if (!hasFocus) v.post { if (currentFocus !is EditText) hideKeyboard(v) } }
+        }
+    }
+
+    private fun hideKeyboard(v: View) {
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    private fun hideJellyfinViews() {
+        jellyfinPoll++
+        jellyfinForm.visibility = View.GONE
+        jfCredentials.visibility = View.GONE
+        jfCode.visibility = View.GONE
+        jfAlternative.visibility = View.GONE
+        jfPassword.setText("")
+    }
+
+    /** Nothing signed in: Plex or Jellyfin? */
+    @SuppressLint("SetTextI18n")
+    private fun showBackendChoice() {
+        choiceShown = true
+        pollingPinId = 0L // stops a Plex PIN poll
+        hideJellyfinViews()
+        qrView.visibility = View.GONE
+        signInButton.visibility = View.GONE
+        findViewById<View>(R.id.userList).visibility = View.GONE
+        status.text = "Sign in to your media server"
+        fallback.text = "Klex plays from Plex or Jellyfin."
+        backendChoice.visibility = View.VISIBLE
+        findViewById<View>(R.id.choosePlex).requestFocus()
+    }
+
+    /** The Jellyfin address field (prefilled with the last one used). */
+    @SuppressLint("SetTextI18n")
+    private fun showJellyfinSignIn(message: String? = null) {
+        pollingPinId = 0L
+        hideJellyfinViews()
+        backendChoice.visibility = View.GONE
+        qrView.visibility = View.GONE
+        signInButton.visibility = View.GONE
+        status.text = "Sign in to Jellyfin"
+        fallback.text = message ?: "Enter your Jellyfin server's address."
+        jellyfinForm.visibility = View.VISIBLE
+        jfConnect.visibility = View.VISIBLE
+        if (jfUrl.text.isNullOrBlank()) AppPrefs(this).jellyfinLastUrl?.let { jfUrl.setText(it) }
+        (if (jfUrl.text.isNullOrBlank()) jfUrl else jfConnect).requestFocus()
+    }
+
+    /** Connect: check the address with `/System/Info/Public`, then offer Quick Connect or a password. */
+    @SuppressLint("SetTextI18n")
+    private fun connectJellyfin() {
+        val url = JellyfinUrl.normalise(jfUrl.text?.toString())
+        if (url == null) {
+            fallback.text = "That isn't a server address. Try host:8096 or https://jellyfin.example.com"
+            jfUrl.requestFocus()
+            return
+        }
+        jellyfinPoll++
+        jfCredentials.visibility = View.GONE
+        jfCode.visibility = View.GONE
+        qrView.visibility = View.GONE
+        jfAlternative.visibility = View.GONE
+        fallback.text = "Connecting to $url…"
+        lifecycleScope.launch {
+            val info = try {
+                withContext(Dispatchers.IO) { JellyfinAuth.publicInfo(url, jellyfinClient) }
+            } catch (e: Exception) {
+                Log.w(TAG_JF, "No Jellyfin at ${LinkHttp.redactUrl(url)}: ${e.message}")
+                fallback.text = "Can't reach a Jellyfin server at $url (${ErrorText.describe(e)})."
+                jfConnect.requestFocus()
+                return@launch
+            }
+            JellyfinVersion.problem(info.version)?.let {
+                fallback.text = it
+                jfConnect.requestFocus()
+                return@launch
+            }
+            jfServer = url to info
+            jfUrl.setText(url)
+            // Quick Connect first on TV (no typing); a phone or tablet starts with the password form.
+            if (DeviceProfile.isTouch(this@AuthActivity)) showPasswordForm() else startQuickConnect()
+        }
+    }
+
+    private fun serverLine(info: JellyfinServerInfo) = "${info.name} · Jellyfin ${info.version}"
+
+    @SuppressLint("SetTextI18n")
+    private fun showPasswordForm(message: String? = null) {
+        val (_, info) = jfServer ?: return
+        jellyfinPoll++
+        jfCode.visibility = View.GONE
+        qrView.visibility = View.GONE
+        status.text = "Sign in to ${info.name}"
+        fallback.text = message ?: serverLine(info)
+        jellyfinForm.visibility = View.VISIBLE
+        jfCredentials.visibility = View.VISIBLE
+        jfPassword.setText("") // ✅ never prefilled
+        jfAlternative.text = "Use Quick Connect"
+        jfAlternative.setOnClickListener { startQuickConnect() }
+        jfAlternative.visibility = View.VISIBLE
+        (if (jfUser.text.isNullOrBlank()) jfUser else jfPassword).requestFocus()
+    }
+
+    /** Quick Connect: show the code (and a QR to the server's Quick Connect page), poll up to 5 minutes. */
+    @SuppressLint("SetTextI18n")
+    private fun startQuickConnect() {
+        val (url, info) = jfServer ?: return
+        val generation = ++jellyfinPoll
+        jfCredentials.visibility = View.GONE
+        fallback.text = "Asking ${info.name} for a Quick Connect code…"
+        lifecycleScope.launch {
+            val qc = try {
+                withContext(Dispatchers.IO) { JellyfinAuth.initiate(url, jellyfinClient) }
+            } catch (e: Exception) {
+                Log.w(TAG_JF, "Quick Connect failed: ${e.message}")
+                showPasswordForm("Quick Connect didn't start (${ErrorText.describe(e)}). Sign in with your user name and password.")
+                return@launch
+            }
+            if (generation != jellyfinPoll || destroyed) return@launch
+            if (qc == null) {
+                showPasswordForm("Quick Connect is turned off on ${info.name}. Sign in with your user name and password.")
+                return@launch
+            }
+            status.text = "Enter this code in Jellyfin"
+            // The code and QR need the room: the checked address is in the line below (BACK changes it).
+            jellyfinForm.visibility = View.GONE
+            jfCode.text = qc.code
+            jfCode.visibility = View.VISIBLE
+            fallback.text = "${serverLine(info)}\nIn Jellyfin on your phone or computer: your profile › Quick Connect" +
+                    if (DeviceProfile.isTouch(this@AuthActivity)) "" else ", or scan the QR code."
+            if (!DeviceProfile.isTouch(this@AuthActivity)) {
+                val bmp = withContext(Dispatchers.Default) { runCatching { qrBitmap(JellyfinUrl.quickConnectPage(url), 800) }.getOrNull() }
+                if (generation == jellyfinPoll && bmp != null) {
+                    qrView.setImageBitmap(bmp)
+                    qrView.visibility = View.VISIBLE
+                }
+            }
+            jfAlternative.text = "Use password instead"
+            jfAlternative.setOnClickListener { showPasswordForm() }
+            jfAlternative.visibility = View.VISIBLE
+            jfAlternative.requestFocus()
+            pollQuickConnect(url, info, qc, generation)
+        }
+    }
+
+    /** ✅ Same limits as the Plex PIN: 5 minutes, a failed check just retries, and it stops with the screen. */
+    @SuppressLint("SetTextI18n")
+    private fun pollQuickConnect(url: String, info: JellyfinServerInfo, qc: JellyfinQuickConnect, generation: Int) {
+        lifecycleScope.launch {
+            val deadline = System.currentTimeMillis() + 5 * 60 * 1000
+            while (System.currentTimeMillis() < deadline) {
+                delay(3000)
+                if (generation != jellyfinPoll || destroyed) return@launch
+                val approved = withContext(Dispatchers.IO) { runCatching { JellyfinAuth.isApproved(url, jellyfinClient, qc.secret) }.getOrDefault(false) }
+                if (generation != jellyfinPoll || destroyed) return@launch
+                if (approved) {
+                    try {
+                        val signIn = withContext(Dispatchers.IO) { JellyfinAuth.withQuickConnect(url, jellyfinClient, qc.secret) }
+                        finishJellyfin(url, info, signIn)
+                    } catch (e: Exception) {
+                        Log.w(TAG_JF, "Quick Connect sign-in failed: ${e.message}")
+                        showPasswordForm("Quick Connect sign-in failed (${ErrorText.describe(e)}).")
+                    }
+                    return@launch
+                }
+            }
+            if (generation == jellyfinPoll && !destroyed) {
+                jfCode.visibility = View.GONE
+                qrView.visibility = View.GONE
+                status.text = "The code expired"
+                jfAlternative.text = "Get a new code"
+                jfAlternative.setOnClickListener { startQuickConnect() }
+                jfAlternative.requestFocus()
+            }
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun signInWithPassword() {
+        val (url, info) = jfServer ?: return
+        val user = jfUser.text?.toString()?.trim().orEmpty()
+        val password = jfPassword.text?.toString().orEmpty()
+        if (user.isEmpty()) {
+            fallback.text = "Enter your Jellyfin user name."
+            jfUser.requestFocus()
+            return
+        }
+        fallback.text = "Signing in…"
+        jfSignIn.isEnabled = false
+        lifecycleScope.launch {
+            try {
+                val signIn = withContext(Dispatchers.IO) { JellyfinAuth.byName(url, jellyfinClient, user, password) }
+                finishJellyfin(url, info, signIn)
+            } catch (e: Exception) {
+                jfSignIn.isEnabled = true
+                jfPassword.setText("")
+                fallback.text = if ((e as? PlexApi.HttpStatusException)?.code == 401) "Wrong user name or password."
+                else "Sign-in failed (${ErrorText.describe(e)})."
+                jfPassword.requestFocus()
+            }
+        }
+    }
+
+    /** Signed in: the token goes to the Keystore-encrypted store, the rest to prefs, and Jellyfin becomes the server. */
+    private fun finishJellyfin(url: String, info: JellyfinServerInfo, signIn: JellyfinSignIn) {
+        jellyfinPoll++
+        val prefs = AppPrefs(this)
+        prefs.jellyfinToken = signIn.token
+        prefs.jellyfinAccount = JellyfinAccount(url, signIn.userId, signIn.userName, info.id, info.name)
+        prefs.backend = Backend.JELLYFIN
+        jfPassword.setText("")
+        Log.i(TAG_JF, "Signed in to Jellyfin ${info.version} as a user (token stored encrypted)")
+        goLibrary()
+    }
+
+    /** On start with a saved Jellyfin sign-in: `/Users/Me`. Only a 401 drops it; unreachable goes in anyway. */
+    @SuppressLint("SetTextI18n")
+    private fun checkJellyfinThenGo() {
+        val prefs = AppPrefs(this)
+        val account = prefs.jellyfinAccount ?: return showBackendChoice()
+        val token = prefs.jellyfinToken ?: return showBackendChoice()
+        status.text = "Checking sign-in…"
+        lifecycleScope.launch {
+            val check = withContext(Dispatchers.IO) { JellyfinAuth.check(account.url, jellyfinClient, token) }
+            if (destroyed) return@launch
+            if (check == JellyfinAuth.TokenCheck.REJECTED) {
+                prefs.signOutJellyfin()
+                showJellyfinSignIn("Your Jellyfin sign-in has ended. Sign in again.")
+            } else {
+                // VALID, or the server is out of reach: the library shows the connection error with Retry.
+                goLibrary()
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun goLibrary() {
+        startActivity(Intent(this, PlexLibraryActivity::class.java))
+        finish()
+    }
+
     override fun onDestroy() {
         destroyed = true
+        jellyfinPoll++
         super.onDestroy()
     }
 
@@ -340,6 +701,7 @@ class AuthActivity : AppCompatActivity() {
                 // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
                 AppPrefs(this).signOut()
                 sp.edit { putString("plexToken", token) }
+                AppPrefs(this).backend = Backend.PLEX
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     status.text = "Signed in ✔"

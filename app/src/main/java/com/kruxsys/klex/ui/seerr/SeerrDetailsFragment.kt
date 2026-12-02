@@ -306,7 +306,8 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private fun actions(d: SeerrDetails): List<Pair<String, () -> Unit>> {
         val user = me ?: return emptyList()
         val s = seerr.statusOf(d.title)
-        val watch = d.title.ratingKey?.takeIf { s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE }
+        // Seerr's ratingKey is a Plex one: no "Play on Plex" while Jellyfin is the server.
+        val watch = d.title.ratingKey?.takeIf { !browseHost.isJellyfin && (s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE) }
             ?.let { key -> (if (isMovie) "▶  Play on Plex" else "Watch on Plex") to { watchOnPlex(key) } }
         val trailer = d.trailerUrl?.let { url -> "Trailer" to { openTrailer(url) } }
         val request = if (!user.canRequest(isMovie)) null else when {

@@ -5,7 +5,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
-class PlexRepository(private val api: PlexApi) {
+class PlexRepository(private val api: LibraryApi) {
 
     fun pagedSection(
         serverBaseUrl: String,

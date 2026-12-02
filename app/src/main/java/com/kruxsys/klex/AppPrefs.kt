@@ -9,6 +9,62 @@ import com.kruxsys.klex.ui.common.CardSizes
 /** Viewer preferences, in the same "plex" SharedPreferences as the sign-in token. */
 class AppPrefs(context: Context) {
     private val sp = context.getSharedPreferences("plex", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+
+    // ------------------- media server: Plex or Jellyfin -------------------
+
+    /**
+     * Which server the app is signed in to. ✅ No key means Plex, so an install signed in to Plex before
+     * 2.5.0 goes straight in as it always did.
+     */
+    var backend: Backend
+        get() = if (sp.getString(KEY_BACKEND, null) == "jellyfin") Backend.JELLYFIN else Backend.PLEX
+        set(value) = sp.edit { putString(KEY_BACKEND, if (value == Backend.JELLYFIN) "jellyfin" else "plex") }
+
+    /** The Jellyfin access token, encrypted with the Keystore key ([com.kruxsys.klex.link.SecretStore]); never in these prefs. */
+    var jellyfinToken: String?
+        get() = com.kruxsys.klex.link.SecretStore(appContext).get(SECRET_JELLYFIN_TOKEN)
+        set(value) = com.kruxsys.klex.link.SecretStore(appContext).put(SECRET_JELLYFIN_TOKEN, value)
+
+    /** The Jellyfin server and user signed in to (no secrets); null when Jellyfin was never set up. */
+    var jellyfinAccount: JellyfinAccount?
+        get() {
+            val url = sp.getString(KEY_JF_URL, null) ?: return null
+            val userId = sp.getString(KEY_JF_USER_ID, null) ?: return null
+            return JellyfinAccount(
+                url = url,
+                userId = userId,
+                userName = sp.getString(KEY_JF_USER_NAME, null) ?: "Jellyfin user",
+                serverId = sp.getString(KEY_JF_SERVER_ID, null) ?: "",
+                serverName = sp.getString(KEY_JF_SERVER_NAME, null) ?: "Jellyfin"
+            )
+        }
+        set(value) = sp.edit {
+            if (value == null) {
+                listOf(KEY_JF_USER_ID, KEY_JF_USER_NAME).forEach(::remove)
+            } else {
+                putString(KEY_JF_URL, value.url)
+                putString(KEY_JF_USER_ID, value.userId)
+                putString(KEY_JF_USER_NAME, value.userName)
+                putString(KEY_JF_SERVER_ID, value.serverId)
+                putString(KEY_JF_SERVER_NAME, value.serverName)
+            }
+        }
+
+    /** The last Jellyfin address typed, kept after a sign-out to prefill the field. */
+    val jellyfinLastUrl: String? get() = sp.getString(KEY_JF_URL, null)
+
+    /** Signed in to the active backend (a token is stored for it). */
+    fun hasSignIn(of: Backend = backend): Boolean = when (of) {
+        Backend.PLEX -> activeToken.isNotBlank()
+        Backend.JELLYFIN -> jellyfinAccount != null && !jellyfinToken.isNullOrBlank()
+    }
+
+    /** Jellyfin sign-out: the token and user go; the address stays for next time. Plex is untouched. */
+    fun signOutJellyfin() {
+        jellyfinToken = null
+        jellyfinAccount = null
+    }
 
     /** Roll on to the next episode when one ends (host or solo only). */
     var autoPlayNext: Boolean
@@ -422,6 +478,13 @@ class AppPrefs(context: Context) {
         const val KEY_NIGHT_DIM = "nightDimPercent"
         const val KEY_SHOW_TRACKS_PREFIX = "showTracks_"
         const val KEY_ACCOUNT_TOKEN = "plexAccountToken"
+        const val KEY_BACKEND = "backend"
+        const val KEY_JF_URL = "jellyfinUrl"
+        const val KEY_JF_USER_ID = "jellyfinUserId"
+        const val KEY_JF_USER_NAME = "jellyfinUserName"
+        const val KEY_JF_SERVER_ID = "jellyfinServerId"
+        const val KEY_JF_SERVER_NAME = "jellyfinServerName"
+        const val SECRET_JELLYFIN_TOKEN = "jellyfinToken"
         const val KEY_HOME_USER_ID = "homeUserId"
         const val KEY_HOME_USER_TITLE = "homeUserTitle"
         const val KEY_SEERR_URL = "seerrUrl"
@@ -483,3 +546,15 @@ object ResumeMode {
 
 /** A show's remembered tracks (AppPrefs.showTracks); language keys as PlexStream.languageKey. */
 data class ShowTracks(val audioLanguage: String?, val subtitlesOn: Boolean, val subtitleLanguage: String?)
+
+/** A Jellyfin sign-in's public part: where, who, and which server (its `Id`, the rooms' `jf:` scope). */
+data class JellyfinAccount(
+    val url: String,
+    val userId: String,
+    val userName: String,
+    val serverId: String,
+    val serverName: String
+) {
+    /** The id rooms and the image cache use for this server: `jf:<ServerId>` (never collides with Plex's). */
+    val clientIdentifier: String get() = "jf:$serverId"
+}

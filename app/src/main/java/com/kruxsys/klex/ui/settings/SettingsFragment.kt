@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexConnections
+import com.kruxsys.klex.Backend
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
 import com.kruxsys.klex.downloads.DownloadFormat
@@ -57,7 +58,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         PLAYBACK_BUFFER,
         DOWNLOAD_LIMIT, DOWNLOAD_UNMETERED, DOWNLOAD_PARALLEL, DOWNLOAD_LOCATION, DOWNLOAD_MANAGE,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
-        SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
+        BACKEND, SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
         SEERR, TAUTULLI,
         STREAM_INFO, RESET, ABOUT
     }
@@ -160,32 +161,55 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         )
         row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
 
-        header("Downloads")
-        row(Id.DOWNLOAD_LIMIT, "Storage limit", StorageLimit.label(p.downloadLimitGb) + " · new downloads that would go over it are refused")
-        row(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
-        row(Id.DOWNLOAD_PARALLEL, "Parallel downloads", "${p.downloadParallel} at a time")
-        row(Id.DOWNLOAD_LOCATION, "Storage location", downloadLocation())
-        row(Id.DOWNLOAD_MANAGE, "Manage downloads", "Space used, statistics, and deleting downloads")
+        val jellyfin = browseHost.isJellyfin
+        // Downloads are a Plex feature: hidden with Jellyfin (Plex downloads stay on the device).
+        if (!jellyfin) {
+            header("Downloads")
+            row(Id.DOWNLOAD_LIMIT, "Storage limit", StorageLimit.label(p.downloadLimitGb) + " · new downloads that would go over it are refused")
+            row(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
+            row(Id.DOWNLOAD_PARALLEL, "Parallel downloads", "${p.downloadParallel} at a time")
+            row(Id.DOWNLOAD_LOCATION, "Storage location", downloadLocation())
+            row(Id.DOWNLOAD_MANAGE, "Manage downloads", "Space used, statistics, and deleting downloads")
+        }
 
         header("Storage")
         row(Id.IMAGE_CACHE_SIZE, "Image cache size", "${p.imageCacheMb} MB · for artwork saved on this device; applies the next time the app opens")
         row(Id.CLEAR_CACHE, "Clear cache", "Saved artwork and temporary files · $cacheSizeText · keeps downloads")
 
         header("Account")
-        row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
-        row(Id.SERVER_ENDPOINT, "Server connection", endpointSummary())
-        row(
-            Id.SECURE_ONLY, "Secure connections only",
-            if (p.secureConnectionsOnly) "Only https to Plex servers · your Plex token never travels unencrypted"
-            else "Off · plain http is used when no https connection answers",
-            p.secureConnectionsOnly
-        )
-        row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
-        row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
+        val account = p.jellyfinAccount
+        if (jellyfin && account != null) {
+            row(Id.BACKEND, "Media server: Jellyfin", "${account.serverName} · signed in as ${account.userName} · switch to Plex")
+            row(Id.SERVER, "Jellyfin server", "${account.serverName} · ${account.url}")
+            row(
+                Id.SECURE_ONLY, "Secure connections only",
+                "Applies to Plex. Jellyfin uses the address you entered (http allowed on your network)",
+                p.secureConnectionsOnly
+            )
+            row(Id.SIGN_OUT, "Sign out of Jellyfin", "Forget this Jellyfin sign-in · Plex stays signed in")
+        } else {
+            row(
+                Id.BACKEND, "Media server: Plex",
+                if (p.hasSignIn(Backend.JELLYFIN)) "Switch to Jellyfin (${account?.serverName ?: "signed in"})" else "Switch to Jellyfin · sign in to a Jellyfin server"
+            )
+            row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
+            row(Id.SERVER_ENDPOINT, "Server connection", endpointSummary())
+            row(
+                Id.SECURE_ONLY, "Secure connections only",
+                if (p.secureConnectionsOnly) "Only https to Plex servers · your Plex token never travels unencrypted"
+                else "Off · plain http is used when no https connection answers",
+                p.secureConnectionsOnly
+            )
+            row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
+            row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
+        }
 
         header("Connected services")
         row(Id.SEERR, "Seerr", browseHost.seerr.linkedAs?.let { "Linked as $it" } ?: "Not linked · Discover and requests need your Seerr (Overseerr / Jellyseerr)")
-        row(Id.TAUTULLI, "Tautulli", browseHost.tautulli.linkedAs?.let { "Linked as $it" } ?: "Not linked · Activity needs your Tautulli")
+        // Activity (Tautulli) watches a Plex server: not offered with Jellyfin.
+        if (!jellyfin) {
+            row(Id.TAUTULLI, "Tautulli", browseHost.tautulli.linkedAs?.let { "Linked as $it" } ?: "Not linked · Activity needs your Tautulli")
+        }
 
         header("About & troubleshooting")
         row(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
@@ -301,7 +325,21 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat
 
+            Id.BACKEND -> {
+                val to = if (browseHost.isJellyfin) Backend.PLEX else Backend.JELLYFIN
+                val name = if (to == Backend.JELLYFIN) "Jellyfin" else "Plex"
+                browseHost.showOptions(
+                    "Switch to $name?",
+                    listOf(
+                        PanelOption("Switch to $name", if (p.hasSignIn(to)) "Klex restarts on your $name server" else "Sign in to a $name server next"),
+                        PanelOption("Cancel")
+                    )
+                ) { i -> if (i == 0) browseHost.switchBackend(to) }
+                return
+            }
             Id.SERVER -> {
+                // One Jellyfin server per sign-in: nothing to pick.
+                if (browseHost.isJellyfin) return
                 val servers = browseHost.servers
                 browseHost.showOptions(
                     "Plex server",
@@ -311,6 +349,10 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             }
             Id.SERVER_ENDPOINT -> return pickEndpoint()
             Id.SECURE_ONLY -> {
+                if (browseHost.isJellyfin) {
+                    browseHost.showMessage("Secure connections only applies to Plex servers")
+                    return
+                }
                 if (p.secureConnectionsOnly) {
                     browseHost.showOptions(
                         "Allow unencrypted connections?",
@@ -333,7 +375,10 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
                 return
             }
             Id.SIGN_OUT -> {
-                browseHost.showOptions("Sign out of Plex?", listOf(PanelOption("Sign out"), PanelOption("Cancel"))) { i ->
+                browseHost.showOptions(
+                    if (browseHost.isJellyfin) "Sign out of Jellyfin?" else "Sign out of Plex?",
+                    listOf(PanelOption("Sign out"), PanelOption("Cancel"))
+                ) { i ->
                     if (i == 0) browseHost.signOut()
                 }
                 return

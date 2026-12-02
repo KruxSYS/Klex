@@ -5,7 +5,8 @@ import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import androidx.fragment.app.Fragment
 import com.kruxsys.klex.AppPrefs
-import com.kruxsys.klex.PlexApi
+import com.kruxsys.klex.Backend
+import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexServer
@@ -15,7 +16,7 @@ import com.kruxsys.klex.sync.HostRow
 
 /** What the browse screens (fragments) need from the activity that hosts them. */
 interface BrowseHost {
-    val api: PlexApi
+    val api: LibraryApi
     val prefs: AppPrefs
 
     /** The current server, with its working baseUrl; null until servers have loaded. */
@@ -96,7 +97,15 @@ interface BrowseHost {
 
     /** Try plex.tv, or the chosen server, again after [connectionError]. */
     fun retryConnection()
+
+    /** Signs out of the active server (Plex, or only Jellyfin when it's active), back to sign-in. */
     fun signOut()
+
+    /** Jellyfin is the server for this run (Plex-only features are hidden). */
+    val isJellyfin: Boolean
+
+    /** Settings › Switch to Plex / Jellyfin: restarts on that server, or opens its sign-in. */
+    fun switchBackend(to: Backend)
 
     /** Plex Home: pick who's watching (PIN when needed); a switch restarts the library as that user. */
     fun showUserPicker()

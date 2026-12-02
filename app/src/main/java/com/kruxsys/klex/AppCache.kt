@@ -1,5 +1,6 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.jellyfin.JellyfinImages
 import android.content.Context
 import android.widget.ImageView
 import coil.annotation.ExperimentalCoilApi
@@ -46,7 +47,11 @@ fun ImageView.loadPlexImage(
     cornerRadiusPx: Float = 0f,
     crossfade: Boolean = true
 ) {
-    val url = server?.let { PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, path, width, height) }
+    // Jellyfin artwork is a `jf:` path, served without auth (no token in the URL); Plex's goes through its transcoder.
+    val url = server?.let {
+        if (it.isJellyfin) JellyfinImages.url(it.baseUrl, path, width, height)
+        else PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, path, width, height)
+    }
     if (server == null || path == null || url == null) {
         dispose()
         setImageDrawable(null)

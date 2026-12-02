@@ -4,7 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import com.kruxsys.klex.PlexApi
+import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.playback.NowPlaying
@@ -34,7 +34,7 @@ class ClientSyncController(
     private val socket: SyncSocket,
     private val playback: PlaybackController,
     private val nowPlaying: NowPlaying,
-    private val api: PlexApi,
+    private val api: LibraryApi,
     private val ui: Ui
 ) {
     interface Ui {

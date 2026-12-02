@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * before K. Keeping that contract exact is what lets placeholders line up with real positions.
  */
 class PlexSectionPagingSource(
-    private val api: PlexApi,
+    private val api: LibraryApi,
     private val serverBaseUrl: String,
     private val serverToken: String,
     private val sectionKey: String,

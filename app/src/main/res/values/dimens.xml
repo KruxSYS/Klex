@@ -135,5 +135,6 @@
     <!-- Discover: the focused title's text block between the search field and the rows -->
     <dimen name="discover_hero_height">120dp</dimen>
     <!-- Sign-in QR (TV leaves room for the wordmark above it) -->
+    <dimen name="auth_form_width">300dp</dimen>
     <dimen name="auth_qr_size">320dp</dimen>
 </resources>

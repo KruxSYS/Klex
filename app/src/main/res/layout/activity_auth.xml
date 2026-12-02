@@ -1,16 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Plex sign-in. Two shapes of the same PIN flow, chosen in AuthActivity:
+  Sign-in. First a choice of server (Plex or Jellyfin) when nothing is signed in yet.
+
+  Plex: two shapes of the same PIN flow, chosen in AuthActivity:
     TV    - render the PIN as a QR for a second device to scan (qr visible, signIn gone).
     touch - open the same auth URL in this device's browser (signIn visible, qr gone), because a
             phone can't scan its own screen.
   The PIN code is always shown as text, so plex.tv/link works if neither route does.
+
+  Jellyfin: the server address, then Quick Connect (the code in jfCode, a QR to the server's Quick
+  Connect page) or user name + password (jfCredentials).
 -->
-<LinearLayout
+<ScrollView
     xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg"
+    android:fillViewport="true">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="24dp">
@@ -53,15 +63,164 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:text="Signing in to Plex…"
+        android:text="Signing in…"
         android:textAppearance="@style/TextAppearance.Plex.Display" />
+
+    <!-- Which server: shown only when nothing is signed in -->
+    <LinearLayout
+        android:id="@+id/backendChoice"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="28dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/choosePlex"
+            style="@style/Widget.Plex.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height"
+            android:minWidth="180dp"
+            android:gravity="center"
+            android:nextFocusRight="@+id/chooseJellyfin"
+            android:text="Plex" />
+
+        <TextView
+            android:id="@+id/chooseJellyfin"
+            style="@style/Widget.Plex.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height"
+            android:layout_marginStart="20dp"
+            android:minWidth="180dp"
+            android:gravity="center"
+            android:nextFocusLeft="@+id/choosePlex"
+            android:text="Jellyfin" />
+    </LinearLayout>
+
+    <!-- Jellyfin: the server address -->
+    <LinearLayout
+        android:id="@+id/jellyfinForm"
+        android:layout_width="@dimen/auth_form_width"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/jfUrl"
+            android:text="Server address"
+            android:textAppearance="@style/TextAppearance.Plex.Meta" />
+
+        <EditText
+            android:id="@+id/jfUrl"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/search_field"
+            android:hint="host:8096 or https://jellyfin.example.com"
+            android:imeOptions="actionGo|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="textUri"
+            android:paddingHorizontal="16dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_muted"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/jfConnect"
+            style="@style/Widget.Plex.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="16dp"
+            android:text="Connect" />
+
+        <!-- User name + password (never prefilled, never stored) -->
+        <LinearLayout
+            android:id="@+id/jfCredentials"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:labelFor="@+id/jfUser"
+                android:text="User name"
+                android:textAppearance="@style/TextAppearance.Plex.Meta" />
+
+            <EditText
+                android:id="@+id/jfUser"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/search_field"
+                android:imeOptions="actionNext|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text|textNoSuggestions"
+                android:paddingHorizontal="16dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted"
+                android:textSize="18sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:labelFor="@+id/jfPassword"
+                android:text="Password"
+                android:textAppearance="@style/TextAppearance.Plex.Meta" />
+
+            <EditText
+                android:id="@+id/jfPassword"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/search_field"
+                android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning"
+                android:importantForAutofill="no"
+                android:inputType="textPassword"
+                android:paddingHorizontal="16dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/jfSignIn"
+                style="@style/Widget.Plex.Button.Primary"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/button_height"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="16dp"
+                android:text="Sign in" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Jellyfin Quick Connect code -->
+    <TextView
+        android:id="@+id/jfCode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:letterSpacing="0.2"
+        android:textColor="@color/accent"
+        android:textSize="56sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 
     <ImageView
         android:id="@+id/qr"
         android:layout_width="@dimen/auth_qr_size"
         android:layout_height="@dimen/auth_qr_size"
         android:layout_marginTop="16dp"
-        android:contentDescription="Plex Sign In QR"
+        android:contentDescription="Sign-in QR code"
         android:visibility="gone" />
 
     <TextView
@@ -71,6 +230,15 @@
         android:layout_height="@dimen/button_height"
         android:layout_marginTop="28dp"
         android:text="Sign in with Plex"
+        android:visibility="gone" />
+
+    <!-- Jellyfin: switch between Quick Connect and password -->
+    <TextView
+        android:id="@+id/jfAlternative"
+        style="@style/Widget.Plex.Button"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/button_height"
+        android:layout_marginTop="20dp"
         android:visibility="gone" />
 
     <!-- "Who's watching?": the Plex Home users, at every start when there's more than one -->
@@ -93,3 +261,4 @@
         android:gravity="center"
         android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
 </LinearLayout>
+</ScrollView>
