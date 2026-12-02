@@ -347,7 +347,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         downloads = DownloadController(this, lifecycleScope, this, ::playDownload, onQueued = ::followDownloads)
         socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
-            prefs.activeToken.takeIf { it.isNotBlank() }?.let { SyncProtocol.auth(it) }
+            // The first frame of every connection: Jellyfin's address + token, or the Plex token (as before).
+            if (isJellyfin) {
+                val account = prefs.jellyfinAccount
+                val token = prefs.jellyfinToken
+                if (account != null && !token.isNullOrBlank()) SyncProtocol.authJellyfin(account.url, token) else null
+            } else {
+                prefs.activeToken.takeIf { it.isNotBlank() }?.let { SyncProtocol.auth(it) }
+            }
         }
         syncUrlInUse = prefs.syncServerUrl
         hostSync = HostSyncController(
@@ -2929,6 +2936,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             "hosts" -> if (session.mode != SyncMode.HOST) {
                 // The server lists every server we can reach; the Sync screen shows the current one.
                 rooms = SyncProtocol.hostsForServer(SyncProtocol.parseHosts(msg), selectedServer?.clientIdentifier)
+                    // Live channels are Plex-only (the server never runs one on a jf: server; never list one).
+                    .let { list -> if (isJellyfin) list.filterNot { it.isChannel } else list }
                 syncAuthError = null
                 notifySyncScreen()
             }
@@ -3053,7 +3062,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun onServerError(msg: JSONObject) {
         val code = msg.optString("code")
-        val message = SyncErrors.message(code, msg.optString("message"))
+        val message = SyncErrors.message(code, msg.optString("message"), jellyfin = isJellyfin)
         if (code == "STALE_CONTROL") return
 
         // Browsing the room list: an auth problem is shown on the Sync screen, not as a toast.

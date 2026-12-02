@@ -68,7 +68,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
 
         // No Plex server reachable: rooms need one (and downloads never play in rooms).
         if (browseHost.isOffline && !inRoom) {
-            status.text = OfflineText.MESSAGE + ". Rooms need your Plex server."
+            status.text = OfflineText.MESSAGE + if (browseHost.isJellyfin) ". Rooms need your Jellyfin server." else ". Rooms need your Plex server."
             btnHost.text = OfflineText.OPEN
             btnHost.setOnClickListener { browseHost.openDownloads() }
             btnHost.visibility = View.VISIBLE

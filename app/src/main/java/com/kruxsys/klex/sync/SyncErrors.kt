@@ -13,7 +13,26 @@ import javax.net.ssl.SSLException
  * [fallback] is the server's own message, used for codes without wording here.
  */
 object SyncErrors {
-    fun message(code: String, fallback: String? = null): String = when (code) {
+    /** The sync server couldn't check a Jellyfin server (Klex's own wording; the server's is the same idea). */
+    const val JELLYFIN_UNREACHABLE =
+        "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network."
+
+    /** [jellyfin]: the app is signed in to Jellyfin, so sign-in and access problems name Jellyfin. */
+    fun message(code: String, fallback: String? = null, jellyfin: Boolean = false): String =
+        if (jellyfin) jellyfinMessage(code, fallback) else plexMessage(code, fallback)
+
+    private fun jellyfinMessage(code: String, fallback: String?): String = when (code) {
+        "AUTH_REQUIRED" -> "Sign in to Jellyfin to use watch parties."
+        // The server says when Jellyfin sign-in is off on it; otherwise the token was refused.
+        "AUTH_FAILED" -> fallback?.takeIf { it.contains("turned off", ignoreCase = true) }
+            ?: "Jellyfin didn't accept your sign-in for watch parties. Sign out and in again in Settings."
+        "AUTH_UNAVAILABLE" -> JELLYFIN_UNREACHABLE
+        "NO_ACCESS" -> "You don't have access to that room's Jellyfin server."
+        "SERVER_MISMATCH" -> "This room belongs to another Jellyfin server. Stop hosting and host again."
+        else -> plexMessage(code, fallback)
+    }
+
+    private fun plexMessage(code: String, fallback: String?): String = when (code) {
         "AUTH_REQUIRED" -> "Sign in to Plex to use watch parties."
         "AUTH_FAILED" -> "Plex didn't accept your sign-in for watch parties. Sign out and in again in Settings."
         "AUTH_UNAVAILABLE" -> "Can't check your Plex access right now. Try again in a minute."

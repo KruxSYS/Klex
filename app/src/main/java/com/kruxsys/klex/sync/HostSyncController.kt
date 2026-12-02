@@ -109,7 +109,7 @@ class HostSyncController(
         lastSentPlaying = playing
         lastSentPosBucket = posBucket
 
-        val media = SyncProtocol.hostMedia(rk, nowPlaying.type, nowPlaying.title, nowPlaying.meta)
+        val media = SyncProtocol.hostMedia(rk, nowPlaying.type, nowPlaying.title, nowPlaying.meta, jellyfin = server.isJellyfin)
         socket.send(
             SyncProtocol.hostState(
                 server = server,

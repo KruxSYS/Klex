@@ -90,6 +90,13 @@ object SyncProtocol {
     /** First frame on every connection: the sync server checks the token with plex.tv. */
     fun auth(token: String): JSONObject = JSONObject().put("t", "auth").put("token", token)
 
+    /**
+     * Jellyfin (2.5.0): the server's address and the access token; the sync server checks them with that
+     * server and scopes our rooms to `jf:<ServerId>`. Plex keeps the plain [auth] (no `kind`).
+     */
+    fun authJellyfin(url: String, token: String): JSONObject =
+        JSONObject().put("t", "auth").put("kind", "jellyfin").put("url", url).put("token", token)
+
     /** [serverId] is the Plex server being played from (machineIdentifier); the room is tied to it. */
     fun helloHost(name: String, serverId: String?): JSONObject = JSONObject()
         .put("t", "hello")
@@ -133,7 +140,11 @@ object SyncProtocol {
      * ✅ Same shape as the web host (webui/js/ws.js buildHostMediaPayload). A bare numeric id lets web
      * viewers resolve the item directly; "plex:<rk>" sent them into a title search.
      */
-    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?): Any {
+    /**
+     * [jellyfin]: the item is a Jellyfin one (`ratingKey` = its item id, 32 hex): tagged `backend`, and
+     * without the legacy `plex {ratingKey}` that only older Android clients read.
+     */
+    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?, jellyfin: Boolean = false): Any {
         if (ratingKey.isNullOrBlank()) return JSONObject.NULL
         val m = meta?.takeIf { it.ratingKey == ratingKey }
         return JSONObject().apply {
@@ -149,8 +160,12 @@ object SyncProtocol {
             put("year", m?.year ?: JSONObject.NULL)
             put("guid", m?.guid ?: JSONObject.NULL)
             put("durationMs", m?.durationMs ?: JSONObject.NULL)
-            // Kept for older Android clients, which look here first.
-            put("plex", JSONObject().put("ratingKey", ratingKey))
+            if (jellyfin) {
+                put("backend", "jellyfin")
+            } else {
+                // Kept for older Android clients, which look here first.
+                put("plex", JSONObject().put("ratingKey", ratingKey))
+            }
         }
     }
 
