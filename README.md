@@ -10,7 +10,7 @@
   &nbsp;by <a href="https://kruxsys.com/"><b>KruxSYS</b></a>
 </p>
 
-<p align="center"><b>An Android TV client for Plex, with watch parties.</b></p>
+<p align="center"><b>An Android TV client for Plex and Jellyfin, with watch parties.</b></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
@@ -31,7 +31,7 @@
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Klex is a Plex client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Klex is a Plex and Jellyfin client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex (or [Jellyfin](#jellyfin)) libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the TV's phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
@@ -83,7 +83,17 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Plex Home:** "Who's watching?" at start, with PINs for protected users.
 - **Connections:** Automatic picks the fastest secure, direct address of your Plex server; *Settings › Server connection* can fix one instead (local, remote or Plex Relay), and *Secure connections only* (on by default) can be turned off for servers without https.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
+- **Jellyfin:** sign in to a Jellyfin server (10.10 or later) instead of Plex, with Quick Connect or a password, and use the same Home, libraries, search, Details and player. See [Jellyfin](#jellyfin).
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
+
+## Jellyfin
+
+Klex can use a **Jellyfin** server instead of Plex. One server is active at a time; the other keeps its sign-in, and *Settings › Media server* switches between them (Klex restarts on the other one).
+
+- **Signing in:** on first start Klex asks *Plex* or *Jellyfin*. For Jellyfin, enter the server's address (`host:8096` or a full `https://` URL); Klex checks it and shows the server's name and version. Jellyfin **10.10 or later** is needed (10.10, 10.11 and 12.x are tested). On a TV, **Quick Connect** is the default: enter the code shown in Jellyfin on your phone or computer (your profile › Quick Connect) or scan the QR code to open that page. If Quick Connect is off on the server, or on a phone, sign in with your user name and password. The password is sent once and never stored; the access token is kept encrypted with a key in the Android Keystore.
+- **What works:** Home (Continue Watching, Next Up, the newest titles of each library), movie and TV libraries with sort, filters, genres and the A–Z jump, search (including by person), Details with seasons, episodes, cast, ratings and a *More like this* row, Mark watched, and the player with all its settings. Klex direct-plays when the device can, otherwise Jellyfin converts the stream (HLS) in codecs the device decodes; resume points, watched state and *Now playing* go back to Jellyfin. Skip Intro / Skip Credits appear when the server has intro and credits segments (from a plugin such as Intro Skipper).
+- **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features and are hidden. Downloads made from Plex stay on the device and come back when you switch to Plex. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
+- **Connections:** Jellyfin is reached at the address you entered, and plain `http://` is allowed (a server on your home network). *Secure connections only* applies to Plex.
 
 ## Install
 
@@ -250,10 +260,10 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 
 ## Privacy
 
-- The Plex token stays in the app's private storage. Downloads never store it: a download's address names the server, and the token is added only to each request as it is made. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
+- The Plex token stays in the app's private storage; a Jellyfin access token is encrypted with an Android Keystore key, and a Jellyfin password is never stored. Downloads never store it: a download's address names the server, and the token is added only to each request as it is made. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
-- Klex talks only to plex.tv, your Plex servers, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
+- Klex talks only to plex.tv, your Plex servers, the Jellyfin server you sign in to, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
 - Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is reached over `https` only, unless you turn off *Settings › Secure connections only* (then a plain `http` address, which carries your Plex token unencrypted, is used when no `https` one answers). Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 
