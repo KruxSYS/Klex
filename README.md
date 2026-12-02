@@ -95,6 +95,13 @@ Klex can use a **Jellyfin** server instead of Plex. One server is active at a ti
 - **Watch together:** rooms work between Klex devices on the same Jellyfin server, exactly as on Plex (each viewer streams from their own access; Plex and Jellyfin rooms never see each other). The sync server checks your access by asking your Jellyfin server itself, so it must be able to reach it: the public klex.kruxsys.com can't check a Jellyfin that is only on your home network. Then you need either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a [self-hosted Klex service](service/README.md) on your network with `JELLYFIN_PRIVATE_HOSTS=on`, set under *Settings › Watch party › Sync server*. Otherwise Klex says "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network." The web player can't join Jellyfin rooms.
 - **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features and are hidden. Downloads made from Plex stay on the device and come back when you switch to Plex. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
 - **Connections:** Jellyfin is reached at the address you entered, and plain `http://` is allowed (a server on your home network). *Secure connections only* applies to Plex.
+- **Tested so far (2.5.0, beta):**
+  - Done on an Android TV emulator against a generated Jellyfin 10.11.11 library (the server calls were also checked on 10.10.7 and 12.4):
+    - both sign-ins and browsing;
+    - direct play and conversion, with `.srt` subtitles and subtitle sync in both;
+    - resume and watched state sent back to Jellyfin;
+    - rooms between Klex devices.
+  - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, HDR and Dolby/DTS passthrough on real hardware, the phone layout, and watching together through klex.kruxsys.com with a real home server. That last one needs `JELLYFIN_PRIVATE_HOSTS=on` or a public Jellyfin; see *Watch together* above.
 
 ## Install
 

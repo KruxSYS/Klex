@@ -66,4 +66,13 @@ class QualitiesTest {
         assertEquals("800 kbps", Qualities.bitrateLabel(800))
         assertNull(Qualities.bitrateLabel(null))
     }
+
+    @Test
+    fun autoNamesTheServerThatDecides() {
+        val auto = Qualities.byId(Qualities.AUTO)
+        assertEquals("Plex decides", Qualities.noteFor(auto, jellyfin = false))
+        assertEquals("Jellyfin decides", Qualities.noteFor(auto, jellyfin = true))
+        val t480 = Qualities.byId("t_480")
+        assertEquals(t480.note, Qualities.noteFor(t480, jellyfin = true))
+    }
 }

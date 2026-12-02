@@ -208,10 +208,10 @@
         android:id="@+id/jfCode"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         android:letterSpacing="0.2"
         android:textColor="@color/accent"
-        android:textSize="56sp"
+        android:textSize="48sp"
         android:textStyle="bold"
         android:visibility="gone" />
 
@@ -238,7 +238,7 @@
         style="@style/Widget.Plex.Button"
         android:layout_width="wrap_content"
         android:layout_height="@dimen/button_height"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="12dp"
         android:visibility="gone" />
 
     <!-- "Who's watching?": the Plex Home users, at every start when there's more than one -->

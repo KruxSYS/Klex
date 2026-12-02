@@ -1344,7 +1344,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val source = listOfNotNull(Qualities.resolutionLabel(sourceTier), Qualities.bitrateLabel(meta.sourceBitrateKbps))
             .joinToString(" · ").ifBlank { null }
         val options = list.map { q ->
-            val note = if (q.id == Qualities.ORIGINAL) listOfNotNull(source, q.note).joinToString(" · ") else q.note
+            val note = if (q.id == Qualities.ORIGINAL) listOfNotNull(source, q.note).joinToString(" · ") else Qualities.noteFor(q, isJellyfin)
             PanelOption(q.label, note, checked = q.id == currentId)
         } + if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
 

@@ -76,6 +76,10 @@ object Qualities {
         preset("500_240", 240, "426x240", 500)
     )
 
+    /** A tier's note as shown: Auto names the server that decides (it said "Plex" with Jellyfin too). */
+    fun noteFor(quality: QualityOption, jellyfin: Boolean): String? =
+        if (jellyfin && quality.id == AUTO) "Jellyfin decides" else quality.note
+
     fun byId(id: String?): QualityOption =
         tiers.firstOrNull { it.id == id } ?: presets.firstOrNull { it.id == id } ?: tiers.first { it.id == AUTO }
 

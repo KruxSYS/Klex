@@ -474,7 +474,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
     private fun pickQuality(advanced: Boolean) {
         val p = browseHost.prefs
         val list = if (advanced) Qualities.presets else Qualities.tiers
-        val options = list.map { PanelOption(it.label, it.note, checked = it.id == p.qualityId) } +
+        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, browseHost.isJellyfin), checked = it.id == p.qualityId) } +
                 if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
         browseHost.showOptions(if (advanced) "More qualities" else "Default quality", options) { i ->
             val quality = list.getOrNull(i) ?: return@showOptions pickQuality(advanced = true)
@@ -488,7 +488,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         val p = browseHost.prefs
         // Original and Auto carry no limit at all, so they can't act as a ceiling.
         val list = Qualities.tiers.filterNot { Qualities.allowsDirectPlay(it) }
-        val options = list.map { PanelOption(it.label, it.note, checked = p.limitOnMobile && it.id == p.mobileQualityId) } +
+        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, browseHost.isJellyfin), checked = p.limitOnMobile && it.id == p.mobileQualityId) } +
                 PanelOption("Unlimited", "Use the default quality on mobile data too", checked = !p.limitOnMobile)
         browseHost.showOptions("Mobile data quality", options) { i ->
             if (i == list.size) {
