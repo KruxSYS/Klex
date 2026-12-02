@@ -20,6 +20,7 @@
   <nav class="toc versions" aria-label="Versions">
     <h2>Versions</h2>
     <ol>
+      <li><a href="#v2.5.0">2.5.0</a></li>
       <li><a href="#v2.4.2">2.4.2</a></li>
       <li><a href="#v2.4.1">2.4.1</a></li>
       <li><a href="#channels-2026-11-30">Live channels · 30 Nov</a></li>
@@ -36,6 +37,15 @@
   <article class="prose">
     <h1>Changelog</h1>
     <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+
+    <h2 id="v2.5.0">2.5.0 <small>· 2 December 2026</small></h2>
+    <ul>
+      <li><strong>Jellyfin.</strong> Klex can now use a Jellyfin server (10.10 or later) instead of Plex. On first start it asks <em>Plex</em> or <em>Jellyfin</em>; for Jellyfin, enter your server's address and sign in with <strong>Quick Connect</strong> (a code to enter in Jellyfin, or a QR code) or your user name and password. The password is never stored.</li>
+      <li>With Jellyfin you get the same Home, libraries (sort, filters, A–Z), search, Details and player: direct play when the device can, otherwise Jellyfin converts the stream. Subtitles, quality, resume points and watched state work as on Plex, and where you stop is saved back to Jellyfin.</li>
+      <li><strong>Watch together on Jellyfin.</strong> Rooms work between Klex devices on the same Jellyfin server. The sync server checks your access with your Jellyfin server itself, so that server has to be reachable from it: klex.kruxsys.com can't reach a Jellyfin that is only on your home network (use a Jellyfin reachable over the internet, or run your own Klex service on your network).</li>
+      <li>Downloads, Plex Home users, Activity, live channels and the web player stay Plex-only. Switch between Plex and Jellyfin in Settings › Media server; each keeps its sign-in, and your Plex downloads stay on the device.</li>
+      <li>Signed in to Plex already? Nothing changes: Klex opens straight on your Plex server as before.</li>
+    </ul>
 
     <h2 id="v2.4.2">2.4.2 <small>· 1 December 2026</small></h2>
     <ul>
