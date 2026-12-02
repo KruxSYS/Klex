@@ -54,7 +54,7 @@ const jfServer = auth.servers?.[0]?.serverId;
 viewer.send({ t: "listHosts" });
 const hosts = await viewer.next((m) => m.t === "hosts");
 const room = hosts.hosts.find((h) => h.serverId === jfServer);
-check(!!room, `a room on the Jellyfin server is listed (${hosts.hosts.length} room(s); host "${room?.name}")`);
+check(!!room, `a room on the Jellyfin server is listed (${hosts.hosts.length} room(s); host "${room?.hostName}")`);
 if (!room) process.exit(1);
 
 viewer.send({ t: "hello", role: "client", name: "Scripted viewer", key: room.key });
@@ -64,12 +64,14 @@ const seen = [];
 const until = Date.now() + 12000;
 while (Date.now() < until) {
   const s = await viewer.next((m) => m.t === "sync", 5000).catch(() => null);
+  // Report like a real follower (at the host's position, well buffered), so host pacing doesn't pause for us.
+  if (s?.state) viewer.send({ t: "clientState", posMs: s.state.posMs, bufferedMs: 30000, playing: !!s.state.playing, playbackState: s.state.playing ? "playing" : "paused" });
   if (s?.state?.media) seen.push({ rk: s.state.media.ratingKey, pos: s.state.posMs, playing: s.state.playing, backend: s.state.media.backend });
 }
 const last = seen.at(-1);
 check(seen.length > 3, `followed ${seen.length} sync ticks`);
 check(!!last?.rk && /^[0-9a-f]{32}$/.test(last.rk), `host media is a Jellyfin item id (${last?.rk?.slice(0, 8)}…, backend=${last?.backend})`);
-check(seen.length > 1 && seen.at(-1).pos > seen[0].pos, `position advances (${seen[0]?.pos} → ${last?.pos} ms, playing=${last?.playing})`);
+check(seen.length > 1 && seen.at(-1).pos > seen[0].pos + 5000, `position advances (${seen[0]?.pos} → ${last?.pos} ms, playing=${last?.playing})`);
 
 if (plexToken) {
   const plex = await client({ t: "auth", token: plexToken });
