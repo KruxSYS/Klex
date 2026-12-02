@@ -1,0 +1,385 @@
+"use strict";
+
+/**
+ * Jellyfin access verification: which Jellyfin server does this token belong to, and is its user an
+ * administrator?
+ *
+ *   GET {url}/System/Info -> the server's Id and ServerName   (401/403: AUTH_FAILED)
+ *   GET {url}/Users/Me    -> the user's Id, Name, Policy.IsAdministrator
+ *
+ * The client names the URL, so this is an outbound fetch to an address someone else chose. It is
+ * kept narrow:
+ *   - http/https only, at most 512 characters, no user:password@, no fragment;
+ *   - every address the host name resolves to is checked (IPv4-mapped IPv6 as the IPv4 inside), and
+ *     the connection goes to a checked address, so a DNS answer can't switch it afterwards; IP-literal
+ *     URLs are checked the same way. Loopback, link-local, unspecified, multicast and reserved ranges
+ *     are always refused (loopback only allowed under KLEX_TEST_MODE, for the tests' mock); private
+ *     (RFC 1918), CGNAT and ULA ranges only with JELLYFIN_PRIVATE_HOSTS=on (a sync server on the LAN);
+ *   - redirects are never followed, the whole check has a time limit, replies are capped in size;
+ *   - the token is sent only in the Authorization header, never logged or stored (the cache is keyed by
+ *     a salted hash of url + token, as the Plex verifier does). Logs name the host only.
+ *
+ * The result has one server, namespaced `jf:<ServerId>` so it can never collide with a Plex
+ * machineIdentifier; the server id always comes from the server's own reply, never from the client.
+ * The account id is `jf:<ServerId>:<UserId>`; `owned` means the user is a Jellyfin administrator.
+ */
+
+const crypto = require("node:crypto");
+const dns = require("node:dns");
+const http = require("node:http");
+const https = require("node:https");
+const net = require("node:net");
+const { VerifyError } = require("../plex/verify");
+
+/** What the client sees when its server can't be checked (never why: a refused address looks the same). */
+const UNREACHABLE_MESSAGE =
+  "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network.";
+const REJECTED_MESSAGE = "Jellyfin did not accept this sign-in.";
+const DISABLED_MESSAGE = "Jellyfin sign-in is turned off on this sync server.";
+
+const MAX_URL_LENGTH = 512;
+const ID_RE = /^[0-9a-f]{32}$/;
+
+/** A failure with a user-facing message and a log-only detail. */
+function fail(code, detail) {
+  const e = new VerifyError(code, code === "AUTH_FAILED" ? REJECTED_MESSAGE : UNREACHABLE_MESSAGE);
+  e.detail = detail;
+  return e;
+}
+
+// --- addresses ---------------------------------------------------------------------------------
+
+function ipv4ToInt(ip) {
+  return ip.split(".").reduce((n, p) => (n << 8) + Number(p), 0) >>> 0;
+}
+
+function inV4(ip, cidr) {
+  const [base, bits] = cidr.split("/");
+  const mask = Number(bits) === 0 ? 0 : (~0 << (32 - Number(bits))) >>> 0;
+  return (ipv4ToInt(ip) & mask) === (ipv4ToInt(base) & mask);
+}
+
+/** The 8 groups of an IPv6 address as numbers (handles :: and an embedded dotted IPv4); [] if malformed. */
+function ipv6Groups(ip) {
+  let s = ip.toLowerCase().split("%")[0];
+  const dotted = s.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (dotted) {
+    const n = ipv4ToInt(dotted[0]);
+    s = s.slice(0, -dotted[0].length) + (n >>> 16).toString(16) + ":" + (n & 0xffff).toString(16);
+  }
+  const parts = s.split("::");
+  if (parts.length > 2) return [];
+  const head = parts[0] ? parts[0].split(":") : [];
+  const rest = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const fill = parts.length === 2 ? 8 - head.length - rest.length : 0;
+  if (fill < 0) return [];
+  return [...head, ...Array(fill).fill("0"), ...rest].map((x) => parseInt(x, 16));
+}
+
+/**
+ * The kind of address: "public", "loopback", "private" (RFC 1918), "cgnat", "ula", "linklocal",
+ * "unspecified", "multicast" or "reserved". IPv4-mapped IPv6 is classified as the IPv4 inside.
+ */
+function classify(ip) {
+  const family = net.isIP(ip);
+  if (family === 4) {
+    if (inV4(ip, "0.0.0.0/8")) return "unspecified";
+    if (inV4(ip, "127.0.0.0/8")) return "loopback";
+    if (inV4(ip, "10.0.0.0/8") || inV4(ip, "172.16.0.0/12") || inV4(ip, "192.168.0.0/16")) return "private";
+    if (inV4(ip, "100.64.0.0/10")) return "cgnat";
+    if (inV4(ip, "169.254.0.0/16")) return "linklocal";
+    if (inV4(ip, "224.0.0.0/4")) return "multicast";
+    if (
+      inV4(ip, "240.0.0.0/4") || // reserved + broadcast
+      inV4(ip, "192.0.0.0/24") ||
+      inV4(ip, "192.0.2.0/24") ||
+      inV4(ip, "198.18.0.0/15") ||
+      inV4(ip, "198.51.100.0/24") ||
+      inV4(ip, "203.0.113.0/24")
+    ) {
+      return "reserved";
+    }
+    return "public";
+  }
+  if (family === 6) {
+    const g = ipv6Groups(ip);
+    if (g.length !== 8) return "reserved";
+    // ::ffff:a.b.c.d (IPv4-mapped) is the IPv4 address inside.
+    if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) {
+      return classify(`${g[6] >>> 8}.${g[6] & 0xff}.${g[7] >>> 8}.${g[7] & 0xff}`);
+    }
+    if (g.every((x) => x === 0)) return "unspecified";
+    if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return "loopback";
+    if ((g[0] & 0xfe00) === 0xfc00) return "ula";
+    if ((g[0] & 0xffc0) === 0xfe80) return "linklocal";
+    if ((g[0] & 0xff00) === 0xff00) return "multicast";
+    if (g[0] === 0x2001 && g[1] === 0x0db8) return "reserved"; // documentation
+    if (g.slice(0, 6).every((x) => x === 0)) return "reserved"; // IPv4-compatible (deprecated)
+    if (g[0] === 0x0064 && g[1] === 0xff9b) return "reserved"; // NAT64: could reach anything
+    return "public";
+  }
+  return "reserved";
+}
+
+/**
+ * May the check connect to [ip]? Public: yes. Private, CGNAT, ULA: only with `privateHosts`. Loopback:
+ * only with `testMode` (the tests' mock). Link-local (cloud metadata), unspecified, multicast and
+ * reserved: never.
+ */
+function addressAllowed(ip, { privateHosts = false, testMode = false } = {}) {
+  switch (classify(ip)) {
+    case "public":
+      return true;
+    case "private":
+    case "cgnat":
+    case "ula":
+      return !!privateHosts;
+    case "loopback":
+      return !!testMode;
+    default:
+      return false;
+  }
+}
+
+/**
+ * A `lookup` for http.request: resolves every address, refuses the host when any of them isn't
+ * allowed, and hands the request only checked addresses.
+ */
+function makeLookup(policy, dnsLookup = dns.lookup) {
+  return function lookup(hostname, options, callback) {
+    if (typeof options === "function") {
+      callback = options;
+      options = {};
+    }
+    dnsLookup(hostname, { all: true, family: options?.family || 0 }, (err, addresses) => {
+      if (err) return callback(err);
+      const list = Array.isArray(addresses) ? addresses : [{ address: addresses, family: net.isIP(addresses) }];
+      if (!list.length) return callback(Object.assign(new Error("no address"), { code: "ENOTFOUND" }));
+      const refused = list.find((a) => !addressAllowed(a.address, policy));
+      if (refused) {
+        return callback(Object.assign(new Error("private address refused"), { code: "EADDRREFUSED_KLEX" }));
+      }
+      if (options?.all) return callback(null, list);
+      return callback(null, list[0].address, list[0].family);
+    });
+  };
+}
+
+// --- the check ----------------------------------------------------------------------------------
+
+/** The URL a client sent, as a base URL (no trailing slash), or null when it isn't acceptable. */
+function parseBaseUrl(raw) {
+  if (typeof raw !== "string" || !raw || raw.length > MAX_URL_LENGTH) return null;
+  let u;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (u.username || u.password || u.hash) return null;
+  if (!u.hostname) return null;
+  u.search = "";
+  return u.toString().replace(/\/+$/, "");
+}
+
+/** "0000…-…" or "0000…" → 32 lowercase hex, or null. */
+function normId(v) {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/-/g, "").toLowerCase();
+  return ID_RE.test(s) ? s : null;
+}
+
+function displayName(v) {
+  if (typeof v !== "string") return null;
+  const s = v.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 48);
+  return s && !s.includes("@") ? s : null;
+}
+
+/**
+ * @param {object} opts
+ * @param {boolean} opts.enabled         JELLYFIN_AUTH
+ * @param {boolean} opts.privateHosts    JELLYFIN_PRIVATE_HOSTS
+ * @param {boolean} opts.testMode        KLEX_TEST_MODE (loopback allowed)
+ * @param {number} opts.ttlMs
+ * @param {number} opts.max              cache entries
+ * @param {number} [opts.timeoutMs]      whole request (default 5000)
+ * @param {number} [opts.maxBytes]       reply cap (default 64 KB)
+ * @param {Function} [opts.dnsLookup]    for tests
+ * @param {() => number} [opts.now]
+ */
+function createJellyfinVerifier({
+  enabled = true,
+  privateHosts = false,
+  testMode = false,
+  ttlMs,
+  max,
+  timeoutMs = 5000,
+  maxBytes = 64 * 1024,
+  dnsLookup = dns.lookup,
+  now = Date.now,
+}) {
+  const salt = crypto.randomBytes(16);
+  const cache = new Map();
+  const inflight = new Map();
+  const policy = { privateHosts, testMode };
+  const lookup = makeLookup(policy, dnsLookup);
+  const keyOf = (url, token) => crypto.createHash("sha256").update(salt).update(url).update("\n").update(String(token)).digest("hex");
+
+  /** GET base + path as JSON, under every limit above. */
+  function getJson(base, path, token) {
+    return new Promise((resolve, reject) => {
+      const u = new URL(base + path);
+      const host = u.hostname.replace(/^\[|\]$/g, "");
+      if (net.isIP(host) && !addressAllowed(host, policy)) {
+        return reject(fail("AUTH_UNAVAILABLE", "private address refused"));
+      }
+      const lib = u.protocol === "https:" ? https : http;
+      let done = false;
+      const finish = (fn, v) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        fn(v);
+      };
+      const req = lib.request(
+        u,
+        {
+          method: "GET",
+          lookup,
+          // The token form every Jellyfin accepts (10.10 … 12.x); no device fields, so nothing is registered.
+          headers: { Authorization: `MediaBrowser Token="${token}"`, Accept: "application/json" },
+          agent: false,
+        },
+        (res) => {
+          const status = res.statusCode || 0;
+          if (status >= 300 && status < 400) {
+            res.resume();
+            req.destroy();
+            return finish(reject, fail("AUTH_UNAVAILABLE", `redirect refused (HTTP ${status})`));
+          }
+          if (status === 401 || status === 403) {
+            res.resume();
+            req.destroy();
+            return finish(reject, fail("AUTH_FAILED", `HTTP ${status}`));
+          }
+          if (status < 200 || status >= 300) {
+            res.resume();
+            req.destroy();
+            return finish(reject, fail("AUTH_UNAVAILABLE", `HTTP ${status}`));
+          }
+          const declared = Number(res.headers["content-length"]);
+          if (Number.isFinite(declared) && declared > maxBytes) {
+            req.destroy();
+            return finish(reject, fail("AUTH_UNAVAILABLE", "reply too large"));
+          }
+          const chunks = [];
+          let size = 0;
+          res.on("data", (c) => {
+            size += c.length;
+            if (size > maxBytes) {
+              req.destroy();
+              finish(reject, fail("AUTH_UNAVAILABLE", "reply too large"));
+              return;
+            }
+            chunks.push(c);
+          });
+          res.on("end", () => {
+            try {
+              finish(resolve, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+            } catch {
+              finish(reject, fail("AUTH_UNAVAILABLE", "unreadable reply"));
+            }
+          });
+          res.on("error", () => finish(reject, fail("AUTH_UNAVAILABLE", "reply interrupted")));
+        }
+      );
+      const timer = setTimeout(() => {
+        req.destroy();
+        finish(reject, fail("AUTH_UNAVAILABLE", "timed out"));
+      }, timeoutMs);
+      req.on("error", (e) => {
+        finish(reject, fail("AUTH_UNAVAILABLE", e?.code === "EADDRREFUSED_KLEX" ? "private address refused" : e?.code || "unreachable"));
+      });
+      req.end();
+    });
+  }
+
+  async function lookupAccess(base, token) {
+    const info = await getJson(base, "/System/Info", token);
+    const serverId = normId(info?.Id);
+    if (!serverId) throw fail("AUTH_UNAVAILABLE", "not a Jellyfin reply (no server Id)");
+    const me = await getJson(base, "/Users/Me", token);
+    const userId = normId(me?.Id);
+    if (!userId) throw fail("AUTH_FAILED", "no user in /Users/Me");
+    const serverName =
+      typeof info.ServerName === "string" && info.ServerName.trim() ? info.ServerName.trim().slice(0, 80) : "Jellyfin server";
+    const owned = me?.Policy?.IsAdministrator === true;
+    return {
+      kind: "jellyfin",
+      accountId: `jf:${serverId}:${userId}`,
+      name: displayName(me?.Name),
+      servers: new Map([[`jf:${serverId}`, { name: serverName, owned }]]),
+      verifiedAt: now(),
+    };
+  }
+
+  /**
+   * @returns {Promise<{kind: "jellyfin", accountId: string, name: string|null, servers: Map, verifiedAt: number}>}
+   * @throws {VerifyError} with `detail` for the log (host-level only)
+   */
+  async function verify(rawUrl, token) {
+    if (!enabled) {
+      const e = new VerifyError("AUTH_FAILED", DISABLED_MESSAGE);
+      e.detail = "JELLYFIN_AUTH=off";
+      throw e;
+    }
+    if (typeof token !== "string" || token.length < 8 || token.length > 512 || /["\r\n]/.test(token)) {
+      throw fail("AUTH_FAILED", "missing or malformed token");
+    }
+    const base = parseBaseUrl(rawUrl);
+    if (!base) throw fail("AUTH_UNAVAILABLE", "bad url");
+    const key = keyOf(base, token);
+    const hit = cache.get(key);
+    if (hit && now() - hit.at < ttlMs) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit.value;
+    }
+    if (inflight.has(key)) return inflight.get(key);
+    const p = lookupAccess(base, token)
+      .then((value) => {
+        cache.delete(key);
+        cache.set(key, { at: now(), value });
+        while (cache.size > max) cache.delete(cache.keys().next().value);
+        return value;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, p);
+    return p;
+  }
+
+  return { verify, cacheSize: () => cache.size, clear: () => cache.clear() };
+}
+
+/** The host of a URL for logs (never the path, query or token). */
+function hostOf(raw) {
+  try {
+    return new URL(String(raw)).host.slice(0, 120);
+  } catch {
+    return "?";
+  }
+}
+
+module.exports = {
+  createJellyfinVerifier,
+  classify,
+  addressAllowed,
+  makeLookup,
+  parseBaseUrl,
+  normId,
+  hostOf,
+  UNREACHABLE_MESSAGE,
+  REJECTED_MESSAGE,
+  DISABLED_MESSAGE,
+};

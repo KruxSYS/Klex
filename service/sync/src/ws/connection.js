@@ -187,7 +187,7 @@ function attach(server) {
         logI("WS close", rooms.wsLabel(ws), rooms.peerLabel(p), `code=${code}`, `reason=${reason}`);
         rooms.removePeerFromRoom(p, `ws-close:${code}`);
         rooms.peers.delete(ws);
-        p.token = null;
+        p.cred = null;
         p.auth = null;
       } else {
         logI("WS close", rooms.wsLabel(ws), `code=${code}`, `reason=${reason}`);

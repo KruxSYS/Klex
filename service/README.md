@@ -59,6 +59,10 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `AUTH_TIMEOUT_MS` | `60000` | A connection that hasn't sent `auth` by then is closed (4008) |
 | `AUTH_RATE_PER_MIN` | `30` | plex.tv checks per client address per minute (each connection may also try 5 per minute) |
 | `PLEX_TIMEOUT_MS` | `8000` | Timeout for each plex.tv request |
+| `JELLYFIN_AUTH` | `on` | Accept Jellyfin sign-ins (`auth {kind:"jellyfin"}`); `off` answers them `AUTH_FAILED` "Jellyfin sign-in is turned off on this sync server." |
+| `JELLYFIN_PRIVATE_HOSTS` | `off` | Let the Jellyfin check reach private (RFC 1918), CGNAT and ULA addresses. Keep it off on a public server; turn it on for a sync server on your home network whose Jellyfin has a private address (the sync server can then reach other machines on that network). Loopback and link-local are always refused. |
+| `JELLYFIN_AUTH_RATE_PER_MIN` | `10` | Jellyfin checks per client address per minute (on top of `AUTH_RATE_PER_MIN`) |
+| `JELLYFIN_TIMEOUT_MS` | `5000` | Time allowed for a whole Jellyfin check |
 | `MAX_ROOMS` / `MAX_CLIENTS_PER_ROOM` | `200` / `50` | Room limits |
 | `MAX_ROOMS_PER_ACCOUNT` / `MAX_ROOMS_PER_IP` | `3` / `5` | Open rooms one Plex account / one client address may host (channels don't count) |
 | `HOST_RATE_PER_MIN` | `10` | New rooms per account and per client address per minute |
@@ -69,7 +73,7 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `HEARTBEAT_MS` / `HEARTBEAT_MISSES` | `15000` / `2` | WebSocket pings; a peer missing this many is dropped |
 | `TICK_MS` | `1000` | Sync broadcast interval |
 
-`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KLEX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack. Never set them in production.
+`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KLEX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack (`KLEX_TEST_MODE` also lets the Jellyfin check reach loopback, for the tests' mock). Never set them in production.
 
 ## Who sees what (Plex verification)
 
@@ -79,6 +83,17 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
    - a host room to the server in its `hello` (or its first `state`), which must be one of the host's servers;
    - a channel to the server it was built from.
 4. `hosts` lists, joins, `peer`, `clients`, `sync` and chat reach only connections whose verified servers include that room's server. Nobody gets the full list. Without auth, the list is empty and comes with `AUTH_REQUIRED`.
+
+## Jellyfin verification (Klex 2.5.0)
+
+The Android app can use a Jellyfin server instead of Plex, and its rooms work the same way:
+
+1. The app sends `{t:"auth", kind:"jellyfin", url, token}`: its Jellyfin server's address and access token. A missing `kind` is Plex, exactly as before, so older apps and the web player are unaffected.
+2. The sync server calls that server's `GET /System/Info` and `GET /Users/Me` with `Authorization: MediaBrowser Token="…"`. The result is **one** server, `jf:<ServerId>` (the id comes from the server's reply, never from the client, and the `jf:` prefix keeps it apart from every Plex machineIdentifier), the account `jf:<ServerId>:<UserId>`, and `owned` = the user is a Jellyfin administrator. It is cached and re-checked like Plex's (`AUTH_TTL_MS`). A 401 is `AUTH_FAILED`; anything else (unreachable, refused, redirected, too large, timed out) is `AUTH_UNAVAILABLE` with "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network."
+3. The fetch goes to an address a client chose, so it is narrow (`src/jellyfin/verify.js`): http/https only, no credentials in the URL, every resolved address checked and the connection made to a checked one (DNS can't switch it), private addresses only with `JELLYFIN_PRIVATE_HOSTS=on`, loopback and link-local never, no redirects followed, `JELLYFIN_TIMEOUT_MS` for the whole check, replies capped at 64 KB, `JELLYFIN_AUTH_RATE_PER_MIN` per client address. The token is never logged or stored; logs name the host only.
+4. Rooms on `jf:` servers are visible only to people verified on that Jellyfin server; Plex and Jellyfin peers never see each other's rooms. Live channels are Plex-only: `channel*` messages for a `jf:` server are refused with `NOT_MANAGER` "Live channels are only available for Plex servers."
+
+**Reachability.** The sync server has to reach the Jellyfin server itself. The public klex.kruxsys.com can't check a Jellyfin that is only on someone's home network (or is on a private address, which it refuses by default), so watching together with such a server needs either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a self-hosted Klex sync server on the same network with `JELLYFIN_PRIVATE_HOSTS=on`, set in the app under *Settings › Watch party › Sync server*.
 
 ## Stored data and backups
 

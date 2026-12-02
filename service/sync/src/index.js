@@ -21,6 +21,7 @@ const wsConnection = require("./ws/connection");
 const handlers = require("./ws/handlers");
 const { openStore } = require("./store");
 const { createVerifier } = require("./plex/verify");
+const { createJellyfinVerifier } = require("./jellyfin/verify");
 const { createChannelManager } = require("./channels/manager");
 
 /**
@@ -36,6 +37,14 @@ async function start(opts = {}) {
     max: config.AUTH_CACHE_MAX,
     timeoutMs: config.PLEX_TIMEOUT_MS,
   });
+  const jellyfinVerifier = createJellyfinVerifier({
+    enabled: config.JELLYFIN_AUTH,
+    privateHosts: config.JELLYFIN_PRIVATE_HOSTS,
+    testMode: config.TEST_MODE,
+    ttlMs: config.AUTH_TTL_MS,
+    max: config.AUTH_CACHE_MAX,
+    timeoutMs: config.JELLYFIN_TIMEOUT_MS,
+  });
   const channels = createChannelManager({
     store,
     limits: {
@@ -45,7 +54,7 @@ async function start(opts = {}) {
     },
     prefix: config.CHANNEL_PREFIX,
   });
-  handlers.configure({ verifier, channels });
+  handlers.configure({ verifier, jellyfinVerifier, channels });
 
   const server = http.createServer(handleRequest);
   const { wss, heartbeat } = wsConnection.attach(server);

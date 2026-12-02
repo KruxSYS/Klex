@@ -17,7 +17,7 @@ DATA_DIR=./data node src/index.js
 
 ```
 src/
-  index.js              start(): store -> plex.tv verifier -> channels -> HTTP -> WebSocket, tick loop
+  index.js              start(): store -> plex.tv + Jellyfin verifiers -> channels -> HTTP -> WebSocket, tick loop
   config.js             all env parsing and validation; nothing else reads process.env
   store.js              /data/klex.json (version 2), written atomically (+ .bak); drops v1 channels once
   lib/                  clock (wall vs monotonic), ids, log (with credential redaction), util, ratelimit
@@ -32,6 +32,7 @@ src/
   domain/notify.js      room notifications (chat)
   domain/snapshots.js   peer list, and the per-viewer room list
   plex/verify.js        plex.tv token check and the in-memory server-set cache
+  jellyfin/verify.js    Jellyfin token check (one jf:<ServerId> server): address rules, no redirects, size/time caps
   channels/schedule.js  the deterministic live schedule and upcoming() (pure)
   channels/validate.js  what a channelSave may contain (pure)
   channels/manager.js   stored channels <-> AutoHost rooms, limits, creator rights, pause/play/skip
@@ -50,7 +51,7 @@ is unchanged from the original server, so older clients keep working once they s
 
 | Message | Fields | Notes |
 |---|---|---|
-| `auth` **(Klex)** | `token` | The Plex token (an account's or a Plex Home user's). Send it first on every connection, and again after reconnecting. Messages that follow wait for the check, so `listHosts` / `hello` can be sent right after it. Rate-limited to 5 per minute per connection. |
+| `auth` **(Klex)** | `token`; optional `kind` (`plex` \| `jellyfin`) and `url` | The Plex token (an account's or a Plex Home user's). Send it first on every connection, and again after reconnecting. Messages that follow wait for the check, so `listHosts` / `hello` can be sent right after it. Rate-limited to 5 per minute per connection. **Jellyfin (2.5.0):** `{kind:"jellyfin", url, token}` = the Jellyfin server's base URL and access token; the server is checked with `/System/Info` + `/Users/Me` and becomes the one verified server `jf:<ServerId>` (`owned` = administrator, `canManage` always false). No `kind` means Plex, as before. Jellyfin checks are also limited per client address (`JELLYFIN_AUTH_RATE_PER_MIN`). |
 | `hello` | `role` (`host`\|`client`), `name`, `key` (clients), `serverId` (hosts, **Klex**) | Needs `auth`. A host gets a new room tagged with `serverId`, which is required and must be one of its verified servers (else `NO_ACCESS`; a plex.tv account with no server can't host). Hosting is limited per Plex account and per client address (`MAX_ROOMS_PER_ACCOUNT`, `MAX_ROOMS_PER_IP` open rooms; `HOST_RATE_PER_MIN` new rooms a minute): a refusal is `TOO_MANY_ROOMS` with a message saying which limit, and a host should stop trying on it. A client may join only a room on one of its servers (else `NO_ACCESS`). |
 | `state` | `source{serverId,serverName}`, `media`, `playing`, `posMs`, `rate`, `durMs` | Host only, every 1000 ms. A `source.serverId` other than the room's is refused with `SERVER_MISMATCH`. |
 | `clientState` | `posMs`, `bufferedMs`, `playing`, `playbackState` | Viewer telemetry, shown in the peer list. |
@@ -93,9 +94,9 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 `UNKNOWN_TYPE`, `TOO_MANY_ROOMS`, `TOO_MANY_CONNECTIONS`, `SERVER_ERROR`, and **(Klex)**:
 
 - `AUTH_REQUIRED`: no (valid) `auth` yet;
-- `AUTH_FAILED`: plex.tv refused the token;
-- `AUTH_UNAVAILABLE`: plex.tv unreachable, try again later;
-- `NOT_MANAGER`: a `channel*` message for a server you may not manage (or a channel id from another server). Never ends a room.
+- `AUTH_FAILED`: plex.tv (or the Jellyfin server) refused the token, or Jellyfin sign-in is off (`JELLYFIN_AUTH=off`);
+- `AUTH_UNAVAILABLE`: plex.tv unreachable, try again later; for Jellyfin, the server couldn't be checked from the sync server (unreachable, a private address without `JELLYFIN_PRIVATE_HOSTS=on`, a redirect, too large, too slow), with a message saying it must be reachable from the sync server;
+- `NOT_MANAGER`: a `channel*` message for a server you may not manage (or a channel id from another server), including any `jf:` (Jellyfin) server: live channels are Plex-only. Never ends a room.
 - `NOT_CHANNEL_OWNER` (channels v2): editing, deleting or controlling a channel you neither made nor own the server of ("Only the channel's creator or the server owner can remove it."). Never ends a room.
 - `NO_CHANNEL` (channels v2): `channelSchedule` for a key that isn't a live channel you can see. Never ends a room.
 - `NO_ACCESS`: not your Plex server. A member whose access is withdrawn is removed with it, plus close 4001;

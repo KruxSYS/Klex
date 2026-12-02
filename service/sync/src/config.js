@@ -114,6 +114,22 @@ if (TEST_MODE && str("PLEX_TV_BASE_URL")) {
   warnings.push("PLEX_TV_BASE_URL ignored (only honoured with KLEX_TEST_MODE=1)");
 }
 
+// --- Jellyfin verification --------------------------------------------------
+
+/** Accept `auth {kind:"jellyfin", url, token}` (on|off). Off answers AUTH_FAILED with a clear message. */
+const JELLYFIN_AUTH = bool("JELLYFIN_AUTH", true);
+/**
+ * Let the Jellyfin check reach private (RFC 1918), CGNAT and ULA addresses. Off by default: a public
+ * sync server must not be usable to probe its own network or its host's LAN. Turn it on for a sync
+ * server on your home network whose Jellyfin is on a private address. Loopback and link-local stay
+ * refused either way.
+ */
+const JELLYFIN_PRIVATE_HOSTS = bool("JELLYFIN_PRIVATE_HOSTS", false);
+/** Jellyfin checks per client address per minute (each one fetches from an address the client names). */
+const JELLYFIN_AUTH_RATE_PER_MIN = int("JELLYFIN_AUTH_RATE_PER_MIN", 10, { min: 1 });
+const JELLYFIN_TIMEOUT_MS = int("JELLYFIN_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
+if (JELLYFIN_PRIVATE_HOSTS) warnings.push("JELLYFIN_PRIVATE_HOSTS=on: Jellyfin checks may reach private addresses on this network");
+
 // --- live channels ----------------------------------------------------------
 
 const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max: 100 });
@@ -163,6 +179,10 @@ const config = Object.freeze({
   PLEX_TIMEOUT_MS,
   TEST_MODE,
   PLEX_TV_BASE_URL,
+  JELLYFIN_AUTH,
+  JELLYFIN_PRIVATE_HOSTS,
+  JELLYFIN_AUTH_RATE_PER_MIN,
+  JELLYFIN_TIMEOUT_MS,
   MAX_CHANNELS_PER_SERVER,
   MAX_ITEMS_PER_CHANNEL,
   MAX_SERVERS_PER_ACCOUNT,

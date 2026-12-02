@@ -27,17 +27,36 @@ const { sendNotification, notifyPeer } = require("../domain/notify");
 const { buildHostsList, buildServersSummary } = require("../domain/snapshots");
 const access = require("../domain/access");
 const { WindowCounter } = require("../lib/ratelimit");
+const { hostOf } = require("../jellyfin/verify");
 
 /** Set by index.js: { verify(token) } and the live-channel manager. */
 const deps = { verifier: null, channels: null };
 
-function configure({ verifier, channels }) {
+function configure({ verifier, jellyfinVerifier, channels }) {
   if (verifier) deps.verifier = verifier;
+  if (jellyfinVerifier) deps.jellyfinVerifier = jellyfinVerifier;
   if (channels) deps.channels = channels;
 }
 
+/**
+ * Check a peer's credentials: `{kind:"plex", token}` with plex.tv (exactly as before Jellyfin), or
+ * `{kind:"jellyfin", url, token}` with that Jellyfin server (jellyfin/verify.js).
+ */
+function verifyCred(cred) {
+  if (cred?.kind === "jellyfin") {
+    if (!deps.jellyfinVerifier) return Promise.reject(Object.assign(new Error("Jellyfin is not available."), { code: "AUTH_FAILED" }));
+    return deps.jellyfinVerifier.verify(cred.url, cred.token);
+  }
+  return deps.verifier.verify(cred?.token);
+}
+
+/** Jellyfin servers are namespaced `jf:`; live channels are Plex-only. */
+const isJellyfinServer = (serverId) => String(serverId || "").startsWith("jf:");
+
 const AUTH_PER_CONN_PER_MIN = 5;
 const authByIp = new WindowCounter(config.AUTH_RATE_PER_MIN, 60000);
+/** Jellyfin checks fetch from an address the client names: a tighter limit of their own, per address. */
+const jellyfinAuthByIp = new WindowCounter(config.JELLYFIN_AUTH_RATE_PER_MIN, 60000);
 const hostsByAccount = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 const hostsByIp = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 
@@ -77,27 +96,50 @@ async function handleAuth(ws, peer, msg) {
   }
 
   const token = typeof msg.token === "string" ? msg.token.trim() : "";
+  // No `kind` (every client before Jellyfin, and the web player) is Plex.
+  const jellyfin = msg.kind === "jellyfin";
+  if (msg.kind != null && msg.kind !== "plex" && !jellyfin) {
+    send(ws, proto.authResult({ ok: false }));
+    send(ws, proto.error("AUTH_FAILED", "Unknown sign-in kind."));
+    return;
+  }
+  if (jellyfin && !jellyfinAuthByIp.hit(peer.ip || "?")) {
+    send(ws, proto.authResult({ ok: false }));
+    send(ws, proto.error("RATE_LIMITED", "Too many sign-in checks; wait a minute."));
+    logW("AUTH jellyfin rate limited", rooms.peerLabel(peer), peer.ip);
+    return;
+  }
+  const cred = jellyfin
+    ? { kind: "jellyfin", url: typeof msg.url === "string" ? msg.url.trim() : "", token }
+    : { kind: "plex", token };
   try {
-    const auth = await deps.verifier.verify(token);
-    peer.token = token;
+    const auth = await verifyCred(cred);
+    peer.cred = cred;
     peer.auth = auth;
     deps.channels?.noteName(auth.accountId, auth.name);
     send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits() }));
-    logI("AUTH ok", rooms.peerLabel(peer), `servers=${auth.servers.size}`);
+    logI("AUTH ok", rooms.peerLabel(peer), cred.kind, `servers=${auth.servers.size}`);
   } catch (e) {
     const code = e?.code === "AUTH_UNAVAILABLE" ? "AUTH_UNAVAILABLE" : "AUTH_FAILED";
     // A failed check never leaves an older verification in place.
-    peer.token = null;
+    peer.cred = null;
     peer.auth = null;
     send(ws, proto.authResult({ ok: false }));
     send(
       ws,
       proto.error(
         code,
-        code === "AUTH_FAILED" ? "Plex did not accept this sign-in." : "Plex access can't be checked right now; try again shortly."
+        // Jellyfin's verifier words its own (never saying why an address was refused).
+        jellyfin
+          ? e?.message || "Jellyfin access can't be checked."
+          : code === "AUTH_FAILED"
+            ? "Plex did not accept this sign-in."
+            : "Plex access can't be checked right now; try again shortly."
       )
     );
-    logW("AUTH failed", rooms.peerLabel(peer), code);
+    // The log names the host only, never the path or the token.
+    if (jellyfin) logW("AUTH failed", rooms.peerLabel(peer), "jellyfin", hostOf(cred.url), code, e?.detail || "");
+    else logW("AUTH failed", rooms.peerLabel(peer), code);
   }
 }
 
@@ -110,15 +152,16 @@ async function ensureAuth(ws, peer, { quiet = false } = {}) {
     if (!quiet) send(ws, proto.error("AUTH_REQUIRED", "Send {t:'auth', token} with your Plex token first."));
     return false;
   }
-  if (wallNow() - peer.auth.verifiedAt < config.AUTH_TTL_MS || !peer.token) return true;
+  if (wallNow() - peer.auth.verifiedAt < config.AUTH_TTL_MS || !peer.cred) return true;
   try {
-    peer.auth = await deps.verifier.verify(peer.token);
+    peer.auth = await verifyCred(peer.cred);
     return true;
   } catch (e) {
-    if (e?.code === "AUTH_UNAVAILABLE") return true; // plex.tv is down: keep the last answer
+    if (e?.code === "AUTH_UNAVAILABLE") return true; // plex.tv (or the Jellyfin server) is down: keep the last answer
+    const wasJellyfin = peer.cred?.kind === "jellyfin";
     peer.auth = null;
-    peer.token = null;
-    send(ws, proto.error("AUTH_FAILED", "Your Plex sign-in is no longer valid."));
+    peer.cred = null;
+    send(ws, proto.error("AUTH_FAILED", wasJellyfin ? "Your Jellyfin sign-in is no longer valid." : "Your Plex sign-in is no longer valid."));
     return false;
   }
 }
@@ -360,6 +403,12 @@ function handleNotify(ws, peer, room, msg) {
 async function handleChannelMsg(ws, peer, msg) {
   if (!(await ensureAuth(ws, peer))) return;
   const serverId = msg.serverId != null ? String(msg.serverId) : "";
+  if (isJellyfinServer(serverId)) {
+    // ✅ NOT_MANAGER (never NO_ACCESS, which ends the player's room): live channels are Plex-only.
+    send(ws, proto.error("NOT_MANAGER", "Live channels are only available for Plex servers."));
+    logW("CHANNEL rejected: Jellyfin server", rooms.peerLabel(peer), msg.t);
+    return;
+  }
   if (!access.canManage(peer, serverId)) {
     // ✅ NOT_MANAGER, not NO_ACCESS: the player ends the room it is in on NO_ACCESS, and a host
     // trying a server it can't manage must keep its room.
@@ -468,17 +517,16 @@ function revalidateMembers() {
     const members = [...room.clients];
     if (room.host && !room.host.isAuto) members.push(room.host);
     for (const p of members) {
-      if (!p.auth || !p.token || p.revalidating || t - p.auth.verifiedAt < config.AUTH_TTL_MS) continue;
+      if (!p.auth || !p.cred || p.revalidating || t - p.auth.verifiedAt < config.AUTH_TTL_MS) continue;
       p.revalidating = true;
-      deps.verifier
-        .verify(p.token)
+      verifyCred(p.cred)
         .then((auth) => {
           p.auth = auth;
         })
         .catch((e) => {
           if (e?.code === "AUTH_UNAVAILABLE") return;
           p.auth = null;
-          p.token = null;
+          p.cred = null;
         })
         .finally(() => {
           p.revalidating = false;

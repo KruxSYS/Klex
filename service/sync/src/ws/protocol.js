@@ -21,7 +21,8 @@
  *   pong     : ts, serverTime
  *
  * Klex additions (all additive; nothing above changed):
- *   auth     : ok, servers[] {serverId, serverName, owned, canManage}, limits   (reply to `auth`)
+ *   auth     : ok, servers[] {serverId, serverName, owned, canManage}, limits   (reply to `auth`;
+ *              a Jellyfin auth {kind:"jellyfin", url, token} gets one server "jf:<ServerId>")
  *   hosts    : hosts[] gain `serverId`; the message gains servers[] {serverId, serverName, rooms,
  *              channels}. Only rooms on Plex servers the connection verified access to are listed.
  *   channels : serverId, channels[]   (reply to channelList / channelSave / channelDelete / channelReorder)
