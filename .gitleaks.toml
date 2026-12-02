@@ -6,6 +6,9 @@ useDefault = true
 description = "Public Plex catalogue ids in test fixtures; the sync server room-key alphabet"
 paths = [
   '''app/src/test/resources/details/.*\.xml''',
+  # Jellyfin replies from the generated test rig (service/test/jellyfin): UserData "Key" values are
+  # series id + season/episode number, not credentials.
+  '''app/src/test/resources/jellyfin/.*\.json''',
   # The published release APK (binary; service/web/publish-apk.sh).
   '''service/web/release/.*\.apk''',
 ]

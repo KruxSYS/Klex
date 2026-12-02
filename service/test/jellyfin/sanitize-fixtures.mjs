@@ -1,6 +1,7 @@
 // TEST ONLY: turns a probe.mjs dump into the app's JSON fixtures (app/src/test/resources/jellyfin/).
-// Every 32+ hex run (item/server/user ids, tokens, Quick Connect secrets; dashed GUIDs too) becomes a
-// stable zeroed id (the same input id always gets the same fake one, so links between replies hold),
+// Every 32+ hex run (item/server/user ids, tokens, Quick Connect secrets; dashed GUIDs too, also with a
+// season/episode suffix) becomes a stable zeroed id (the same input id always gets the same fake one, so
+// links between replies hold),
 // IP addresses become 192.0.2.x, user names become fake ones, long lists are trimmed.
 //
 //   node service/test/jellyfin/sanitize-fixtures.mjs <dump-dir> app/src/test/resources/jellyfin
@@ -23,7 +24,9 @@ const dashed = (h) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h
 
 function scrub(text) {
   return text
-    .replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/g, (m) => dashed(fakeId(m.replace(/-/g, ""))))
+    // No \b at the end: Jellyfin appends season/episode numbers straight onto a series GUID in
+    // UserData "Key" ("<guid>001001"), so the GUID part is replaced and the suffix kept.
+    .replace(/\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g, (m) => dashed(fakeId(m.replace(/-/g, ""))))
     .replace(/\b[0-9a-fA-F]{32,}\b/g, (m) => fakeId(m.slice(0, 32)))
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, (m) => (m.split(".").every((p) => Number(p) <= 255) ? "192.0.2.10" : m))
     .replace(/klexadmin/g, "example-admin");
