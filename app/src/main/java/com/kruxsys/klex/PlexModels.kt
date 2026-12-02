@@ -2,6 +2,9 @@ package com.kruxsys.klex
 
 import java.net.URLEncoder
 
+/** Which kind of media server the app is signed in to; one is active at a time. */
+enum class Backend { PLEX, JELLYFIN }
+
 data class PlexServer(
     val name: String,
     val clientIdentifier: String,
@@ -10,8 +13,15 @@ data class PlexServer(
     val candidates: List<String>,
     val accessToken: String, // per-server token from plex.tv resources
     /** Every address plex.tv lists for the server (Settings › Plex connection picks from these). */
-    val connections: List<PlexConnection> = emptyList()
-)
+    val connections: List<PlexConnection> = emptyList(),
+    /**
+     * A Jellyfin server is one too: [clientIdentifier] `jf:<ServerId>` (the id rooms are scoped by),
+     * [baseUrl] the address the user entered, [accessToken] the Jellyfin token.
+     */
+    val kind: Backend = Backend.PLEX
+) {
+    val isJellyfin: Boolean get() = kind == Backend.JELLYFIN
+}
 
 data class PlexSection(
     val key: String,      // section id

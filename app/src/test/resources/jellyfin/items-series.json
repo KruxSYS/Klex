@@ -1,0 +1,70 @@
+{
+  "Items": [
+    {
+      "Name": "Test Show",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000034",
+      "DateCreated": "2026-12-02T01:46:04.5629802Z",
+      "SortName": "test show",
+      "OfficialRating": "TV-PG",
+      "ChannelId": null,
+      "Overview": "Two seasons of generated test patterns, each episode with an English subtitle file.",
+      "Taglines": [],
+      "Genres": [
+        "Comedy"
+      ],
+      "CommunityRating": 8.1,
+      "ProductionYear": 2024,
+      "IsFolder": true,
+      "ParentId": "00000000000000000000000000000035",
+      "Type": "Series",
+      "People": [
+        {
+          "Name": "Robin Sample",
+          "Id": "00000000000000000000000000000036",
+          "Role": "Host",
+          "Type": "Actor"
+        }
+      ],
+      "Studios": [],
+      "GenreItems": [
+        {
+          "Name": "Comedy",
+          "Id": "00000000000000000000000000000037"
+        }
+      ],
+      "UserData": {
+        "PlayedPercentage": 0,
+        "UnplayedItemCount": 6,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000034",
+        "ItemId": "00000000000000000000000000000034"
+      },
+      "RecursiveItemCount": 6,
+      "ChildCount": 2,
+      "AirDays": [],
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000038"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000039"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000039": "WeF~RP.ANBIkRV=ixftTxmoXVvQ;Iot6R$ITa_jF%fR+bJxvX8tR"
+        },
+        "Primary": {
+          "00000000000000000000000000000038": "dVH.Wa^YtcrzxlXAWBfh~FOpRpXhcGROkDnnO*IyV^n6"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 1,
+  "StartIndex": 0
+}

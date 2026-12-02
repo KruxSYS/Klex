@@ -1,0 +1,162 @@
+[
+  {
+    "Name": "Zulu Signal 2",
+    "ServerId": "00000000000000000000000000000001",
+    "Id": "00000000000000000000000000000068",
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "CriticRating": 81,
+    "OfficialRating": "PG",
+    "ChannelId": null,
+    "CommunityRating": 5.5,
+    "RunTimeTicks": 40000000,
+    "ProductionYear": 2020,
+    "IsFolder": false,
+    "Type": "Movie",
+    "UserData": {
+      "PlaybackPositionTicks": 0,
+      "PlayCount": 0,
+      "IsFavorite": false,
+      "Played": false,
+      "Key": "00000000-0000-0000-0000-000000000068",
+      "ItemId": "00000000000000000000000000000068"
+    },
+    "ChildCount": 0,
+    "VideoType": "VideoFile",
+    "ImageTags": {
+      "Primary": "00000000000000000000000000000072"
+    },
+    "BackdropImageTags": [
+      "00000000000000000000000000000073"
+    ],
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "00000000000000000000000000000073": "WQF~p#_BMIDvFruA%g%F$*rjJ-5fIUxJVuH]ajWD?aNYs,%cn#%2"
+      },
+      "Primary": {
+        "00000000000000000000000000000072": "d[IXUqxesrS#ssobWVjbxgsDWTsTxZRkocX7r_W*WTS2"
+      }
+    },
+    "LocationType": "FileSystem",
+    "MediaType": "Video"
+  },
+  {
+    "Name": "Zulu Signal 1",
+    "ServerId": "00000000000000000000000000000001",
+    "Id": "00000000000000000000000000000069",
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "CriticRating": 81,
+    "OfficialRating": "PG",
+    "ChannelId": null,
+    "CommunityRating": 5.5,
+    "RunTimeTicks": 40000000,
+    "ProductionYear": 2020,
+    "IsFolder": false,
+    "Type": "Movie",
+    "UserData": {
+      "PlaybackPositionTicks": 0,
+      "PlayCount": 0,
+      "IsFavorite": false,
+      "Played": false,
+      "Key": "00000000-0000-0000-0000-000000000069",
+      "ItemId": "00000000000000000000000000000069"
+    },
+    "ChildCount": 0,
+    "VideoType": "VideoFile",
+    "ImageTags": {
+      "Primary": "00000000000000000000000000000074"
+    },
+    "BackdropImageTags": [
+      "00000000000000000000000000000075"
+    ],
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "00000000000000000000000000000075": "WPG927_CI89TFFyd%g-j%0aWJ-9pIBxcVuDle@WC?bNEoM%Jnh%2"
+      },
+      "Primary": {
+        "00000000000000000000000000000074": "d?HxULtBsrSzoioIWVjbp3r^WAsVxGR*oIbHr_nyWTSK"
+      }
+    },
+    "LocationType": "FileSystem",
+    "MediaType": "Video"
+  },
+  {
+    "Name": "Yankee Signal 2",
+    "ServerId": "00000000000000000000000000000001",
+    "Id": "00000000000000000000000000000070",
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "CriticRating": 81,
+    "OfficialRating": "PG",
+    "ChannelId": null,
+    "CommunityRating": 5.5,
+    "RunTimeTicks": 40000000,
+    "ProductionYear": 2020,
+    "IsFolder": false,
+    "Type": "Movie",
+    "UserData": {
+      "PlaybackPositionTicks": 0,
+      "PlayCount": 0,
+      "IsFavorite": false,
+      "Played": false,
+      "Key": "00000000-0000-0000-0000-000000000070",
+      "ItemId": "00000000000000000000000000000070"
+    },
+    "ChildCount": 0,
+    "VideoType": "VideoFile",
+    "ImageTags": {
+      "Primary": "00000000000000000000000000000076"
+    },
+    "BackdropImageTags": [
+      "00000000000000000000000000000077"
+    ],
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "00000000000000000000000000000077": "WQGbew~QD$9lJ6%--q-mxsR[Nu9pIBxcV@D+jJWB?bRho4%Jni%2"
+      },
+      "Primary": {
+        "00000000000000000000000000000076": "d.HB[kb|s=X5beoIWVf8Thr^adsD$jR*oIbHnor:WTSK"
+      }
+    },
+    "LocationType": "FileSystem",
+    "MediaType": "Video"
+  },
+  {
+    "Name": "Yankee Signal 1",
+    "ServerId": "00000000000000000000000000000001",
+    "Id": "00000000000000000000000000000071",
+    "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+    "CriticRating": 81,
+    "OfficialRating": "PG",
+    "ChannelId": null,
+    "CommunityRating": 5.5,
+    "RunTimeTicks": 40000000,
+    "ProductionYear": 2020,
+    "IsFolder": false,
+    "Type": "Movie",
+    "UserData": {
+      "PlaybackPositionTicks": 0,
+      "PlayCount": 0,
+      "IsFavorite": false,
+      "Played": false,
+      "Key": "00000000-0000-0000-0000-000000000071",
+      "ItemId": "00000000000000000000000000000071"
+    },
+    "ChildCount": 0,
+    "VideoType": "VideoFile",
+    "ImageTags": {
+      "Primary": "00000000000000000000000000000078"
+    },
+    "BackdropImageTags": [
+      "00000000000000000000000000000079"
+    ],
+    "ImageBlurHashes": {
+      "Backdrop": {
+        "00000000000000000000000000000079": "WSG[c@~S9s5HRi-{=z-Tk:OJR%D|MxxbRjD+jJWB-=Rin-%KjIxv"
+      },
+      "Primary": {
+        "00000000000000000000000000000078": "d%Gv0iX:oibXXUs9WVa}PXr_e-sE$kNZoIj?norpadSc"
+      }
+    },
+    "LocationType": "FileSystem",
+    "MediaType": "Video"
+  }
+]

@@ -1,0 +1,54 @@
+{
+  "Items": [
+    {
+      "Name": "Episode 2",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000045",
+      "HasSubtitles": true,
+      "Container": "mkv",
+      "ChannelId": null,
+      "RunTimeTicks": 600210000,
+      "IndexNumber": 2,
+      "ParentIndexNumber": 1,
+      "IsFolder": false,
+      "Type": "Episode",
+      "ParentBackdropItemId": "00000000000000000000000000000034",
+      "ParentBackdropImageTags": [
+        "00000000000000000000000000000039"
+      ],
+      "UserData": {
+        "PlayedPercentage": 49.982506122857004,
+        "PlaybackPositionTicks": 300000000,
+        "PlayCount": 1,
+        "IsFavorite": false,
+        "LastPlayedDate": "2026-12-02T01:46:17.289706Z",
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000045",
+        "ItemId": "00000000000000000000000000000045"
+      },
+      "SeriesName": "Test Show",
+      "SeriesId": "00000000000000000000000000000034",
+      "SeasonId": "00000000000000000000000000000040",
+      "SeriesPrimaryImageTag": "00000000000000000000000000000038",
+      "SeasonName": "Season 1",
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000047"
+      },
+      "BackdropImageTags": [],
+      "ImageBlurHashes": {
+        "Primary": {
+          "00000000000000000000000000000047": "W~I5J$GYv-I%t0LDs;a}azWUn*a|jbayjbayjIjaogW.nlaea{bH",
+          "00000000000000000000000000000038": "dVH.Wa^YtcrzxlXAWBfh~FOpRpXhcGROkDnnO*IyV^n6"
+        },
+        "Backdrop": {
+          "00000000000000000000000000000039": "WeF~RP.ANBIkRV=ixftTxmoXVvQ;Iot6R$ITa_jF%fR+bJxvX8tR"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 1,
+  "StartIndex": 0
+}

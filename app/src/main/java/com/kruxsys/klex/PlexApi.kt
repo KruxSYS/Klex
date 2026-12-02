@@ -21,7 +21,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class PlexApi(
     private val token: String,
     private val clientId: String // PlexClientId.get(context): one stable identity for every Plex request
-) {
+) : LibraryApi {
     companion object {
         private const val TAG_RES = "PlexResources"
 
@@ -296,13 +296,13 @@ class PlexApi(
     // =====================================================================================
 
     /** One page of a library, sorted and filtered server-side. */
-    fun fetchSectionItemsPaged(
+    override fun fetchSectionItemsPaged(
         serverBaseUrl: String,
         serverToken: String,
         sectionKey: String,
         start: Int,
         size: Int,
-        query: LibraryQuery = LibraryQuery()
+        query: LibraryQuery
     ): PlexPage<PlexItem> {
         val url = "$serverBaseUrl/library/sections/$sectionKey/all?${containerParams(start, size)}" +
                 "&includeCollections=0&${query.toQueryString()}"
@@ -311,7 +311,7 @@ class PlexApi(
     }
 
     /** Genres in a library, as values for LibraryQuery.genreId. */
-    fun fetchGenres(serverBaseUrl: String, serverToken: String, sectionKey: String): List<PlexGenre> {
+    override fun fetchGenres(serverBaseUrl: String, serverToken: String, sectionKey: String): List<PlexGenre> {
         val root = getXml("$serverBaseUrl/library/sections/$sectionKey/genre", tokenOverride = serverToken)
         val dirs = root.getElementsByTagName("Directory")
         val genreParam = Regex("[?&]genre=([^&]+)")
@@ -326,7 +326,7 @@ class PlexApi(
     }
 
     /** Server-wide home hubs: On Deck, Recently Added per library, and so on. */
-    fun fetchHomeHubs(serverBaseUrl: String, serverToken: String, count: Int = 20): List<PlexHub> {
+    override fun fetchHomeHubs(serverBaseUrl: String, serverToken: String, count: Int): List<PlexHub> {
         val root = getXml(
             "$serverBaseUrl/hubs?count=$count&includeLibraryPlaylists=0&includeStations=0&includeRecentChannels=0",
             tokenOverride = serverToken
@@ -335,7 +335,7 @@ class PlexApi(
     }
 
     /** Hub rows for one library (Continue Watching, Recently Added, ...), as webui listSectionHubs. */
-    fun fetchSectionHubs(serverBaseUrl: String, serverToken: String, sectionKey: String, count: Int = 20): List<PlexHub> {
+    override fun fetchSectionHubs(serverBaseUrl: String, serverToken: String, sectionKey: String, count: Int): List<PlexHub> {
         val root = getXml(
             "$serverBaseUrl/hubs/sections/${enc(sectionKey)}?count=$count&includeLibraryPlaylists=0",
             tokenOverride = serverToken
@@ -347,7 +347,7 @@ class PlexApi(
      * Continue Watching across every library. `/hubs/continueWatching/items` is what current Plex
      * apps use; older servers only have the home hub or the legacy On Deck list.
      */
-    fun fetchContinueWatching(serverBaseUrl: String, serverToken: String, size: Int = 30): List<PlexItem> {
+    override fun fetchContinueWatching(serverBaseUrl: String, serverToken: String, size: Int): List<PlexItem> {
         for (path in listOf("/hubs/continueWatching/items", "/hubs/home/continueWatching", "/library/onDeck")) {
             try {
                 val root = getXml("$serverBaseUrl$path?${containerParams(0, size)}", tokenOverride = serverToken)
@@ -361,7 +361,7 @@ class PlexApi(
     }
 
     /** Items behind a hub's key (e.g. "/hubs/home/recentlyAdded?type=1"), paged. */
-    fun fetchHubItems(serverBaseUrl: String, serverToken: String, hubKey: String, start: Int, size: Int): PlexPage<PlexItem> {
+    override fun fetchHubItems(serverBaseUrl: String, serverToken: String, hubKey: String, start: Int, size: Int): PlexPage<PlexItem> {
         val sep = if (hubKey.contains('?')) '&' else '?'
         val root = getXml("$serverBaseUrl$hubKey$sep${containerParams(start, size)}", tokenOverride = serverToken)
         val items = childItems(root).ifEmpty { parseHubs(root).firstOrNull()?.items.orEmpty() }
@@ -374,7 +374,7 @@ class PlexApi(
      * Whole-library search: `/library/search` on current servers, the legacy `/search` otherwise.
      * Finds items that were never scrolled to.
      */
-    fun search(serverBaseUrl: String, serverToken: String, query: String, limit: Int = 40): List<PlexItem> {
+    override fun search(serverBaseUrl: String, serverToken: String, query: String, limit: Int): List<PlexItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
 
@@ -398,7 +398,7 @@ class PlexApi(
         return items.filter { it.type in SEARCHABLE_TYPES }.distinctBy { it.ratingKey }
     }
 
-    fun fetchSeasons(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexSeason> {
+    override fun fetchSeasons(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexSeason> {
         val root = getXml("$serverBaseUrl/library/metadata/$showRatingKey/children", tokenOverride = serverToken)
         val dirs = root.getElementsByTagName("Directory")
 
@@ -423,7 +423,7 @@ class PlexApi(
         return out.sortedWith(compareBy<PlexSeason> { it.index ?: Int.MAX_VALUE }.thenBy { it.title })
     }
 
-    fun fetchEpisodes(serverBaseUrl: String, serverToken: String, seasonRatingKey: String): List<PlexEpisode> {
+    override fun fetchEpisodes(serverBaseUrl: String, serverToken: String, seasonRatingKey: String): List<PlexEpisode> {
         val root = getXml("$serverBaseUrl/library/metadata/$seasonRatingKey/children", tokenOverride = serverToken)
         val vids = root.getElementsByTagName("Video")
 
@@ -454,7 +454,7 @@ class PlexApi(
     }
 
     /** Every episode of a show in one call (/allLeaves), with parentIndex / index; Discover matches them to Seerr's. */
-    fun fetchShowEpisodes(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexItem> =
+    override fun fetchShowEpisodes(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexItem> =
         childItems(getXml("$serverBaseUrl/library/metadata/$showRatingKey/allLeaves", tokenOverride = serverToken))
             .filter { it.type == "episode" }
 
@@ -500,13 +500,13 @@ class PlexApi(
      * NOTE: This is inherently sequential (binary search depends on previous step),
      * so parallelism won’t help much here without changing the algorithm.
      */
-    fun findStartForLetter(
+    override fun findStartForLetter(
         serverBaseUrl: String,
         serverToken: String,
         sectionKey: String,
         letter: String,
-        pageSize: Int = 120,
-        query: LibraryQuery = LibraryQuery()
+        pageSize: Int,
+        query: LibraryQuery
     ): Int {
         val target = if (letter == "#") '#' else letter.firstOrNull()?.uppercaseChar() ?: return 0
 
@@ -520,7 +520,7 @@ class PlexApi(
     // Playback metadata and stream selection
     // =====================================================================================
 
-    fun fetchPlaybackMeta(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexPlaybackMeta =
+    override fun fetchPlaybackMeta(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexPlaybackMeta =
         PlexPlaybackParser.parse(getXml(playbackMetaUrl(serverBaseUrl, ratingKey), tokenOverride = serverToken), ratingKey)
 
     /**
@@ -570,7 +570,7 @@ class PlexApi(
      * Mark [ratingKey] watched or unwatched (a show or season marks every episode in it); unwatched also
      * clears the resume point. Blocking.
      */
-    fun setWatched(serverBaseUrl: String, serverToken: String, ratingKey: String, watched: Boolean) {
+    override fun setWatched(serverBaseUrl: String, serverToken: String, ratingKey: String, watched: Boolean) {
         val action = if (watched) "scrobble" else "unscrobble"
         val req = Request.Builder()
             .url("$serverBaseUrl/:/$action?key=${enc(ratingKey)}&identifier=com.plexapp.plugins.library")
@@ -587,20 +587,20 @@ class PlexApi(
     // =====================================================================================
 
     /** The Details page's metadata (cast, genres, ratings, media), without extras or related hubs. */
-    fun fetchDetails(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexDetails {
+    override fun fetchDetails(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexDetails {
         val root = getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}", tokenOverride = serverToken)
         return PlexDetailsParser.parseDetails(root) ?: throw RuntimeException("No item for ratingKey=$ratingKey")
     }
 
     /** Trailers, behind the scenes, scenes... */
-    fun fetchExtras(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexExtra> =
+    override fun fetchExtras(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexExtra> =
         PlexDetailsParser.parseExtras(getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}/extras", tokenOverride = serverToken))
 
     /**
      * Plex's related hubs (collection, "More with <actor>", "Related Shows"...), in server order; when
      * there are none, `/similar` as one row. `/similar` isn't paged unless asked (2 MB for a show).
      */
-    fun fetchRelated(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexHub> {
+    override fun fetchRelated(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexHub> {
         val hubs = PlexDetailsParser.parseHubs(
             getXml("$serverBaseUrl/library/metadata/${enc(ratingKey)}/related", tokenOverride = serverToken)
         )
@@ -613,7 +613,7 @@ class PlexApi(
     }
 
     /** An actor's titles in one library section (a Role's `id`, as in its `filter="actor=ID"`). */
-    fun fetchActorItems(serverBaseUrl: String, serverToken: String, sectionId: String, actorId: String, size: Int = 60): List<PlexItem> {
+    override fun fetchActorItems(serverBaseUrl: String, serverToken: String, sectionId: String, actorId: String, size: Int): List<PlexItem> {
         val root = getXml(
             "$serverBaseUrl/library/sections/${enc(sectionId)}/all?actor=${enc(actorId)}&sort=year:desc&${containerParams(0, size)}",
             tokenOverride = serverToken

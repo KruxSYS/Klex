@@ -1,0 +1,88 @@
+{
+  "Items": [
+    {
+      "Name": "Season 1",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000040",
+      "ChannelId": null,
+      "IndexNumber": 1,
+      "IsFolder": true,
+      "Type": "Season",
+      "ParentBackdropItemId": "00000000000000000000000000000034",
+      "ParentBackdropImageTags": [
+        "00000000000000000000000000000039"
+      ],
+      "UserData": {
+        "PlayedPercentage": 0,
+        "UnplayedItemCount": 3,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "ba204eb7-2b0f-97d6-4a53-ff24dffd928c001",
+        "ItemId": "00000000000000000000000000000040"
+      },
+      "RecursiveItemCount": 3,
+      "ChildCount": 3,
+      "SeriesName": "Test Show",
+      "SeriesId": "00000000000000000000000000000034",
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "SeriesPrimaryImageTag": "00000000000000000000000000000038",
+      "ImageTags": {},
+      "BackdropImageTags": [],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000039": "WeF~RP.ANBIkRV=ixftTxmoXVvQ;Iot6R$ITa_jF%fR+bJxvX8tR"
+        },
+        "Primary": {
+          "00000000000000000000000000000038": "dVH.Wa^YtcrzxlXAWBfh~FOpRpXhcGROkDnnO*IyV^n6"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    },
+    {
+      "Name": "Season 2",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000041",
+      "ChannelId": null,
+      "IndexNumber": 2,
+      "IsFolder": true,
+      "Type": "Season",
+      "ParentBackdropItemId": "00000000000000000000000000000034",
+      "ParentBackdropImageTags": [
+        "00000000000000000000000000000039"
+      ],
+      "UserData": {
+        "PlayedPercentage": 0,
+        "UnplayedItemCount": 3,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "ba204eb7-2b0f-97d6-4a53-ff24dffd928c002",
+        "ItemId": "00000000000000000000000000000041"
+      },
+      "RecursiveItemCount": 3,
+      "ChildCount": 3,
+      "SeriesName": "Test Show",
+      "SeriesId": "00000000000000000000000000000034",
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "SeriesPrimaryImageTag": "00000000000000000000000000000038",
+      "ImageTags": {},
+      "BackdropImageTags": [],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000039": "WeF~RP.ANBIkRV=ixftTxmoXVvQ;Iot6R$ITa_jF%fR+bJxvX8tR"
+        },
+        "Primary": {
+          "00000000000000000000000000000038": "dVH.Wa^YtcrzxlXAWBfh~FOpRpXhcGROkDnnO*IyV^n6"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}

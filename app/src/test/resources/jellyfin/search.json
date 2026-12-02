@@ -1,0 +1,123 @@
+{
+  "Items": [
+    {
+      "Name": "Test Pattern One",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000051",
+      "HasSubtitles": true,
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "CommunityRating": 7.4,
+      "RunTimeTicks": 900000000,
+      "ProductionYear": 2021,
+      "IsFolder": false,
+      "Type": "Movie",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000051",
+        "ItemId": "00000000000000000000000000000051"
+      },
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000056"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000057"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000057": "WbID?]}v5i5~v}]:=h$,P7G8nhQ-M{o#NtEKX7WV%gaKr^%2jIxb"
+        },
+        "Primary": {
+          "00000000000000000000000000000056": "dpG0qAPfXlslP3r_aeW.HJj^nQje$nNFsDsmS$voaLW9"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Test Pattern Two",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000058",
+      "HasSubtitles": true,
+      "Container": "mkv",
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "CommunityRating": 6.8,
+      "RunTimeTicks": 900000000,
+      "ProductionYear": 2022,
+      "IsFolder": false,
+      "Type": "Movie",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000058",
+        "ItemId": "00000000000000000000000000000058"
+      },
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000062"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000063"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000063": "WQGIiu_CI89TE{yd-q-jxsW2J-9pIBxcVuD+jKWC?bNEoM%Jnh%2"
+        },
+        "Primary": {
+          "00000000000000000000000000000062": "d=Hn?#p1srX7kFoIWVjbkvr^WAsCxGR*oIbHr_nfWTSK"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Test Show",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000034",
+      "OfficialRating": "TV-PG",
+      "ChannelId": null,
+      "CommunityRating": 8.1,
+      "ProductionYear": 2024,
+      "IsFolder": true,
+      "Type": "Series",
+      "UserData": {
+        "UnplayedItemCount": 6,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000034",
+        "ItemId": "00000000000000000000000000000034"
+      },
+      "AirDays": [],
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000038"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000039"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000039": "WeF~RP.ANBIkRV=ixftTxmoXVvQ;Iot6R$ITa_jF%fR+bJxvX8tR"
+        },
+        "Primary": {
+          "00000000000000000000000000000038": "dVH.Wa^YtcrzxlXAWBfh~FOpRpXhcGROkDnnO*IyV^n6"
+        }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 3,
+  "StartIndex": 0
+}

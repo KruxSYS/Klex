@@ -1,0 +1,990 @@
+{
+  "Items": [
+    {
+      "Name": "Alpha Signal 1",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000012",
+      "DateCreated": "2026-12-02T01:45:07.6946814Z",
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "SortName": "alpha signal 0000000001",
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "00000000000000000000000000000012",
+          "Path": "/media/movies/Alpha Signal 1 (2020)/Alpha Signal 1 (2020).mp4",
+          "Type": "Default",
+          "Container": "mp4",
+          "Size": 100965,
+          "Name": "Alpha Signal 1 (2020)",
+          "IsRemote": false,
+          "ETag": "00000000000000000000000000000016",
+          "RunTimeTicks": 40000000,
+          "ReadAtNativeFramerate": false,
+          "IgnoreDts": false,
+          "IgnoreIndex": false,
+          "GenPtsInput": false,
+          "SupportsTranscoding": true,
+          "SupportsDirectStream": true,
+          "SupportsDirectPlay": true,
+          "IsInfiniteStream": false,
+          "UseMostCompatibleTranscodingProfile": false,
+          "RequiresOpening": false,
+          "RequiresClosing": false,
+          "RequiresLooping": false,
+          "SupportsProbing": true,
+          "VideoType": "VideoFile",
+          "MediaStreams": [
+            {
+              "Codec": "h264",
+              "CodecTag": "avc1",
+              "Language": "und",
+              "TimeBase": "1/12288",
+              "VideoRange": "SDR",
+              "VideoRangeType": "SDR",
+              "AudioSpatialFormat": "None",
+              "DisplayTitle": "240p H264 SDR",
+              "NalLengthSize": "4",
+              "IsInterlaced": false,
+              "IsAVC": true,
+              "BitRate": 130544,
+              "BitDepth": 8,
+              "RefFrames": 1,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Height": 180,
+              "Width": 320,
+              "AverageFrameRate": 24,
+              "RealFrameRate": 24,
+              "ReferenceFrameRate": 24,
+              "Profile": "Constrained Baseline",
+              "Type": "Video",
+              "AspectRatio": "16:9",
+              "Index": 0,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "PixelFormat": "yuv420p",
+              "Level": 12,
+              "IsAnamorphic": false
+            },
+            {
+              "Codec": "aac",
+              "CodecTag": "mp4a",
+              "Language": "und",
+              "TimeBase": "1/48000",
+              "VideoRange": "Unknown",
+              "VideoRangeType": "Unknown",
+              "AudioSpatialFormat": "None",
+              "LocalizedDefault": "Default",
+              "LocalizedExternal": "External",
+              "DisplayTitle": "AAC - Stereo - Default",
+              "IsInterlaced": false,
+              "IsAVC": false,
+              "ChannelLayout": "stereo",
+              "BitRate": 64181,
+              "Channels": 2,
+              "SampleRate": 48000,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Profile": "LC",
+              "Type": "Audio",
+              "Index": 1,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "Level": 0
+            }
+          ],
+          "MediaAttachments": [],
+          "Formats": [],
+          "Bitrate": 201930,
+          "RequiredHttpHeaders": {},
+          "TranscodingSubProtocol": "http",
+          "DefaultAudioStreamIndex": 1,
+          "HasSegments": false
+        }
+      ],
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "Overview": "A short test signal.",
+      "Taglines": [
+        "Generated for the Klex test rig"
+      ],
+      "Genres": [
+        "Drama",
+        "Test"
+      ],
+      "CommunityRating": 5.5,
+      "RunTimeTicks": 40000000,
+      "ProductionYear": 2020,
+      "IsFolder": false,
+      "ParentId": "00000000000000000000000000000017",
+      "Type": "Movie",
+      "People": [
+        {
+          "Name": "Sam Placeholder",
+          "Id": "00000000000000000000000000000018",
+          "Role": "Lead",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Alex Fixture",
+          "Id": "00000000000000000000000000000019",
+          "Role": "Support",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Dana Example",
+          "Id": "00000000000000000000000000000020",
+          "Role": "",
+          "Type": "Director"
+        }
+      ],
+      "Studios": [],
+      "GenreItems": [
+        {
+          "Name": "Drama",
+          "Id": "00000000000000000000000000000021"
+        },
+        {
+          "Name": "Test",
+          "Id": "00000000000000000000000000000022"
+        }
+      ],
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000012",
+        "ItemId": "00000000000000000000000000000012"
+      },
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "MediaStreams": [
+        {
+          "Codec": "h264",
+          "CodecTag": "avc1",
+          "Language": "und",
+          "TimeBase": "1/12288",
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "AudioSpatialFormat": "None",
+          "DisplayTitle": "240p H264 SDR",
+          "NalLengthSize": "4",
+          "IsInterlaced": false,
+          "IsAVC": true,
+          "BitRate": 130544,
+          "BitDepth": 8,
+          "RefFrames": 1,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Height": 180,
+          "Width": 320,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
+          "ReferenceFrameRate": 24,
+          "Profile": "Constrained Baseline",
+          "Type": "Video",
+          "AspectRatio": "16:9",
+          "Index": 0,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "PixelFormat": "yuv420p",
+          "Level": 12,
+          "IsAnamorphic": false
+        },
+        {
+          "Codec": "aac",
+          "CodecTag": "mp4a",
+          "Language": "und",
+          "TimeBase": "1/48000",
+          "VideoRange": "Unknown",
+          "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None",
+          "LocalizedDefault": "Default",
+          "LocalizedExternal": "External",
+          "DisplayTitle": "AAC - Stereo - Default",
+          "IsInterlaced": false,
+          "IsAVC": false,
+          "ChannelLayout": "stereo",
+          "BitRate": 64181,
+          "Channels": 2,
+          "SampleRate": 48000,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Profile": "LC",
+          "Type": "Audio",
+          "Index": 1,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "Level": 0
+        }
+      ],
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000023"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000024"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000024": "WXFsVty-H]v6OjPoyVthwQ+QSJ5RMwxHVsMeniaO-;Nsowt%bXxt"
+        },
+        "Primary": {
+          "00000000000000000000000000000023": "d*LMGG;Vw}X8#sXNWCjb{=s*S0obtLRRX6f+wIKHS1R."
+        }
+      },
+      "Chapters": [],
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Alpha Signal 2",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000013",
+      "DateCreated": "2026-12-02T01:45:08.0957023Z",
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "SortName": "alpha signal 0000000002",
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "00000000000000000000000000000013",
+          "Path": "/media/movies/Alpha Signal 2 (2020)/Alpha Signal 2 (2020).mp4",
+          "Type": "Default",
+          "Container": "mp4",
+          "Size": 100965,
+          "Name": "Alpha Signal 2 (2020)",
+          "IsRemote": false,
+          "ETag": "00000000000000000000000000000025",
+          "RunTimeTicks": 40000000,
+          "ReadAtNativeFramerate": false,
+          "IgnoreDts": false,
+          "IgnoreIndex": false,
+          "GenPtsInput": false,
+          "SupportsTranscoding": true,
+          "SupportsDirectStream": true,
+          "SupportsDirectPlay": true,
+          "IsInfiniteStream": false,
+          "UseMostCompatibleTranscodingProfile": false,
+          "RequiresOpening": false,
+          "RequiresClosing": false,
+          "RequiresLooping": false,
+          "SupportsProbing": true,
+          "VideoType": "VideoFile",
+          "MediaStreams": [
+            {
+              "Codec": "h264",
+              "CodecTag": "avc1",
+              "Language": "und",
+              "TimeBase": "1/12288",
+              "VideoRange": "SDR",
+              "VideoRangeType": "SDR",
+              "AudioSpatialFormat": "None",
+              "DisplayTitle": "240p H264 SDR",
+              "NalLengthSize": "4",
+              "IsInterlaced": false,
+              "IsAVC": true,
+              "BitRate": 130544,
+              "BitDepth": 8,
+              "RefFrames": 1,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Height": 180,
+              "Width": 320,
+              "AverageFrameRate": 24,
+              "RealFrameRate": 24,
+              "ReferenceFrameRate": 24,
+              "Profile": "Constrained Baseline",
+              "Type": "Video",
+              "AspectRatio": "16:9",
+              "Index": 0,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "PixelFormat": "yuv420p",
+              "Level": 12,
+              "IsAnamorphic": false
+            },
+            {
+              "Codec": "aac",
+              "CodecTag": "mp4a",
+              "Language": "und",
+              "TimeBase": "1/48000",
+              "VideoRange": "Unknown",
+              "VideoRangeType": "Unknown",
+              "AudioSpatialFormat": "None",
+              "LocalizedDefault": "Default",
+              "LocalizedExternal": "External",
+              "DisplayTitle": "AAC - Stereo - Default",
+              "IsInterlaced": false,
+              "IsAVC": false,
+              "ChannelLayout": "stereo",
+              "BitRate": 64181,
+              "Channels": 2,
+              "SampleRate": 48000,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Profile": "LC",
+              "Type": "Audio",
+              "Index": 1,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "Level": 0
+            }
+          ],
+          "MediaAttachments": [],
+          "Formats": [],
+          "Bitrate": 201930,
+          "RequiredHttpHeaders": {},
+          "TranscodingSubProtocol": "http",
+          "DefaultAudioStreamIndex": 1,
+          "HasSegments": false
+        }
+      ],
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "Overview": "A short test signal.",
+      "Taglines": [
+        "Generated for the Klex test rig"
+      ],
+      "Genres": [
+        "Drama",
+        "Test"
+      ],
+      "CommunityRating": 5.5,
+      "RunTimeTicks": 40000000,
+      "ProductionYear": 2020,
+      "IsFolder": false,
+      "ParentId": "00000000000000000000000000000017",
+      "Type": "Movie",
+      "People": [
+        {
+          "Name": "Sam Placeholder",
+          "Id": "00000000000000000000000000000018",
+          "Role": "Lead",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Alex Fixture",
+          "Id": "00000000000000000000000000000019",
+          "Role": "Support",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Dana Example",
+          "Id": "00000000000000000000000000000020",
+          "Role": "",
+          "Type": "Director"
+        }
+      ],
+      "Studios": [],
+      "GenreItems": [
+        {
+          "Name": "Drama",
+          "Id": "00000000000000000000000000000021"
+        },
+        {
+          "Name": "Test",
+          "Id": "00000000000000000000000000000022"
+        }
+      ],
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000013",
+        "ItemId": "00000000000000000000000000000013"
+      },
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "MediaStreams": [
+        {
+          "Codec": "h264",
+          "CodecTag": "avc1",
+          "Language": "und",
+          "TimeBase": "1/12288",
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "AudioSpatialFormat": "None",
+          "DisplayTitle": "240p H264 SDR",
+          "NalLengthSize": "4",
+          "IsInterlaced": false,
+          "IsAVC": true,
+          "BitRate": 130544,
+          "BitDepth": 8,
+          "RefFrames": 1,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Height": 180,
+          "Width": 320,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
+          "ReferenceFrameRate": 24,
+          "Profile": "Constrained Baseline",
+          "Type": "Video",
+          "AspectRatio": "16:9",
+          "Index": 0,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "PixelFormat": "yuv420p",
+          "Level": 12,
+          "IsAnamorphic": false
+        },
+        {
+          "Codec": "aac",
+          "CodecTag": "mp4a",
+          "Language": "und",
+          "TimeBase": "1/48000",
+          "VideoRange": "Unknown",
+          "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None",
+          "LocalizedDefault": "Default",
+          "LocalizedExternal": "External",
+          "DisplayTitle": "AAC - Stereo - Default",
+          "IsInterlaced": false,
+          "IsAVC": false,
+          "ChannelLayout": "stereo",
+          "BitRate": 64181,
+          "Channels": 2,
+          "SampleRate": 48000,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Profile": "LC",
+          "Type": "Audio",
+          "Index": 1,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "Level": 0
+        }
+      ],
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000026"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000027"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000027": "WXFi-~y.Dlv4SuPpyCpGwP+Paw9wMwxHa0Meniah-;NskTtkX4xs"
+        },
+        "Primary": {
+          "00000000000000000000000000000026": "d.LVws;VxGfl#rXNafja{;oaS0k8o[RRX7j]r=KHS2WF"
+        }
+      },
+      "Chapters": [],
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Bravo Signal 1",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000014",
+      "DateCreated": "2026-12-02T01:45:08.493723Z",
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "SortName": "bravo signal 0000000001",
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "00000000000000000000000000000014",
+          "Path": "/media/movies/Bravo Signal 1 (2020)/Bravo Signal 1 (2020).mp4",
+          "Type": "Default",
+          "Container": "mp4",
+          "Size": 100965,
+          "Name": "Bravo Signal 1 (2020)",
+          "IsRemote": false,
+          "ETag": "00000000000000000000000000000028",
+          "RunTimeTicks": 40000000,
+          "ReadAtNativeFramerate": false,
+          "IgnoreDts": false,
+          "IgnoreIndex": false,
+          "GenPtsInput": false,
+          "SupportsTranscoding": true,
+          "SupportsDirectStream": true,
+          "SupportsDirectPlay": true,
+          "IsInfiniteStream": false,
+          "UseMostCompatibleTranscodingProfile": false,
+          "RequiresOpening": false,
+          "RequiresClosing": false,
+          "RequiresLooping": false,
+          "SupportsProbing": true,
+          "VideoType": "VideoFile",
+          "MediaStreams": [
+            {
+              "Codec": "h264",
+              "CodecTag": "avc1",
+              "Language": "und",
+              "TimeBase": "1/12288",
+              "VideoRange": "SDR",
+              "VideoRangeType": "SDR",
+              "AudioSpatialFormat": "None",
+              "DisplayTitle": "240p H264 SDR",
+              "NalLengthSize": "4",
+              "IsInterlaced": false,
+              "IsAVC": true,
+              "BitRate": 130544,
+              "BitDepth": 8,
+              "RefFrames": 1,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Height": 180,
+              "Width": 320,
+              "AverageFrameRate": 24,
+              "RealFrameRate": 24,
+              "ReferenceFrameRate": 24,
+              "Profile": "Constrained Baseline",
+              "Type": "Video",
+              "AspectRatio": "16:9",
+              "Index": 0,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "PixelFormat": "yuv420p",
+              "Level": 12,
+              "IsAnamorphic": false
+            },
+            {
+              "Codec": "aac",
+              "CodecTag": "mp4a",
+              "Language": "und",
+              "TimeBase": "1/48000",
+              "VideoRange": "Unknown",
+              "VideoRangeType": "Unknown",
+              "AudioSpatialFormat": "None",
+              "LocalizedDefault": "Default",
+              "LocalizedExternal": "External",
+              "DisplayTitle": "AAC - Stereo - Default",
+              "IsInterlaced": false,
+              "IsAVC": false,
+              "ChannelLayout": "stereo",
+              "BitRate": 64181,
+              "Channels": 2,
+              "SampleRate": 48000,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Profile": "LC",
+              "Type": "Audio",
+              "Index": 1,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "Level": 0
+            }
+          ],
+          "MediaAttachments": [],
+          "Formats": [],
+          "Bitrate": 201930,
+          "RequiredHttpHeaders": {},
+          "TranscodingSubProtocol": "http",
+          "DefaultAudioStreamIndex": 1,
+          "HasSegments": false
+        }
+      ],
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "Overview": "A short test signal.",
+      "Taglines": [
+        "Generated for the Klex test rig"
+      ],
+      "Genres": [
+        "Drama",
+        "Test"
+      ],
+      "CommunityRating": 5.5,
+      "RunTimeTicks": 40000000,
+      "ProductionYear": 2020,
+      "IsFolder": false,
+      "ParentId": "00000000000000000000000000000017",
+      "Type": "Movie",
+      "People": [
+        {
+          "Name": "Sam Placeholder",
+          "Id": "00000000000000000000000000000018",
+          "Role": "Lead",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Alex Fixture",
+          "Id": "00000000000000000000000000000019",
+          "Role": "Support",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Dana Example",
+          "Id": "00000000000000000000000000000020",
+          "Role": "",
+          "Type": "Director"
+        }
+      ],
+      "Studios": [],
+      "GenreItems": [
+        {
+          "Name": "Drama",
+          "Id": "00000000000000000000000000000021"
+        },
+        {
+          "Name": "Test",
+          "Id": "00000000000000000000000000000022"
+        }
+      ],
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000014",
+        "ItemId": "00000000000000000000000000000014"
+      },
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "MediaStreams": [
+        {
+          "Codec": "h264",
+          "CodecTag": "avc1",
+          "Language": "und",
+          "TimeBase": "1/12288",
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "AudioSpatialFormat": "None",
+          "DisplayTitle": "240p H264 SDR",
+          "NalLengthSize": "4",
+          "IsInterlaced": false,
+          "IsAVC": true,
+          "BitRate": 130544,
+          "BitDepth": 8,
+          "RefFrames": 1,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Height": 180,
+          "Width": 320,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
+          "ReferenceFrameRate": 24,
+          "Profile": "Constrained Baseline",
+          "Type": "Video",
+          "AspectRatio": "16:9",
+          "Index": 0,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "PixelFormat": "yuv420p",
+          "Level": 12,
+          "IsAnamorphic": false
+        },
+        {
+          "Codec": "aac",
+          "CodecTag": "mp4a",
+          "Language": "und",
+          "TimeBase": "1/48000",
+          "VideoRange": "Unknown",
+          "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None",
+          "LocalizedDefault": "Default",
+          "LocalizedExternal": "External",
+          "DisplayTitle": "AAC - Stereo - Default",
+          "IsInterlaced": false,
+          "IsAVC": false,
+          "ChannelLayout": "stereo",
+          "BitRate": 64181,
+          "Channels": 2,
+          "SampleRate": 48000,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Profile": "LC",
+          "Type": "Audio",
+          "Index": 1,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "Level": 0
+        }
+      ],
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000029"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000030"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000030": "WWFi*[ufDkv3R~PpyDpHw~:qjE9xMxxaaJMenie?-;NZbrtkSwxt"
+        },
+        "Primary": {
+          "00000000000000000000000000000029": "d;LVzq;UxFj]#qX5afjZ{.oaS1bYo]RSX7j]s8KIS4V{"
+        }
+      },
+      "Chapters": [],
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Bravo Signal 2",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "00000000000000000000000000000015",
+      "DateCreated": "2026-12-02T01:45:08.8937438Z",
+      "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+      "SortName": "bravo signal 0000000002",
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "00000000000000000000000000000015",
+          "Path": "/media/movies/Bravo Signal 2 (2020)/Bravo Signal 2 (2020).mp4",
+          "Type": "Default",
+          "Container": "mp4",
+          "Size": 100965,
+          "Name": "Bravo Signal 2 (2020)",
+          "IsRemote": false,
+          "ETag": "00000000000000000000000000000031",
+          "RunTimeTicks": 40000000,
+          "ReadAtNativeFramerate": false,
+          "IgnoreDts": false,
+          "IgnoreIndex": false,
+          "GenPtsInput": false,
+          "SupportsTranscoding": true,
+          "SupportsDirectStream": true,
+          "SupportsDirectPlay": true,
+          "IsInfiniteStream": false,
+          "UseMostCompatibleTranscodingProfile": false,
+          "RequiresOpening": false,
+          "RequiresClosing": false,
+          "RequiresLooping": false,
+          "SupportsProbing": true,
+          "VideoType": "VideoFile",
+          "MediaStreams": [
+            {
+              "Codec": "h264",
+              "CodecTag": "avc1",
+              "Language": "und",
+              "TimeBase": "1/12288",
+              "VideoRange": "SDR",
+              "VideoRangeType": "SDR",
+              "AudioSpatialFormat": "None",
+              "DisplayTitle": "240p H264 SDR",
+              "NalLengthSize": "4",
+              "IsInterlaced": false,
+              "IsAVC": true,
+              "BitRate": 130544,
+              "BitDepth": 8,
+              "RefFrames": 1,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Height": 180,
+              "Width": 320,
+              "AverageFrameRate": 24,
+              "RealFrameRate": 24,
+              "ReferenceFrameRate": 24,
+              "Profile": "Constrained Baseline",
+              "Type": "Video",
+              "AspectRatio": "16:9",
+              "Index": 0,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "PixelFormat": "yuv420p",
+              "Level": 12,
+              "IsAnamorphic": false
+            },
+            {
+              "Codec": "aac",
+              "CodecTag": "mp4a",
+              "Language": "und",
+              "TimeBase": "1/48000",
+              "VideoRange": "Unknown",
+              "VideoRangeType": "Unknown",
+              "AudioSpatialFormat": "None",
+              "LocalizedDefault": "Default",
+              "LocalizedExternal": "External",
+              "DisplayTitle": "AAC - Stereo - Default",
+              "IsInterlaced": false,
+              "IsAVC": false,
+              "ChannelLayout": "stereo",
+              "BitRate": 64181,
+              "Channels": 2,
+              "SampleRate": 48000,
+              "IsDefault": true,
+              "IsForced": false,
+              "IsHearingImpaired": false,
+              "Profile": "LC",
+              "Type": "Audio",
+              "Index": 1,
+              "IsExternal": false,
+              "IsTextSubtitleStream": false,
+              "SupportsExternalStream": false,
+              "Level": 0
+            }
+          ],
+          "MediaAttachments": [],
+          "Formats": [],
+          "Bitrate": 201930,
+          "RequiredHttpHeaders": {},
+          "TranscodingSubProtocol": "http",
+          "DefaultAudioStreamIndex": 1,
+          "HasSegments": false
+        }
+      ],
+      "CriticRating": 81,
+      "OfficialRating": "PG",
+      "ChannelId": null,
+      "Overview": "A short test signal.",
+      "Taglines": [
+        "Generated for the Klex test rig"
+      ],
+      "Genres": [
+        "Drama",
+        "Test"
+      ],
+      "CommunityRating": 5.5,
+      "RunTimeTicks": 40000000,
+      "ProductionYear": 2020,
+      "IsFolder": false,
+      "ParentId": "00000000000000000000000000000017",
+      "Type": "Movie",
+      "People": [
+        {
+          "Name": "Sam Placeholder",
+          "Id": "00000000000000000000000000000018",
+          "Role": "Lead",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Alex Fixture",
+          "Id": "00000000000000000000000000000019",
+          "Role": "Support",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Dana Example",
+          "Id": "00000000000000000000000000000020",
+          "Role": "",
+          "Type": "Director"
+        }
+      ],
+      "Studios": [],
+      "GenreItems": [
+        {
+          "Name": "Drama",
+          "Id": "00000000000000000000000000000021"
+        },
+        {
+          "Name": "Test",
+          "Id": "00000000000000000000000000000022"
+        }
+      ],
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false,
+        "Key": "00000000-0000-0000-0000-000000000015",
+        "ItemId": "00000000000000000000000000000015"
+      },
+      "PrimaryImageAspectRatio": 0.6666666666666666,
+      "MediaStreams": [
+        {
+          "Codec": "h264",
+          "CodecTag": "avc1",
+          "Language": "und",
+          "TimeBase": "1/12288",
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR",
+          "AudioSpatialFormat": "None",
+          "DisplayTitle": "240p H264 SDR",
+          "NalLengthSize": "4",
+          "IsInterlaced": false,
+          "IsAVC": true,
+          "BitRate": 130544,
+          "BitDepth": 8,
+          "RefFrames": 1,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Height": 180,
+          "Width": 320,
+          "AverageFrameRate": 24,
+          "RealFrameRate": 24,
+          "ReferenceFrameRate": 24,
+          "Profile": "Constrained Baseline",
+          "Type": "Video",
+          "AspectRatio": "16:9",
+          "Index": 0,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "PixelFormat": "yuv420p",
+          "Level": 12,
+          "IsAnamorphic": false
+        },
+        {
+          "Codec": "aac",
+          "CodecTag": "mp4a",
+          "Language": "und",
+          "TimeBase": "1/48000",
+          "VideoRange": "Unknown",
+          "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None",
+          "LocalizedDefault": "Default",
+          "LocalizedExternal": "External",
+          "DisplayTitle": "AAC - Stereo - Default",
+          "IsInterlaced": false,
+          "IsAVC": false,
+          "ChannelLayout": "stereo",
+          "BitRate": 64181,
+          "Channels": 2,
+          "SampleRate": 48000,
+          "IsDefault": true,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "Profile": "LC",
+          "Type": "Audio",
+          "Index": 1,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false,
+          "Level": 0
+        }
+      ],
+      "VideoType": "VideoFile",
+      "ImageTags": {
+        "Primary": "00000000000000000000000000000032"
+      },
+      "BackdropImageTags": [
+        "00000000000000000000000000000033"
+      ],
+      "ImageBlurHashes": {
+        "Backdrop": {
+          "00000000000000000000000000000033": "WVFix$ugD%v2RkT#%gk;xH:,i~9eMxxaV?Mdn%e?-;NZX6tkSwtQ"
+        },
+        "Primary": {
+          "00000000000000000000000000000032": "d=LMM3;lxDn,#pX7afjZ{,k7S1X5o_RkX7j]skK1S4aP"
+        }
+      },
+      "Chapters": [],
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 54,
+  "StartIndex": 0
+}
