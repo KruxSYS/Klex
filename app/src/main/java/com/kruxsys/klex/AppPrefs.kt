@@ -212,6 +212,29 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean(KEY_SCREENSAVER, false)
         set(value) = sp.edit { putBoolean(KEY_SCREENSAVER, value) }
 
+    /** Settings › Updates: look for a new Klex once a day (on by default). */
+    var autoUpdateCheck: Boolean
+        get() = sp.getBoolean(KEY_AUTO_UPDATE, true)
+        set(value) = sp.edit { putBoolean(KEY_AUTO_UPDATE, value) }
+
+    /** When the update feed was last read successfully (0 = never); paces the automatic check. */
+    var lastUpdateCheckMs: Long
+        get() = sp.getLong(KEY_LAST_UPDATE_CHECK, 0L)
+        set(value) = sp.edit { putLong(KEY_LAST_UPDATE_CHECK, value) }
+
+    /** "Skip this version": the versionCode the automatic check stays quiet about (0 = none). */
+    var skippedUpdateCode: Long
+        get() = sp.getLong(KEY_SKIPPED_UPDATE, 0L)
+        set(value) = sp.edit { putLong(KEY_SKIPPED_UPDATE, value) }
+
+    /**
+     * The versionCode that was running when an update went to the installer (0 = none). An installed update
+     * kills the app, so the next start compares it with the running version to say "Updated to …".
+     */
+    var updateFromCode: Long
+        get() = sp.getLong(KEY_UPDATE_FROM, 0L)
+        set(value) = sp.edit { putLong(KEY_UPDATE_FROM, value) }
+
     /** Play the file itself when the device can (Original / Auto quality); off always uses Plex's transcoder. */
     var allowDirectPlay: Boolean
         get() = sp.getBoolean(KEY_DIRECT_PLAY, true)
@@ -510,6 +533,10 @@ class AppPrefs(context: Context) {
         const val KEY_CARD_SIZE_PREFIX = "cardSize_"
         const val KEY_CONTROLS_HIDE = "controlsHideSec"
         const val KEY_SCREENSAVER = "allowScreensaver"
+        const val KEY_AUTO_UPDATE = "autoUpdateCheck"
+        const val KEY_LAST_UPDATE_CHECK = "lastUpdateCheckMs"
+        const val KEY_SKIPPED_UPDATE = "skippedUpdateCode"
+        const val KEY_UPDATE_FROM = "updateFromCode"
         const val KEY_DIRECT_PLAY = "allowDirectPlay"
         const val KEY_RESUME_MODE = "resumeMode"
         const val KEY_SUBTITLE_SIZE = "subtitleSize"
@@ -526,7 +553,7 @@ class AppPrefs(context: Context) {
         val VIEWER_KEYS = listOf(
             KEY_AUTO_NEXT, KEY_SKIP_INTRO, KEY_SKIP_CREDITS, KEY_SUBS_ON, KEY_SUBS_LANG, KEY_AUDIO_LANG, KEY_QUALITY,
             KEY_PASSTHROUGH, KEY_SKIP_BACK, KEY_SKIP_FORWARD, KEY_VOLUME_BOOST, KEY_VOCAL_BOOST, KEY_STEREO,
-            KEY_CONTROLS_HIDE, KEY_SCREENSAVER, KEY_DIRECT_PLAY, KEY_RESUME_MODE, KEY_SUBTITLE_SIZE,
+            KEY_CONTROLS_HIDE, KEY_SCREENSAVER, KEY_AUTO_UPDATE, KEY_SKIPPED_UPDATE, KEY_DIRECT_PLAY, KEY_RESUME_MODE, KEY_SUBTITLE_SIZE,
             KEY_ROOM_NAME, KEY_ROOM_CHAT, KEY_STREAM_INFO, KEY_AUDIO_DELAY_DEFAULT, KEY_CARD_SIZE,
             KEY_IMAGE_CACHE_MB, KEY_LARGE_BUFFER, KEY_HDR, KEY_ROOM_TIMELINE, KEY_NIGHT_DIM,
             KEY_PICTURE_FIT, KEY_SUBTITLE_STYLE, KEY_SUBTITLE_COLOR,

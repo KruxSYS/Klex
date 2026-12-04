@@ -52,9 +52,9 @@ class UpdatePolicyTest {
 
     @Test
     fun offersWaitForBrowsing() {
-        assertTrue(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = false, finishing = false))
-        assertFalse(UpdatePolicy.canOfferNow(playerVisible = true, inRoom = false, finishing = false))
-        assertFalse(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = true, finishing = false))
-        assertFalse(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = false, finishing = true))
+        assertTrue(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = false, away = false))
+        assertFalse(UpdatePolicy.canOfferNow(playerVisible = true, inRoom = false, away = false))
+        assertFalse(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = true, away = false))
+        assertFalse(UpdatePolicy.canOfferNow(playerVisible = false, inRoom = false, away = true))
     }
 }

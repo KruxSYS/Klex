@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The in-app updater (2.6.0): Settings › Updates, the offer, the download and the install. -->
+<resources>
+    <!-- Settings › Updates -->
+    <string name="update_section">Updates</string>
+    <string name="update_version_label">Installed version</string>
+    <string name="update_version_value">%1$s (build %2$d)</string>
+    <string name="update_auto_label">Check for updates automatically</string>
+    <string name="update_auto_sub">Once a day, never while something plays or in a watch party</string>
+    <string name="update_check_label">Check for updates</string>
+    <string name="update_check_never">Looks for a new version of Klex now</string>
+    <string name="update_check_last">Last checked %1$s</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_off_label">Updates</string>
+    <string name="update_off_sub">This build has no update feed: get new versions from klex.kruxsys.com</string>
+
+    <!-- Check results -->
+    <string name="update_up_to_date">Klex is up to date (%1$s)</string>
+    <string name="update_available_status">Version %1$s is available</string>
+    <string name="update_needs_android">Version %1$s needs a newer Android than this device has</string>
+    <string name="update_incomplete">Version %1$s is listed, but without the download details needed to install it safely</string>
+    <string name="update_check_failed">Couldn\'t check for updates: %1$s</string>
+    <string name="update_feed_unreadable">the update information couldn\'t be read</string>
+    <string name="update_http_error">the server answered %1$d</string>
+
+    <!-- Offer -->
+    <string name="update_available_title">Klex %1$s is available</string>
+    <string name="update_offer_size">Download size: %1$s</string>
+    <string name="update_offer_installed">You have %1$s. Your sign-in and settings stay.</string>
+    <string name="update_offer_notes">What\'s new</string>
+    <string name="update_action_update">Update</string>
+    <string name="update_action_later">Later</string>
+    <string name="update_action_skip">Skip this version</string>
+    <string name="update_skipped">Klex won\'t remind you about %1$s. Settings › Updates can still install it.</string>
+
+    <!-- Download -->
+    <string name="update_downloading_title">Downloading Klex %1$s</string>
+    <string name="update_progress">%1$d %% · %2$s of %3$s</string>
+    <string name="update_progress_unknown">%1$s</string>
+    <string name="update_verifying">Checking the download…</string>
+    <string name="update_action_cancel">Cancel</string>
+    <string name="update_cancelled">Update cancelled</string>
+    <string name="update_download_failed">The download failed: %1$s</string>
+
+    <!-- Refusals (the file is deleted) -->
+    <string name="update_refused_title">Update not installed</string>
+    <string name="update_problem_size">The downloaded file isn\'t the expected size. It was deleted; try again later.</string>
+    <string name="update_problem_hash">The downloaded file doesn\'t match its published checksum (SHA-256). It was deleted and nothing was installed.</string>
+    <string name="update_problem_not_apk">The downloaded file isn\'t a readable Android app. It was deleted.</string>
+    <string name="update_problem_package">The downloaded app isn\'t this Klex (a different package). It was deleted.</string>
+    <string name="update_problem_not_newer">The downloaded app isn\'t newer than the installed one. It was deleted.</string>
+    <string name="update_problem_signature">The download is signed with a different key than this Klex, so Android would refuse it (for example a test or debug build). It was deleted and nothing was installed.</string>
+    <string name="update_too_large">the file is larger than announced</string>
+
+    <!-- Unknown sources -->
+    <string name="update_permission_title">Allow Klex to install updates</string>
+    <string name="update_permission_message">Android asks once whether Klex may install apps. On the next screen, turn on \"Allow from this source\" (or \"Unknown sources\") for Klex, then press BACK to carry on.</string>
+    <string name="update_permission_open">Open settings</string>
+    <string name="update_permission_manual">This device has no shortcut to that setting. Open Settings › Apps › Security (or Device Preferences › Security &amp; restrictions) › Unknown sources, turn on Klex, then come back and choose Update again.</string>
+    <string name="update_permission_still_off">Klex still isn\'t allowed to install apps, so the update wasn\'t installed.</string>
+    <string name="update_ok">OK</string>
+
+    <!-- Install -->
+    <string name="update_installing">Opening the installer…</string>
+    <string name="update_install_failed">Android didn\'t install the update: %1$s</string>
+    <string name="update_install_failed_unknown">unknown error</string>
+    <string name="update_installed">Klex updated to %1$s</string>
+</resources>

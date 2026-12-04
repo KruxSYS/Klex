@@ -9,6 +9,8 @@ import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import com.kruxsys.klex.link.SecretStore
 import com.kruxsys.klex.seerr.SeerrLinker
+import com.kruxsys.klex.update.UpdateController
+import com.kruxsys.klex.update.UpdatePolicy
 import com.kruxsys.klex.ui.link.LinkServiceFragment
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -38,6 +40,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -291,6 +294,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override val isPlayerVisible: Boolean
         get() = playerContainer.isVisible
 
+    /** The in-app updater (2.6.0): its offers wait while something plays or the device is in a room. */
+    override lateinit var updates: UpdateController
+
     private val isOptionsVisible: Boolean
         get() = sidePanel.isVisible
 
@@ -323,6 +329,16 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             finish()
             return
         }
+
+        updates = UpdateController(this, prefs, object : UpdateController.Host {
+            override val canOfferNow: Boolean
+                get() = UpdatePolicy.canOfferNow(
+                    playerVisible = ::playerContainer.isInitialized && isPlayerVisible,
+                    inRoom = session.mode != SyncMode.NONE,
+                    away = isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                )
+            override fun showMessage(text: String) = this@PlexLibraryActivity.showMessage(text)
+        })
 
         bindViews()
         setupWindowInsets()
@@ -440,6 +456,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         socket.ensureClockLoop()
         hostSync.resumeLoopsIfNeeded()
         clientSync.resumeLoopsIfNeeded()
+
+        updates.onStart()
     }
 
     override fun onResume() {
@@ -463,6 +481,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun onStop() {
         super.onStop()
         if (!::playback.isInitialized) return
+        updates.onStop()
         // A downloaded copy keeps where it got to even if the app is never reopened.
         if (isPlayerVisible) saveLocalProgress(final = false)
 
@@ -503,6 +522,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     override fun onDestroy() {
+        if (::updates.isInitialized) updates.onDestroy()
         KlexDownloads.peek()?.removeListener(onDownloadsChanged)
         root.removeCallbacks(releaseRoomRunnable)
         if (::playback.isInitialized) {
@@ -2806,6 +2826,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         focusBeforePlayer = null
         if (back == null || !back.isAttachedToWindow || !back.isShown || !back.requestFocus()) focusContentSoon()
         notifyPlaybackChanged(lastKey)
+        // Back to browsing: an update found while watching is offered now.
+        root.post { if (!isDestroyed) updates.onBrowsing() }
     }
 
     /**
@@ -3098,6 +3120,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lastClientBackAtUptime = 0L
         lastSyncNotice = null
         updateSyncUi()
+        if (!isDestroyed && !isFinishing) root.post { if (!isDestroyed) updates.onBrowsing() }
     }
 
     private fun sendRoomMessage(text: String) {

@@ -28,7 +28,10 @@ object UpdatePolicy {
     fun shouldOffer(versionCode: Long, skippedCode: Long, manual: Boolean): Boolean =
         manual || versionCode != skippedCode
 
-    /** An automatic offer waits while something plays or the device is in a watch party. */
-    fun canOfferNow(playerVisible: Boolean, inRoom: Boolean, finishing: Boolean): Boolean =
-        !playerVisible && !inRoom && !finishing
+    /**
+     * An automatic offer (and the automatic check) waits while something plays or the device is in a watch
+     * party; [away] = the activity is in the background or closing.
+     */
+    fun canOfferNow(playerVisible: Boolean, inRoom: Boolean, away: Boolean): Boolean =
+        !playerVisible && !inRoom && !away
 }

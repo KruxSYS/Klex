@@ -113,6 +113,9 @@ interface BrowseHost {
     /** Something changed on the Settings screen: apply what's in use right away (player, screen, effects). */
     fun settingsChanged()
 
+    /** The in-app updater (Settings › Updates). */
+    val updates: com.kruxsys.klex.update.UpdateController
+
     // ------------------- sync (Sync screen) -------------------
     val syncStatus: SyncStatus
     fun startHosting()

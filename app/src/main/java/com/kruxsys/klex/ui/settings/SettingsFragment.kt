@@ -60,6 +60,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
         BACKEND, SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
         SEERR, TAUTULLI,
+        UPDATE_VERSION, UPDATE_AUTO, UPDATE_CHECK,
         STREAM_INFO, RESET, ABOUT
     }
 
@@ -211,6 +212,16 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             row(Id.TAUTULLI, "Tautulli", browseHost.tautulli.linkedAs?.let { "Linked as $it" } ?: "Not linked · Activity needs your Tautulli")
         }
 
+        header(getString(R.string.update_section))
+        val updates = browseHost.updates
+        row(Id.UPDATE_VERSION, getString(R.string.update_version_label), getString(R.string.update_version_value, appVersion(), appVersionCode()))
+        if (updates.enabled) {
+            row(Id.UPDATE_AUTO, getString(R.string.update_auto_label), getString(R.string.update_auto_sub), p.autoUpdateCheck)
+            row(Id.UPDATE_CHECK, getString(R.string.update_check_label), updates.lastStatus ?: lastCheckedText())
+        } else {
+            row(Id.UPDATE_CHECK, getString(R.string.update_off_label), getString(R.string.update_off_sub))
+        }
+
         header("About & troubleshooting")
         row(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
         row(Id.RESET, "Reset settings", "Back to the defaults, including audio sync saved per title. Keeps you signed in")
@@ -321,6 +332,13 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             }
             Id.TAUTULLI -> return manageLink(LinkService.TAUTULLI, "Tautulli", browseHost.tautulli.isLinked) {
                 browseHost.tautulli.unlink()
+            }
+            Id.UPDATE_VERSION -> return
+            Id.UPDATE_AUTO -> p.autoUpdateCheck = !p.autoUpdateCheck
+            Id.UPDATE_CHECK -> {
+                // Always a fresh check; the result lands on this row (and the offer, when there is one).
+                browseHost.updates.checkNow { if (view != null) render() }
+                return
             }
             Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat
@@ -642,6 +660,21 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         val p = browseHost.prefs
         if (!DeviceProfile.isTouch(requireContext())) return p.controlsHideSec
         return (ControlsAutoHide.timeoutMs(isTouch = true, storedSec = p.controlsHideSecOrNull) / 1000L).toInt()
+    }
+
+    private fun appVersionCode(): Long =
+        runCatching { requireContext().packageManager.getPackageInfo(requireContext().packageName, 0).longVersionCode }
+            .getOrDefault(0L)
+
+    /** "Last checked 4 Dec 2026, 10:12", or what the button does when it never ran. */
+    private fun lastCheckedText(): String {
+        val last = browseHost.prefs.lastUpdateCheckMs
+        if (last <= 0) return getString(R.string.update_check_never)
+        val text = android.text.format.DateUtils.formatDateTime(
+            requireContext(), last,
+            android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_TIME or android.text.format.DateUtils.FORMAT_ABBREV_MONTH
+        )
+        return getString(R.string.update_check_last, text)
     }
 
     @Suppress("DEPRECATION") // getPackageInfo(String, Int) is fine for reading our own version name
