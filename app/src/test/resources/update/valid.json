@@ -1,0 +1,16 @@
+{
+  "name": "Klex for Android TV",
+  "label": "Klex",
+  "version": "2.6.1",
+  "versionCode": 14,
+  "file": "klex-2.6.1.apk",
+  "url": "/downloads/klex-2.6.1.apk",
+  "latestUrl": "/downloads/klex-latest.apk",
+  "sizeBytes": 21601929,
+  "sha256": "13D3F86214133EC061031F6F1417C09AA1115B009EA6E8282231A17208E17F62",
+  "minSdk": 28,
+  "minAndroid": "Android 9",
+  "publishedAt": "2026-12-04T10:00:00Z",
+  "notes": "  Updates from inside the app.\nSettings › Updates.  ",
+  "somethingNew": {"nested": [1, 2, 3]}
+}

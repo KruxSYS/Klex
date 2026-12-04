@@ -14,8 +14,11 @@ android {
         applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.5.0"
+        // TEST ONLY, opt-in: -PklexVersionCode=14 -PklexVersionName=2.6.1-test builds a higher-numbered copy for
+        // checking the in-app updater against a local feed. Never publish such a build.
+        versionCode = providers.gradleProperty("klexVersionCode").orNull?.toIntOrNull() ?: 13
+        versionName = providers.gradleProperty("klexVersionName").orNull
+            ?.takeIf { Regex("""[0-9A-Za-z.\-]{1,32}""").matches(it) } ?: "2.6.0"
 
         // The watch-party server a fresh install starts with (Settings › Watch party can change it):
         // the public Klex server. KRUXSYS_SYNC_URL (in ~/.gradle/gradle.properties or -P) overrides it
@@ -24,6 +27,15 @@ android {
             .let { if (it.equals("none", ignoreCase = true)) "" else it }
             .replace("\\", "").replace("\"", "")
         buildConfigField("String", "SYNC_SERVER_URL", "\"$syncUrl\"")
+
+        // The in-app updater's feed (written by service/web/publish-apk.sh). KRUXSYS_UPDATE_URL overrides it, e.g.
+        // a local test feed; "none" builds without the updater. Only an overridden feed may use plain http.
+        val updateOverride = providers.gradleProperty("KRUXSYS_UPDATE_URL").orNull
+        val updateUrl = (updateOverride ?: "https://klex.kruxsys.com/downloads/latest.json")
+            .let { if (it.equals("none", ignoreCase = true)) "" else it }
+            .replace("\\", "").replace("\"", "")
+        buildConfigField("String", "UPDATE_FEED_URL", "\"$updateUrl\"")
+        buildConfigField("boolean", "UPDATE_FEED_OVERRIDDEN", (updateOverride != null).toString())
     }
 
     buildFeatures {
