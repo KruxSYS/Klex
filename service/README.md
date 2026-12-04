@@ -122,7 +122,8 @@ docker compose start sync
 
 ```bash
 bash ./gradlew assembleRelease     # signed with the release key from ~/.gradle/gradle.properties
-service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
+service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk --notes "What changed, in a sentence or two"
+#   or: --notes-file notes.txt   (optional; plain text, cut to 500 characters)
 git add service/web/release && git commit -m "Release <version>"
 # then deploy (ai-pipe: propose the update; or `docker compose up -d --build web`)
 ```
@@ -131,8 +132,24 @@ The script:
 
 - refuses unsigned and debug-signed APKs;
 - writes `service/web/release/klex-<version>.apk` and **removes any other `klex-*.apk` there** (only the current version stays in the tree);
-- writes `latest.json` (`version`, `versionCode`, `file`, `sizeBytes`, `sha256`, `minSdk`, `minAndroid`, `publishedAt`) and the `_meta.html` fragment that `/download` shows;
+- writes `latest.json` (fields below) and the `_meta.html` fragment that `/download` shows;
 - copies the APK to `dist/`.
+
+### The update feed (`/downloads/latest.json`)
+
+`latest.json` is also the feed of the app's in-app updater (Klex 2.6.0 and later, `app/.../update/`): the app reads it once a day and from Settings › Check for updates, with a plain GET (only the Klex User-Agent). nginx serves it with `Cache-Control: no-cache` and CORS `*`. Fields:
+
+| Field | Meaning |
+|---|---|
+| `name`, `label` | "Klex for Android TV", the APK's label |
+| `version`, `versionCode` | the APK's versionName and versionCode; the app offers an update only when `versionCode` is higher than its own |
+| `file`, `url`, `latestUrl` | `klex-<version>.apk`, its path `/downloads/klex-<version>.apk` (relative: the app resolves it against the feed's address), and the `klex-latest.apk` link |
+| `sizeBytes`, `sha256` | the APK's size and SHA-256 (hex); the app refuses a download that doesn't match either, and an APK signed with another key |
+| `minSdk`, `minAndroid` | the APK's minSdkVersion and its Android name; devices below it aren't offered the update |
+| `publishedAt` | UTC time of publishing |
+| `notes` | optional: the `--notes` / `--notes-file` text (plain, ≤ 500 characters), shown in the app's update offer; absent when none was given |
+
+Keep these names and meanings: installed apps read them. New fields may be added (the app ignores unknown ones).
 
 `service/web/release/` is tracked in git because a deploy is a git export: an APK that isn't committed never reaches the site (that is why 2.1.0 showed "No Android build has been published yet" on the live site). `service/web/Dockerfile` copies the folder to `/srv/downloads` and links `klex-latest.apk` to the file named in `latest.json`. Nothing is mounted and nothing needs to persist between deploys. With an empty folder `/download` says no build has been published yet. Each release adds one APK (~21 MB) to the git history.
 

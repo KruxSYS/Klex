@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Publishes a release APK to the Klex download page.
 #
-#   service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk
+#   service/web/publish-apk.sh app/build/outputs/apk/release/app-release.apk [--notes "<text>" | --notes-file <path>]
+#
+# The optional release notes (plain text, cut to 500 characters) go into latest.json as "notes"; the in-app
+# updater (2.6.0+) shows them in its offer. Without them latest.json has no "notes" field, as before.
 #
 # Writes it to service/web/release/ as klex-<version>.apk, with latest.json and the _meta.html fragment
 # that /download includes, removes any older klex-*.apk there, and copies the APK to dist/.
@@ -12,8 +15,40 @@
 # version is kept in the tree, so the repository grows by one APK per release.
 set -euo pipefail
 
-apk="${1:?usage: publish-apk.sh <release.apk>}"
+usage="usage: publish-apk.sh <release.apk> [--notes <text> | --notes-file <path>]"
+apk=""
+notes=""
+have_notes=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --notes) [ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }; notes="$2"; have_notes=1; shift 2 ;;
+    --notes=*) notes="${1#--notes=}"; have_notes=1; shift ;;
+    --notes-file) [ $# -ge 2 ] && [ -f "$2" ] || { echo "--notes-file needs a readable file" >&2; exit 2; }
+      notes="$(cat "$2")"; have_notes=1; shift 2 ;;
+    -h|--help) echo "$usage"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; echo "$usage" >&2; exit 2 ;;
+    *) [ -z "$apk" ] || { echo "$usage" >&2; exit 2; }; apk="$1"; shift ;;
+  esac
+done
+[ -n "$apk" ] || { echo "$usage" >&2; exit 2; }
 [ -f "$apk" ] || { echo "no such file: $apk" >&2; exit 1; }
+
+# Release notes as a JSON string body: CR dropped, other control characters (but newline and tab) removed,
+# trimmed, cut to 500 characters (not bytes), then \ " newline and tab escaped.
+notes_json=""
+if [ "$have_notes" = 1 ]; then
+  notes="$(LC_ALL=C.UTF-8 printf '%s' "$notes" | LC_ALL=C.UTF-8 tr -d '\000-\010\013-\037\177')"
+  notes="${notes#"${notes%%[![:space:]]*}"}"
+  notes="${notes%"${notes##*[![:space:]]}"}"
+  notes="$(LC_ALL=C.UTF-8 bash -c 'n="$1"; printf "%s" "${n:0:500}"' _ "$notes")"
+  if [ -n "$notes" ]; then
+    esc="${notes//\\/\\\\}"
+    esc="${esc//\"/\\\"}"
+    esc="${esc//$'\t'/\\t}"
+    esc="${esc//$'\n'/\\n}"
+    notes_json=$',\n  "notes": "'"$esc"'"'
+  fi
+fi
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
@@ -69,7 +104,7 @@ cat >"$out/.latest-$$.json" <<JSON
   "sha256": "$sha",
   "minSdk": $minsdk,
   "minAndroid": "$android",
-  "publishedAt": "$when"
+  "publishedAt": "$when"${notes_json}
 }
 JSON
 mv -f "$out/.latest-$$.json" "$out/latest.json"
