@@ -1,14 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.5.0",
-  "versionCode": 12,
-  "file": "klex-2.5.0.apk",
-  "url": "/downloads/klex-2.5.0.apk",
+  "version": "2.6.0",
+  "versionCode": 13,
+  "file": "klex-2.6.0.apk",
+  "url": "/downloads/klex-2.6.0.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21601929,
-  "sha256": "13d3f86214133ec061031f6f1417c09aa1115b009ea6e8282231a17208e17f62",
+  "sizeBytes": 21686897,
+  "sha256": "78653364e95e150c7bfc39bb933b711ede4eec375717db18d58f4b74c68f8ca2",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-02T07:10:59Z"
+  "publishedAt": "2026-12-04T14:29:37Z",
+  "notes": "Klex now updates itself: it checks for new versions once a day (never while you watch or are in a room) and from Settings › Updates. Updates are checked (size, checksum, signature) before Android's installer asks you to confirm; your sign-in and settings stay."
 }

@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.5.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.5.0">
+  <img src="https://img.shields.io/badge/version-2.6.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.6.0">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -84,6 +84,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Connections:** Automatic picks the fastest secure, direct address of your Plex server; *Settings › Server connection* can fix one instead (local, remote or Plex Relay), and *Secure connections only* (on by default) can be turned off for servers without https.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
 - **Jellyfin:** sign in to a Jellyfin server (10.10 or later) instead of Plex, with Quick Connect or a password, and use the same Home, libraries, search, Details and player. See [Jellyfin](#jellyfin).
+- **In-app updates (2.6.0):** Klex checks klex.kruxsys.com once a day and from *Settings › Updates*, downloads a new version, checks it and hands it to Android's installer; your sign-in and settings stay. See [In-app updates](#in-app-updates).
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
 
 ## Jellyfin
@@ -117,6 +118,17 @@ Then open **Klex** from the TV's app row. Sign in by scanning the QR code with y
 *Upgrading:* every version since 2.0.0 is the same app (`com.kruxsys.klex`; 2.1.0 and 2.1.1 were briefly called "Krex"), so a new APK installs over it and keeps your sign-in and settings.
 
 *Upgrading from "209 Plex Sync":* that was a different app id, so Klex installs alongside it. Uninstall the old one and sign in again.
+
+### In-app updates
+
+From **2.6.0** Klex updates itself. **2.5.0 and older have no updater**, so install 2.6.0 by hand once (as above); after that, new versions come through the app.
+
+- **When it looks:** once a day, a few seconds after the app opens, and never while something plays or during a watch party (an update found while you watch is offered when you're back to browsing). *Settings › Updates › Check for updates* looks right away; *Check for updates automatically* turns the daily check off.
+- **The offer** shows the new version, its download size and what's new, with **Update**, **Later** and **Skip this version**. A skipped version isn't offered again by the daily check; *Check for updates* still offers it.
+- **Update** downloads the APK (progress and Cancel on screen) and checks it before anything is installed: its size and SHA-256 must match what klex.kruxsys.com publishes, and it must be Klex (`com.kruxsys.klex`), newer than the installed version and signed with the same key. A file that fails any check is deleted and nothing is installed. So a test or debug build of Klex can't install the release, and the release refuses a debug-signed APK, each with a message saying why.
+- **One-time permission:** the first time, Android asks whether Klex may install apps. Klex explains it and opens the setting (*Install unknown apps › Klex*, or *Unknown sources* on older TVs); turn it on and press BACK, and the update carries on. If a TV has no shortcut to that screen, Klex says where to find it: Settings › Apps › Security (or Device Preferences › Security & restrictions) › Unknown sources › Klex.
+- **Android always asks you to confirm** ("Do you want to update this app?"). After the install, Android closes Klex; open it again from the app row and it says "Klex updated to …".
+- **Privacy:** the check is a plain request for `https://klex.kruxsys.com/downloads/latest.json` with Klex's User-Agent: no account, token or device id. Builds from source can point it elsewhere with `KRUXSYS_UPDATE_URL=<url>` (`none` builds without the updater).
 
 ## Web player
 
@@ -260,6 +272,7 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - the link helpers (URL clean-up, one-time codes, request and form parsing, escaping, log redaction)
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
+- the updater: feed parsing (fixtures in `app/src/test/resources/update`), version and Android checks, URL rules, the daily check and Skip this version, and the size, SHA-256, package and signer checks
 - downloads: record JSON, `klex://` URIs and the storage folder (never in the cache, no token anywhere), statistics, list grouping, bulk-delete selection, the storage limit, the offline progress queue, and the playback metadata parser (fixtures in `app/src/test/resources/downloads`)
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
