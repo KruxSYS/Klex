@@ -51,6 +51,8 @@ class TrueHdDeliveryTest {
         assertEquals(TrueHdDelivery.HLS, TrueHdDelivery.protocol("truehd", passthroughOn = true, canPassTrueHd = false, directPlay = false))
         // Direct play needs no stream from Plex.
         assertEquals(TrueHdDelivery.HLS, TrueHdDelivery.protocol("truehd", passthroughOn = true, canPassTrueHd = true, directPlay = true))
+        // A Dolby Vision 5/7 video this device can't decode as DV stays on HLS (Plex's DASH keeps the DV record).
+        assertEquals(TrueHdDelivery.HLS, TrueHdDelivery.protocol("truehd", passthroughOn = true, canPassTrueHd = true, directPlay = false, videoPlaysInDash = false))
         // Other codecs.
         listOf("eac3", "ac3", "dca", "aac", null).forEach {
             assertEquals(TrueHdDelivery.HLS, TrueHdDelivery.protocol(it, passthroughOn = true, canPassTrueHd = true, directPlay = false))

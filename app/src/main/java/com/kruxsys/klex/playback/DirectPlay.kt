@@ -139,6 +139,19 @@ object DirectPlay {
         )
     }
 
+    /**
+     * Whether a Plex DASH stream of [meta] still has a video decoder here. Plex copies Dolby Vision video into DASH
+     * with its DV record (HLS drops it), and Media3 has no HEVC fallback for profiles 5 and 7: those need a DV
+     * decoder (P7: [DolbyVision.p7Path] DV, or the base layer when that path is on). With HDR off Plex converts the
+     * picture (8-bit), so no DV reaches the player.
+     */
+    fun videoPlaysInDash(context: Context, meta: PlexPlaybackMeta, hdr: Boolean): Boolean = when {
+        !hdr || !meta.isHdr -> true
+        meta.doviProfile == 7 -> DolbyVision.p7Path(dvFacts(context, meta.sourceWidth, meta.sourceHeight), hdrAllowed = true) != DolbyVision.Path.BLOCKED
+        meta.doviProfile == 5 -> hasDecoder(MimeTypes.VIDEO_DOLBY_VISION)
+        else -> true
+    }
+
     /** Whether this device may pass TrueHD through as it is (passthrough on and the output takes it). */
     fun canPassTrueHd(context: Context, passthrough: Boolean): Boolean {
         if (!passthrough) return false

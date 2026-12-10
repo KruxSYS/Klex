@@ -20,9 +20,11 @@ object TrueHdDelivery {
     /**
      * DASH when Plex makes the stream (no direct play) and the chosen audio is TrueHD this device may pass through
      * (passthrough on, and the TV/receiver takes TrueHD); else HLS, as before.
+     * [videoPlaysInDash]: ✅ Plex's DASH keeps the Dolby Vision record (dvcC/dvvC in the init segment; its HLS drops
+     * it), so a P5 or P7 video this device can't decode as Dolby Vision must stay on HLS ([DirectPlay.videoPlaysInDash]).
      */
-    fun protocol(audioCodec: String?, passthroughOn: Boolean, canPassTrueHd: Boolean, directPlay: Boolean): String =
-        if (!directPlay && passthroughOn && canPassTrueHd && audioCodec?.lowercase(Locale.ROOT) == "truehd") DASH else HLS
+    fun protocol(audioCodec: String?, passthroughOn: Boolean, canPassTrueHd: Boolean, directPlay: Boolean, videoPlaysInDash: Boolean = true): String =
+        if (!directPlay && passthroughOn && canPassTrueHd && videoPlaysInDash && audioCodec?.lowercase(Locale.ROOT) == "truehd") DASH else HLS
 
     /** The DASH conversion profile for this case: video copied or converted to what the device decodes, TrueHD first. */
     fun dashTarget(hevc: Boolean): String =

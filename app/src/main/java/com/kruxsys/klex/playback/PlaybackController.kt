@@ -447,8 +447,12 @@ class PlaybackController(
         val passthrough = passthroughOn()
         val audioCodec = streamById(meta, audioStreamId)?.codec ?: meta.audioCodec
         val trueHd = audioCodec.equals("truehd", ignoreCase = true)
-        streamProtocol = TrueHdDelivery.protocol(audioCodec, passthrough, trueHd && DirectPlay.canPassTrueHd(appContext, passthrough), isDirectPlay)
-        if (trueHd && !isDirectPlay) Log.i("PlexPlayback", "TrueHD ${meta.ratingKey}: passthrough=$passthrough -> $streamProtocol")
+        val canPass = trueHd && DirectPlay.canPassTrueHd(appContext, passthrough)
+        val videoInDash = !canPass || DirectPlay.videoPlaysInDash(appContext, meta, prefs.hdrEnabled)
+        streamProtocol = TrueHdDelivery.protocol(audioCodec, passthrough, canPass, isDirectPlay, videoInDash)
+        if (trueHd && !isDirectPlay) {
+            Log.i("PlexPlayback", "TrueHD ${meta.ratingKey}: passthrough=$passthrough canPass=$canPass dvVideoOk=$videoInDash -> $streamProtocol")
+        }
         return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,

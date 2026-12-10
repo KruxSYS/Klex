@@ -17,8 +17,15 @@ object DolbyVision {
     /** `MediaCodecInfo.CodecProfileLevel.DolbyVisionProfileDvheDtb`: profile 7. */
     const val PROFILE_DVHE_DTB = 0x80
 
-    /** ✅ Path (b), HDR10 base layer on the HEVC decoder. Off = path (c): P7 never direct plays without DV. */
-    const val BASE_LAYER_ENABLED = true
+    /**
+     * ✅ Path (b), the HDR10 base layer on the HEVC decoder, is built (the renderer hook in PlaybackController) but
+     * OFF: it could not be verified on a device (2026-12-10: the pipeline's TV emulator has no HEVC Main 10 decoder
+     * at all, and the SHIELD is install-only). Shipped is path (c): without a DV decoder that lists profile 7 on a DV
+     * screen, a P7 file doesn't direct play ("Dolby Vision 7") and Plex/Jellyfin remux it — both copy the video
+     * and drop the DV signalling, so the HEVC decoder shows the same HDR10 base layer from the server's stream.
+     * Turn on only after a real P7 file played right through the hook on a device without a P7 DV decoder.
+     */
+    const val BASE_LAYER_ENABLED = false
 
     enum class Path { DOLBY_VISION, BASE_LAYER, BLOCKED }
 

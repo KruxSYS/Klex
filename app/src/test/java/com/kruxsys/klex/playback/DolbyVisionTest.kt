@@ -25,26 +25,26 @@ class DolbyVisionTest {
 
     @Test
     fun dvDecoderWithP7PlaysDolbyVision() {
-        assertEquals(Path.DOLBY_VISION, DolbyVision.p7Path(dvWithP7, hdrAllowed = true))
+        assertEquals(Path.DOLBY_VISION, DolbyVision.p7Path(dvWithP7, hdrAllowed = true, baseLayerEnabled = true))
         assertNull(DolbyVision.p7Blocker(7, dvWithP7, hdrAllowed = true))
     }
 
     @Test
     fun dvDecoderWithoutP7UsesBaseLayer() {
-        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(dvWithoutP7, hdrAllowed = true))
-        assertNull(DolbyVision.p7Blocker(7, dvWithoutP7, hdrAllowed = true))
+        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(dvWithoutP7, hdrAllowed = true, baseLayerEnabled = true))
+        assertNull(DolbyVision.p7Blocker(7, dvWithoutP7, hdrAllowed = true, baseLayerEnabled = true))
     }
 
     @Test
     fun noDvDecoderUsesBaseLayer() {
-        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(noDv, hdrAllowed = true))
-        assertNull(DolbyVision.p7Blocker(7, noDv, hdrAllowed = true))
+        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(noDv, hdrAllowed = true, baseLayerEnabled = true))
+        assertNull(DolbyVision.p7Blocker(7, noDv, hdrAllowed = true, baseLayerEnabled = true))
     }
 
     @Test
     fun dvDecoderWithP7ButNoDvScreenUsesBaseLayer() {
         // Media3's own rule for profile 8: a screen without Dolby Vision gets the base layer.
-        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(dvWithP7.copy(displayDolbyVision = false), hdrAllowed = true))
+        assertEquals(Path.BASE_LAYER, DolbyVision.p7Path(dvWithP7.copy(displayDolbyVision = false), hdrAllowed = true, baseLayerEnabled = true))
     }
 
     @Test
@@ -65,6 +65,17 @@ class DolbyVisionTest {
         // Path (c): without the base layer a device lacking a P7 DV decoder leaves it to the server.
         assertEquals("Dolby Vision 7", DolbyVision.p7Blocker(7, noDv, hdrAllowed = true, baseLayerEnabled = false))
         assertNull(DolbyVision.p7Blocker(7, dvWithP7, hdrAllowed = true, baseLayerEnabled = false))
+    }
+
+    @Test
+    fun shippedPathRulesOutDirectPlayWithoutAP7DecoderOnADvScreen() {
+        // Path (c) is what ships (BASE_LAYER_ENABLED off): only a DV decoder with P7 on a DV screen direct plays.
+        assertEquals(false, DolbyVision.BASE_LAYER_ENABLED)
+        assertNull(DolbyVision.p7Blocker(7, dvWithP7, hdrAllowed = true))
+        assertEquals("Dolby Vision 7", DolbyVision.p7Blocker(7, dvWithoutP7, hdrAllowed = true))
+        assertEquals("Dolby Vision 7", DolbyVision.p7Blocker(7, noDv, hdrAllowed = true))
+        assertEquals("Dolby Vision 7", DolbyVision.p7Blocker(7, dvWithP7.copy(displayDolbyVision = false), hdrAllowed = true))
+        assertEquals(Path.BLOCKED, DolbyVision.p7Path(noDv, hdrAllowed = true))
     }
 
     @Test
