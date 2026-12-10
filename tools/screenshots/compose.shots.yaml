@@ -31,6 +31,8 @@ services:
       SHOTS_MEDIA: /rig/media
       SYNC_UPSTREAM_HOST: web
       SYNC_UPSTREAM_PORT: "8080"
+      # 1 adds the Dolby Vision / Atmos test titles (catalog.AV_TESTS; clips from tools/dv-testclip in media/).
+      KLEX_MOCK_AV_TESTS: ${KLEX_MOCK_AV_TESTS:-0}
     volumes:
       # Relative paths resolve from src/ (the first compose file's folder).
       - ./tools/screenshots:/rig:ro

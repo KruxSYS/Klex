@@ -4,6 +4,7 @@ TEST / DOCS ONLY: the invented library behind the README and site screenshots (t
 Every title, person, user and server here is made up; the artwork is generated (ART.md). Nothing refers to a real
 film, show, person or account. mockplex.py turns this into Plex, Seerr and Tautulli replies.
 """
+import os
 
 # The mock sync stack's plex.tv (service/sync/test/helpers/plexmock.js) knows this token and server, so the TV can
 # host and join rooms on it: alice owns server ...0a01, carol has it shared.
@@ -138,6 +139,31 @@ MOVIES = [
        "Three climbers caught on a ridge by a sudden storm must choose between the summit and each other.",
        [(6, "Cal"), (1, "Anya"), (4, "Theo")], 1, 24, collection="The Iron Sparrow"),
 ]
+# TEST ONLY (KLEX_MOCK_AV_TESTS=1): titles for the Dolby Vision Profile 7 / Atmos checks, playing the clips made by
+# tools/dv-testclip/make-clips.py (copied into the media folder). Off by default, so the screenshot catalog is unchanged.
+AV_TESTS = {
+    # ratingKey: (title, part file, container, video attributes, audio attributes)
+    "901": ("DV7 Test (MP4)", "dv7.mp4", "mp4",
+            dict(DOVIProfile=7, DOVILevel=6, DOVIBLCompatID=6, DOVIBLPresent=1, DOVIELPresent=1, DOVIRPUPresent=1, DOVIPresent=1),
+            dict(codec="aac", channels=1, displayTitle="English (AAC Mono)")),
+    "902": ("DV7 Test (MKV)", "dv7.mkv", "mkv",
+            dict(DOVIProfile=7, DOVILevel=6, DOVIBLCompatID=6, DOVIBLPresent=1, DOVIELPresent=1, DOVIRPUPresent=1, DOVIPresent=1),
+            dict(codec="aac", channels=1, displayTitle="English (AAC Mono)")),
+    "903": ("DV8 Test", "dv8.mp4", "mp4",
+            dict(DOVIProfile=8, DOVILevel=6, DOVIBLCompatID=1, DOVIBLPresent=1, DOVIRPUPresent=1, DOVIPresent=1),
+            dict(codec="aac", channels=1, displayTitle="English (AAC Mono)")),
+    "904": ("Atmos Test", "dv7-truehd.mkv", "mkv",
+            dict(DOVIProfile=7, DOVILevel=6, DOVIBLCompatID=6, DOVIBLPresent=1, DOVIELPresent=1, DOVIRPUPresent=1, DOVIPresent=1),
+            dict(codec="truehd", channels=8, audioChannelLayout="7.1", displayTitle="English (TRUEHD 7.1)",
+                 extendedDisplayTitle="English (TrueHD Atmos 7.1)")),
+}
+if os.environ.get("KLEX_MOCK_AV_TESTS") == "1":
+    for _i, (_rk, (_title, *_)) in enumerate(AV_TESTS.items()):
+        MOVIES.append(_m(int(_rk), "velvet-static", _title, 2026, ["Documentary"], 1, 7.0, "NR", "A test pattern.",
+                         "TEST ONLY: a 20 second synthetic clip for the Dolby Vision / Atmos checks.",
+                         [(3, "Test")], 0, _i))
+        MOVIES[-1]["av"] = _rk
+
 MOVIE_BY_KEY = {m["ratingKey"]: m for m in MOVIES}
 
 # Shows: seasons of (episode title, summary, still slug or None = the show's backdrop)

@@ -143,6 +143,17 @@ def media_xml(rk, dur, uhd=False, part_file="clip.mp4"):
             + vid + aud + subs + "</Part></Media>")
 
 
+def av_media_xml(rk, dur):
+    """TEST ONLY (KLEX_MOCK_AV_TESTS=1): a Dolby Vision / Atmos test title, streams as PMS 1.43 reports them."""
+    title, part_file, container, video, audio = C.AV_TESTS[rk]
+    w, h = (1920, 1080) if part_file.startswith("truehd") else (1280, 720)
+    vid = f'<Stream {a(id="1" + rk, streamType=1, default=1, codec="hevc", index=0, width=w, height=h, bitDepth=10, colorTrc="smpte2084", colorPrimaries="bt2020", profile="main 10", displayTitle="720p DoVi/HDR10", **video)}/>'
+    aud = f'<Stream {a(id="2" + rk, streamType=2, selected=1, default=1, index=1, language="English", languageTag="en", languageCode="eng", **audio)}/>'
+    return (f'<Media {a(id=rk, duration=dur, bitrate=3000, width=w, height=h, audioChannels=audio["channels"], audioCodec=audio["codec"], videoCodec="hevc", videoResolution="720", container=container, videoProfile="main 10")}>'
+            f'<Part {a(id=rk, key=f"/library/parts/{rk}/{part_file}", duration=dur, container=container, size=media_size(part_file), file=f"/media/{part_file}")}>'
+            + vid + aud + "</Part></Media>")
+
+
 def media_size(name):
     p = os.path.join(MEDIA_DIR, name)
     return os.path.getsize(p) if os.path.exists(p) else 1
@@ -182,7 +193,8 @@ def movie_xml(m, full=False, playable=False):
               year=m["year"], tagline=m["tagline"], thumb=f"/library/metadata/{rk}/thumb/1", art=f"/library/metadata/{rk}/art/1",
               duration=m["duration"], originallyAvailableAt=f'{m["year"]}-06-12', addedAt=m["addedAt"],
               audienceRatingImage="rottentomatoes://image.rating.upright", ratingImage="rottentomatoes://image.rating.ripe")
-    body = media_xml(rk, m["duration"], m["uhd"], "big.mp4" if rk == "122" else "clip.mp4")
+    body = (av_media_xml(rk, m["duration"]) if m.get("av") else
+            media_xml(rk, m["duration"], m["uhd"], "big.mp4" if rk == "122" else "clip.mp4"))
     body += "".join(f'<Genre {a(id=genre_id(g), filter="genre=" + genre_id(g), tag=g)}/>' for g in m["genres"])
     if full or playable:
         body += ratings_xml(m["rating"]) + people_xml(m["cast"], C.DIRECTORS[m["director"]])
@@ -470,7 +482,8 @@ def pms(flow, path, q):
     if len(parts) >= 4 and parts[1:3] == ["library", "parts"]:
         if path.endswith("/indexes/sd"):
             return http.Response.make(404, b"", {})
-        return ranged(flow, parts[-1] if parts[-1] in ("clip.mp4", "big.mp4") else "clip.mp4")
+        served = ("clip.mp4", "big.mp4") + tuple(v[1] for v in C.AV_TESTS.values())
+        return ranged(flow, parts[-1] if parts[-1] in served else "clip.mp4")
     if path.startswith("/library/streams/"):
         return http.Response.make(200, SRT, {"Content-Type": "text/plain;charset=utf-8"})
     if path.startswith("/:/") or path.startswith("/video/:/transcode/universal/stop") or path.startswith("/library/parts"):
