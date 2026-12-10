@@ -11,6 +11,8 @@ Writes (720p, 20 s, an ffmpeg test pattern):
                     plays on the HEVC decoder
   truehd.mkv        HEVC Main 10 SDR 1080p + TrueHD 5.1(side) (ffmpeg's experimental encoder; Atmos can't be made)
   dv7-truehd.mkv    dv7 video + the TrueHD track
+  h264-truehd.mkv   H.264 8-bit 720p, 120 s with a running counter (testsrc) + TrueHD 5.1: a stream any emulator
+                    decodes, for playing Plex's TrueHD (DASH) stream, seeking and resuming
 
 The DV record is inserted by hand: ffmpeg 6.1 can't make one, but it carries one from MP4 (dvcC/dvvC in the sample
 entry) to MKV (BlockAdditionMapping) when remuxing. The video has no RPU or enhancement-layer NAL units, so a real
@@ -110,6 +112,9 @@ def main():
         "-x265-params", "keyint=48:log-level=error",
         "-filter:a", "pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0", "-c:a", "truehd", "-strict", "-2", p("truehd.mkv"))
     run("-i", p("dv7.mp4"), "-i", p("truehd.mkv"), "-map", "0:v", "-map", "1:a", "-c", "copy", "-strict", "-2", p("dv7-truehd.mkv"))
+    run("-f", "lavfi", "-i", "testsrc=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=frequency=550:sample_rate=48000",
+        "-t", "120", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", "-pix_fmt", "yuv420p", "-g", "48",
+        "-filter:a", "pan=5.1(side)|FL=c0|FR=c0|FC=c0|LFE=c0|SL=c0|SR=c0", "-c:a", "truehd", "-strict", "-2", p("h264-truehd.mkv"))
     for n in sorted(os.listdir(out)):
         print(f"{os.path.getsize(p(n)):>10}  {n}")
 

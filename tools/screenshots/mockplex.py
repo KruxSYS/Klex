@@ -32,6 +32,9 @@ MEDIA_DIR = os.environ.get("SHOTS_MEDIA", os.path.join(HERE, "media"))
 SERVER_HOST = "192-0-2-10.%s.plex.direct" % ("0" * 32)
 REMOTE_HOST = "198-51-100-20.%s.plex.direct" % ("0" * 32)
 RELAY_HOST = "198-51-100-30.%s.plex.direct" % ("0" * 32)
+# TEST ONLY: "host:port" of a real Plex Media Server. When set, every *.plex.direct request goes there (plain http,
+# token removed: the throwaway server is unclaimed) instead of the mock library; plex.tv stays mocked.
+PMS_UPSTREAM = os.environ.get("KLEX_MOCK_PMS_UPSTREAM", "").strip()
 SYNC_UPSTREAM = (os.environ.get("SYNC_UPSTREAM_HOST", "web"), int(os.environ.get("SYNC_UPSTREAM_PORT", "8080")))
 API_KEY = "goodkey"
 
@@ -750,6 +753,12 @@ def request(flow: http.HTTPFlow):
         return
     if host == "plex.tv" or host.endswith(".plex.tv"):
         flow.response = plex_tv(u.path, q)
+    elif host.endswith(".plex.direct") and PMS_UPSTREAM:
+        up_host, _, up_port = PMS_UPSTREAM.rpartition(":")
+        flow.request.scheme, flow.request.host, flow.request.port = "http", up_host, int(up_port)
+        flow.request.query = [(k, v) for k, v in flow.request.query.items(multi=True) if k != "X-Plex-Token"]
+        flow.request.headers.pop("X-Plex-Token", None)
+        return
     elif host.endswith(".plex.direct"):
         flow.response = pms(flow, u.path, q)
     elif host == "seerr.example.com":

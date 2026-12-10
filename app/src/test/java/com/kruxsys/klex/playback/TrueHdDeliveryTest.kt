@@ -60,6 +60,16 @@ class TrueHdDeliveryTest {
     }
 
     @Test
+    fun aFailedDashStreamRetriesOnceAsHls() {
+        assertEquals(true, TrueHdDelivery.retryWithHls(TrueHdDelivery.DASH, alreadyRetried = false))
+        assertEquals(false, TrueHdDelivery.retryWithHls(TrueHdDelivery.DASH, alreadyRetried = true))
+        // HLS errors stay errors, as in 2.6.0.
+        assertEquals(false, TrueHdDelivery.retryWithHls(TrueHdDelivery.HLS, alreadyRetried = false))
+        // After the failure the same item asks for HLS.
+        assertEquals(TrueHdDelivery.HLS, TrueHdDelivery.protocol("truehd", passthroughOn = true, canPassTrueHd = true, directPlay = false, dashFailed = true))
+    }
+
+    @Test
     fun decisionUrlForBothStartUrls() {
         assertEquals("https://h/video/:/transcode/universal/decision?a=1", PlexPlayback.decisionUrl("https://h/video/:/transcode/universal/start.m3u8?a=1"))
         assertEquals("https://h/video/:/transcode/universal/decision?a=1", PlexPlayback.decisionUrl("https://h/video/:/transcode/universal/start.mpd?a=1"))

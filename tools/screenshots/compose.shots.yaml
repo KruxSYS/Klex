@@ -33,6 +33,8 @@ services:
       SYNC_UPSTREAM_PORT: "8080"
       # 1 adds the Dolby Vision / Atmos test titles (catalog.AV_TESTS; clips from tools/dv-testclip in media/).
       KLEX_MOCK_AV_TESTS: ${KLEX_MOCK_AV_TESTS:-0}
+      # TEST ONLY: host:port of a real (throwaway) Plex server that gets every *.plex.direct request instead.
+      KLEX_MOCK_PMS_UPSTREAM: ${KLEX_MOCK_PMS_UPSTREAM:-}
     volumes:
       # Relative paths resolve from src/ (the first compose file's folder).
       - ./tools/screenshots:/rig:ro

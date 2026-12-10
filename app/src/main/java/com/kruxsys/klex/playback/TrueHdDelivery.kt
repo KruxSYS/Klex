@@ -23,8 +23,19 @@ object TrueHdDelivery {
      * [videoPlaysInDash]: ✅ Plex's DASH keeps the Dolby Vision record (dvcC/dvvC in the init segment; its HLS drops
      * it), so a P5 or P7 video this device can't decode as Dolby Vision must stay on HLS ([DirectPlay.videoPlaysInDash]).
      */
-    fun protocol(audioCodec: String?, passthroughOn: Boolean, canPassTrueHd: Boolean, directPlay: Boolean, videoPlaysInDash: Boolean = true): String =
-        if (!directPlay && passthroughOn && canPassTrueHd && videoPlaysInDash && audioCodec?.lowercase(Locale.ROOT) == "truehd") DASH else HLS
+    fun protocol(
+        audioCodec: String?, passthroughOn: Boolean, canPassTrueHd: Boolean, directPlay: Boolean,
+        videoPlaysInDash: Boolean = true, dashFailed: Boolean = false
+    ): String =
+        if (!directPlay && !dashFailed && passthroughOn && canPassTrueHd && videoPlaysInDash &&
+            audioCodec?.lowercase(Locale.ROOT) == "truehd"
+        ) DASH else HLS
+
+    /**
+     * ✅ A failed DASH stream retries once as the 2.6.0 HLS stream (Plex converts the TrueHD there), as a failed
+     * direct play falls back to the transcoder; a failed HLS stream, or a second DASH failure, is a plain error.
+     */
+    fun retryWithHls(protocol: String, alreadyRetried: Boolean): Boolean = protocol == DASH && !alreadyRetried
 
     /** The DASH conversion profile for this case: video copied or converted to what the device decodes, TrueHD first. */
     fun dashTarget(hevc: Boolean): String =

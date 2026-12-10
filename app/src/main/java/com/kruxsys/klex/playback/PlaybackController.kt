@@ -40,6 +40,7 @@ import androidx.media3.common.MimeTypes
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.NetworkClass
 import com.kruxsys.klex.AppPrefs
+import com.kruxsys.klex.BuildConfig
 import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.PlexApi
 import com.kruxsys.klex.jellyfin.JellyfinApi
@@ -331,6 +332,15 @@ class PlaybackController(
     private var streamProtocol = TrueHdDelivery.HLS
     private var directPlayFailedFor: String? = null
 
+    /** The item whose DASH stream (TrueHD passthrough) failed: it streams as HLS until another item plays. */
+    private var dashFailedFor: String? = null
+
+    /** A TEST ONLY switch ([DebugOverrides]); always false in a release build. */
+    private fun debugOverride(key: String): Boolean {
+        if (!BuildConfig.DEBUG) return false
+        return DebugOverrides.active(BuildConfig.DEBUG, appContext.getSharedPreferences("plex", Context.MODE_PRIVATE).getBoolean(key, false))
+    }
+
     /**
      * The item direct playing with HDR although HDR is off in Settings, because Plex said it can't
      * convert it (DecisionCheck.DirectPlayInstead). Reset when the item changes.
@@ -386,6 +396,7 @@ class PlaybackController(
     private inline fun beginItem(meta: PlexPlaybackMeta, subtitleChoiceOf: (PlexStream) -> SubtitleChoice) {
         if (meta.ratingKey != currentMeta?.ratingKey) {
             directPlayFailedFor = null
+            dashFailedFor = null
             hdrOverrideFor = null
             // Audio sync is remembered per title.
             audioDelayMs = prefs.audioDelayMs(meta.ratingKey)
@@ -447,11 +458,16 @@ class PlaybackController(
         val passthrough = passthroughOn()
         val audioCodec = streamById(meta, audioStreamId)?.codec ?: meta.audioCodec
         val trueHd = audioCodec.equals("truehd", ignoreCase = true)
-        val canPass = trueHd && DirectPlay.canPassTrueHd(appContext, passthrough)
+        val canPass = trueHd && (DirectPlay.canPassTrueHd(appContext, passthrough) ||
+            (BuildConfig.DEBUG && passthrough && debugOverride(DebugOverrides.KEY_FORCE_TRUEHD_PASS)))
         val videoInDash = !canPass || DirectPlay.videoPlaysInDash(appContext, meta, prefs.hdrEnabled)
-        streamProtocol = TrueHdDelivery.protocol(audioCodec, passthrough, canPass, isDirectPlay, videoInDash)
+        val dashFailed = dashFailedFor == meta.ratingKey
+        streamProtocol = TrueHdDelivery.protocol(audioCodec, passthrough, canPass, isDirectPlay, videoInDash, dashFailed)
         if (trueHd && !isDirectPlay) {
-            Log.i("PlexPlayback", "TrueHD ${meta.ratingKey}: passthrough=$passthrough canPass=$canPass dvVideoOk=$videoInDash -> $streamProtocol")
+            Log.i(
+                "PlexPlayback",
+                "TrueHD ${meta.ratingKey}: passthrough=$passthrough canPass=$canPass dvVideoOk=$videoInDash dashFailed=$dashFailed -> $streamProtocol"
+            )
         }
         return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
@@ -798,7 +814,11 @@ class PlaybackController(
     ): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
         // Plex's DASH stream (TrueHD passthrough): say so rather than rely on the URL's extension.
-        if (uri.path?.endsWith("/start.mpd") == true) builder.setMimeType(MimeTypes.APPLICATION_MPD)
+        if (uri.path?.endsWith("/start.mpd") == true) {
+            builder.setMimeType(MimeTypes.APPLICATION_MPD)
+            // TEST ONLY: a start URL Plex doesn't know, to check the HLS retry (the decision above used the real one).
+            if (BuildConfig.DEBUG && debugOverride(DebugOverrides.KEY_BREAK_DASH)) builder.setUri(uri.toString().replace("/start.mpd?", "/start-broken.mpd?"))
+        }
         // A download is stored under its id, not its (klex://) URI.
         if (cacheKey != null) builder.setCustomCacheKey(cacheKey)
         sidecar?.let { s ->
@@ -874,7 +894,15 @@ class PlaybackController(
             restartStream(newSession = true)
             return true
         }
-        if (!isDirectPlay || currentMeta == null) return false
+        val meta = currentMeta ?: return false
+        if (!isDirectPlay) {
+            if (!TrueHdDelivery.retryWithHls(streamProtocol, dashFailedFor == meta.ratingKey)) return false
+            Log.w("PlexPlayback", "DASH stream of ${meta.ratingKey} failed (${error.errorCodeName}); retrying once with HLS")
+            dashFailedFor = meta.ratingKey
+            beforeAutomaticRestart?.invoke()
+            restartStream(newSession = true)
+            return true
+        }
         fallBackToTranscode(error.errorCodeName)
         return true
     }
