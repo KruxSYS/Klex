@@ -74,7 +74,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Browse:** a Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip that marks the letter you're on (BACK, or the up-arrow on touch, returns to the top), search (including by actor), and a Details page with seasons, episodes, cast, extras and related rows. It's built for the D-pad: every screen has a defined focus path and BACK order.
 - **Play:**
   - direct play when the device can decode the file, otherwise a Plex transcode that copies HEVC/AC3 where it can
-  - quality tiers up to 4K, HDR on or off, audio passthrough
+  - quality tiers up to 4K, HDR on or off, audio passthrough (see [Dolby Vision, HDR and Atmos](#dolby-vision-hdr-and-atmos))
   - subtitle size, style and sync, audio sync, volume and vocal boost, night mode
   - chapters, preview thumbnails, Skip Intro/Credits, and Up Next
 - **Downloads:** save a movie or episode (the original file, its text subtitles and poster) and watch it with no network. The Downloads screen shows the space used and free, statistics, and every download with its state, and deletes one, a show, a season, the watched ones or all of them. Details has a Download button (a show downloads an episode, a season or its unwatched episodes). With no network the app still opens, on Downloads.
@@ -86,6 +86,16 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Jellyfin:** sign in to a Jellyfin server (10.10 or later) instead of Plex, with Quick Connect or a password, and use the same Home, libraries, search, Details and player. See [Jellyfin](#jellyfin).
 - **In-app updates (2.6.0):** Klex checks klex.kruxsys.com once a day and from *Settings › Updates*, downloads a new version, checks it and hands it to Android's installer; your sign-in and settings stay. See [In-app updates](#in-app-updates).
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
+
+## Dolby Vision, HDR and Atmos
+
+- **HDR10, HLG and Dolby Vision 8** play directly when the device decodes the file. With *HDR* off in the player's settings, Plex or Jellyfin converts the picture to SDR.
+- **Dolby Vision 5** (no HDR10 base layer) plays directly only on a device with a Dolby Vision decoder. Plex can't convert it; Klex then shows Plex's reason.
+- **Dolby Vision 7** (UHD Blu-ray remuxes, with an enhancement layer) plays directly only when the device has a Dolby Vision decoder that lists profile 7 **and** the screen reports Dolby Vision. Otherwise Klex doesn't try ("can't direct play: Dolby Vision 7"), and Plex or Jellyfin remuxes it. Both copy the video and leave out the Dolby Vision data, so you see the file's HDR10 base layer and the server doesn't re-encode the picture. The same rule decides whether a P7 download will play offline. Earlier versions tried such a file on the device first, failed, and only then fell back to the server. Klex also contains a way to play the HDR10 base layer straight from the file, but it is switched off until it has been checked on real hardware: no test device here decodes 10-bit HEVC.
+- **Dolby Vision in a Plex conversion:** Plex isn't licensed to convert Dolby Vision, so a real video conversion is HDR10 or SDR. When Plex only copies the video (a remux), its HLS stream drops the Dolby Vision data (checked on PMS 1.43.6), so the device shows HDR10. Plex's DASH stream does keep it, but Klex uses DASH only for TrueHD (below), never to keep Dolby Vision. Keeping Dolby Vision through a remux would need a DASH remux for DV titles on a device with a matching decoder, and that hasn't been tested.
+- **Atmos labels:** the Details page says "TrueHD Atmos 7.1" or "DD+ Atmos 5.1" when the server's description of the track says Atmos (Plex's or Jellyfin's stream title or profile). Klex never guesses Atmos from the codec. With *Show stream info*, the player adds "Atmos" only while the original Atmos track plays: direct play, or the server copied it. A server that converts the audio loses Atmos.
+- **TrueHD with passthrough:** when *Audio passthrough* is on and the TV or receiver accepts TrueHD, Plex streams that title as DASH, so TrueHD (and its Atmos) reaches the receiver even when Plex has to remux or convert the video. Plex's usual HLS stream can carry TrueHD, but Android's player (Media3 1.9.2) can't read TrueHD in it. With passthrough off, nothing changes: Plex converts TrueHD as before. A Dolby Vision 5 or 7 video that the device can't decode as Dolby Vision stays on HLS, because Plex's DASH stream keeps the Dolby Vision data. Jellyfin already copies TrueHD when the device can pass it through.
+- **Tested:** the server answers (PMS 1.43.6, Jellyfin 10.11.11) were checked with generated test clips ([`tools/dv-testclip`](tools/dv-testclip/README.md)). On an Android TV emulator (no Dolby Vision or 10-bit HEVC decoder) Klex rules out direct play of P7 up front, shows the Atmos badge and keeps P8 unchanged. **Not tested on hardware yet:** a real P7 remux on a SHIELD (does its Dolby Vision decoder take profile 7?), TrueHD over DASH into a receiver, and the "Atmos" stream info line.
 
 ## Jellyfin
 
@@ -273,6 +283,7 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
 - the updater: feed parsing (fixtures in `app/src/test/resources/update`), version and Android checks, URL rules, the daily check and Skip this version, and the size, SHA-256, package and signer checks
+- Dolby Vision 7 and Atmos: the Plex DOVI record and Atmos labels (fixtures in `app/src/test/resources/playback`), Jellyfin's `VideoRangeType` mapping, the P7 path for each device case, when the stream info says Atmos, the audio badge, and the TrueHD DASH choice and its exact profile strings
 - downloads: record JSON, `klex://` URIs and the storage folder (never in the cache, no token anywhere), statistics, list grouping, bulk-delete selection, the storage limit, the offline progress queue, and the playback metadata parser (fixtures in `app/src/test/resources/downloads`)
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
