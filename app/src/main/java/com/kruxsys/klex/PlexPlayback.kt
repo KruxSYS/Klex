@@ -1,6 +1,7 @@
 package com.kruxsys.klex
 
 import android.net.Uri
+import com.kruxsys.klex.playback.TrueHdDelivery
 import android.os.Build
 import java.net.URLEncoder
 import java.net.HttpURLConnection
@@ -81,8 +82,12 @@ object PlexPlayback {
      * Plex answers a start request with HTTP 400 unless a decision was requested for that session
      * first (the web player's buildPlayable always does this). Blocking; call on Dispatchers.IO.
      */
+    /** The decision URL for a universal transcode start URL (`start.m3u8` or `start.mpd`). */
+    fun decisionUrl(startUrl: String): String = startUrl.replace(Regex("""/start\.(m3u8|mpd)\?"""), "/decision?")
+
     fun requestDecision(startUrl: Uri, clientId: String): TranscodeDecision {
-        val url = startUrl.toString().replace("/start.m3u8?", "/decision?")
+        // start.m3u8 (HLS) or start.mpd (DASH, TrueHD passthrough): the same session's decision.
+        val url = decisionUrl(startUrl.toString())
         return try {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -200,7 +205,8 @@ object PlexPlayback {
     }
 
     /**
-     * Build a Plex universal transcode HLS URL (start.m3u8).
+     * Build a Plex universal transcode URL: HLS (start.m3u8), or DASH (start.mpd) when [protocol] is
+     * [TrueHdDelivery.DASH] (TrueHD passthrough; Media3 can't read TrueHD in Plex's MPEG-TS).
      */
     private fun buildHlsTranscodeUrl(
         serverBaseUrl: String,
@@ -214,7 +220,8 @@ object PlexPlayback {
         subtitleStreamId: String = "0",
         subtitles: String = "none",
         subtitleSize: Int = 75,
-        profileExtra: String? = null
+        profileExtra: String? = null,
+        protocol: String = TrueHdDelivery.HLS
     ): Uri {
         val base = serverBaseUrl.trimEnd('/')
         val loc = guessLocation(serverBaseUrl)
@@ -227,9 +234,9 @@ object PlexPlayback {
 
         // ✅ Transcode defaults: directPlay=0, directStream=1
         val url =
-            "$base/video/:/transcode/universal/start.m3u8" +
+            "$base/video/:/transcode/universal/start.${if (protocol == TrueHdDelivery.DASH) "mpd" else "m3u8"}" +
                     "?hasMDE=1" +
-                    "&protocol=hls" +
+                    "&protocol=$protocol" +
                     "&path=$encodedPath" +
                     "&mediaIndex=0" +
                     "&partIndex=0" +
@@ -386,7 +393,8 @@ object PlexPlayback {
         maxVideoBitrateKbps: Int? = null,
         directPlay: Boolean = false,
         subtitleSize: Int = 75,
-        profileExtra: String? = null
+        profileExtra: String? = null,
+        protocol: String = TrueHdDelivery.HLS
     ): Pair<Uri, String> {
 
         // Whether the device can play the file is PlaybackController's call (playback.DirectPlay).
@@ -410,8 +418,9 @@ object PlexPlayback {
             subtitleStreamId = subtitleStreamId,
             subtitles = subtitles,
             subtitleSize = subtitleSize,
-            profileExtra = profileExtra
-        ) to "Transcode (HLS)"
+            profileExtra = profileExtra,
+            protocol = protocol
+        ) to if (protocol == TrueHdDelivery.DASH) "Transcode (DASH)" else "Transcode (HLS)"
     }
 }
 

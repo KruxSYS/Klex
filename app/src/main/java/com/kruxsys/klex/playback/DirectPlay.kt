@@ -121,27 +121,44 @@ object DirectPlay {
 
     /**
      * Extra codecs Plex may put in its HLS stream when it can't direct play, so a 4K HEVC file whose
-     * audio needs converting keeps its video untouched instead of being re-encoded.
+     * audio needs converting keeps its video untouched instead of being re-encoded. [dashTrueHd]: the stream
+     * is the DASH one for TrueHD passthrough ([TrueHdDelivery]).
      */
-    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean, hdr: Boolean = true): String? {
+    fun transcodeProfileExtra(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean, hdr: Boolean = true, dashTrueHd: Boolean = false): String? {
+        // ✅ Plex's Android profile caps every transcode at 1080p / ~20 Mbps, ignoring videoResolution and
+        // maxVideoBitrate, so 4K HDR video that could be copied was re-encoded down. Only replacing the
+        // profile's limitations lifts it; done when this device decodes 4K in whichever codec Plex outputs.
+        val decodes4k = hasVideoDecoder(MimeTypes.VIDEO_H264, 3840, 2160) && hasVideoDecoder(MimeTypes.VIDEO_H265, 3840, 2160)
+        android.util.Log.i("PlexPlayback", "Transcode profile: 4K decode=$decodes4k passthrough=$passthrough")
+        return profileExtra(
+            hevc = hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight),
+            passAudio = listOf("ac3", "eac3").filter { canPlayAudio(context, it, passthrough) },
+            decodes4k = decodes4k,
+            hdrToSdr = !hdr && meta.isHdr,
+            dashTrueHd = dashTrueHd
+        )
+    }
+
+    /** Whether this device may pass TrueHD through as it is (passthrough on and the output takes it). */
+    fun canPassTrueHd(context: Context, passthrough: Boolean): Boolean {
+        if (!passthrough) return false
+        return AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null).supportsEncoding(C.ENCODING_DOLBY_TRUEHD)
+    }
+
+    /** [transcodeProfileExtra] from the device's answers; pure, so the exact strings are tested. */
+    fun profileExtra(hevc: Boolean, passAudio: List<String>, decodes4k: Boolean, hdrToSdr: Boolean, dashTrueHd: Boolean = false): String? {
         val parts = mutableListOf<String>()
-        if (hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight)) {
+        if (hevc) {
             parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&videoCodec=hevc)"
         }
-        val audio = listOf("ac3", "eac3").filter { canPlayAudio(context, it, passthrough) }
-        if (audio.isNotEmpty()) {
-            parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=${audio.joinToString(",")})"
+        if (passAudio.isNotEmpty()) {
+            parts += "append-transcode-target-codec(type=videoProfile&context=streaming&protocol=hls&audioCodec=${passAudio.joinToString(",")})"
         }
         // ✅ Plex's Android profile limits converted AAC to 2 channels, and Plex's own 5.1 -> stereo fold-down is
         // scaled to avoid clipping, so every transcoded surround film played far quieter than direct play.
         // Asking for up to 5.1 AAC leaves the fold-down to this device (Android's downmix, or ours), at the
         // same level as direct play. A stereo source stays stereo.
         parts += "add-limitation(scope=audioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=6&replace=true)"
-        // ✅ Plex's Android profile caps every transcode at 1080p / ~20 Mbps, ignoring videoResolution and
-        // maxVideoBitrate, so 4K HDR video that could be copied was re-encoded down. Only replacing the
-        // profile's limitations lifts it; done when this device decodes 4K in whichever codec Plex outputs.
-        val decodes4k = hasVideoDecoder(MimeTypes.VIDEO_H264, 3840, 2160) && hasVideoDecoder(MimeTypes.VIDEO_H265, 3840, 2160)
-        android.util.Log.i("PlexPlayback", "Transcode profile: 4K decode=$decodes4k passthrough=$passthrough")
         if (decodes4k) {
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.width&value=3840&replace=true)"
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.height&value=2160&replace=true)"
@@ -149,9 +166,11 @@ object DirectPlay {
         }
         // HDR off: HDR needs 10-bit video, so allowing only 8-bit makes Plex convert the picture to SDR (tone
         // mapped when the server has that on) instead of copying it.
-        if (!hdr && meta.isHdr) {
+        if (hdrToSdr) {
             parts += "add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=8&replace=true)"
         }
+        // ✅ TrueHD can't travel in Plex's HLS (MPEG-TS) for Media3; the DASH stream carries it (TrueHdDelivery).
+        if (dashTrueHd) parts += TrueHdDelivery.dashTarget(hevc)
         return parts.joinToString("+").ifBlank { null }
     }
 
