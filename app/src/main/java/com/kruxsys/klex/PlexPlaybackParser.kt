@@ -1,5 +1,6 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.playback.AudioLabels
 import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
@@ -81,7 +82,10 @@ object PlexPlaybackParser {
                 forced = s.attrBool("forced"),
                 channels = s.attrInt("channels"),
                 key = s.attr("key"),
-                streamIndex = s.attrInt("index")
+                streamIndex = s.attrInt("index"),
+                atmos = type == PlexStream.AUDIO && AudioLabels.isAtmos(
+                    s.attr("title"), s.attr("displayTitle"), s.attr("extendedDisplayTitle"), s.attr("profile")
+                )
             )
         }
 
@@ -116,6 +120,9 @@ object PlexPlaybackParser {
             sourceHeight = mediaEl?.attrInt("height"),
             sourceBitrateKbps = mediaEl?.attrInt("bitrate"),
             doviProfile = videoStreamEl?.attrInt("DOVIProfile"),
+            doviBlCompatId = videoStreamEl?.attrInt("DOVIBLCompatID"),
+            doviElPresent = videoStreamEl?.attr("DOVIELPresent")?.let { it == "1" || it.equals("true", ignoreCase = true) },
+            doviRpuPresent = videoStreamEl?.attr("DOVIRPUPresent")?.let { it == "1" || it.equals("true", ignoreCase = true) },
             videoColorTrc = videoStreamEl?.attr("colorTrc"),
             videoBitDepth = videoStreamEl?.attrInt("bitDepth"),
             markers = markers,

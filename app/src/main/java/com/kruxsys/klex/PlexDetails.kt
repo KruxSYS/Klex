@@ -1,5 +1,6 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.playback.AudioLabels
 import org.w3c.dom.Element
 
 /** A cast or crew member (`<Role>`, `<Director>`, `<Writer>`). [id] is the tag id used by `?actor=`. */
@@ -56,6 +57,7 @@ data class PlexDetails(
     val hdrFormat: String? = null,         // "Dolby Vision" / "HDR10" / "HLG"
     val audioCodec: String? = null,        // of the default audio stream
     val audioChannels: Int? = null,
+    val audioAtmos: Boolean = false,       // the default audio stream is Dolby Atmos (server text, AudioLabels.isAtmos)
     val audioLanguages: List<String> = emptyList(),
     val subtitleLanguages: List<String> = emptyList(),
     /** Present only when asked for with includeExtras / includeRelated. */
@@ -128,6 +130,9 @@ object PlexDetailsParser {
             hdrFormat = hdr,
             audioCodec = defaultAudio?.attr("codec") ?: media?.attr("audioCodec"),
             audioChannels = defaultAudio?.attrInt("channels") ?: media?.attrInt("audioChannels"),
+            audioAtmos = defaultAudio?.let {
+                AudioLabels.isAtmos(it.attr("title"), it.attr("displayTitle"), it.attr("extendedDisplayTitle"), it.attr("profile"))
+            } == true,
             audioLanguages = languages(audio),
             subtitleLanguages = languages(streams.filter { it.attrInt("streamType") == 3 }),
             extras = children(item, "Extras").firstOrNull()?.let(::parseExtras).orEmpty(),

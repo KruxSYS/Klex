@@ -263,6 +263,89 @@ class JellyfinParserTest {
     }
 
     @Test
+    fun doviProfileFromEveryVideoRangeType() {
+        // Without DvProfile: the range decides (Jellyfin 10.11 names).
+        val expected = mapOf(
+            "SDR" to null, "HDR10" to null, "HLG" to null, "HDR10Plus" to null, "Unknown" to null,
+            "DOVI" to 5,
+            "DOVIWithHDR10" to 8, "DOVIWithHLG" to 8, "DOVIWithSDR" to 8, "DOVIWithHDR10Plus" to 8,
+            "DOVIWithEL" to 7, "DOVIWithELHDR10Plus" to 7,
+            "DOVIInvalid" to null, "DOVIWithSomethingNew" to null
+        )
+        expected.forEach { (range, profile) -> assertEquals(range, profile, JellyfinParser.doviProfile(range, null)) }
+        assertNull(JellyfinParser.doviProfile(null, null))
+        // An explicit DvProfile always wins, whatever the range says.
+        expected.keys.forEach { range -> assertEquals(range, 7, JellyfinParser.doviProfile(range, 7)) }
+        assertEquals(8, JellyfinParser.doviProfile("DOVIWithEL", 8))
+    }
+
+    @Test
+    fun profile7InPlaybackMeta() {
+        val o = obj("item-movie-mkv")
+        val video = o.getJSONArray("MediaSources").getJSONObject(0).getJSONArray("MediaStreams").getJSONObject(0)
+        video.put("VideoRangeType", "DOVIWithEL")
+        video.put("ColorTransfer", "smpte2084")
+        val m = JellyfinParser.playbackMeta(o)
+        assertEquals(7, m.doviProfile)
+        assertEquals("Dolby Vision", m.hdrFormat)
+        assertNull(m.doviBlCompatId)
+        assertNull(m.doviElPresent)
+        video.put("DvProfile", 7).put("DvBlSignalCompatibilityId", 6).put("ElPresentFlag", true).put("RpuPresentFlag", 1)
+        val full = JellyfinParser.playbackMeta(o)
+        assertEquals(7, full.doviProfile)
+        assertEquals(6, full.doviBlCompatId)
+        assertEquals(true, full.doviElPresent)
+        assertEquals(true, full.doviRpuPresent)
+        video.put("VideoRangeType", "DOVIWithELHDR10Plus").remove("DvProfile")
+        assertEquals(7, JellyfinParser.playbackMeta(o).doviProfile)
+    }
+
+    @Test
+    fun doviInvalidIsNotDolbyVision() {
+        val o = obj("item-movie-mkv")
+        val video = o.getJSONArray("MediaSources").getJSONObject(0).getJSONArray("MediaStreams").getJSONObject(0)
+        video.put("VideoRangeType", "DOVIInvalid").put("ColorTransfer", "smpte2084")
+        val m = JellyfinParser.playbackMeta(o)
+        assertNull(m.doviProfile)
+        assertEquals("HDR10", m.hdrFormat)
+        video.put("ColorTransfer", "bt709")
+        assertNull(JellyfinParser.playbackMeta(o).hdrFormat)
+    }
+
+    @Test
+    fun hdrFormatForEveryDolbyVisionRange() {
+        fun v(range: String, transfer: String? = null) = JSONObject().put("VideoRangeType", range).apply { transfer?.let { put("ColorTransfer", it) } }
+        listOf("DOVI", "DOVIWithHDR10", "DOVIWithHLG", "DOVIWithSDR", "DOVIWithHDR10Plus", "DOVIWithEL", "DOVIWithELHDR10Plus")
+            .forEach { assertEquals(it, "Dolby Vision", JellyfinParser.hdrFormat(v(it))) }
+        assertEquals("HDR10", JellyfinParser.hdrFormat(v("DOVIInvalid", "smpte2084")))
+        assertNull(JellyfinParser.hdrFormat(v("DOVIInvalid", "bt709")))
+        assertNull(JellyfinParser.hdrFormat(v("DOVIInvalid")))
+    }
+
+    @Test
+    fun atmosFromProfileOrDisplayTitle() {
+        fun a(vararg kv: Pair<String, String>) = JSONObject().put("Type", "Audio").put("Index", 1).put("Codec", "truehd").apply { kv.forEach { put(it.first, it.second) } }
+        val byProfile = JellyfinParser.stream(a("Profile" to "Dolby TrueHD + Dolby Atmos", "DisplayTitle" to "English - TRUEHD - 7.1"), "item", "src")!!
+        assertTrue(byProfile.atmos)
+        assertTrue(JellyfinParser.stream(a("DisplayTitle" to "English - Dolby TrueHD + Dolby Atmos - 7.1 - Default"), "item", "src")!!.atmos)
+        assertTrue(JellyfinParser.stream(a("Title" to "Atmos mix"), "item", "src")!!.atmos)
+        assertFalse(JellyfinParser.stream(a("Profile" to "Dolby TrueHD", "DisplayTitle" to "English - TRUEHD - 7.1"), "item", "src")!!.atmos)
+        // A subtitle that mentions Atmos is still not audio.
+        val sub = JSONObject().put("Type", "Subtitle").put("Index", 3).put("Codec", "srt").put("DisplayTitle", "Atmos commentary")
+        assertFalse(JellyfinParser.stream(sub, "item", "src")!!.atmos)
+    }
+
+    @Test
+    fun detailsBadgeFlagFromDefaultAudio() {
+        val o = obj("item-movie-mkv")
+        val streams = o.getJSONArray("MediaSources").getJSONObject(0).getJSONArray("MediaStreams")
+        val audio = (0 until streams.length()).map { streams.getJSONObject(it) }.first { it.optString("Type") == "Audio" }
+        assertFalse(JellyfinParser.details(o)!!.audioAtmos)
+        audio.put("Profile", "Dolby Digital Plus + Dolby Atmos")
+        assertTrue(JellyfinParser.details(o)!!.audioAtmos)
+    }
+
+    @Test
     fun mediaSegmentsBecomeIntroAndCreditsMarkers() {
         val markers = JellyfinParser.markers(obj("media-segments"), durationMs = 60_021L)
         // Recap is left out, as is an empty segment.

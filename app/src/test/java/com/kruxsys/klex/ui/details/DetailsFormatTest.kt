@@ -58,6 +58,16 @@ class DetailsFormatTest {
     }
 
     @Test
+    fun atmosAudioBadges() {
+        assertEquals("TrueHD Atmos 7.1", DetailsFormat.audioBadge("truehd", 8, atmos = true))
+        assertEquals("DD+ Atmos 5.1", DetailsFormat.audioBadge("eac3", 6, atmos = true))
+        assertEquals("DD+ Atmos", DetailsFormat.audioBadge("eac3", null, atmos = true))
+        assertEquals("TrueHD 7.1", DetailsFormat.audioBadge("truehd", 8, atmos = false))
+        // Atmos names a codec's track; with no codec there's nothing to name.
+        assertEquals("7.1", DetailsFormat.audioBadge(null, 8, atmos = true))
+    }
+
+    @Test
     fun timeLeft() {
         assertEquals("57m left", DetailsFormat.timeLeft(2_069_711L, 5_546_560L))
         assertEquals("1h 12m left", DetailsFormat.timeLeft(60_000L, 73 * 60_000L))

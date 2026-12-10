@@ -48,8 +48,8 @@ object DetailsFormat {
         return listOfNotNull(res, hdrFormat).joinToString(" ").ifEmpty { null }
     }
 
-    /** "DD+ 7.1", "AAC Stereo", "TrueHD 7.1". */
-    fun audioBadge(codec: String?, channels: Int?): String? {
+    /** "DD+ 7.1", "AAC Stereo", "TrueHD 7.1"; with [atmos] "TrueHD Atmos 7.1", "DD+ Atmos 5.1". */
+    fun audioBadge(codec: String?, channels: Int?, atmos: Boolean = false): String? {
         val name = when (codec?.lowercase()) {
             null, "" -> null
             "eac3" -> "DD+"
@@ -72,7 +72,8 @@ object DetailsFormat {
             8 -> "7.1"
             else -> "${channels}ch"
         }
-        return listOfNotNull(name, layout).joinToString(" ").ifEmpty { null }
+        val label = name?.let { if (atmos) "$it Atmos" else it }
+        return listOfNotNull(label, layout).joinToString(" ").ifEmpty { null }
     }
 
     /** "1h 12m left" / "42m left" for a title in progress, else null. */

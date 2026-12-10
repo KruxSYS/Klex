@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST ONLY: shaped like a PMS 1.43 /library/metadata reply for a UHD Blu-ray remux (synthetic, example names/zeroed ids).
+     The video stream carries Plex's DOVI configuration record for a dual-layer Profile 7 file. -->
+<MediaContainer size="1" identifier="com.plexapp.plugins.library" librarySectionID="1">
+  <Video ratingKey="9001" key="/library/metadata/9001" type="movie" title="Example Remux" year="2020" duration="7200000">
+    <Media id="9101" duration="7200000" bitrate="60000" width="3840" height="2160" audioChannels="8" audioCodec="truehd" videoCodec="hevc" videoResolution="4k" container="mkv" videoProfile="main 10">
+      <Part id="9201" key="/library/parts/9201/1600000000/file.mkv" duration="7200000" file="/movies/Example Remux (2020)/Example Remux.mkv" size="60000000000" container="mkv">
+        <Stream id="9301" streamType="1" default="1" codec="hevc" index="0" bitDepth="10" colorPrimaries="bt2020" colorTrc="smpte2084" width="3840" height="2160" profile="main 10" DOVIBLCompatID="6" DOVIBLPresent="1" DOVIELPresent="1" DOVILevel="6" DOVIPresent="1" DOVIProfile="7" DOVIRPUPresent="1" DOVIVersion="1.0" displayTitle="4K DoVi/HDR10 (HEVC Main 10)" extendedDisplayTitle="4K DoVi/HDR10 (HEVC Main 10)"/>
+        <Stream id="9302" streamType="2" selected="1" default="1" codec="truehd" index="1" channels="8" audioChannelLayout="7.1" language="English" languageTag="en" languageCode="eng" profile="truehd" displayTitle="English (TRUEHD 7.1)" extendedDisplayTitle="English (TrueHD Atmos 7.1)"/>
+        <Stream id="9303" streamType="2" codec="ac3" index="2" channels="6" language="English" languageTag="en" languageCode="eng" displayTitle="English (AC3 5.1)" extendedDisplayTitle="Commentary (English AC3 5.1)" title="Commentary"/>
+        <Stream id="9304" streamType="3" codec="pgs" index="3" language="English" languageTag="en" languageCode="eng" displayTitle="English (PGS)"/>
+      </Part>
+    </Media>
+  </Video>
+</MediaContainer>

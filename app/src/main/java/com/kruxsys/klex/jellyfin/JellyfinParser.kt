@@ -12,6 +12,7 @@ import com.kruxsys.klex.PlexRating
 import com.kruxsys.klex.PlexSeason
 import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexStream
+import com.kruxsys.klex.playback.AudioLabels
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -192,6 +193,7 @@ object JellyfinParser {
             hdrFormat = video?.let(::hdrFormat),
             audioCodec = defaultAudio?.str("Codec")?.lowercase(Locale.ROOT),
             audioChannels = defaultAudio?.intOrNull("Channels"),
+            audioAtmos = defaultAudio?.let(::isAtmos) == true,
             audioLanguages = audio.mapNotNull { languageName(it.str("Language")) }.distinct(),
             subtitleLanguages = subs.mapNotNull { languageName(it.str("Language")) }.distinct()
         )
@@ -253,11 +255,10 @@ object JellyfinParser {
             sourceWidth = video?.intOrNull("Width"),
             sourceHeight = video?.intOrNull("Height"),
             sourceBitrateKbps = source?.intOrNull("Bitrate")?.let { it / 1000 },
-            doviProfile = video?.intOrNull("DvProfile") ?: when {
-                range.equals("DOVI", ignoreCase = true) -> 5
-                range.startsWith("DOVI", ignoreCase = true) -> 8
-                else -> null
-            },
+            doviProfile = doviProfile(range, video?.intOrNull("DvProfile")),
+            doviBlCompatId = video?.intOrNull("DvBlSignalCompatibilityId"),
+            doviElPresent = video?.flagOrNull("ElPresentFlag"),
+            doviRpuPresent = video?.flagOrNull("RpuPresentFlag"),
             videoColorTrc = when {
                 range.contains("HDR10", ignoreCase = true) -> "smpte2084"
                 range.contains("HLG", ignoreCase = true) -> "arib-std-b67"
@@ -302,8 +303,30 @@ object JellyfinParser {
             forced = s.optBoolean("IsForced", false),
             channels = s.intOrNull("Channels"),
             key = key,
-            streamIndex = if (external) null else index
+            streamIndex = if (external) null else index,
+            atmos = type == PlexStream.AUDIO && isAtmos(s)
         )
+    }
+
+    /** Atmos as Jellyfin words it ("Dolby TrueHD + Dolby Atmos" in `Profile`, or the display title). */
+    fun isAtmos(s: JSONObject): Boolean = AudioLabels.isAtmos(s.str("DisplayTitle"), s.str("Title"), s.str("Profile"))
+
+    /**
+     * The Dolby Vision profile: Jellyfin's `DvProfile` when it reports one, else read from `VideoRangeType`
+     * (10.11): DOVIWithEL / DOVIWithELHDR10Plus are dual-layer Profile 7, DOVI is Profile 5 (no base layer),
+     * DOVIWithHDR10 / HLG / SDR / HDR10Plus are Profile 8.x.
+     * ✅ Assumption: DOVIInvalid (Jellyfin found a DV record it doesn't trust) and any DOVI* name this list
+     * doesn't know are not reliably Dolby Vision, so null: the picture then counts as HDR10/HLG/SDR from the
+     * transfer, and nothing DV-specific (the P5/P7 rules) acts on a guess.
+     */
+    fun doviProfile(range: String?, dvProfile: Int?): Int? {
+        if (dvProfile != null) return dvProfile
+        return when (range?.uppercase(Locale.ROOT)) {
+            "DOVIWITHEL", "DOVIWITHELHDR10PLUS" -> 7
+            "DOVI" -> 5
+            "DOVIWITHHDR10", "DOVIWITHHLG", "DOVIWITHSDR", "DOVIWITHHDR10PLUS" -> 8
+            else -> null
+        }
     }
 
     /** Jellyfin serves any text subtitle as srt or vtt (converting embedded ones). */
@@ -356,6 +379,9 @@ object JellyfinParser {
     fun hdrFormat(video: JSONObject): String? {
         val range = video.str("VideoRangeType") ?: video.str("VideoRange") ?: return null
         return when {
+            // Not trusted as DV (see doviProfile): HDR10 when the transfer says PQ, else nothing.
+            range.equals("DOVIInvalid", ignoreCase = true) ->
+                if (video.str("ColorTransfer").equals("smpte2084", ignoreCase = true)) "HDR10" else null
             range.startsWith("DOVI", ignoreCase = true) -> "Dolby Vision"
             range.startsWith("HDR10", ignoreCase = true) || range.equals("HDR", ignoreCase = true) -> "HDR10"
             range.equals("HLG", ignoreCase = true) -> "HLG"
@@ -404,6 +430,14 @@ internal fun JSONObject.str(name: String): String? =
 
 internal fun JSONObject.intOrNull(name: String): Int? =
     if (has(name) && !isNull(name)) (opt(name) as? Number)?.toInt() ?: optString(name).toIntOrNull() else null
+
+/** A 0/1 or true/false field, null when absent. */
+internal fun JSONObject.flagOrNull(name: String): Boolean? =
+    if (has(name) && !isNull(name)) when (val v = opt(name)) {
+        is Boolean -> v
+        is Number -> v.toInt() != 0
+        else -> v.toString().let { it == "1" || it.equals("true", ignoreCase = true) }
+    } else null
 
 internal fun JSONObject.longOrNull(name: String): Long? =
     if (has(name) && !isNull(name)) (opt(name) as? Number)?.toLong() ?: optString(name).toLongOrNull() else null

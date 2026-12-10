@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST ONLY: synthetic reply (example names, zeroed ids). E-AC-3 Atmos as Plex labels it: the audio stream's
+     profile reads "dolby digital plus + dolby atmos" (the same words as the Media's audioProfile in real replies).
+     Profile 8.1 video, and no DOVIBLCompatID/DOVIELPresent/DOVIRPUPresent: those stay null. -->
+<MediaContainer size="1" identifier="com.plexapp.plugins.library" librarySectionID="1">
+  <Video ratingKey="9002" key="/library/metadata/9002" type="movie" title="Example Stream" year="2021" duration="6000000">
+    <Media id="9102" duration="6000000" bitrate="16000" width="3840" height="1600" audioChannels="6" audioCodec="eac3" videoCodec="hevc" videoResolution="4k" container="mkv" audioProfile="dolby digital plus + dolby atmos">
+      <Part id="9202" key="/library/parts/9202/1600000000/file.mkv" duration="6000000" file="/movies/Example Stream (2021)/Example Stream.mkv" size="12000000000" container="mkv" audioProfile="dolby digital plus + dolby atmos">
+        <Stream id="9311" streamType="1" default="1" codec="hevc" index="0" bitDepth="10" colorTrc="smpte2084" width="3840" height="1600" DOVIProfile="8" displayTitle="4K DoVi/HDR10"/>
+        <Stream id="9312" streamType="2" selected="1" default="1" codec="eac3" index="1" channels="6" language="English" languageTag="en" languageCode="eng" profile="dolby digital plus + dolby atmos" displayTitle="English (EAC3 5.1)" extendedDisplayTitle="English (DDP 5.1)"/>
+        <Stream id="9313" streamType="2" codec="aac" index="2" channels="2" language="French" languageTag="fr" languageCode="fra" displayTitle="Français (AAC Stereo)"/>
+      </Part>
+    </Media>
+  </Video>
+</MediaContainer>

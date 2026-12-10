@@ -114,7 +114,9 @@ data class PlexStream(
     val forced: Boolean,
     val channels: Int?,
     val key: String?,        // a subtitle Plex serves as a file (external, or extracted text)
-    val streamIndex: Int? = null // position in the file; null for external subtitle files
+    val streamIndex: Int? = null, // position in the file; null for external subtitle files
+    /** The server's text calls this audio track Dolby Atmos ([com.kruxsys.klex.playback.AudioLabels.isAtmos]). */
+    val atmos: Boolean = false
 ) {
     val label: String get() = title ?: language ?: "Track $id"
 
@@ -213,6 +215,10 @@ data class PlexPlaybackMeta(
     val sourceHeight: Int? = null,
     val sourceBitrateKbps: Int? = null,
     val doviProfile: Int? = null,          // Dolby Vision profile of the video stream, if any
+    // Plex's DOVI configuration record (DOVIBLCompatID, DOVIELPresent, DOVIRPUPresent); null when not reported.
+    val doviBlCompatId: Int? = null,       // 6 = HDR10 base layer (P7 / P8.1), 4 = HLG, 2 = SDR, 0 = none (P5)
+    val doviElPresent: Boolean? = null,    // an enhancement layer: Profile 7 (dual layer)
+    val doviRpuPresent: Boolean? = null,
     val videoColorTrc: String? = null,     // transfer: "smpte2084" (HDR10 / PQ), "arib-std-b67" (HLG), "bt709", ...
     val videoBitDepth: Int? = null,
     val markers: List<PlexMarker> = emptyList(),
