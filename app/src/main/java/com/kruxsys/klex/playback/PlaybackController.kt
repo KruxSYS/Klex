@@ -326,6 +326,9 @@ class PlaybackController(
     /** Why the current item can't direct play although its quality allows it; null otherwise. */
     private var directPlayBlocker: String? = null
     private var transcodeDecision: PlexPlayback.TranscodeDecision? = null
+
+    /** How Plex delivers the current stream: HLS, or DASH for TrueHD passthrough ([TrueHdDelivery]). */
+    private var streamProtocol = TrueHdDelivery.HLS
     private var directPlayFailedFor: String? = null
 
     /**
@@ -438,7 +441,14 @@ class PlaybackController(
         )
         // Jellyfin: whether to ask for direct play is decided here, the same way; the URL itself comes from
         // PlaybackInfo when the stream loads (it needs the server's answer).
+        streamProtocol = TrueHdDelivery.HLS
         if (server.isJellyfin) return Uri.parse("$JELLYFIN_SCHEME://${meta.ratingKey}") to (if (isDirectPlay) "Direct play" else "Transcode (HLS)")
+        // TrueHD that may pass through: Plex's DASH stream carries it, its HLS (MPEG-TS) can't for Media3.
+        val passthrough = passthroughOn()
+        val audioCodec = streamById(meta, audioStreamId)?.codec ?: meta.audioCodec
+        val trueHd = audioCodec.equals("truehd", ignoreCase = true)
+        streamProtocol = TrueHdDelivery.protocol(audioCodec, passthrough, trueHd && DirectPlay.canPassTrueHd(appContext, passthrough), isDirectPlay)
+        if (trueHd && !isDirectPlay) Log.i("PlexPlayback", "TrueHD ${meta.ratingKey}: passthrough=$passthrough -> $streamProtocol")
         return PlexPlayback.chooseBestUri(
             serverBaseUrl = server.baseUrl,
             token = server.accessToken,
@@ -452,7 +462,10 @@ class PlaybackController(
             videoResolution = quality.videoResolution,
             maxVideoBitrateKbps = quality.maxVideoBitrateKbps,
             directPlay = isDirectPlay,
-            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(appContext, meta, passthroughOn(), hdr = prefs.hdrEnabled)
+            profileExtra = if (isDirectPlay) null else DirectPlay.transcodeProfileExtra(
+                appContext, meta, passthrough, hdr = prefs.hdrEnabled, dashTrueHd = streamProtocol == TrueHdDelivery.DASH
+            ),
+            protocol = streamProtocol
         )
     }
 
@@ -497,6 +510,7 @@ class PlaybackController(
                 else -> "Transcode"
             },
             "audio converted".takeIf { d?.audioDecision == "transcode" },
+            "TrueHD passed through (DASH)".takeIf { streamProtocol == TrueHdDelivery.DASH && d?.audioDecision == "copy" },
             directPlayBlocker?.let { "can't direct play: $it" }
         ).joinToString(" · ")
     }
@@ -610,6 +624,7 @@ class PlaybackController(
             if (decision != null) {
                 transcodeDecision = decision
                 if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
+                if (streamProtocol == TrueHdDelivery.DASH) Log.i("PlexPlayback", TrueHdDelivery.logLine(ratingKey ?: "?", streamProtocol, decision.audioDecision))
                 val meta = currentMeta
                 val outcome = DecisionCheck.outcome(
                     decision.httpCode, decision.generalCode, decision.transcodeCode, decision.reasonText,
@@ -778,6 +793,8 @@ class PlaybackController(
         cacheKey: String? = null
     ): MediaItem {
         val builder = MediaItem.Builder().setUri(uri)
+        // Plex's DASH stream (TrueHD passthrough): say so rather than rely on the URL's extension.
+        if (uri.path?.endsWith("/start.mpd") == true) builder.setMimeType(MimeTypes.APPLICATION_MPD)
         // A download is stored under its id, not its (klex://) URI.
         if (cacheKey != null) builder.setCustomCacheKey(cacheKey)
         sidecar?.let { s ->
