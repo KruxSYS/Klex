@@ -50,6 +50,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.ConnectionAwareScreen
+import com.kruxsys.klex.playback.AudioLabels
 import com.kruxsys.klex.playback.AudioEffects
 import com.kruxsys.klex.playback.Qualities
 import androidx.media3.common.Player
@@ -2443,11 +2444,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                         Format.NO_VALUE -> null
                         else -> "SDR"
                     }
-                }
+                },
+                "Dolby Vision 7 → HDR10 base layer".takeIf { playback.dvBaseLayer }
             ).joinToString(" ")
         }
         val audio = player.audioFormat?.let { a ->
-            listOfNotNull(a.sampleMimeType?.substringAfter('/'), "${a.channelCount} ch".takeIf { a.channelCount > 0 }).joinToString(" ")
+            // "Atmos" only while the original Atmos track plays (direct play, or copied by the server).
+            val stream = playback.playingAudioStream()
+            val atmos = AudioLabels.streamInfoAtmos(stream?.atmos == true, stream?.codec, a.sampleMimeType, playback.playsOriginal)
+            listOfNotNull(
+                a.sampleMimeType?.substringAfter('/'),
+                "${a.channelCount} ch".takeIf { a.channelCount > 0 },
+                "Atmos".takeIf { atmos }
+            ).joinToString(" ")
         }
         val dropped = player.videoDecoderCounters?.droppedBufferCount?.let { "$it dropped" }
         info.text = listOfNotNull(playback.streamDescription(), video, audio, dropped)

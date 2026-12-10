@@ -602,7 +602,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             if (d.isShow) DetailsFormat.seasonCount(d.childCount) else d.durationMs?.let(::formatRuntime),
             d.contentRating,
             DetailsFormat.resolutionBadge(d.videoResolution, d.hdrFormat),
-            DetailsFormat.audioBadge(d.audioCodec, d.audioChannels),
+            DetailsFormat.audioBadge(d.audioCodec, d.audioChannels, d.audioAtmos),
             if (d.isShow) d.studio else null
         )
         setText(ratings, (DetailsFormat.ratingLabels(d.ratings) + listOfNotNull(DetailsFormat.userRatingLabel(d.userRating)))

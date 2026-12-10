@@ -1,8 +1,11 @@
 package com.kruxsys.klex.playback
 
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
+import android.view.Display
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MimeTypes
@@ -20,6 +23,9 @@ import java.util.Locale
  */
 @UnstableApi
 object DirectPlay {
+
+    /** `MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus` (API 29; only compared, so a plain value). */
+    private const val HEVC_PROFILE_MAIN10_HDR10_PLUS = 0x2000
 
     private val CONTAINERS = setOf("mkv", "matroska", "webm", "mp4", "m4v", "mov", "mpegts", "ts", "avi")
 
@@ -89,6 +95,13 @@ object DirectPlay {
             }
             // Profile 5 has no HDR10 base layer: without a Dolby Vision decoder it shows green and purple.
             if (meta.doviProfile == 5 && hasDecoder(MimeTypes.VIDEO_DOLBY_VISION).not()) return "Dolby Vision 5"
+            // Profile 7: Dolby Vision, the HDR10 base layer (the player's renderer makes the same call), or not at all.
+            if (meta.doviProfile == 7) {
+                val facts = dvFacts(context, meta.sourceWidth, meta.sourceHeight)
+                val path = DolbyVision.p7Path(facts, hdrAllowed = hdr)
+                android.util.Log.i("PlexPlayback", DolbyVision.logLine(meta.doviBlCompatId, facts, path))
+                DolbyVision.p7Blocker(meta.doviProfile, facts, hdr)?.let { return it }
+            }
         }
 
         val audioCodec = (audio?.codec ?: meta.audioCodec)?.lowercase(Locale.US)
@@ -152,6 +165,40 @@ object DirectPlay {
         val audio = listOf("aac", "mp3", "ac3", "eac3", "opus", "flac", "vorbis", "dts", "truehd")
             .filter { canPlayAudio(context, it, passthrough) }
         return JellyfinCaps(videoCodecs = video, audioCodecs = audio, maxBitrate = maxBitrate, maxHeight = maxHeight, hdr = hdr)
+    }
+
+    /**
+     * The device's side of the Profile 7 decision ([DolbyVision.p7Path]) for a [width]×[height] file: the profiles
+     * its Dolby Vision decoders list, whether the screen reports Dolby Vision, and whether an HEVC decoder takes
+     * Main 10 at that size (a decoder that lists no profiles at all is taken at its word on size alone).
+     */
+    fun dvFacts(context: Context, width: Int?, height: Int?): DolbyVision.Facts {
+        val dvProfiles = decodersFor(MimeTypes.VIDEO_DOLBY_VISION).flatMap { info ->
+            info.supportedTypes.filter { it.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true) }.flatMap { type ->
+                runCatching { info.getCapabilitiesForType(type).profileLevels.map { it.profile } }.getOrDefault(emptyList())
+            }
+        }.toSet()
+        val main10 = setOf(
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
+            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10,
+            HEVC_PROFILE_MAIN10_HDR10_PLUS
+        )
+        val hevcMain10 = decodersFor(MimeTypes.VIDEO_H265).any { info ->
+            val type = info.supportedTypes.firstOrNull { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) } ?: return@any false
+            val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull() ?: return@any false
+            val sizeOk = width == null || height == null || width <= 0 || height <= 0 ||
+                caps.videoCapabilities?.let { it.isSizeSupported(width, height) || it.isSizeSupported(height, width) } != false
+            val profiles = caps.profileLevels.map { it.profile }
+            sizeOk && (profiles.isEmpty() || profiles.any { it in main10 })
+        }
+        return DolbyVision.Facts(dvProfiles, displaySupportsDolbyVision(context), hevcMain10)
+    }
+
+    private fun displaySupportsDolbyVision(context: Context): Boolean {
+        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY) ?: return false
+        val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) display.mode.supportedHdrTypes
+        else @Suppress("DEPRECATION") display.hdrCapabilities?.supportedHdrTypes
+        return types?.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION) == true
     }
 
     private fun canShowSubtitle(stream: PlexStream): Boolean =

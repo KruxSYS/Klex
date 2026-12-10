@@ -1,6 +1,7 @@
 package com.kruxsys.klex.playback
 
 import android.content.Context
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -28,6 +29,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import android.os.Handler
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
@@ -90,6 +92,24 @@ class PlaybackController(
     // ✅ Audio sync moves the picture, not the clock: the video renderer is handed a shifted position, so
     // the player's position, seeks, markers, timeline reports and room sync all stay as they were.
     @Volatile private var videoOffsetUs = 0L
+
+    /** The video playing is Dolby Vision Profile 7 shown on its HDR10 base layer (the stream info line says so). */
+    @Volatile var dvBaseLayer = false
+        private set
+
+    /**
+     * An HEVC copy of [format] when it is a Dolby Vision Profile 7 track this device shows on the HDR10 base layer
+     * ([DolbyVision.p7Path] says BASE_LAYER), else null. HDR is allowed here: a P7 file only direct plays when it
+     * is ([DirectPlay.blocker] returns "HDR off" first), and a converted stream is no longer Dolby Vision.
+     */
+    private fun p7BaseLayerFormat(format: Format): Format? {
+        if (format.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION || DolbyVision.profileOf(format.codecs) != 7) return null
+        val width = format.width.takeIf { it > 0 }
+        val height = format.height.takeIf { it > 0 }
+        val facts = DirectPlay.dvFacts(appContext, width, height)
+        if (DolbyVision.p7Path(facts, hdrAllowed = true) != DolbyVision.Path.BASE_LAYER) return null
+        return format.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build()
+    }
 
     val player: ExoPlayer = buildPlayer(context)
 
@@ -214,6 +234,32 @@ class PlaybackController(
                 ) {
                     override fun render(positionUs: Long, elapsedRealtimeUs: Long) =
                         super.render(positionUs + videoOffsetUs, elapsedRealtimeUs)
+
+                    // ✅ Dolby Vision Profile 7 on the HDR10 base layer (DolbyVision.p7Path, the same call
+                    // DirectPlay.blocker makes): Media3 falls back to HEVC for profiles 4 and 8 but not 7, so
+                    // these three hand a P7 track to the plain HEVC decoder, configured as HEVC Main 10.
+                    override fun supportsFormat(selector: MediaCodecSelector, format: Format): Int =
+                        super.supportsFormat(selector, p7BaseLayerFormat(format) ?: format)
+
+                    override fun getDecoderInfos(selector: MediaCodecSelector, format: Format, requiresSecureDecoder: Boolean): List<MediaCodecInfo> {
+                        val hevc = p7BaseLayerFormat(format) ?: return super.getDecoderInfos(selector, format, requiresSecureDecoder)
+                        dvBaseLayer = true
+                        return super.getDecoderInfos(selector, hevc, requiresSecureDecoder)
+                    }
+
+                    override fun getMediaFormat(
+                        format: Format, codecMimeType: String, codecMaxValues: CodecMaxValues,
+                        codecOperatingRate: Float, deviceNeedsNoPostProcessWorkaround: Boolean, tunnelingAudioSessionId: Int
+                    ): MediaFormat {
+                        val mediaFormat = super.getMediaFormat(
+                            format, codecMimeType, codecMaxValues, codecOperatingRate, deviceNeedsNoPostProcessWorkaround, tunnelingAudioSessionId
+                        )
+                        // Media3 copies the Dolby Vision profile (0x80) into the HEVC decoder's format; say Main 10.
+                        if (codecMimeType == MimeTypes.VIDEO_H265 && format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) {
+                            mediaFormat.setInteger(MediaFormat.KEY_PROFILE, android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10)
+                        }
+                        return mediaFormat
+                    }
                 }
             }
         }
@@ -455,6 +501,12 @@ class PlaybackController(
         ).joinToString(" · ")
     }
 
+    /** The audio stream of the current item that plays (the one picked, else what the file marks). */
+    fun playingAudioStream(): PlexStream? = currentMeta?.let { streamById(it, audioStreamId) ?: pickAudio(it) }
+
+    /** Whether the original file reaches the player (direct play or a downloaded copy), not a server stream. */
+    val playsOriginal: Boolean get() = isDirectPlay || isLocal
+
     /** Whether picking [stream] shows it without restarting the stream. */
     fun switchesInstantly(stream: PlexStream): Boolean =
         if (isDirectPlay) DirectPlay.isEmbeddedSubtitle(stream) else sidecarMimeType(stream) != null
@@ -524,6 +576,7 @@ class PlaybackController(
         // Stop what's playing now: its transcode may already be stopped, and it must not raise an
         // error (or keep talking) while the new stream is being prepared.
         player.stop()
+        dvBaseLayer = false
 
         pendingStartMs = startPosMs
         pendingPlayWhenReady = playWhenReady
