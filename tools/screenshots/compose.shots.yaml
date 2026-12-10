@@ -35,6 +35,7 @@ services:
       KLEX_MOCK_AV_TESTS: ${KLEX_MOCK_AV_TESTS:-0}
       # TEST ONLY: host:port of a real (throwaway) Plex server that gets every *.plex.direct request instead.
       KLEX_MOCK_PMS_UPSTREAM: ${KLEX_MOCK_PMS_UPSTREAM:-}
+      KLEX_MOCK_PMS_RESUME: ${KLEX_MOCK_PMS_RESUME:-}
     volumes:
       # Relative paths resolve from src/ (the first compose file's folder).
       - ./tools/screenshots:/rig:ro

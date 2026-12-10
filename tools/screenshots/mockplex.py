@@ -35,6 +35,9 @@ RELAY_HOST = "198-51-100-30.%s.plex.direct" % ("0" * 32)
 # TEST ONLY: "host:port" of a real Plex Media Server. When set, every *.plex.direct request goes there (plain http,
 # token removed: the throwaway server is unclaimed) instead of the mock library; plex.tv stays mocked.
 PMS_UPSTREAM = os.environ.get("KLEX_MOCK_PMS_UPSTREAM", "").strip()
+# TEST ONLY, with PMS_UPSTREAM: "ratingKey:ms" adds a resume point to that item in the server's replies (an unclaimed
+# server has no user, so it keeps none), to start a real stream partway in.
+PMS_RESUME = os.environ.get("KLEX_MOCK_PMS_RESUME", "").strip()
 SYNC_UPSTREAM = (os.environ.get("SYNC_UPSTREAM_HOST", "web"), int(os.environ.get("SYNC_UPSTREAM_PORT", "8080")))
 API_KEY = "goodkey"
 
@@ -758,6 +761,8 @@ def request(flow: http.HTTPFlow):
         flow.request.scheme, flow.request.host, flow.request.port = "http", up_host, int(up_port)
         flow.request.query = [(k, v) for k, v in flow.request.query.items(multi=True) if k != "X-Plex-Token"]
         flow.request.headers.pop("X-Plex-Token", None)
+        # PMS refuses (401) a loopback request whose Host isn't its own address (DNS rebinding guard).
+        flow.request.headers["Host"] = "127.0.0.1:32400"
         return
     elif host.endswith(".plex.direct"):
         flow.response = pms(flow, u.path, q)
@@ -772,3 +777,14 @@ def request(flow: http.HTTPFlow):
     # Anything else goes upstream untouched: the TV's proxy is device-wide while the shots are taken, so other apps
     # and Android's connectivity check keep working. HTTPS to other hosts isn't even decrypted (allow_hosts in
     # compose.shots.yaml).
+
+
+def response(flow: http.HTTPFlow):
+    """TEST ONLY: KLEX_MOCK_PMS_RESUME on replies from the real server (see PMS_UPSTREAM)."""
+    if not (PMS_UPSTREAM and PMS_RESUME and flow.response and f"{flow.request.host}:{flow.request.port}" == PMS_UPSTREAM):
+        return
+    rk, _, ms = PMS_RESUME.partition(":")
+    body = flow.response.get_text(strict=False) or ""
+    tag = f'<Video ratingKey="{rk}" '
+    if tag in body and "viewOffset" not in body.split(tag, 1)[1].split(">", 1)[0]:
+        flow.response.set_text(body.replace(tag, f'{tag}viewOffset="{int(ms)}" '))
