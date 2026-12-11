@@ -129,6 +129,12 @@ class SyncFragment : Fragment(), SyncAwareScreen {
                     "Start hosting on another device, then refresh"
                 )
             }
+        } else if (people.map { it.serverId }.distinct().size > 1) {
+            // Several sources (2.7.0): each server's rooms under its name, in the order they came.
+            people.groupBy { it.serverId }.forEach { (_, list) ->
+                shown += null to PanelOption("Rooms on ${list.first().serverName ?: "a server"}", header = true)
+                list.forEach { shown += it to roomOption(it) }
+            }
         } else {
             people.forEach { shown += it to roomOption(it) }
         }

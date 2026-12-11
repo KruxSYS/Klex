@@ -2723,6 +2723,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             return
         }
         val srv = serverById(serverId) ?: return
+        // ✅ A room is scoped to one server (its viewers need that server): while hosting, only its titles play.
+        val roomServer = roomServerId
+        if (session.mode == SyncMode.HOST && roomServer != null && srv.clientIdentifier != roomServer) {
+            val name = serverById(roomServer)?.takeIf { it.clientIdentifier == roomServer }?.name ?: "another server"
+            showMessage("This room plays from $name. Pick its copy under Available on, or stop hosting to play from ${srv.name}")
+            return
+        }
         lifecycleScope.launch {
             try {
                 val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(srv.baseUrl, srv.accessToken, ratingKey) }
@@ -3375,6 +3382,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         clientSync.reset()
         socket.close()
         session.reset()
+        roomServerId = null
         lastClientBackAtUptime = 0L
         lastSyncNotice = null
         updateSyncUi()
