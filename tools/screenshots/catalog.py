@@ -164,6 +164,19 @@ if os.environ.get("KLEX_MOCK_AV_TESTS") == "1":
                          [(3, "Test")], 0, _i))
         MOVIES[-1]["av"] = _rk
 
+# TEST ONLY (KLEX_MOCK_MERGE_TESTS=1): titles that are also in the Jellyfin and Emby rigs' library
+# (service/test/jellyfin/make-media.sh, same title and year), so Klex 2.7.0's merged libraries collapse them.
+MERGE_TESTS = [
+    ("951", "Test Pattern One", 2021, ["Documentary"], 0.4),
+    ("952", "Whiskey Signal 1", 2020, ["Drama"], 0),
+    ("953", "Alpha Signal 1", 2020, ["Drama"], 0),
+]
+if os.environ.get("KLEX_MOCK_MERGE_TESTS") == "1":
+    for _i, (_rk, _title, _year, _genres, _pct) in enumerate(MERGE_TESTS):
+        MOVIES.append(_m(int(_rk), "velvet-static", _title, _year, _genres, 2, 7.0, "PG", "Generated for the Klex test rig",
+                         "TEST ONLY: also on the Jellyfin and Emby rigs, for the merged library checks.",
+                         [(3, "Test")], 0, _i, offset_pct=_pct))
+
 MOVIE_BY_KEY = {m["ratingKey"]: m for m in MOVIES}
 
 # Shows: seasons of (episode title, summary, still slug or None = the show's backdrop)

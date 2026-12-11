@@ -187,7 +187,7 @@ object SyncProtocol {
      * [jellyfin]: the item is a Jellyfin one (`ratingKey` = its item id, 32 hex): tagged `backend`, and
      * without the legacy `plex {ratingKey}` that only older Android clients read.
      */
-    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?, jellyfin: Boolean = false): Any {
+    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?, jellyfin: Boolean = false, emby: Boolean = false): Any {
         if (ratingKey.isNullOrBlank()) return JSONObject.NULL
         val m = meta?.takeIf { it.ratingKey == ratingKey }
         return JSONObject().apply {
@@ -203,8 +203,9 @@ object SyncProtocol {
             put("year", m?.year ?: JSONObject.NULL)
             put("guid", m?.guid ?: JSONObject.NULL)
             put("durationMs", m?.durationMs ?: JSONObject.NULL)
-            if (jellyfin) {
-                put("backend", "jellyfin")
+            if (jellyfin || emby) {
+                // Jellyfin / Emby (2.7.0): the item id, read by clients through their own server's api.
+                put("backend", if (emby) "emby" else "jellyfin")
             } else {
                 // Kept for older Android clients, which look here first.
                 put("plex", JSONObject().put("ratingKey", ratingKey))

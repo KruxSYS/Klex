@@ -57,3 +57,16 @@ class SyncMultiSourceTest {
         assertFalse(SyncProtocol.isMediaBrowserScope("abcdef"))
     }
 }
+
+class SyncEmbyMediaTest {
+    @Test
+    fun embyMediaCarriesItsBackendAndNoPlexBlock() {
+        val m = SyncProtocol.hostMedia("104", "movie", "Test Pattern One", null, emby = true) as org.json.JSONObject
+        org.junit.Assert.assertEquals("emby", m.getString("backend"))
+        org.junit.Assert.assertEquals("104", m.getString("ratingKey"))
+        org.junit.Assert.assertFalse(m.has("plex"))
+        val p = SyncProtocol.hostMedia("5", "movie", "x", null) as org.json.JSONObject
+        org.junit.Assert.assertTrue(p.has("plex"))
+        org.junit.Assert.assertFalse(p.has("backend"))
+    }
+}

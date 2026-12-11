@@ -620,7 +620,7 @@ class AuthActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 Log.w(TAG_JF, "No ${dialect.product} at ${LinkHttp.redactUrl(url)}: ${e.message}")
-                fallback.text = "Can't reach a ${dialect.product} server at $url (${ErrorText.describe(e)})."
+                fallback.text = "Can't reach ${if (dialect == MbDialect.EMBY) "an" else "a"} ${dialect.product} server at $url (${ErrorText.describe(e)})."
                 jfConnect.requestFocus()
                 return@launch
             }
