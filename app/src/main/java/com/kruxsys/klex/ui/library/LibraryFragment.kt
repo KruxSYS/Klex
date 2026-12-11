@@ -58,12 +58,13 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         private const val ARG_KEY = "sectionKey"
         private const val ARG_TITLE = "sectionTitle"
         private const val ARG_TYPE = "sectionType"
+        private const val ARG_SERVER = "sectionServer"
 
         /** How long an A-Z jump keeps re-asserting its position while pages load around it. */
         private const val JUMP_HOLD_MS = 4000L
 
-        fun newInstance(key: String, title: String, type: String) = LibraryFragment().apply {
-            arguments = bundleOf(ARG_KEY to key, ARG_TITLE to title, ARG_TYPE to type)
+        fun newInstance(key: String, title: String, type: String, serverId: String? = null) = LibraryFragment().apply {
+            arguments = bundleOf(ARG_KEY to key, ARG_TITLE to title, ARG_TYPE to type, ARG_SERVER to serverId)
         }
 
         private val SORTS = listOf(
@@ -87,6 +88,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private val sectionKey get() = requireArguments().getString(ARG_KEY)!!
     private val sectionTitle get() = requireArguments().getString(ARG_TITLE) ?: "Library"
     private val sectionType get() = requireArguments().getString(ARG_TYPE) ?: "movie"
+
+    /** The library's own server (several sources are signed in); the current one for older arguments. */
+    private val libraryServer get() = browseHost.serverById(requireArguments().getString(ARG_SERVER))
 
     private lateinit var list: RecyclerView
     private lateinit var alphaStrip: LinearLayout
@@ -143,12 +147,12 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
 
         header = HeaderAdapter()
         hubs = HubRowAdapter(
-            server = { browseHost.server },
+            server = { libraryServer },
             onItemClick = ::onHubItemClick,
             scale = { CardSizes.scale(cardSize) }
         )
         grid = MediaPagingAdapter(
-            server = { browseHost.server },
+            server = { libraryServer },
             onClick = { item, _ -> browseHost.openDetails(item) },
             // TV: focus moving off a jump's target is the user moving on; the grid decides the letter again.
             onFocused = { pos -> if (letterAnchor != null && pos != letterAnchor) letterAnchor = null },
@@ -244,7 +248,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     }
 
     private fun loadPaged() {
-        val server = browseHost.server ?: return
+        val server = libraryServer ?: return
         pagingJob?.cancel()
         countText = ""
         header.refresh()
@@ -268,7 +272,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
             hubs.submitList(emptyList())
             return
         }
-        val server = browseHost.server ?: return
+        val server = libraryServer ?: return
         hubsJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) {
@@ -301,7 +305,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // Continue Watching resumes straight away; everything else opens its details.
         val resumable = RESUME_HUBS.containsMatchIn(row.id) && (item.type == "movie" || item.type == "episode")
         if (resumable) {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId)
         } else {
             browseHost.openDetails(item)
         }
@@ -333,7 +337,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
             showGenres(cached)
             return
         }
-        val server = browseHost.server ?: return
+        val server = libraryServer ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val found = withContext(Dispatchers.IO) {
@@ -500,7 +504,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     }
 
     private fun jumpToLetter(letter: String) {
-        val server = browseHost.server ?: return
+        val server = libraryServer ?: return
         val q = query
         // ✅ The picked letter is current at once and stays so while the jump lands: pages loading
         // around the target move the viewport for a moment, and the highlight mustn't flicker with it.

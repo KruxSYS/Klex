@@ -14,7 +14,12 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import androidx.activity.OnBackPressedCallback
+import com.kruxsys.klex.emby.EmbyAuth
+import com.kruxsys.klex.emby.EmbyUrl
+import com.kruxsys.klex.emby.EmbyVersion
 import com.kruxsys.klex.jellyfin.JellyfinAuth
+import com.kruxsys.klex.jellyfin.MbDialect
+import com.kruxsys.klex.sources.Source
 import com.kruxsys.klex.jellyfin.JellyfinClient
 import com.kruxsys.klex.jellyfin.JellyfinQuickConnect
 import com.kruxsys.klex.jellyfin.JellyfinServerInfo
@@ -35,6 +40,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.ui.common.qrBitmap
 import com.kruxsys.klex.ui.common.ProfileAdapter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.media3.common.util.UnstableApi
@@ -50,10 +57,14 @@ import kotlin.concurrent.thread
 class AuthActivity : AppCompatActivity() {
 
     companion object {
-        /** Open straight on one sign-in (Settings › Switch to …): [SIGN_IN_PLEX] or [SIGN_IN_JELLYFIN]. */
+        /**
+         * Open straight on one sign-in to add a source (Settings › Sources › Add): [SIGN_IN_PLEX],
+         * [SIGN_IN_JELLYFIN] or [SIGN_IN_EMBY]. BACK returns to the library; success restarts it.
+         */
         const val EXTRA_SIGN_IN = "com.kruxsys.klex.SIGN_IN"
         const val SIGN_IN_PLEX = "plex"
         const val SIGN_IN_JELLYFIN = "jellyfin"
+        const val SIGN_IN_EMBY = "emby"
         private const val TAG_JF = "JellyfinAuth"
     }
 
@@ -139,7 +150,7 @@ class AuthActivity : AppCompatActivity() {
                 // From a sign-in started on the choice screen, BACK returns to the choice; otherwise it leaves.
                 when {
                     // From a Quick Connect code back to the address field.
-                    jfCode.visibility == View.VISIBLE || jfCredentials.visibility == View.VISIBLE -> showJellyfinSignIn()
+                    jfCode.visibility == View.VISIBLE || jfCredentials.visibility == View.VISIBLE -> showJellyfinSignIn(dialect = mbDialect)
                     choiceShown && backendChoice.visibility != View.VISIBLE -> showBackendChoice()
                     else -> finish()
                 }
@@ -147,39 +158,90 @@ class AuthActivity : AppCompatActivity() {
         })
 
         val prefs = AppPrefs(this)
-        // Settings › Switch to Plex / Jellyfin, when that side isn't signed in yet: straight to its sign-in.
+        // Settings › Sources › Add: straight to that sign-in.
         when (intent.getStringExtra(EXTRA_SIGN_IN)) {
-            SIGN_IN_JELLYFIN -> { showJellyfinSignIn(); return }
-            SIGN_IN_PLEX -> { startSignIn(); return }
+            SIGN_IN_JELLYFIN -> { addMode = true; showJellyfinSignIn(dialect = MbDialect.JELLYFIN); return }
+            SIGN_IN_EMBY -> { addMode = true; showJellyfinSignIn(dialect = MbDialect.EMBY); return }
+            SIGN_IN_PLEX -> { addMode = true; addPlex(); return }
         }
-        if (prefs.backend == Backend.JELLYFIN) {
-            if (prefs.hasSignIn(Backend.JELLYFIN)) checkJellyfinThenGo() else showBackendChoice()
+        if (!prefs.hasSignIn()) {
+            showBackendChoice()
             return
         }
+        checkSourcesThenGo()
+    }
 
-        // Plex. ✅ Exactly the old start: a saved token goes straight in (an install signed in before 2.5.0
-        // has no backend key, which reads as Plex), and never sees the choice screen.
-        val sp = getSharedPreferences("plex", MODE_PRIVATE)
-        val token = sp.getString("plexToken", null)
-
-        if (!token.isNullOrBlank()) {
-            status.text = "Checking sign-in…"
-            thread {
-                val check = validatePlexToken(token)
-                runOnUiThread {
-                    if (destroyed) return@runOnUiThread
-                    if (check == TokenCheck.REJECTED) {
-                        sp.edit { remove("plexToken") }
-                        startSignIn()
-                    } else {
-                        // VALID, or plex.tv unreachable: keep the token; the library shows its own
-                        // connection errors and works again once the network is back.
-                        chooseUserThenGo()
+    /**
+     * Every saved sign-in checked at once (2.7.0: several sources). ✅ Only a 401/403 drops a source (the
+     * others go in); unreachable keeps it, and the library shows its own error with Retry. A lone source
+     * that was rejected goes to its sign-in, as before 2.7.0.
+     */
+    @SuppressLint("SetTextI18n")
+    private fun checkSourcesThenGo() {
+        val prefs = AppPrefs(this)
+        val sources = prefs.sources.filter { prefs.tokenFor(it) != null }
+        status.text = "Checking sign-in…"
+        lifecycleScope.launch {
+            val checks = withContext(Dispatchers.IO) {
+                sources.map { src ->
+                    async {
+                        val token = prefs.tokenFor(src) ?: return@async src to TokenCheck.REJECTED
+                        src to when (src.kind) {
+                            Backend.PLEX -> validatePlexToken(token)
+                            Backend.JELLYFIN -> JellyfinAuth.check(src.url.orEmpty(), jellyfinClient, token).asCheck()
+                            Backend.EMBY -> EmbyAuth.check(src.url.orEmpty(), jellyfinClient, token, src.userId.orEmpty()).asCheck()
+                        }
                     }
-                }
+                }.awaitAll()
             }
-        } else {
-            showBackendChoice()
+            if (destroyed) return@launch
+            val rejected = checks.filter { it.second == TokenCheck.REJECTED }.map { it.first }
+            rejected.forEach { prefs.removeSource(it.id) }
+            val left = sources - rejected.toSet()
+            if (left.isEmpty()) {
+                val gone = rejected.singleOrNull()
+                when (gone?.kind) {
+                    Backend.PLEX -> startSignIn()
+                    Backend.JELLYFIN, Backend.EMBY -> showJellyfinSignIn("Your ${gone.kindLabel} sign-in has ended. Sign in again.", gone.dialect!!)
+                    null -> showBackendChoice()
+                }
+                return@launch
+            }
+            if (rejected.isNotEmpty()) {
+                Log.i(TAG_JF, "dropped ${rejected.size} rejected sign-in(s): ${rejected.joinToString { it.kindLabel }}")
+            }
+            if (left.any { it.isPlex }) chooseUserThenGo() else goLibrary()
+        }
+    }
+
+    private fun JellyfinAuth.TokenCheck.asCheck(): TokenCheck = when (this) {
+        JellyfinAuth.TokenCheck.VALID -> TokenCheck.VALID
+        JellyfinAuth.TokenCheck.REJECTED -> TokenCheck.REJECTED
+        JellyfinAuth.TokenCheck.UNKNOWN -> TokenCheck.UNKNOWN
+    }
+
+    /**
+     * Add Plex: a Plex token kept from before (2.6 kept it while Jellyfin was in use) is reused when plex.tv
+     * still accepts it; otherwise the PIN sign-in.
+     */
+    @SuppressLint("SetTextI18n")
+    private fun addPlex() {
+        val prefs = AppPrefs(this)
+        val token = prefs.activeToken
+        if (token.isBlank()) {
+            startSignIn()
+            return
+        }
+        status.text = "Checking sign-in…"
+        lifecycleScope.launch {
+            val check = withContext(Dispatchers.IO) { validatePlexToken(token) }
+            if (destroyed) return@launch
+            if (check == TokenCheck.VALID) {
+                prefs.addPlexSource()
+                chooseUserThenGo()
+            } else {
+                startSignIn()
+            }
         }
     }
 
@@ -315,6 +377,11 @@ class AuthActivity : AppCompatActivity() {
                 goPlexLibrary(offline = true)
                 return@launch
             }
+            if (users == null && prefs.sources.any { !it.isPlex }) {
+                // plex.tv is out of reach but Jellyfin / Emby may not be: go in; the library shows Plex's error.
+                goPlexLibrary()
+                return@launch
+            }
             if (users == null) {
                 // Offline at start: say so and offer Retry here, before the library has nothing to show.
                 status.text = "Can't reach plex.tv. Check the network, then try again."
@@ -363,7 +430,12 @@ class AuthActivity : AppCompatActivity() {
 
     @OptIn(UnstableApi::class)
     private fun goPlexLibrary(offline: Boolean = false) {
-        startActivity(Intent(this, PlexLibraryActivity::class.java).putExtra(PlexLibraryActivity.EXTRA_OFFLINE, offline))
+        // ✅ A new task: when a source was added from Settings, the old library (without it) must go.
+        startActivity(
+            Intent(this, PlexLibraryActivity::class.java)
+                .putExtra(PlexLibraryActivity.EXTRA_OFFLINE, offline)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
         finish()
     }
 
@@ -384,6 +456,12 @@ class AuthActivity : AppCompatActivity() {
 
     /** The choice screen was shown, so BACK from a sign-in goes back to it. */
     private var choiceShown = false
+
+    /** Opened from Settings to add a source: BACK from the form leaves (back to the library). */
+    private var addMode = false
+
+    /** Which server the address/password form is for: Jellyfin or Emby (same form; Emby has no Quick Connect). */
+    private var mbDialect = MbDialect.JELLYFIN
 
     /** The server checked by Connect (address and what it said about itself). */
     private var jfServer: Pair<String, JellyfinServerInfo>? = null
@@ -410,8 +488,25 @@ class AuthActivity : AppCompatActivity() {
             clickOnDpadCenter()
         }
         findViewById<TextView>(R.id.chooseJellyfin).apply {
-            setOnClickListener { showJellyfinSignIn() }
+            setOnClickListener { showJellyfinSignIn(dialect = MbDialect.JELLYFIN) }
             clickOnDpadCenter()
+        }
+        findViewById<TextView>(R.id.chooseEmby).apply {
+            setOnClickListener { showJellyfinSignIn(dialect = MbDialect.EMBY) }
+            clickOnDpadCenter()
+        }
+        // Three choices don't fit side by side on a phone held upright: stack them.
+        (backendChoice as? android.widget.LinearLayout)?.let { row ->
+            if (resources.configuration.screenWidthDp < 600) {
+                row.orientation = android.widget.LinearLayout.VERTICAL
+                val gap = (12 * resources.displayMetrics.density).toInt()
+                for (i in 0 until row.childCount) {
+                    val lp = row.getChildAt(i).layoutParams as android.view.ViewGroup.MarginLayoutParams
+                    lp.marginStart = 0
+                    if (i > 0) lp.topMargin = gap
+                    row.getChildAt(i).layoutParams = lp
+                }
+            }
         }
         jfConnect.setOnClickListener { connectJellyfin() }
         jfConnect.clickOnDpadCenter()
@@ -471,34 +566,43 @@ class AuthActivity : AppCompatActivity() {
         qrView.visibility = View.GONE
         signInButton.visibility = View.GONE
         findViewById<View>(R.id.userList).visibility = View.GONE
-        status.text = "Sign in to your media server"
-        fallback.text = "Klex plays from Plex or Jellyfin."
+        status.text = "Add a server"
+        fallback.text = "Klex plays from Plex, Jellyfin and Emby. Add more later in Settings › Sources."
         backendChoice.visibility = View.VISIBLE
         findViewById<View>(R.id.choosePlex).requestFocus()
     }
 
-    /** The Jellyfin address field (prefilled with the last one used). */
+    /** The Jellyfin / Emby address field (prefilled with the last one used for that kind). */
     @SuppressLint("SetTextI18n")
-    private fun showJellyfinSignIn(message: String? = null) {
+    private fun showJellyfinSignIn(message: String? = null, dialect: MbDialect = mbDialect) {
         pollingPinId = 0L
+        if (dialect != mbDialect) {
+            jfUrl.setText("")
+            jfUser.setText("")
+            jfServer = null
+        }
+        mbDialect = dialect
         hideJellyfinViews()
         backendChoice.visibility = View.GONE
         qrView.visibility = View.GONE
         signInButton.visibility = View.GONE
-        status.text = "Sign in to Jellyfin"
-        fallback.text = message ?: "Enter your Jellyfin server's address."
+        status.text = "Sign in to ${dialect.product}"
+        fallback.text = message ?: "Enter your ${dialect.product} server's address."
         jellyfinForm.visibility = View.VISIBLE
         jfConnect.visibility = View.VISIBLE
-        if (jfUrl.text.isNullOrBlank()) AppPrefs(this).jellyfinLastUrl?.let { jfUrl.setText(it) }
+        if (jfUrl.text.isNullOrBlank()) AppPrefs(this).lastServerUrl(backendOf(dialect))?.let { jfUrl.setText(it) }
         (if (jfUrl.text.isNullOrBlank()) jfUrl else jfConnect).requestFocus()
     }
+
+    private fun backendOf(dialect: MbDialect) = if (dialect == MbDialect.EMBY) Backend.EMBY else Backend.JELLYFIN
 
     /** Connect: check the address with `/System/Info/Public`, then offer Quick Connect or a password. */
     @SuppressLint("SetTextI18n")
     private fun connectJellyfin() {
-        val url = JellyfinUrl.normalise(jfUrl.text?.toString())
+        val dialect = mbDialect
+        val url = if (dialect == MbDialect.EMBY) EmbyUrl.normalise(jfUrl.text?.toString()) else JellyfinUrl.normalise(jfUrl.text?.toString())
         if (url == null) {
-            fallback.text = "That isn't a server address. Try host:8096 or https://jellyfin.example.com"
+            fallback.text = "That isn't a server address. Try host:8096 or https://media.example.com"
             jfUrl.requestFocus()
             return
         }
@@ -509,27 +613,34 @@ class AuthActivity : AppCompatActivity() {
         jfAlternative.visibility = View.GONE
         fallback.text = "Connecting to $url…"
         lifecycleScope.launch {
-            val info = try {
-                withContext(Dispatchers.IO) { JellyfinAuth.publicInfo(url, jellyfinClient) }
+            val (info, product) = try {
+                withContext(Dispatchers.IO) {
+                    if (dialect == MbDialect.EMBY) EmbyAuth.publicInfo(url, jellyfinClient)
+                    else JellyfinAuth.publicInfo(url, jellyfinClient) to null
+                }
             } catch (e: Exception) {
-                Log.w(TAG_JF, "No Jellyfin at ${LinkHttp.redactUrl(url)}: ${e.message}")
-                fallback.text = "Can't reach a Jellyfin server at $url (${ErrorText.describe(e)})."
+                Log.w(TAG_JF, "No ${dialect.product} at ${LinkHttp.redactUrl(url)}: ${e.message}")
+                fallback.text = "Can't reach a ${dialect.product} server at $url (${ErrorText.describe(e)})."
                 jfConnect.requestFocus()
                 return@launch
             }
-            JellyfinVersion.problem(info.version)?.let {
+            val problem = if (dialect == MbDialect.EMBY) EmbyVersion.problem(info.version, product)
+            else if ((JellyfinVersion.parse(info.version)?.first() ?: 10) < 10) "This is an Emby server. Go back and choose Emby."
+            else JellyfinVersion.problem(info.version)
+            problem?.let {
                 fallback.text = it
                 jfConnect.requestFocus()
                 return@launch
             }
             jfServer = url to info
             jfUrl.setText(url)
-            // Quick Connect first on TV (no typing); a phone or tablet starts with the password form.
-            if (DeviceProfile.isTouch(this@AuthActivity)) showPasswordForm() else startQuickConnect()
+            // Jellyfin: Quick Connect first on TV (no typing); a phone or tablet starts with the password form.
+            // Emby has no Quick Connect: always the password.
+            if (dialect == MbDialect.EMBY || DeviceProfile.isTouch(this@AuthActivity)) showPasswordForm() else startQuickConnect()
         }
     }
 
-    private fun serverLine(info: JellyfinServerInfo) = "${info.name} · Jellyfin ${info.version}"
+    private fun serverLine(info: JellyfinServerInfo) = "${info.name} · ${mbDialect.product} ${info.version}"
 
     @SuppressLint("SetTextI18n")
     private fun showPasswordForm(message: String? = null) {
@@ -545,7 +656,7 @@ class AuthActivity : AppCompatActivity() {
         jfPassword.setText("") // ✅ never prefilled
         jfAlternative.text = "Use Quick Connect"
         jfAlternative.setOnClickListener { startQuickConnect() }
-        jfAlternative.visibility = View.VISIBLE
+        jfAlternative.visibility = if (mbDialect == MbDialect.EMBY) View.GONE else View.VISIBLE
         (if (jfUser.text.isNullOrBlank()) jfUser else jfPassword).requestFocus()
     }
 
@@ -631,7 +742,7 @@ class AuthActivity : AppCompatActivity() {
         val user = jfUser.text?.toString()?.trim().orEmpty()
         val password = jfPassword.text?.toString().orEmpty()
         if (user.isEmpty()) {
-            fallback.text = "Enter your Jellyfin user name."
+            fallback.text = "Enter your ${mbDialect.product} user name."
             jfUser.requestFocus()
             return
         }
@@ -639,7 +750,10 @@ class AuthActivity : AppCompatActivity() {
         jfSignIn.isEnabled = false
         lifecycleScope.launch {
             try {
-                val signIn = withContext(Dispatchers.IO) { JellyfinAuth.byName(url, jellyfinClient, user, password) }
+                val signIn = withContext(Dispatchers.IO) {
+                    if (mbDialect == MbDialect.EMBY) EmbyAuth.byName(url, jellyfinClient, user, password)
+                    else JellyfinAuth.byName(url, jellyfinClient, user, password)
+                }
                 finishJellyfin(url, info, signIn)
             } catch (e: Exception) {
                 jfSignIn.isEnabled = true
@@ -652,43 +766,24 @@ class AuthActivity : AppCompatActivity() {
         }
     }
 
-    /** Signed in: the token goes to the Keystore-encrypted store, the rest to prefs, and Jellyfin becomes the server. */
+    /**
+     * Signed in: the token goes to the Keystore-encrypted store, the server becomes a source (2.7.0: added
+     * beside the others; signing in to the same server again replaces its entry).
+     */
     private fun finishJellyfin(url: String, info: JellyfinServerInfo, signIn: JellyfinSignIn) {
         jellyfinPoll++
+        val dialect = mbDialect
         val prefs = AppPrefs(this)
-        prefs.jellyfinToken = signIn.token
-        prefs.jellyfinAccount = JellyfinAccount(url, signIn.userId, signIn.userName, info.id, info.name)
-        prefs.backend = Backend.JELLYFIN
+        val serverId = signIn.serverId?.takeIf { it.isNotBlank() } ?: info.id
+        prefs.addMediaBrowserSource(Source.mediaBrowser(dialect, url, signIn.userId, signIn.userName, serverId, info.name), signIn.token)
         jfPassword.setText("")
-        Log.i(TAG_JF, "Signed in to Jellyfin ${info.version} as a user (token stored encrypted)")
-        goLibrary()
-    }
-
-    /** On start with a saved Jellyfin sign-in: `/Users/Me`. Only a 401 drops it; unreachable goes in anyway. */
-    @SuppressLint("SetTextI18n")
-    private fun checkJellyfinThenGo() {
-        val prefs = AppPrefs(this)
-        val account = prefs.jellyfinAccount ?: return showBackendChoice()
-        val token = prefs.jellyfinToken ?: return showBackendChoice()
-        status.text = "Checking sign-in…"
-        lifecycleScope.launch {
-            val check = withContext(Dispatchers.IO) { JellyfinAuth.check(account.url, jellyfinClient, token) }
-            if (destroyed) return@launch
-            if (check == JellyfinAuth.TokenCheck.REJECTED) {
-                prefs.signOutJellyfin()
-                showJellyfinSignIn("Your Jellyfin sign-in has ended. Sign in again.")
-            } else {
-                // VALID, or the server is out of reach: the library shows the connection error with Retry.
-                goLibrary()
-            }
-        }
+        Log.i(TAG_JF, "Signed in to ${dialect.product} ${info.version} as a user (token stored encrypted)")
+        // A Plex source still needs its "Who's watching?" at every start.
+        if (prefs.sources.any { it.isPlex } && prefs.activeToken.isNotBlank()) chooseUserThenGo() else goLibrary()
     }
 
     @OptIn(UnstableApi::class)
-    private fun goLibrary() {
-        startActivity(Intent(this, PlexLibraryActivity::class.java))
-        finish()
-    }
+    private fun goLibrary() = goPlexLibrary()
 
     override fun onDestroy() {
         destroyed = true
@@ -715,7 +810,7 @@ class AuthActivity : AppCompatActivity() {
                 // A new sign-in: any Home user and kept-aside owner token belonged to the old one.
                 AppPrefs(this).signOut()
                 sp.edit { putString("plexToken", token) }
-                AppPrefs(this).backend = Backend.PLEX
+                AppPrefs(this).addPlexSource()
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     status.text = "Signed in ✔"

@@ -74,6 +74,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         private const val ARG_KIND = "kind"             // "movie" or "show"
         private const val ARG_SEASON = "focusSeason"
         private const val ARG_EPISODE = "focusEpisode"
+        private const val ARG_SERVER = "server"         // the item's server (several sources); null = current
         private const val EXTRAS_ROW = "extras"
 
         /**
@@ -92,6 +93,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 "show" -> bundleOf(ARG_KEY to item.ratingKey, ARG_KIND to "show")
                 else -> bundleOf(ARG_KEY to item.ratingKey, ARG_KIND to "movie")
             }
+            args.putString(ARG_SERVER, item.serverId)
             return DetailsFragment().apply { arguments = args }
         }
 
@@ -105,6 +107,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private val key get() = requireArguments().getString(ARG_KEY)!!
     private val isShow get() = requireArguments().getString(ARG_KIND) == "show"
+
+    /** The page's server: the item's own (several sources are signed in), else the current one. */
+    private val pageServer get() = pageServerById(requireArguments().getString(ARG_SERVER))
 
     private lateinit var backdrop: ImageView
     private lateinit var pageDim: View
@@ -158,19 +163,19 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         )
         chipsRow = SingleViewAdapter(R.layout.item_details_chips, 2, ::setupChips, ::bindChips)
         episodeAdapter = EpisodeAdapter(
-            server = { browseHost.server },
+            server = { pageServer },
             onClick = ::onEpisodeClicked,
             onFocused = { e ->
                 lastEpisodeIndex = episodeAdapter.episodes.indexOf(e)
                 renderEpisodeInfo(e)
             }
         )
-        episodeAdapter.downloadBadge = { e -> if (browseHost.isJellyfin) null else DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
+        episodeAdapter.downloadBadge = { e -> if (pageServer?.isPlex != true) null else DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
         infoRow = SingleViewAdapter(R.layout.item_details_episode_info, 3, onBind = { (it as TextView).text = episodeInfoText })
-        castAdapter = CastRowAdapter({ browseHost.server }, getString(R.string.details_cast), ::onPersonClicked)
+        castAdapter = CastRowAdapter({ pageServer }, getString(R.string.details_cast), ::onPersonClicked)
         val cardSize = browseHost.prefs.cardSize
         rowsAdapter = HubRowAdapter(
-            server = { browseHost.server },
+            server = { pageServer },
             onItemClick = ::onRowItemClicked,
             scale = { CardSizes.scale(cardSize) }
         )
@@ -307,7 +312,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     // ------------------- loading -------------------
 
     private fun load(initial: Boolean) {
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         val api = browseHost.api
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -317,7 +322,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 statusIsError = false
                 compactTitle.text = d.title
                 if (initial) {
-                    backdrop.loadPlexImage(browseHost.server, d.art ?: d.thumb, 1280, 720)
+                    backdrop.loadPlexImage(pageServer, d.art ?: d.thumb, 1280, 720)
                     castAdapter.submit(castAndCrew(d))
                     loadExtras()
                     loadRelated()
@@ -357,7 +362,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         d.roles + d.directors.map { it.copy(role = "Director") } + d.writers.map { it.copy(role = "Writer") }
 
     private fun loadExtras() {
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val all = withContext(Dispatchers.IO) { browseHost.api.fetchExtras(server.baseUrl, server.accessToken, key) }
@@ -375,7 +380,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     /** `/related` hubs (or `/similar`); hubs Plex cut short are fetched in full, each on its own. */
     private fun loadRelated() {
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         val api = browseHost.api
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -430,7 +435,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             }
         }
         if (focusEpisodeKey != null) {
-            val server = browseHost.server
+            val server = pageServer
             if (server != null) {
                 // The episode that just played may be in another season (auto-advance).
                 val parent = runCatching {
@@ -458,7 +463,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             return
         }
 
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         seasonJob?.cancel()
         seasonJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -709,7 +714,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** Re-reads the download states and updates the button and the episode badges in place. */
     private fun refreshDownloads() {
         if (view == null) return
-        val server = browseHost.server
+        val server = pageServer
         val engine = KlexDownloads.peek()
         downloadStatuses = if (server != null && engine != null) engine.statusesFor(server.clientIdentifier) else emptyMap()
         headerAdapter.current?.let { h -> details?.let { bindDownloadButton(h.findViewById(R.id.btnDownload), it) } }
@@ -727,7 +732,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** Movie: its state ("Downloading 42%", "Downloaded ✓"). Show: the selected season's count. */
     private fun bindDownloadButton(button: TextView, d: PlexDetails) {
         // Downloads are for Plex servers only: no button (so no focus stop) with Jellyfin.
-        if (browseHost.server == null || browseHost.isJellyfin || (d.isShow && episodeAdapter.itemCount == 0)) {
+        if (pageServer?.isPlex != true || (d.isShow && episodeAdapter.itemCount == 0)) {
             button.visibility = View.GONE
             return
         }
@@ -746,7 +751,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun onDownloadClicked() {
         val d = details ?: return
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         // From now on this page follows the downloads it starts.
         KlexDownloads.get(requireContext()).addListener(onDownloadsChanged)
         if (!d.isShow) {
@@ -777,7 +782,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     }
 
     private fun setWatched(d: PlexDetails, watched: Boolean) {
-        val server = browseHost.server ?: return
+        val server = pageServer ?: return
         val api = browseHost.api
         watchedBusy = true
         viewLifecycleOwner.lifecycleScope.launch {
@@ -853,6 +858,6 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun play(ratingKey: String, startMs: Long) {
         pendingFocusEpisode = null
-        browseHost.play(ratingKey, startMs)
+        browseHost.play(ratingKey, startMs, pageServer?.clientIdentifier)
     }
 }

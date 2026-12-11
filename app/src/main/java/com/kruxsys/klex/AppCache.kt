@@ -47,9 +47,10 @@ fun ImageView.loadPlexImage(
     cornerRadiusPx: Float = 0f,
     crossfade: Boolean = true
 ) {
-    // Jellyfin artwork is a `jf:` path, served without auth (no token in the URL); Plex's goes through its transcoder.
+    // Jellyfin / Emby artwork is a `jf:` path, served without auth (no token in the URL); Plex's goes through its transcoder.
     val url = server?.let {
         if (it.isJellyfin) JellyfinImages.url(it.baseUrl, path, width, height)
+        else if (it.isEmby) JellyfinImages.url(it.baseUrl, path, width, height, com.kruxsys.klex.jellyfin.MbDialect.EMBY)
         else PlexThumbs.buildImageUrl(it.baseUrl, it.accessToken, path, width, height)
     }
     if (server == null || path == null || url == null) {

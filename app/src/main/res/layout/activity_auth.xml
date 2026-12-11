@@ -94,7 +94,19 @@
             android:minWidth="180dp"
             android:gravity="center"
             android:nextFocusLeft="@+id/choosePlex"
+            android:nextFocusRight="@+id/chooseEmby"
             android:text="Jellyfin" />
+
+        <TextView
+            android:id="@+id/chooseEmby"
+            style="@style/Widget.Plex.Button.Primary"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height"
+            android:layout_marginStart="20dp"
+            android:minWidth="180dp"
+            android:gravity="center"
+            android:nextFocusLeft="@+id/chooseJellyfin"
+            android:text="Emby" />
     </LinearLayout>
 
     <!-- Jellyfin: the server address -->
@@ -119,7 +131,7 @@
             android:layout_height="52dp"
             android:layout_marginTop="6dp"
             android:background="@drawable/search_field"
-            android:hint="host:8096 or https://jellyfin.example.com"
+            android:hint="host:8096 or https://media.example.com"
             android:imeOptions="actionGo|flagNoExtractUi"
             android:importantForAutofill="no"
             android:inputType="textUri"

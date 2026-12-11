@@ -1,5 +1,13 @@
 package com.kruxsys.klex
 
+import com.kruxsys.klex.emby.EmbyApi
+import com.kruxsys.klex.emby.EmbyAuth
+import com.kruxsys.klex.jellyfin.MbDialect
+import com.kruxsys.klex.sources.ServerDirectory
+import com.kruxsys.klex.sources.Source
+import com.kruxsys.klex.sources.SourceRouter
+import com.kruxsys.klex.sources.SourceState
+import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.jellyfin.JellyfinApi
 import com.kruxsys.klex.jellyfin.JellyfinAuth
 import com.kruxsys.klex.jellyfin.JellyfinClient
@@ -131,6 +139,8 @@ import com.kruxsys.klex.downloads.ProgressSync
 import kotlinx.coroutines.delay
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -212,36 +222,62 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private lateinit var roomPanel: RoomPanel
     private lateinit var markers: MarkersController
 
-    // ------------------- plex -------------------
-    override lateinit var api: LibraryApi
-        private set
+    // ------------------- sources (2.7.0: Plex and/or Jellyfin and/or Emby at once) -------------------
+    /**
+     * What every screen, the player and the room client call: hands each call to the server it names
+     * (Plex, Jellyfin or Emby) and stamps the items with their server ([SourceRouter]).
+     */
+    private val router = SourceRouter()
+    override val api: LibraryApi get() = router
 
-    /** Plex only: server list, connection race, offline progress. Null while Jellyfin is the server. */
+    /** The Plex account's server list, connection race and offline progress; null without a Plex source. */
     private var plexApi: PlexApi? = null
 
-    /** Jellyfin only: libraries, playback info and reports. Null while Plex is the server. */
-    private var jellyfinApi: JellyfinApi? = null
-
-    /** Jellyfin is the server for this run (fixed until the activity restarts, as a switch does). */
-    override val isJellyfin: Boolean get() = jellyfinApi != null
+    override val hasPlex: Boolean get() = plexApi != null
     override lateinit var prefs: AppPrefs
         private set
 
-    // ✅ keep the fetched servers so we can find the host's Plex server by serverId
-    override var servers: List<PlexServer> = emptyList()
-        private set
+    /** Each signed-in source in the user's order, with its server, libraries and load state. */
+    private val states = LinkedHashMap<String, SourceState>()
+    override val sourceStates: List<SourceState> get() = states.values.toList()
+
+    /** The Plex account's servers (the picker) — Jellyfin/Emby servers are in [servers] too. */
+    private var plexServers: List<PlexServer> = emptyList()
+
+    // ✅ keep the fetched servers so we can find the host's server by serverId (every source's)
+    override val servers: List<PlexServer>
+        get() = plexServers + states.values.mapNotNull { st -> st.server?.takeIf { !it.isPlex } }
+
+    /** The selected Plex server (as before 2.7.0), once its libraries loaded. */
     private var selectedServer: PlexServer? = null
 
-    /** The server whose sections failed to load, tried again by retryConnection. */
+    /** The Plex server whose sections failed to load, tried again by retryConnection. */
     private var pendingServer: PlexServer? = null
+
+    /** Nothing could be loaded from any source: why (Home shows it with Retry). */
     override var connectionError: String? = null
         private set
-    override val server: PlexServer? get() = selectedServer
-    override val isOffline: Boolean get() = selectedServer == null && connectionError != null
+
+    /**
+     * The current server for single-server screens: the selected Plex server, else the first source that
+     * loaded. Items carry their own server ([PlexItem.serverId], [serverById]).
+     */
+    override val server: PlexServer?
+        get() = selectedServer?.takeIf { states[Source.PLEX_ID]?.ready == true }
+            ?: states.values.firstOrNull { it.ready }?.server
+    override val isOffline: Boolean get() = server == null && connectionError != null
     override lateinit var downloads: DownloadController
         private set
-    override var sections: List<PlexSection> = emptyList()
-        private set
+
+    /** The current server's libraries. */
+    override val sections: List<PlexSection>
+        get() = server?.let { srv -> allSections.filter { it.serverId == srv.clientIdentifier } }.orEmpty()
+
+    override val allSections: List<PlexSection>
+        get() = states.values.filter { it.ready }.flatMap { it.sections }
+
+    override fun serverById(id: String?): PlexServer? =
+        id?.let { want -> servers.firstOrNull { it.clientIdentifier == want } ?: selectedServer?.takeIf { it.clientIdentifier == want } } ?: server
 
     // ------------------- playback -------------------
     private lateinit var playback: PlaybackController
@@ -273,6 +309,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private lateinit var hostSync: HostSyncController
     private lateinit var clientSync: ClientSyncController
     private var rooms: List<HostRow> = emptyList()
+
+    /** The server the room we host or joined belongs to (a room is scoped to one server). */
+    private var roomServerId: String? = null
     private var lastSyncNotice: String? = null
 
     // ------------------- navigation / focus -------------------
@@ -345,12 +384,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         setupWindowInsets()
 
         val clientId = PlexClientId.get(this)
-        val jfAccount = prefs.jellyfinAccount
-        if (prefs.backend == Backend.JELLYFIN && jfAccount != null) {
-            jellyfinApi = JellyfinApi(jfAccount.userId, JellyfinClient.forDevice(this)).also { api = it }
-        } else {
-            plexApi = PlexApi(prefs.activeToken, clientId).also { api = it }
-        }
+        setUpSources(clientId)
         playback = PlaybackController(this, lifecycleScope, clientId, api, prefs) { isPlayerVisible }
         playback.beforeAutomaticRestart = {
             // Like a track change: in a room the reload stays local and isn't sent as a seek/pause.
@@ -364,14 +398,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         downloads = DownloadController(this, lifecycleScope, this, ::playDownload, onQueued = ::followDownloads)
         socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
-            // The first frame of every connection: Jellyfin's address + token, or the Plex token (as before).
-            if (isJellyfin) {
-                val account = prefs.jellyfinAccount
-                val token = prefs.jellyfinToken
-                if (account != null && !token.isNullOrBlank()) SyncProtocol.authJellyfin(account.url, token) else null
-            } else {
-                prefs.activeToken.takeIf { it.isNotBlank() }?.let { SyncProtocol.auth(it) }
-            }
+            // The first frame of every connection: the sign-ins of every source (one source: the same frame
+            // as before 2.7.0, byte for byte).
+            syncAuthFrame()
         }
         syncUrlInUse = prefs.syncServerUrl
         hostSync = HostSyncController(
@@ -380,7 +409,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             socket = socket,
             playback = playback,
             nowPlaying = nowPlaying,
-            currentServer = { selectedServer },
+            // What the host plays is on the room's server (the copy played): its id and kind go in `state`.
+            currentServer = { playingServer ?: serverById(roomServerId) },
             isPlayerVisible = { isPlayerVisible },
             onRemoteStop = { stopPlayerOverlay(sendStop = false) }
         )
@@ -431,8 +461,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (newFocus != null && isDescendant(newFocus, content)) lastContentFocus = WeakReference(newFocus)
         }
 
-        if (!isJellyfin) startDownloads()
-        if (!isJellyfin && intent.getBooleanExtra(EXTRA_OFFLINE, false) && DownloadStore.hasAny(this)) {
+        if (hasPlex) startDownloads()
+        if (hasPlex && intent.getBooleanExtra(EXTRA_OFFLINE, false) && DownloadStore.hasAny(this)) {
             // plex.tv was out of reach at sign-in: start on the screen that works; servers still load behind it.
             openTop(DEST_DOWNLOADS, DownloadsFragment(), focusContent = false)
         } else {
@@ -661,27 +691,37 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         navRail.setServerName("Connecting…")
         // Only once a Home user has been picked (an account without other users never shows it); never with
         // Jellyfin (Plex Home users are a Plex feature).
-        navRail.setUserName(if (isJellyfin) null else prefs.homeUserTitle)
+        navRail.setUserName(if (!hasPlex) null else prefs.homeUserTitle)
         rebuildRail()
     }
 
     private fun rebuildRail() {
+        val multi = states.size > 1
         val items = buildList {
             add(RailItem(DEST_SEARCH, R.drawable.ic_search, "Search"))
             add(RailItem(DEST_HOME, R.drawable.ic_home, "Home"))
             add(RailItem(DEST_DISCOVER, R.drawable.ic_discover, "Discover"))
-            for (s in sections) {
-                add(RailItem(DEST_LIBRARY_PREFIX + s.key, if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title))
+            for (s in allSections) {
+                // Several sources: each library carries its source's tag (PLEX / JF / EMBY).
+                val tag = if (multi) states[sourceIdOf(s.serverId)]?.source?.tag else null
+                add(RailItem(libraryDest(s), if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title, tag))
             }
-            // Downloads and Activity (Tautulli) are Plex features: not in the menu at all with Jellyfin.
-            if (!isJellyfin) add(RailItem(DEST_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title), downloadBadge))
+            // Downloads and Activity (Tautulli) are Plex features: in the menu only with a Plex source.
+            if (hasPlex) add(RailItem(DEST_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title), downloadBadge))
             add(RailItem(DEST_SYNC, R.drawable.ic_sync, "Watch together", syncBadge()))
-            if (!isJellyfin) add(RailItem(DEST_ACTIVITY, R.drawable.ic_activity, "Activity"))
+            if (hasPlex) add(RailItem(DEST_ACTIVITY, R.drawable.ic_activity, "Activity"))
             add(RailItem(DEST_SETTINGS, R.drawable.ic_settings, "Settings"))
         }
         navRail.setItems(items)
         navRail.setSelected(currentTopId)
     }
+
+    /** A library's menu id: its server and key (keys repeat across servers). */
+    private fun libraryDest(s: PlexSection) = DEST_LIBRARY_PREFIX + (s.serverId ?: "") + "|" + s.key
+
+    /** The source a server belongs to: a Jellyfin/Emby server's id is its source's; a Plex server's is Plex. */
+    private fun sourceIdOf(serverId: String?): String? =
+        if (serverId != null && states.containsKey(serverId)) serverId else if (hasPlex) Source.PLEX_ID else null
 
     private fun setupSidePanel() {
         panelAdapter = OptionsAdapter(emptyList()) { i ->
@@ -1365,7 +1405,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val source = listOfNotNull(Qualities.resolutionLabel(sourceTier), Qualities.bitrateLabel(meta.sourceBitrateKbps))
             .joinToString(" · ").ifBlank { null }
         val options = list.map { q ->
-            val note = if (q.id == Qualities.ORIGINAL) listOfNotNull(source, q.note).joinToString(" · ") else Qualities.noteFor(q, isJellyfin)
+            val note = if (q.id == Qualities.ORIGINAL) listOfNotNull(source, q.note).joinToString(" · ") else Qualities.noteFor(q, productOf(playingServer ?: server))
             PanelOption(q.label, note, checked = q.id == currentId)
         } + if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
 
@@ -1672,24 +1712,158 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // Servers and libraries
     // =====================================================================================
 
+    // ------------------- sources -------------------
+
+    /** Jellyfin / Emby apis by source id (Plex's is [plexApi]). */
+    private val mbApis = HashMap<String, JellyfinApi>()
+
+    /**
+     * The Plex api and one Jellyfin/Emby api per signed-in source; every source starts "loading". A
+     * Jellyfin/Emby server is known at once (the address the user entered) and registered with the router.
+     */
+    private fun setUpSources(clientId: String) {
+        val client = JellyfinClient.forDevice(this)
+        for (src in prefs.sources) {
+            val token = prefs.tokenFor(src) ?: continue
+            if (src.isPlex) {
+                plexApi = PlexApi(token, clientId).also { router.plex = it }
+                states[src.id] = SourceState(src)
+                continue
+            }
+            val dialect = src.dialect ?: continue
+            val userId = src.userId ?: continue
+            val url = src.url ?: continue
+            val mb = if (dialect == MbDialect.EMBY) EmbyApi(userId, client) else JellyfinApi(userId, client)
+            val server = PlexServer(
+                name = src.serverName ?: src.kindLabel,
+                clientIdentifier = src.id,
+                baseUrl = url,
+                candidates = listOf(url),
+                accessToken = token,
+                kind = src.kind
+            )
+            router.register(server, mb)
+            mbApis[src.id] = mb
+            states[src.id] = SourceState(src, server = server)
+        }
+        publishServers()
+    }
+
+    /** Every server signed in, for [ServerDirectory] (cards find their item's server there). */
+    private fun publishServers() {
+        ServerDirectory.update(servers + listOfNotNull(selectedServer))
+    }
+
+    /** The first frame of every sync connection: each source's sign-in ([SyncProtocol.authFor]). */
+    private fun syncAuthFrame(): org.json.JSONObject? {
+        val deviceId = PlexClientId.get(this)
+        val creds = prefs.sources.mapNotNull { src ->
+            val token = prefs.tokenFor(src) ?: return@mapNotNull null
+            when (src.kind) {
+                Backend.PLEX -> SyncProtocol.Cred("plex", token)
+                Backend.JELLYFIN -> SyncProtocol.Cred("jellyfin", token, src.url)
+                Backend.EMBY -> SyncProtocol.Cred("emby", token, src.url, src.userId, deviceId)
+            }
+        }
+        return SyncProtocol.authFor(creds)
+    }
+
+    private fun setState(id: String, change: (SourceState) -> SourceState) {
+        val old = states[id] ?: return
+        states[id] = change(old)
+        publishServers()
+    }
+
+    /**
+     * Every source loads at once, each within [CONNECT_TIMEOUT_MS]; ✅ one that is down never holds up the
+     * others (its error and Retry show on its own). Nothing loading anywhere is the offline state.
+     */
     private fun loadServers() {
-        if (isJellyfin) return loadJellyfinServer()
+        if (states.isEmpty()) {
+            signOut()
+            return
+        }
+        for (st in states.values) {
+            if (st.source.isPlex) loadPlexServers() else loadMediaBrowserSource(st.source.id)
+        }
+    }
+
+    /** A source finished loading (or failed): the menu, the screens, and "nothing reachable". */
+    private fun sourcesChanged() {
+        rebuildRail()
+        updateRailServerName()
+        val anyReady = states.values.any { it.ready }
+        if (anyReady) {
+            if (connectionError != null) {
+                connectionError = null
+                showMessage("Back online")
+                (currentScreen() as? ConnectionAwareScreen)?.onConnectionChanged()
+            }
+        } else if (states.values.none { it.loading }) {
+            val errors = states.values.mapNotNull { st -> st.error?.let { if (states.size > 1) "${st.source.label}: $it" else it } }
+            failConnection(errors.joinToString("\n").ifEmpty { "Nothing to browse. Check the network, then Retry." })
+            return
+        }
+        (currentScreen() as? SourcesAwareScreen)?.onSourcesChanged()
+        (currentScreen() as? ServerAwareScreen)?.onServerChanged()
+    }
+
+    private fun updateRailServerName() {
+        val plex = states[Source.PLEX_ID]
+        val name = when {
+            plex != null && plex.loading && selectedServer == null -> "Connecting…"
+            plex != null && selectedServer != null -> selectedServer!!.name
+            plex != null -> if (plexServers.isEmpty()) "Offline" else "No server"
+            else -> states.values.firstOrNull { it.ready }?.source?.label ?: if (states.values.any { it.loading }) "Connecting…" else "Offline"
+        }
+        navRail.setServerName(name)
+    }
+
+    /** Jellyfin / Emby: one server at the address the user entered (http allowed: Secure connections only is Plex's). */
+    private fun loadMediaBrowserSource(id: String) {
+        val st = states[id] ?: return
+        val server = st.server ?: return
+        val mb = mbApis[id] ?: return
+        setState(id) { it.copy(loading = true, error = null) }
+        lifecycleScope.launch {
+            try {
+                val list = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+                    withContext(Dispatchers.IO) { mb.fetchSections(server.baseUrl, server.accessToken) }
+                } ?: throw java.io.IOException("timed out")
+                setState(id) { it.copy(sections = list.map { s -> s.copy(serverId = id) }, loading = false, error = null) }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w(TAG, "Couldn't load ${st.source.kindLabel} libraries: ${ErrorText.describe(t)}")
+                val auth = (t as? PlexApi.HttpStatusException)?.code == 401
+                setState(id) {
+                    it.copy(
+                        loading = false,
+                        error = if (auth) "Your ${st.source.kindLabel} sign-in has ended. Sign out of it in Settings and add it again."
+                        else "Couldn't reach ${server.name} at ${server.baseUrl} (${ErrorText.describe(t)})."
+                    )
+                }
+            }
+            sourcesChanged()
+        }
+    }
+
+    private fun loadPlexServers() {
+        val plex = plexApi ?: return
+        setState(Source.PLEX_ID) { it.copy(loading = true, error = null) }
         lifecycleScope.launch {
             try {
                 // ✅ Bounded: offline, Home used to say "Loading Plex servers…" for good.
                 val policy = prefs.connectionPolicy()
                 connectionPolicyInUse = policy
                 val blocked = java.util.Collections.synchronizedList(mutableListOf<String>())
-                val plex = plexApi ?: return@launch
                 val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { plex.fetchServers(policy, blocked) } }
                 if (found == null) {
-                    navRail.setServerName("Offline")
-                    failConnection("No Plex server reachable. Check the network, then Retry.")
+                    plexFailed("No Plex server reachable. Check the network, then Retry.")
                     return@launch
                 }
                 if (found.isEmpty()) {
-                    navRail.setServerName("No servers")
-                    failConnection(
+                    plexFailed(
                         if (blocked.isNotEmpty()) secureOnlyBlockedMessage(blocked)
                         else "No Plex server reachable on this account. Check the server is on, then Retry."
                     )
@@ -1699,87 +1873,59 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 if (blocked.isNotEmpty() && found.none { it.clientIdentifier == prefs.lastServerId } && prefs.lastServerId != null) {
                     showMessage(secureOnlyBlockedMessage(blocked))
                 }
-                servers = found
+                plexServers = found
+                publishServers()
                 DownloadServers.update(found)
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
-                loadSections(pick, openHome = currentTopId == DEST_HOME)
+                loadSections(pick, openHome = currentTopId == DEST_HOME && states.values.none { it.ready })
                 // The menu is hidden, so say once how to reach it. Touch has the app bar button in view.
                 if (DeviceProfile.isTv(this@PlexLibraryActivity) && prefs.takeMenuHint()) showMessage("Press ◀ or BACK for the menu")
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed loading servers", t)
-                navRail.setServerName("Offline")
-                failConnection("Couldn't reach plex.tv (${ErrorText.describe(t)}). Check the network, then Retry.")
+                plexFailed("Couldn't reach plex.tv (${ErrorText.describe(t)}). Check the network, then Retry.")
             }
         }
     }
 
+    private fun plexFailed(message: String) {
+        setState(Source.PLEX_ID) { it.copy(loading = false, error = message) }
+        sourcesChanged()
+    }
+
+    /** A Plex server's libraries (racing its connections); it becomes the selected Plex server. */
     private fun loadSections(target: PlexServer, openHome: Boolean) {
-        navRail.setServerName(target.name)
+        val plex = plexApi ?: return
+        setState(Source.PLEX_ID) { it.copy(loading = true, error = null) }
+        updateRailServerName()
         lifecycleScope.launch {
             try {
                 // ✅ Race every connection at once instead of waiting out each dead one in turn.
                 val (updated, list) = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) {
-                        // Jellyfin is one address the user entered: no candidates to race.
-                        jellyfinApi?.let { jf -> target to jf.fetchSections(target.baseUrl, target.accessToken) }
-                            ?: plexApi!!.fetchSectionsWithFallback(target)
-                    }
+                    withContext(Dispatchers.IO) { plex.fetchSectionsWithFallback(target) }
                 } ?: throw java.io.IOException("timed out")
-                val wasOffline = isOffline
                 selectedServer = updated
                 pendingServer = null
-                connectionError = null
-                if (wasOffline) {
-                    showMessage("Back online")
-                    (currentScreen() as? ConnectionAwareScreen)?.onConnectionChanged()
-                }
                 prefs.lastServerId = updated.clientIdentifier
                 // Keep the working URL for sync lookups by server id as well.
-                servers = servers.map { if (it.clientIdentifier == updated.clientIdentifier) updated else it }
-                if (!updated.isJellyfin) {
-                    DownloadServers.update(servers)
-                    flushOfflineProgress()
+                plexServers = plexServers.map { if (it.clientIdentifier == updated.clientIdentifier) updated else it }
+                router.register(updated, plex)
+                setState(Source.PLEX_ID) {
+                    it.copy(server = updated, sections = list.map { s -> s.copy(serverId = updated.clientIdentifier) }, loading = false, error = null)
                 }
-                sections = list
-                rebuildRail()
+                DownloadServers.update(plexServers)
+                flushOfflineProgress()
                 if (openHome) openTop(DEST_HOME, HomeFragment(), focusContent = false)
-                (currentScreen() as? ServerAwareScreen)?.onServerChanged()
+                sourcesChanged()
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed loading sections", t)
                 pendingServer = target
-                failConnection(
-                    if (target.isJellyfin) "Couldn't reach ${target.name} at ${target.baseUrl} (${ErrorText.describe(t)}). Check the server is on, then Retry."
-                    else "Couldn't reach ${target.name} (${ErrorText.describe(t)}). Retry, or pick another server from the menu."
-                )
+                plexFailed("Couldn't reach ${target.name} (${ErrorText.describe(t)}). Retry, or pick another server from the menu.")
             }
         }
-    }
-
-    /**
-     * Jellyfin: the one server signed in to, at the address the user entered (http allowed: "Secure
-     * connections only" is about Plex). Its libraries load like a Plex server's sections.
-     */
-    private fun loadJellyfinServer() {
-        val account = prefs.jellyfinAccount
-        val token = prefs.jellyfinToken
-        if (account == null || token.isNullOrBlank()) {
-            signOut()
-            return
-        }
-        val server = PlexServer(
-            name = account.serverName,
-            clientIdentifier = account.clientIdentifier,
-            baseUrl = account.url,
-            candidates = listOf(account.url),
-            accessToken = token,
-            kind = Backend.JELLYFIN
-        )
-        servers = listOf(server)
-        loadSections(server, openHome = currentTopId == DEST_HOME)
     }
 
     /** The connection settings the server list was loaded with; a change in Settings reconnects. */
@@ -1794,7 +1940,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * current one (the rail and Home follow; a video already playing keeps its address until it ends).
      */
     private fun applyConnectionSettings() {
-        if (isJellyfin) return
+        if (!hasPlex) return
         val policy = prefs.connectionPolicy()
         if (policy == connectionPolicyInUse) return
         connectionPolicyInUse = policy
@@ -1802,47 +1948,64 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // An address the new settings rule out (plain http with Secure connections only on) stops being used now.
         if (current != null && PlexConnections.apply(current, policy)?.candidates?.contains(current.baseUrl) != true) {
             selectedServer = null
-            sections = emptyList()
+            setState(Source.PLEX_ID) { it.copy(sections = emptyList()) }
             rebuildRail()
         }
-        navRail.setServerName("Connecting…")
         connectionError = null
         pendingServer = null
-        loadServers()
+        loadPlexServers()
     }
 
-    /** No server to browse: Home shows [message] with Retry; any other screen gets a toast. */
+    /** No source to browse: Home shows [message] with Retry; any other screen gets a toast. */
     private fun failConnection(message: String) {
         connectionError = message
         offerDownloadsOffline()
         val screen = currentScreen()
         if (screen is ConnectionAwareScreen) screen.onConnectionChanged() else showMessage(message)
         (screen as? ServerAwareScreen)?.onServerChanged()
+        (screen as? SourcesAwareScreen)?.onSourcesChanged()
     }
 
+    /** Retry everything that isn't loaded (Home's Retry when nothing could be reached). */
     override fun retryConnection() {
         connectionError = null
         (currentScreen() as? ConnectionAwareScreen)?.onConnectionChanged()
+        for (st in states.values.filter { !it.ready && !it.loading }) retrySource(st.source.id)
+    }
+
+    override fun retrySource(id: String) {
+        val st = states[id] ?: return
+        if (st.loading) return
+        if (!st.source.isPlex) {
+            loadMediaBrowserSource(id)
+            sourcesChanged()
+            return
+        }
         val target = pendingServer
-        if (target != null && servers.isNotEmpty()) loadSections(target, openHome = currentTopId == DEST_HOME) else loadServers()
+        if (target != null && plexServers.isNotEmpty()) loadSections(target, openHome = false) else loadPlexServers()
+        sourcesChanged()
     }
 
     private fun showServerPicker() {
-        if (servers.isEmpty()) return
+        if (plexServers.isEmpty()) {
+            // Without Plex the row names the first source; Settings › Sources is where they're managed.
+            if (!hasPlex) openSettings()
+            return
+        }
         showOptions(
             "Plex server",
-            servers.map { PanelOption(it.name, checked = it.clientIdentifier == selectedServer?.clientIdentifier) }
-        ) { i -> switchServer(servers[i]) }
+            plexServers.map { PanelOption(it.name, checked = it.clientIdentifier == selectedServer?.clientIdentifier) }
+        ) { i -> switchServer(plexServers[i]) }
     }
 
     override fun switchServer(server: PlexServer) {
         if (server.clientIdentifier == selectedServer?.clientIdentifier) return
-        // A room belongs to one Plex server: leave it, and drop the other server's room list.
-        if (session.mode != SyncMode.NONE) leaveRoom()
-        rooms = emptyList()
+        // A room belongs to one server: leave it if it is on the Plex server being left.
+        if (session.mode != SyncMode.NONE && roomServerId == selectedServer?.clientIdentifier) leaveRoom()
+        selectedServer?.let { router.unregister(it.clientIdentifier) }
         selectedServer = null
         connectionError = null
-        sections = emptyList()
+        setState(Source.PLEX_ID) { it.copy(server = null, sections = emptyList()) }
         rebuildRail()
         openTop(DEST_HOME, HomeFragment(), focusContent = false)
         loadSections(server, openHome = true)
@@ -1879,45 +2042,54 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
+    /** Ends a Jellyfin / Emby sign-in on its server (best effort, off the main thread). */
+    private fun logOutOnServer(src: Source) {
+        val token = prefs.tokenFor(src) ?: return
+        val url = src.url ?: return
+        val client = JellyfinClient.forDevice(this)
+        Thread {
+            when (src.kind) {
+                Backend.JELLYFIN -> JellyfinAuth.logout(url, client, token)
+                Backend.EMBY -> EmbyAuth.logout(url, client, token)
+                Backend.PLEX -> Unit
+            }
+        }.start()
+    }
+
+    /** Every source signed out: back to "Add a server". */
     override fun signOut() {
         disconnectSync()
-        if (isJellyfin) {
-            // Jellyfin only: end this device's session on the server, forget the token. Plex stays signed in.
-            val account = prefs.jellyfinAccount
-            val token = prefs.jellyfinToken
-            if (account != null && !token.isNullOrBlank()) {
-                val client = JellyfinClient.forDevice(this)
-                Thread { JellyfinAuth.logout(account.url, client, token) }.start()
-            }
-            prefs.signOutJellyfin()
-        } else {
-            seerr.forgetSession()   // a Plex-signed Seerr session belongs to the account signing out
-            prefs.signOut()
+        for (src in prefs.sources) {
+            if (src.isPlex) seerr.forgetSession()   // a Plex-signed Seerr session belongs to the account signing out
+            else logOutOnServer(src)
+            prefs.removeSource(src.id)
         }
         startActivity(Intent(this, AuthActivity::class.java))
         finish()
     }
 
-    /**
-     * Settings › Switch to Plex / Jellyfin. One server is active at a time; the other keeps its sign-in.
-     * Signed in there already: restart the library on it (as a Home-user switch does); else its sign-in.
-     */
-    override fun switchBackend(to: Backend) {
-        if (to == prefs.backend) return
+    /** Settings › Sources › Sign out: that source only; the library restarts on the others. */
+    override fun signOutSource(id: String) {
+        val src = prefs.sources.firstOrNull { it.id == id } ?: return
         disconnectSync()
-        if (prefs.hasSignIn(to)) {
-            prefs.backend = to
-            startActivity(Intent(this, PlexLibraryActivity::class.java))
-        } else {
-            // The backend changes once that sign-in succeeds; leaving it keeps the current one.
-            startActivity(
-                Intent(this, AuthActivity::class.java).putExtra(
-                    AuthActivity.EXTRA_SIGN_IN,
-                    if (to == Backend.JELLYFIN) AuthActivity.SIGN_IN_JELLYFIN else AuthActivity.SIGN_IN_PLEX
-                )
-            )
-        }
+        if (src.isPlex) seerr.forgetSession() else logOutOnServer(src)
+        prefs.removeSource(id)
+        startActivity(Intent(this, if (prefs.hasSignIn()) PlexLibraryActivity::class.java else AuthActivity::class.java))
         finish()
+    }
+
+    /** Settings › Sources › Add: that sign-in; on success it restarts the library with the new source. */
+    override fun addSource(kind: Backend) {
+        startActivity(
+            Intent(this, AuthActivity::class.java).putExtra(
+                AuthActivity.EXTRA_SIGN_IN,
+                when (kind) {
+                    Backend.PLEX -> AuthActivity.SIGN_IN_PLEX
+                    Backend.JELLYFIN -> AuthActivity.SIGN_IN_JELLYFIN
+                    Backend.EMBY -> AuthActivity.SIGN_IN_EMBY
+                }
+            )
+        )
     }
 
     // =====================================================================================
@@ -1939,8 +2111,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             item.id == DEST_ACTIVITY -> ActivityFragment()
             item.id == DEST_SETTINGS -> SettingsFragment()
             item.id.startsWith(DEST_LIBRARY_PREFIX) -> {
-                val s = sections.firstOrNull { DEST_LIBRARY_PREFIX + it.key == item.id } ?: return
-                LibraryFragment.newInstance(s.key, s.title, s.type)
+                val s = allSections.firstOrNull { libraryDest(it) == item.id } ?: return
+                LibraryFragment.newInstance(s.key, s.title, s.type, s.serverId)
             }
             else -> return
         }
@@ -1961,7 +2133,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     override fun openLibrary(section: PlexSection) {
-        openTop(DEST_LIBRARY_PREFIX + section.key, LibraryFragment.newInstance(section.key, section.title, section.type), focusContent = true)
+        val s = if (section.serverId != null) section else section.copy(serverId = server?.clientIdentifier)
+        openTop(libraryDest(s), LibraryFragment.newInstance(s.key, s.title, s.type, s.serverId), focusContent = true)
     }
 
     override fun openDetails(item: PlexItem) = pushDetails(DetailsFragment.forItem(item))
@@ -2299,7 +2472,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     override fun showItemActions(target: ItemActionTarget) {
-        val srv = server ?: return
+        val srv = serverById(target.serverId) ?: return
         val group = target.type == "show" || target.type == "season"
         val actions = buildList {
             if (!target.watched) add(PanelOption(if (group) "Mark all watched" else "Mark watched") to true)
@@ -2310,7 +2483,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
         // A movie or an episode can also be downloaded (or, once it is, offers its download's actions).
         // Downloads are for Plex servers only.
-        val canDownload = !srv.isJellyfin && (target.type == "movie" || target.type == "episode")
+        val canDownload = srv.isPlex && (target.type == "movie" || target.type == "episode")
         val downloadStatus = if (canDownload) KlexDownloads.peek()?.statusOf(srv.clientIdentifier, target.ratingKey) else null
         val downloadRow = if (canDownload) PanelOption(
             if (downloadStatus == null) getString(R.string.details_download) else "Download: " + DownloadFormat.buttonLabel(downloadStatus),
@@ -2323,20 +2496,42 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             val watched = actions.getOrNull(i)?.second ?: return@showOptions
             lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) {
-                    runCatching { api.setWatched(srv.baseUrl, srv.accessToken, target.ratingKey, watched) }
-                        .onFailure { Log.w(TAG, "Marking ${target.ratingKey} failed: ${it.message}") }
-                        .isSuccess
-                }
-                if (!ok) {
+                // A merged title: every copy (each on its own server), in parallel; failures are named.
+                val failed = markEveryCopy(srv, target.ratingKey, target.copies, watched)
+                if (failed.size == 1 + target.copies.size) {
                     showMessage("Couldn't reach the server")
                     return@launch
                 }
+                if (failed.isNotEmpty()) showMessage("Couldn't mark it on ${failed.joinToString(", ")}")
                 showMessage("${target.title}: ${if (watched) "watched" else "unwatched"}")
                 // The same refresh as after playing: progress bars, badges, Continue Watching.
                 notifyPlaybackChanged(target.ratingKey.takeIf { target.type == "episode" })
             }
         }
+    }
+
+    /**
+     * Mark watched / unwatched on [server]'s [ratingKey] and on every other copy, in parallel. The names of
+     * the servers that failed (empty: all done).
+     */
+    private suspend fun markEveryCopy(server: PlexServer, ratingKey: String, copies: List<PlexItem>, watched: Boolean): List<String> =
+        withContext(Dispatchers.IO) {
+            val targets = listOf(server to ratingKey) + copies.mapNotNull { c -> serverById(c.serverId)?.takeIf { c.serverId != null }?.let { it to c.ratingKey } }
+            targets.distinctBy { it.first.clientIdentifier + "|" + it.second }.map { (srv, key) ->
+                async {
+                    runCatching { api.setWatched(srv.baseUrl, srv.accessToken, key, watched) }
+                        .onFailure { Log.w(TAG, "Marking $key on ${srv.name} failed: ${it.message}") }
+                        .exceptionOrNull()?.let { srv.name }
+                }
+            }.awaitAll().filterNotNull()
+        }
+
+    /** "Plex" / "Jellyfin" / "Emby" for [srv]'s kind. */
+    private fun productOf(srv: PlexServer?): String? = when (srv?.kind) {
+        Backend.PLEX -> "Plex"
+        Backend.JELLYFIN -> "Jellyfin"
+        Backend.EMBY -> "Emby"
+        null -> null
     }
 
     // ------------------- settings -------------------
@@ -2469,12 +2664,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // Playback
     // =====================================================================================
 
-    override fun play(ratingKey: String, startPosMs: Long) {
+    override fun play(ratingKey: String, startPosMs: Long, serverId: String?) {
         if (isRoomClient) {
             showMessage("You're in a room: the host picks what plays")
             return
         }
-        val srv = selectedServer ?: return
+        val srv = serverById(serverId) ?: return
         lifecycleScope.launch {
             try {
                 val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(srv.baseUrl, srv.accessToken, ratingKey) }
@@ -2949,7 +3144,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 session.clientCount = 0
                 // The old room's roster would otherwise keep driving pacing and the room timeline.
                 session.peers.clear()
-                socket.send(SyncProtocol.helloHost(roomDisplayName, selectedServer?.clientIdentifier))
+                socket.send(SyncProtocol.helloHost(roomDisplayName, roomServerId ?: server?.clientIdentifier))
             }
             SyncMode.CLIENT -> {
                 val key = session.roomKey ?: return
@@ -2965,10 +3160,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             "notify" -> onNotify(msg)
             "peer" -> onPeer(msg)
             "hosts" -> if (session.mode != SyncMode.HOST) {
-                // The server lists every server we can reach; the Sync screen shows the current one.
-                rooms = SyncProtocol.hostsForServer(SyncProtocol.parseHosts(msg), selectedServer?.clientIdentifier)
-                    // Live channels are Plex-only (the server never runs one on a jf: server; never list one).
-                    .let { list -> if (isJellyfin) list.filterNot { it.isChannel } else list }
+                // The server lists rooms on every server we can reach: the Sync screen shows those of every
+                // signed-in source (the browsed Plex server, and each Jellyfin / Emby server).
+                rooms = SyncProtocol.hostsForServers(SyncProtocol.parseHosts(msg), roomScopes().map { it.clientIdentifier })
                 syncAuthError = null
                 notifySyncScreen()
             }
@@ -3093,7 +3287,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun onServerError(msg: JSONObject) {
         val code = msg.optString("code")
-        val message = SyncErrors.message(code, msg.optString("message"), jellyfin = isJellyfin)
+        val message = SyncErrors.message(code, msg.optString("message"), jellyfin = (serverById(roomServerId))?.isMediaBrowser == true)
         if (code == "STALE_CONTROL") return
 
         // Browsing the room list: an auth problem is shown on the Sync screen, not as a toast.
@@ -3151,7 +3345,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             clientCount = session.clientCount,
             rooms = rooms,
             channelName = session.channelName,
-            serverName = selectedServer?.name,
+            serverName = roomScopes().joinToString(", ") { it.name }.ifBlank { null },
             authError = syncAuthError
         )
 
@@ -3164,14 +3358,36 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         return false
     }
 
+    /** The servers rooms can be on: the browsed Plex server and every Jellyfin / Emby server that loaded. */
+    private fun roomScopes(): List<PlexServer> = states.values.filter { it.ready }.mapNotNull { it.server }
+
+    /**
+     * Host a room. A room is scoped to one server (its viewers need that server): with several sources the
+     * host picks which first; what plays in it then comes from that server ([copyOnRoomServer]).
+     */
     override fun startHosting() {
         if (session.mode != SyncMode.NONE) return
         if (!requireSyncServer()) return
+        val scopes = roomScopes()
+        val playing = playingServer?.takeIf { isPlayerVisible }
+        when {
+            // Already watching something: the room is on its server.
+            playing != null -> hostOn(playing)
+            scopes.size > 1 -> showOptions("Host a room on…", scopes.map { PanelOption(it.name, kindLabelOf(it)) }) { i -> hostOn(scopes[i]) }
+            else -> hostOn(scopes.firstOrNull() ?: server ?: return)
+        }
+    }
+
+    private fun kindLabelOf(srv: PlexServer): String = productOf(srv) ?: ""
+
+    private fun hostOn(srv: PlexServer) {
+        if (session.mode != SyncMode.NONE) return
+        roomServerId = srv.clientIdentifier
         session.mode = SyncMode.HOST
         session.roomKey = null
         session.clientCount = 0
         updateSyncUi()
-        socket.send(SyncProtocol.helloHost(roomDisplayName, selectedServer?.clientIdentifier))
+        socket.send(SyncProtocol.helloHost(roomDisplayName, srv.clientIdentifier))
     }
 
     override fun refreshRooms() {
@@ -3185,6 +3401,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (!requireSyncServer()) return
         session.mode = SyncMode.CLIENT
         session.roomKey = key
+        roomServerId = rooms.firstOrNull { it.key == key }?.serverId
         session.channelName = rooms.firstOrNull { it.key == key && it.isChannel }?.hostName?.removePrefix("📺")?.trim()
         updateSyncUi()
         socket.send(SyncProtocol.helloClient(key, roomDisplayName))
@@ -3201,7 +3418,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         servers.firstOrNull { it.clientIdentifier == serverId }
 
     override val fallbackServer: PlexServer?
-        get() = selectedServer ?: servers.firstOrNull()
+        get() = serverById(roomServerId).takeIf { roomServerId != null } ?: server ?: servers.firstOrNull()
 
     /** Sync progress notices ("Host changed media…", errors), shown once each rather than every second. */
     override fun setStatus(text: String) {

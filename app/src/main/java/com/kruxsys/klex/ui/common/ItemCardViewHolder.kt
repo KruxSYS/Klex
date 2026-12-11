@@ -16,6 +16,7 @@ import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.loadUrlImage
 import com.kruxsys.klex.R
+import com.kruxsys.klex.sources.ServerDirectory
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOrHoldOnDpadCenter
 import com.kruxsys.klex.findActivity
@@ -61,7 +62,9 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
                     title = if (item.type == "episode") listOfNotNull(item.grandparentTitle, item.title).joinToString(" · ") else item.title,
                     type = item.type,
                     watched = item.isWatched,
-                    partlyWatched = item.progress != null || (item.viewedLeafCount ?: 0) > 0
+                    partlyWatched = item.progress != null || (item.viewedLeafCount ?: 0) > 0,
+                    serverId = item.serverId,
+                    copies = item.copies
                 )
             )
         }
@@ -81,8 +84,10 @@ class ItemCardViewHolder(parent: ViewGroup, val wide: Boolean) : RecyclerView.Vi
         itemView.applyFocusScale(CARD_FOCUS_SCALE)
     }
 
-    fun bind(item: PlexItem, server: PlexServer?) {
+    fun bind(item: PlexItem, fallbackServer: PlexServer?) {
         boundItem = item
+        // Several sources: the art comes from the item's own server.
+        val server = ServerDirectory.forItem(item, fallbackServer)
         val isEpisode = item.type == "episode"
 
         // Episodes outside their season read as "Show" / "S1 · E2 · Title".

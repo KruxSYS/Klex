@@ -152,7 +152,11 @@ data class ItemActionTarget(
     val title: String,
     val type: String,
     val watched: Boolean,
-    val partlyWatched: Boolean
+    val partlyWatched: Boolean,
+    /** The item's server ([PlexItem.serverId]); null = the current one. */
+    val serverId: String? = null,
+    /** A merged item's other copies: Mark watched / unwatched applies to every copy. */
+    val copies: List<PlexItem> = emptyList()
 )
 
 /** A row in an options list; [header] makes it a section title that can't be picked or focused. */
@@ -193,6 +197,14 @@ interface ConnectionAwareScreen {
 /** Screens that show the connected Plex server (Settings), refreshed when a connection attempt ends. */
 interface ServerAwareScreen {
     fun onServerChanged()
+}
+
+/**
+ * Screens that show more than one source (Home, a merged library, Settings › Sources): a source finished
+ * loading, failed or came back. They update in place (never moving focus).
+ */
+interface SourcesAwareScreen {
+    fun onSourcesChanged()
 }
 
 /** Screens that refresh when the sync state or room list changes. */

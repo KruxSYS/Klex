@@ -306,8 +306,8 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private fun actions(d: SeerrDetails): List<Pair<String, () -> Unit>> {
         val user = me ?: return emptyList()
         val s = seerr.statusOf(d.title)
-        // Seerr's ratingKey is a Plex one: no "Play on Plex" while Jellyfin is the server.
-        val watch = d.title.ratingKey?.takeIf { !browseHost.isJellyfin && (s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE) }
+        // Seerr's ratingKey is a Plex one: "Play on Plex" only while a Plex server is browsed.
+        val watch = d.title.ratingKey?.takeIf { browseHost.server?.isPlex == true && (s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE) }
             ?.let { key -> (if (isMovie) "▶  Play on Plex" else "Watch on Plex") to { watchOnPlex(key) } }
         val trailer = d.trailerUrl?.let { url -> "Trailer" to { openTrailer(url) } }
         val request = if (!user.canRequest(isMovie)) null else when {
@@ -377,10 +377,10 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private fun watchOnPlex(ratingKey: String) {
         val d = details ?: return
         if (!isMovie) {
-            browseHost.openDetails(PlexItem(ratingKey = ratingKey, title = d.title.title, type = "show"))
+            browseHost.openDetails(PlexItem(ratingKey = ratingKey, title = d.title.title, type = "show", serverId = browseHost.server?.takeIf { it.isPlex }?.clientIdentifier))
             return
         }
-        val server = browseHost.server ?: return browseHost.showMessage("Not connected to a Plex server")
+        val server = browseHost.server?.takeIf { it.isPlex } ?: return browseHost.showMessage("Not connected to a Plex server")
         viewLifecycleOwner.lifecycleScope.launch {
             val plex = try {
                 withContext(Dispatchers.IO) { browseHost.api.fetchDetails(server.baseUrl, server.accessToken, ratingKey) }
@@ -395,7 +395,8 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
                 title = plex.title,
                 ratingKey = plex.ratingKey,
                 resumeMs = plex.viewOffsetMs.takeIf { it > 0L },
-                continueWatching = false
+                continueWatching = false,
+                serverId = server.clientIdentifier
             )
         }
     }

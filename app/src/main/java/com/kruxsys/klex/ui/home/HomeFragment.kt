@@ -189,7 +189,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
 
     private fun playFromHero(row: HubRow, item: PlexItem) {
         if (item.type == "movie" || item.type == "episode") {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID, serverId = item.serverId)
         } else {
             browseHost.openDetails(item)
         }
@@ -198,7 +198,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private fun onItemClick(row: HubRow, item: PlexItem) {
         // Continue Watching resumes straight away; everything else opens its details.
         if (row.id == CONTINUE_ID && (item.type == "movie" || item.type == "episode")) {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId)
         } else {
             browseHost.openDetails(item)
         }

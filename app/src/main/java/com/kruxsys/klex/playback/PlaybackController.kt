@@ -18,6 +18,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import com.kruxsys.klex.downloads.KlexDownloads
 import com.kruxsys.klex.downloads.LocalSource
@@ -48,6 +49,9 @@ import com.kruxsys.klex.jellyfin.JellyfinClient
 import com.kruxsys.klex.jellyfin.JellyfinDecision
 import com.kruxsys.klex.jellyfin.JellyfinProfile
 import com.kruxsys.klex.jellyfin.JellyfinReports
+import com.kruxsys.klex.jellyfin.MbDialect
+import com.kruxsys.klex.sources.ServerDirectory
+import com.kruxsys.klex.sources.SourceRouter
 import com.kruxsys.klex.link.LinkHttp
 import com.kruxsys.klex.ui.common.ErrorText
 import kotlinx.coroutines.SupervisorJob
@@ -138,8 +142,15 @@ class PlaybackController(
     // Timeline target for the current item: set by startTimeline, cleared by stopTimeline.
     // ------------------- Jellyfin -------------------
 
-    /** Jellyfin is the server for this player (fixed per activity, as the api is). */
-    private val jellyfin: JellyfinApi? get() = api as? JellyfinApi
+    /**
+     * The playing item's Jellyfin / Emby api (2.7.0: several sources at once, so it follows the item's
+     * server through the router); null for a Plex item.
+     */
+    private val jellyfin: JellyfinApi?
+        get() = currentServer?.takeIf { it.isMediaBrowser }?.let { mediaBrowserApiFor(it) }
+
+    private fun mediaBrowserApiFor(server: PlexServer): JellyfinApi? =
+        (api as? SourceRouter)?.mediaBrowserApi(server) ?: (api as? JellyfinApi)
 
     /** The PlaySessionId / MediaSourceId of the stream PlaybackInfo gave for [jfSessionItem]. */
     private var jfPlaySessionId: String? = null
@@ -181,8 +192,14 @@ class PlaybackController(
                     "X-Plex-Device-Name" to (Build.MODEL ?: "AndroidTV"),
                     "Accept-Language" to "en-GB",
                     "User-Agent" to "Klex/2.1 (AndroidTV)"
-                ) + jellyfinHeaders(context)
+                )
             )
+        // ✅ Jellyfin / Emby want their auth header on every media request (streams, playlists, segments,
+        // subtitles) and never a token in a URL: added per request, only for that server's own address.
+        val authedFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
+            val headers = mediaBrowserHeadersFor(spec.uri)
+            if (headers.isEmpty()) spec else spec.withAdditionalHeaders(headers)
+        }
 
         // Settings > Playback buffer: Standard (tuned for constrained TV hardware) or Large, per stream.
         val loadControl = PlaybackBufferControl(useLarge = { prefs.largePlaybackBuffer })
@@ -267,7 +284,7 @@ class PlaybackController(
 
         val builder = ExoPlayer.Builder(context, renderers)
             // http(s) through the Plex-header factory; file:// for a subtitle file moved by Subtitle sync.
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, httpFactory)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, authedFactory)))
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
@@ -453,7 +470,7 @@ class PlaybackController(
         // Jellyfin: whether to ask for direct play is decided here, the same way; the URL itself comes from
         // PlaybackInfo when the stream loads (it needs the server's answer).
         streamProtocol = TrueHdDelivery.HLS
-        if (server.isJellyfin) return Uri.parse("$JELLYFIN_SCHEME://${meta.ratingKey}") to (if (isDirectPlay) "Direct play" else "Transcode (HLS)")
+        if (server.isMediaBrowser) return Uri.parse("$JELLYFIN_SCHEME://${meta.ratingKey}") to (if (isDirectPlay) "Direct play" else "Transcode (HLS)")
         // TrueHD that may pass through: Plex's DASH stream carries it, its HLS (MPEG-TS) can't for Media3.
         val passthrough = passthroughOn()
         val audioCodec = streamById(meta, audioStreamId)?.codec ?: meta.audioCodec
@@ -515,10 +532,11 @@ class PlaybackController(
     fun streamDescription(): String {
         if (isLocal) return "Downloaded copy (original file)"
         if (isDirectPlay) return if (hdrOverrideFor == currentMeta?.ratingKey) "Direct play · HDR (Plex can't convert it)" else "Direct play"
-        if (currentServer?.isJellyfin == true) {
+        if (currentServer?.isMediaBrowser == true) {
+            val product = if (currentServer?.isEmby == true) "Emby" else "Jellyfin"
             return listOfNotNull(
                 if (jfTranscodeReasons?.contains("ContainerNotSupported") == true && jfTranscodeReasons?.contains("Codec") != true) "Direct stream" else "Transcode",
-                jfTranscodeReasons?.let { "Jellyfin: " + it.replace(",", ", ") },
+                jfTranscodeReasons?.let { "$product: " + it.replace(",", ", ") },
                 directPlayBlocker?.let { "can't direct play: $it" }
             ).joinToString(" · ")
         }
@@ -584,7 +602,7 @@ class PlaybackController(
         val key = stream.key
         val mime = sidecarMimeType(stream)
         if (key == null || mime == null) return SubtitleChoice.Burn(stream.id)
-        val url = if (server.isJellyfin) server.baseUrl.trimEnd('/') + key
+        val url = if (server.isMediaBrowser) (if (server.isEmby) MbDialect.EMBY else MbDialect.JELLYFIN).url(server.baseUrl, key)
         else server.baseUrl.trimEnd('/') + key + (if ('?' in key) "&" else "?") + "X-Plex-Token=" + server.accessToken
         return SubtitleChoice.Sidecar(stream.id, url, mime, stream.languageKey)
     }
@@ -618,7 +636,7 @@ class PlaybackController(
         loadJob = scope.launch(Dispatchers.Main.immediate) {
             val server = currentServer
             // Jellyfin: PlaybackInfo instead of Plex's part selection + decision; then the same player setup.
-            if (local == null && server != null && server.isJellyfin) {
+            if (local == null && server != null && server.isMediaBrowser) {
                 loadJellyfin(server, startPosMs, playWhenReady, wantDirect = direct, subtitleDelay = subtitleDelay)
                 return@launch
             }
@@ -696,7 +714,8 @@ class PlaybackController(
      * the Authorization header). A new PlaySessionId ends the previous conversion.
      */
     private suspend fun loadJellyfin(server: PlexServer, startPosMs: Long, playWhenReady: Boolean, wantDirect: Boolean, subtitleDelay: Int) {
-        val jf = jellyfin ?: return
+        val jf = mediaBrowserApiFor(server) ?: return
+        val dialect = jf.dialect
         val meta = currentMeta ?: return
         val quality = effectiveQuality()
         val maxBitrate = quality.maxVideoBitrateKbps?.let { it * 1000L }
@@ -706,7 +725,8 @@ class PlaybackController(
             caps,
             directContainer = meta.mediaContainer.takeIf { wantDirect },
             directVideo = meta.videoCodec,
-            directAudio = audio?.codec ?: meta.audioCodec
+            directAudio = audio?.codec ?: meta.audioCodec,
+            dialect = dialect
         )
         // Only a subtitle to burn in is Jellyfin's job; a text one is shown by the player.
         val burn = (subtitleChoice as? SubtitleChoice.Burn)?.streamId?.toIntOrNull()?.takeIf { !wantDirect }
@@ -718,12 +738,13 @@ class PlaybackController(
             audioIndex = audio?.id?.toIntOrNull(),
             subtitleIndex = burn,
             allowDirect = wantDirect,
-            maxBitrate = maxBitrate
+            maxBitrate = maxBitrate,
+            dialect = dialect
         )
         val previous = jfPlaySessionId
         val decision = withContext(Dispatchers.IO) {
             try {
-                JellyfinDecision.choose(jf.playbackInfo(server.baseUrl, server.accessToken, meta.ratingKey, body), meta.ratingKey, wantDirect)
+                JellyfinDecision.choose(jf.playbackInfo(server.baseUrl, server.accessToken, meta.ratingKey, body), meta.ratingKey, wantDirect, dialect)
             } catch (e: Exception) {
                 Log.w("JellyfinPlayback", "PlaybackInfo for ${meta.ratingKey} failed: ${e.message}")
                 JellyfinDecision.Fail("Couldn't reach ${server.name} (${ErrorText.describe(e)}).")
@@ -754,7 +775,7 @@ class PlaybackController(
         jfPlaySessionId = decision.playSessionId
         jfMediaSourceId = decision.mediaSourceId
         jfSessionItem = meta.ratingKey
-        val url = Uri.parse(server.baseUrl.trimEnd('/') + path)
+        val url = Uri.parse(dialect.url(server.baseUrl, path))
         val direct = isDirectPlay
         Log.i("JellyfinPlayback", "${if (direct) "Direct play" else "Transcode"} ${meta.ratingKey}: ${LinkHttp.redactUrl(url.toString())}")
 
@@ -777,7 +798,7 @@ class PlaybackController(
 
     /** Ends a Jellyfin conversion on the server, off the main thread (no-op for direct play). */
     private fun stopJellyfinEncoding(server: PlexServer, playSessionId: String) {
-        val jf = jellyfin ?: return
+        val jf = mediaBrowserApiFor(server) ?: return
         val base = server.baseUrl
         val token = server.accessToken
         JELLYFIN_BACKGROUND.launch { runCatching { jf.stopEncoding(base, token, playSessionId) } }
@@ -932,14 +953,14 @@ class PlaybackController(
         val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
         val wasTranscoding = !isDirectPlay
 
-        if (newSession && !server.isJellyfin) {
+        if (newSession && !server.isMediaBrowser) {
             // Dropping the session id stops the old transcoder and makes chooseBestUri mint a new one.
             // (Jellyfin: the new PlaybackInfo in load ends the old conversion.)
             PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
         }
         val (uri, _) = buildStreamUri(server, meta)
-        if (!newSession && wasTranscoding && isDirectPlay && !server.isJellyfin) {
+        if (!newSession && wasTranscoding && isDirectPlay && !server.isMediaBrowser) {
             // Now playing the file itself: the transcoder is no longer needed.
             PlexPlayback.stopTranscode(server.baseUrl, server.accessToken, clientId, meta.ratingKey)
             timelineSessionId = PlexPlayback.sessionIdForRatingKey(meta.ratingKey)
@@ -1128,7 +1149,7 @@ class PlaybackController(
         val prevKey = timelineRatingKey
         val prevBase = timelineBaseUrl
         val prevToken = timelineToken
-        if (prevKey != null && prevKey != ratingKey && prevBase != null && prevToken != null && !server.isJellyfin) {
+        if (prevKey != null && prevKey != ratingKey && prevBase != null && prevToken != null && !server.isMediaBrowser) {
             PlexPlayback.stopTranscode(prevBase, prevToken, clientId, prevKey)
         }
 
@@ -1350,11 +1371,22 @@ class PlaybackController(
         PlexPlayback.pingTranscode(base, token, clientId, ratingKey)
     }
 
-    /** The Authorization header on every media request while Jellyfin is the server (streams, playlists, subtitles). */
-    private fun jellyfinHeaders(context: Context): Map<String, String> {
-        if (api !is JellyfinApi) return emptyMap()
-        val token = prefs.jellyfinToken ?: return emptyMap()
-        return mapOf("Authorization" to JellyfinClient.forDevice(context).header(token))
+    private val mbClient by lazy { JellyfinClient.forDevice(appContext) }
+
+    /**
+     * The auth headers for a media request to a Jellyfin / Emby server signed in to ([ServerDirectory]),
+     * matched by scheme, host and port; none for anything else (Plex carries its token its own way).
+     */
+    private fun mediaBrowserHeadersFor(uri: Uri): Map<String, String> {
+        val server = ServerDirectory.all().firstOrNull { it.isMediaBrowser && sameOrigin(it.baseUrl, uri) } ?: return emptyMap()
+        val dialect = if (server.isEmby) MbDialect.EMBY else MbDialect.JELLYFIN
+        return dialect.headers(mbClient, server.accessToken).toMap()
+    }
+
+    private fun sameOrigin(baseUrl: String, uri: Uri): Boolean {
+        val b = Uri.parse(baseUrl)
+        fun port(u: Uri) = if (u.port > 0) u.port else if (u.scheme.equals("https", true)) 443 else 80
+        return b.scheme.equals(uri.scheme, true) && b.host.equals(uri.host, true) && port(b) == port(uri)
     }
 
     companion object {

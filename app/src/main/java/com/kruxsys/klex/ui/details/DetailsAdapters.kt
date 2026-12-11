@@ -226,7 +226,7 @@ class EpisodeAdapter(
             if (p == RecyclerView.NO_POSITION) return@clickOrHoldOnDpadCenter
             val e = episodes[p]
             (itemView.context.findActivity() as? BrowseHost)?.showItemActions(
-                ItemActionTarget(e.ratingKey, e.title, "episode", watched = e.isWatched, partlyWatched = e.progress != null)
+                ItemActionTarget(e.ratingKey, e.title, "episode", watched = e.isWatched, partlyWatched = e.progress != null, serverId = server()?.clientIdentifier)
             )
         }
         itemView.setOnFocusChangeListener { v, hasFocus ->

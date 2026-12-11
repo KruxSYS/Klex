@@ -80,6 +80,10 @@ object Qualities {
     fun noteFor(quality: QualityOption, jellyfin: Boolean): String? =
         if (jellyfin && quality.id == AUTO) "Jellyfin decides" else quality.note
 
+    /** Auto's note naming who decides: [product] "Plex" / "Jellyfin" / "Emby", or null for "The server". */
+    fun noteFor(quality: QualityOption, product: String?): String? =
+        if (quality.id == AUTO && product != "Plex") "${product ?: "The server"} decides" else quality.note
+
     fun byId(id: String?): QualityOption =
         tiers.firstOrNull { it.id == id } ?: presets.firstOrNull { it.id == id } ?: tiers.first { it.id == AUTO }
 

@@ -17,6 +17,8 @@ object ServerDirectory {
 
     operator fun get(id: String?): PlexServer? = id?.let { servers[it] }
 
+    fun all(): Collection<PlexServer> = servers.values
+
     /** The server [item] came from, else [fallback] (an item from before 2.7.0's stamping, or a Seerr card). */
     fun forItem(item: PlexItem?, fallback: PlexServer?): PlexServer? = this[item?.serverId] ?: fallback
 }
