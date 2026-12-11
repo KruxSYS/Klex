@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.6.1",
-  "versionCode": 14,
-  "file": "klex-2.6.1.apk",
-  "url": "/downloads/klex-2.6.1.apk",
+  "version": "2.7.0",
+  "versionCode": 15,
+  "file": "klex-2.7.0.apk",
+  "url": "/downloads/klex-2.7.0.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21708037,
-  "sha256": "b48a9e64788b5da36d2f8721e1b4f3f8559b8b5f68b7806a0134986acf7cb5bf",
+  "sizeBytes": 21914377,
+  "sha256": "679429d02eee4c71f315f8ed242a4e0be056956a16195dd5f317ce1869ba498f",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-11T06:34:55Z",
-  "notes": "Dolby Vision 7 remuxes no longer fail first on devices without a profile 7 decoder (such as the SHIELD): the server remuxes them and you see HDR10. Details shows Atmos (\"TrueHD Atmos 7.1\"). With audio passthrough on, Plex now sends TrueHD and its Atmos unchanged to your receiver, falling back to the usual stream if that fails."
+  "publishedAt": "2026-12-11T12:34:39Z",
+  "notes": "Emby support: sign in to Emby 4.8+ with your user name and password, browse, play (direct or converted) and watch together. Several sources at once: one Plex account plus any Jellyfin and Emby servers, merged into one Movies and TV Shows with each title once; Details shows where else it is (Available on) and plays the preferred or best copy. A server that's down no longer holds up the others. The web player stays Plex-only."
 }

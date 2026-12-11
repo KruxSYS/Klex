@@ -10,12 +10,12 @@
   &nbsp;by <a href="https://kruxsys.com/"><b>KruxSYS</b></a>
 </p>
 
-<p align="center"><b>An Android TV client for Plex and Jellyfin, with watch parties.</b></p>
+<p align="center"><b>An Android TV client for Plex, Jellyfin and Emby, with merged libraries and watch parties.</b></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.6.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.6.1">
+  <img src="https://img.shields.io/badge/version-2.7.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.7.0">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -31,7 +31,7 @@
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Klex is a Plex and Jellyfin client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex (or [Jellyfin](#jellyfin)) libraries, plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Klex is a Plex, Jellyfin and Emby client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex, [Jellyfin](#jellyfin) and [Emby](#emby) libraries — several at once, merged into one tidy library ([several sources](#several-sources-and-merged-libraries)) — plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
 > **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the TV's phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
 
@@ -83,7 +83,9 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 - **Plex Home:** "Who's watching?" at start, with PINs for protected users.
 - **Connections:** Automatic picks the fastest secure, direct address of your Plex server; *Settings › Server connection* can fix one instead (local, remote or Plex Relay), and *Secure connections only* (on by default) can be turned off for servers without https.
 - **Discover (Seerr):** trending and popular rows, and a hero for the focused title (backdrop, year · runtime · ★ rating · certification, genres, overview, status). A title page shows Rotten Tomatoes and IMDb ratings, credits, cast, the trailer, Request/Cancel and **Play on Plex**.
-- **Jellyfin:** sign in to a Jellyfin server (10.10 or later) instead of Plex, with Quick Connect or a password, and use the same Home, libraries, search, Details and player. See [Jellyfin](#jellyfin).
+- **Jellyfin:** sign in to a Jellyfin server (10.10 or later), with Quick Connect or a password, and use the same Home, libraries, search, Details and player. See [Jellyfin](#jellyfin).
+- **Emby (2.7.0):** sign in to an Emby server (4.8 or later; 4.9 and 4.10 tested) with your user name and password. See [Emby](#emby).
+- **Several sources, merged (2.7.0):** one Plex account plus any number of Jellyfin and Emby servers at once. Home, a merged *Movies* and *TV Shows*, and search show every title once; Details lists where else it is (*Available on*). See [Several sources and merged libraries](#several-sources-and-merged-libraries).
 - **In-app updates (2.6.0):** Klex checks klex.kruxsys.com once a day and from *Settings › Updates*, downloads a new version, checks it and hands it to Android's installer; your sign-in and settings stay. See [In-app updates](#in-app-updates).
 - **Activity (Tautulli):** who is watching what, with stream totals. You can join someone at their position. It also shows recent plays and the most watched titles of the last 30 days.
 
@@ -99,12 +101,12 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 
 ## Jellyfin
 
-Klex can use a **Jellyfin** server instead of Plex. One server is active at a time; the other keeps its sign-in, and *Settings › Media server* switches between them (Klex restarts on the other one).
+Klex can use a **Jellyfin** server, on its own or beside Plex and Emby (since 2.7.0 several sources are signed in at once; *Settings › Sources › Add a source*).
 
-- **Signing in:** on first start Klex asks *Plex* or *Jellyfin*. For Jellyfin, enter the server's address (`host:8096` or a full `https://` URL); Klex checks it and shows the server's name and version. Jellyfin **10.10 or later** is needed (10.10, 10.11 and 12.x are tested). On a TV, **Quick Connect** is the default: enter the code shown in Jellyfin on your phone or computer (your profile › Quick Connect) or scan the QR code to open that page. If Quick Connect is off on the server, or on a phone, sign in with your user name and password. The password is sent once and never stored; the access token is kept encrypted with a key in the Android Keystore.
+- **Signing in:** on first start Klex asks *Add a server: Plex, Jellyfin or Emby*. For Jellyfin, enter the server's address (`host:8096` or a full `https://` URL); Klex checks it and shows the server's name and version. Jellyfin **10.10 or later** is needed (10.10, 10.11 and 12.x are tested). On a TV, **Quick Connect** is the default: enter the code shown in Jellyfin on your phone or computer (your profile › Quick Connect) or scan the QR code to open that page. If Quick Connect is off on the server, or on a phone, sign in with your user name and password. The password is sent once and never stored; the access token is kept encrypted with a key in the Android Keystore.
 - **What works:** Home (Continue Watching, Next Up, the newest titles of each library), movie and TV libraries with sort, filters, genres and the A–Z jump, search (including by person), Details with seasons, episodes, cast, ratings and a *More like this* row, Mark watched, and the player with all its settings. Klex direct-plays when the device can, otherwise Jellyfin converts the stream (HLS) in codecs the device decodes; resume points, watched state and *Now playing* go back to Jellyfin. Skip Intro / Skip Credits appear when the server has intro and credits segments (from a plugin such as Intro Skipper).
 - **Watch together:** rooms work between Klex devices on the same Jellyfin server, exactly as on Plex (each viewer streams from their own access; Plex and Jellyfin rooms never see each other). The sync server checks your access by asking your Jellyfin server itself, so it must be able to reach it: the public klex.kruxsys.com can't check a Jellyfin that is only on your home network. Then you need either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a [self-hosted Klex service](service/README.md) on your network with `JELLYFIN_PRIVATE_HOSTS=on`, set under *Settings › Watch party › Sync server*. Otherwise Klex says "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network." The web player can't join Jellyfin rooms.
-- **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features and are hidden. Downloads made from Plex stay on the device and come back when you switch to Plex. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
+- **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features: they are there while a Plex account is also signed in, for Plex titles only. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
 - **Connections:** Jellyfin is reached at the address you entered, and plain `http://` is allowed (a server on your home network). *Secure connections only* applies to Plex.
 - **Tested so far (2.5.0, beta):**
   - Done on an Android TV emulator against a generated Jellyfin 10.11.11 library (the server calls were also checked on 10.10.7 and 12.4):
@@ -113,6 +115,26 @@ Klex can use a **Jellyfin** server instead of Plex. One server is active at a ti
     - resume and watched state sent back to Jellyfin;
     - rooms between Klex devices.
   - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, HDR and Dolby/DTS passthrough on real hardware, the phone layout, and watching together through klex.kruxsys.com with a real home server. That last one needs `JELLYFIN_PRIVATE_HOSTS=on` or a public Jellyfin; see *Watch together* above.
+
+## Emby
+
+Klex 2.7.0 adds **Emby** (4.8 or later; 4.9.5 and 4.10.3 tested), alone or beside Plex and Jellyfin.
+
+- **Signing in:** *Add a server › Emby* (or *Settings › Sources › Add a source › Emby*), the server's address (`host:8096`, a full `https://` URL, with or without `/emby`), then your user name and password. Emby has no Quick Connect, and Emby Connect isn't supported. The password is sent once and never stored; the access token is encrypted with an Android Keystore key, and *Sign out* ends it on the server.
+- **What works:** the same as Jellyfin: Home (Continue Watching, Next Up, Recently Added), libraries with sort, filters, genres and A–Z, search, Details, Mark watched, direct play or Emby's HLS conversion in codecs the device decodes, audio and subtitle tracks, resume points and watched state written back, and the conversion stopped when you stop. Skip Intro / Skip Credits use Emby's intro and credits markers when the server has them (Emby 4.8+ marker detection). The token is sent in a header, never in a URL.
+- **Watch together:** rooms on an Emby server work like Jellyfin's, with the same reachability rule (`EMBY_PRIVATE_HOSTS` on a self-hosted sync server). The web player stays Plex-only.
+- **Tested:** on a phone emulator against a generated Emby 4.10.3 library (every server call also checked on 4.9.5): sign-in, Home, direct play with the resume point written back, a 480p conversion resumed partway and played to the end (Emby marked it watched), a room hosted on Emby and joined by another Emby user. Not yet: Skip Intro with real Emby markers, Emby on a TV with real HDR/passthrough files.
+
+## Several sources and merged libraries
+
+Since 2.7.0 Klex can be signed in to **one Plex account and any number of Jellyfin and Emby servers at the same time**. An existing install keeps its sign-in and opens on Home as before; add more under *Settings › Sources › Add a source*.
+
+- **Merged:** with two or more sources (*Settings › Merge libraries*, on by default), Home shows one *Continue Watching* (last watched first, each title once), *Next Up*, *Recently Added Movies* and *Recently Added TV*; the menu has a merged **Movies** and **TV Shows** with the usual sort, filters, genres and A–Z, followed by each source's own libraries with a small tag (PLEX, JF, EMBY). Search covers every source. With merging off, Home shows each source's rows under its name.
+- **How titles are matched:** by IMDb, TMDB or TVDB id when the servers know them, otherwise by title and year (an episode by its show, season and number). Two copies on the same server are never merged, and different ids are never merged even with the same name. It is best-effort: with no ids and a different year the copies stay separate.
+- **Available on:** a title on several servers has an *Available on* button in Details with a line per copy (server, resolution, HDR, audio). By default Klex plays from *Settings › Preferred source*, or the best quality copy (resolution, then Dolby Vision, HDR10, HLG, then audio channels and Atmos) when that's set to *Best quality*. Picking another copy plays that one. Progress and watched state show the copy watched most recently; *Mark watched* marks every copy. Playing reports only to the server you played from; watched state isn't copied between servers otherwise.
+- **When a source is down:** the others load as usual; Home names the one it can't reach, with *Retry*. Plex-only features (Downloads, Activity, Plex Home users, the connection picker, Seerr's *Play on Plex*) stay available for Plex titles.
+- **Watch together:** a room belongs to one server. With several sources, *Start hosting* asks which server, and the Sync screen lists rooms on every server you're signed in to. Rooms that mix a Plex viewer with a Jellyfin viewer aren't possible.
+- **Tested:** on a phone emulator with a mock Plex server, Jellyfin 10.11.11 and Emby 4.10.3 holding the same titles: merged Home, the merged Movies library, *Available on* listing all three copies and playing the non-default Jellyfin copy, Emby stopped (the others still loaded, *Retry* brought it back), and one sync sign-in for all three. The pipeline's Android TV emulator couldn't boot, so the TV layout was checked on a SHIELD only.
 
 ## Install
 
@@ -141,6 +163,8 @@ From **2.6.0** Klex updates itself. **2.5.0 and older have no updater**, so inst
 - **Privacy:** the check is a plain request for `https://klex.kruxsys.com/downloads/latest.json` with Klex's User-Agent: no account, token or device id. Builds from source can point it elsewhere with `KRUXSYS_UPDATE_URL=<url>` (`none` builds without the updater).
 
 ## Web player
+
+The web player is **Plex-only**: Jellyfin and Emby rooms (and merged libraries) are in the Android app.
 
 **[klex.kruxsys.com/player](https://klex.kruxsys.com/player/)** is Klex in a browser, with nothing to install. It joins the same rooms and channels as the Android app, so a friend on a laptop can watch with you while you're on the TV.
 
@@ -284,6 +308,8 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
 - the updater: feed parsing (fixtures in `app/src/test/resources/update`), version and Android checks, URL rules, the daily check and Skip this version, and the size, SHA-256, package and signer checks
 - Dolby Vision 7 and Atmos: the Plex DOVI record and Atmos labels (fixtures in `app/src/test/resources/playback`), Jellyfin's `VideoRangeType` mapping, the P7 path for each device case, when the stream info says Atmos, the audio badge, and the TrueHD DASH choice and its exact profile strings
+- Emby (`app/src/test/resources/emby`, from `service/test/emby`): headers, routes, URL rules, versions, the item/details/stream/chapter-marker mapping, PlaybackInfo decisions with the token stripped, and log redaction
+- several sources: the 2.6 → 2.7 migration, the source list, the router that sends each call to its server, the merge rules (ids, title + year, episodes, the newest copy's state), the preferred-source choice, the merged library's sort/filter/A–Z, Home's merged rows and the multi-source sync sign-in
 - downloads: record JSON, `klex://` URIs and the storage folder (never in the cache, no token anywhere), statistics, list grouping, bulk-delete selection, the storage limit, the offline progress queue, and the playback metadata parser (fixtures in `app/src/test/resources/downloads`)
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
@@ -292,10 +318,10 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
 
 ## Privacy
 
-- The Plex token stays in the app's private storage; a Jellyfin access token is encrypted with an Android Keystore key, and a Jellyfin password is never stored. Downloads never store it: a download's address names the server, and the token is added only to each request as it is made. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
+- The Plex token stays in the app's private storage; Jellyfin and Emby access tokens are encrypted with an Android Keystore key, and their passwords are never stored. Downloads never store it: a download's address names the server, and the token is added only to each request as it is made. Seerr and Tautulli keys and the Seerr session are encrypted with a key that never leaves the device's Android Keystore.
 - Backup and device-to-device transfer are disabled for all of it.
 - Keys, passwords and cookies are never logged; URLs that carry an `apikey` are logged redacted.
-- Klex talks only to plex.tv, your Plex servers, the Jellyfin server you sign in to, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
+- Klex talks only to plex.tv, your Plex servers, the Jellyfin and Emby servers you sign in to, the sync server (klex.kruxsys.com unless you set another), and the Seerr and Tautulli servers *you* configure. It has no analytics. The sync server receives your Plex token only to check with plex.tv which servers you can reach. It never stores or logs the token.
 - Self-hosted Seerr and Tautulli are often plain `http://` on a home network, so cleartext connections are allowed for the addresses you enter. Plex is reached over `https` only, unless you turn off *Settings › Secure connections only* (then a plain `http` address, which carries your Plex token unencrypted, is used when no `https` one answers). Prefer `https` for Seerr and Tautulli when they're reachable from outside your home.
 - Link from phone listens only on the TV's home-network address and only while the screen is open. It answers only requests that carry the one-time code.
 
