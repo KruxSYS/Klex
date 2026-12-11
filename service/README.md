@@ -63,6 +63,10 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `JELLYFIN_PRIVATE_HOSTS` | `off` | Let the Jellyfin check reach private (RFC 1918), CGNAT and ULA addresses. Keep it off on a public server; turn it on for a sync server on your home network whose Jellyfin has a private address (the sync server can then reach other machines on that network). Loopback and link-local are always refused. |
 | `JELLYFIN_AUTH_RATE_PER_MIN` | `10` | Jellyfin checks per client address per minute (on top of `AUTH_RATE_PER_MIN`) |
 | `JELLYFIN_TIMEOUT_MS` | `5000` | Time allowed for a whole Jellyfin check |
+| `EMBY_AUTH` | `on` | Accept Emby sign-ins (`auth {kind:"emby"}`, Klex 2.7.0); `off` answers them `AUTH_FAILED` "Emby sign-in is turned off on this sync server." |
+| `EMBY_PRIVATE_HOSTS` | `off` | As `JELLYFIN_PRIVATE_HOSTS`, for the Emby check. Keep it off on a public server; loopback and link-local are always refused. |
+| `EMBY_AUTH_RATE_PER_MIN` | `10` | Emby checks per client address per minute (on top of `AUTH_RATE_PER_MIN`) |
+| `EMBY_TIMEOUT_MS` | `5000` | Time allowed for a whole Emby check |
 | `MAX_ROOMS` / `MAX_CLIENTS_PER_ROOM` | `200` / `50` | Room limits |
 | `MAX_ROOMS_PER_ACCOUNT` / `MAX_ROOMS_PER_IP` | `3` / `5` | Open rooms one Plex account / one client address may host (channels don't count) |
 | `HOST_RATE_PER_MIN` | `10` | New rooms per account and per client address per minute |
@@ -90,10 +94,18 @@ The Android app can use a Jellyfin server instead of Plex, and its rooms work th
 
 1. The app sends `{t:"auth", kind:"jellyfin", url, token}`: its Jellyfin server's address and access token. A missing `kind` is Plex, exactly as before, so older apps and the web player are unaffected.
 2. The sync server calls that server's `GET /System/Info` and `GET /Users/Me` with `Authorization: MediaBrowser Token="…"`. The result is **one** server, `jf:<ServerId>` (the id comes from the server's reply, never from the client, and the `jf:` prefix keeps it apart from every Plex machineIdentifier), the account `jf:<ServerId>:<UserId>`, and `owned` = the user is a Jellyfin administrator. It is cached and re-checked like Plex's (`AUTH_TTL_MS`). A 401 is `AUTH_FAILED`; anything else (unreachable, refused, redirected, too large, timed out) is `AUTH_UNAVAILABLE` with "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network."
-3. The fetch goes to an address a client chose, so it is narrow (`src/jellyfin/verify.js`): http/https only, no credentials in the URL, every resolved address checked and the connection made to a checked one (DNS can't switch it), private addresses only with `JELLYFIN_PRIVATE_HOSTS=on`, loopback and link-local never, no redirects followed, `JELLYFIN_TIMEOUT_MS` for the whole check, replies capped at 64 KB, `JELLYFIN_AUTH_RATE_PER_MIN` per client address. The token is never logged or stored; logs name the host only.
+3. The fetch goes to an address a client chose, so it is narrow (`src/mediabrowser/verify.js`, shared with Emby): http/https only, no credentials in the URL, every resolved address checked and the connection made to a checked one (DNS can't switch it), private addresses only with `JELLYFIN_PRIVATE_HOSTS=on`, loopback and link-local never, no redirects followed, `JELLYFIN_TIMEOUT_MS` for the whole check, replies capped at 64 KB, `JELLYFIN_AUTH_RATE_PER_MIN` per client address. The token is never logged or stored; logs name the host only.
 4. Rooms on `jf:` servers are visible only to people verified on that Jellyfin server; Plex and Jellyfin peers never see each other's rooms. Live channels are Plex-only: `channel*` messages for a `jf:` server are refused with `NOT_MANAGER` "Live channels are only available for Plex servers."
 
 **Reachability.** The sync server has to reach the Jellyfin server itself. The public klex.kruxsys.com can't check a Jellyfin that is only on someone's home network (or is on a private address, which it refuses by default), so watching together with such a server needs either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a self-hosted Klex sync server on the same network with `JELLYFIN_PRIVATE_HOSTS=on`, set in the app under *Settings › Watch party › Sync server*.
+
+## Emby verification and several sources (Klex 2.7.0)
+
+- **Emby:** `{t:"auth", kind:"emby", url, token, userId, deviceId}`. The same verifier and the same limits as Jellyfin (`src/mediabrowser/verify.js`, `EMBY_*` settings), with Emby's routes: `GET /emby/System/Info` (server `Id`), `GET /emby/Sessions?DeviceId=<deviceId>` (the user of that device's session: Emby has no `/Users/Me`, any token may read any `/Users/{id}`, and a non-admin token only sees its own sessions), `GET /emby/Users/{UserId}` (name, administrator). The token goes in `X-Emby-Token`. A `userId` the app claims must be the session's. The result is one server `emby:<ServerId>`, account `emby:<ServerId>:<UserId>`. Live channels are Plex-only (`NOT_MANAGER`).
+- **Several sources:** `{t:"auth", creds:[{kind, token, url?, userId?, deviceId?}, …]}` (1–6 entries, at most one Plex) is checked in parallel. It succeeds when one is accepted: the peer may use every verified server, its account (room limits, channel ownership) is the first verified entry (the app sends Plex first), and the reply adds `failed:[{i, code, message}]` for the others. On a re-check an entry that can't be reached keeps its last answer; one that is now refused loses only its own servers. A frame without `creds` behaves exactly as before.
+- The store is unchanged (rooms aren't stored; channels are never on `jf:` / `emby:` servers). The web player stays Plex-only.
+
+**Reachability** is as for Jellyfin: the public klex.kruxsys.com runs with `JELLYFIN_PRIVATE_HOSTS=off` and `EMBY_PRIVATE_HOSTS=off`, so a server only reachable on a home network needs a self-hosted sync server with the flag on.
 
 ## Stored data and backups
 
