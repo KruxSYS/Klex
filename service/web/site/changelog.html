@@ -20,6 +20,7 @@
   <nav class="toc versions" aria-label="Versions">
     <h2>Versions</h2>
     <ol>
+      <li><a href="#v2.6.1">2.6.1</a></li>
       <li><a href="#v2.6.0">2.6.0</a></li>
       <li><a href="#v2.5.0">2.5.0</a></li>
       <li><a href="#v2.4.2">2.4.2</a></li>
@@ -38,6 +39,14 @@
   <article class="prose">
     <h1>Changelog</h1>
     <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+
+    <h2 id="v2.6.1">2.6.1 <small>· 11 December 2026</small></h2>
+    <ul>
+      <li><strong>Dolby Vision 7</strong> (UHD Blu-ray remuxes): on a device whose Dolby Vision decoder doesn't take profile 7, such as the NVIDIA SHIELD, Klex no longer tries the file and fails first. Plex or Jellyfin remuxes it straight away, copying the picture, so you see its HDR10 layer. The same rule tells you before a download whether it will play offline.</li>
+      <li><strong>Atmos labels.</strong> Details shows "TrueHD Atmos 7.1" or "DD+ Atmos 5.1" when your server describes the track as Atmos. With <em>Show stream info</em>, the player adds "Atmos" while the original Atmos track plays.</li>
+      <li><strong>TrueHD to your receiver.</strong> With <em>Audio passthrough</em> on and a TV or receiver that takes TrueHD, Plex now sends TrueHD (and its Atmos) unchanged even when it has to remux or convert the video. If that stream fails, Klex retries once with the usual stream, which converts the sound.</li>
+      <li>Jellyfin: Dolby Vision 7 files are no longer labelled as profile 8.</li>
+    </ul>
 
     <h2 id="v2.6.0">2.6.0 <small>· 4 December 2026</small></h2>
     <ul>

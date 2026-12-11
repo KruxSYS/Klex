@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.6.0",
-  "versionCode": 13,
-  "file": "klex-2.6.0.apk",
-  "url": "/downloads/klex-2.6.0.apk",
+  "version": "2.6.1",
+  "versionCode": 14,
+  "file": "klex-2.6.1.apk",
+  "url": "/downloads/klex-2.6.1.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21686897,
-  "sha256": "78653364e95e150c7bfc39bb933b711ede4eec375717db18d58f4b74c68f8ca2",
+  "sizeBytes": 21708037,
+  "sha256": "b48a9e64788b5da36d2f8721e1b4f3f8559b8b5f68b7806a0134986acf7cb5bf",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-04T14:29:37Z",
-  "notes": "Klex now updates itself: it checks for new versions once a day (never while you watch or are in a room) and from Settings › Updates. Updates are checked (size, checksum, signature) before Android's installer asks you to confirm; your sign-in and settings stay."
+  "publishedAt": "2026-12-11T06:34:55Z",
+  "notes": "Dolby Vision 7 remuxes no longer fail first on devices without a profile 7 decoder (such as the SHIELD): the server remuxes them and you see HDR10. Details shows Atmos (\"TrueHD Atmos 7.1\"). With audio passthrough on, Plex now sends TrueHD and its Atmos unchanged to your receiver, falling back to the usual stream if that fails."
 }
