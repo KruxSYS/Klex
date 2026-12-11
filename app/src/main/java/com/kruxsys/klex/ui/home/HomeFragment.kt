@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.sources.ServerDirectory
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.loadPlexImage
@@ -161,7 +162,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         heroPlay.text = if (playable && item.viewOffsetMs > 0L) "▶  Resume" else "▶  Play"
         // One fixed-size backdrop per settled focus, cached by Coil; the same art isn't reloaded.
         if (!sameArt || heroBackdrop.drawable == null) {
-            heroBackdrop.loadPlexImage(browseHost.server, heroArt(item), HERO_ART_W, HERO_ART_H)
+            heroBackdrop.loadPlexImage(ServerDirectory.forItem(item, browseHost.server), heroArt(item), HERO_ART_W, HERO_ART_H)
         }
     }
 

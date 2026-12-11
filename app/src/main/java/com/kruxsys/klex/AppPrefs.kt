@@ -627,15 +627,3 @@ object ResumeMode {
 
 /** A show's remembered tracks (AppPrefs.showTracks); language keys as PlexStream.languageKey. */
 data class ShowTracks(val audioLanguage: String?, val subtitlesOn: Boolean, val subtitleLanguage: String?)
-
-/** A Jellyfin sign-in's public part: where, who, and which server (its `Id`, the rooms' `jf:` scope). */
-data class JellyfinAccount(
-    val url: String,
-    val userId: String,
-    val userName: String,
-    val serverId: String,
-    val serverName: String
-) {
-    /** The id rooms and the image cache use for this server: `jf:<ServerId>` (never collides with Plex's). */
-    val clientIdentifier: String get() = "jf:$serverId"
-}

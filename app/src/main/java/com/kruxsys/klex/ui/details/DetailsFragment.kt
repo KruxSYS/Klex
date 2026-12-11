@@ -109,7 +109,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     private val isShow get() = requireArguments().getString(ARG_KIND) == "show"
 
     /** The page's server: the item's own (several sources are signed in), else the current one. */
-    private val pageServer get() = pageServerById(requireArguments().getString(ARG_SERVER))
+    private val pageServer get() = browseHost.serverById(requireArguments().getString(ARG_SERVER))
 
     private lateinit var backdrop: ImageView
     private lateinit var pageDim: View

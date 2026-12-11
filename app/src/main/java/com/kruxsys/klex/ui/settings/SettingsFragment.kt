@@ -38,13 +38,14 @@ import com.kruxsys.klex.playback.SubtitleStyles
 import com.kruxsys.klex.playback.touch.ControlsAutoHide
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.ServerAwareScreen
+import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import java.util.Locale
 
 /** App-wide settings in sections: remote & player, playback, audio & subtitles, watch party, account, about. */
-class SettingsFragment : Fragment(), ServerAwareScreen {
+class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
 
     private lateinit var adapter: OptionsAdapter
 
@@ -58,7 +59,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         PLAYBACK_BUFFER,
         DOWNLOAD_LIMIT, DOWNLOAD_UNMETERED, DOWNLOAD_PARALLEL, DOWNLOAD_LOCATION, DOWNLOAD_MANAGE,
         IMAGE_CACHE_SIZE, CLEAR_CACHE,
-        BACKEND, SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
+        SOURCE, ADD_SOURCE, MERGE, PREFERRED, SERVER, SERVER_ENDPOINT, SECURE_ONLY, HOME_USER, SIGN_OUT,
         SEERR, TAUTULLI,
         UPDATE_VERSION, UPDATE_AUTO, UPDATE_CHECK,
         STREAM_INFO, RESET, ABOUT
@@ -69,6 +70,9 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
 
     /** The rows as shown; a section header has no id. */
     private var rows: List<Pair<Id?, PanelOption>> = emptyList()
+
+    /** Row index → source id, for the Sources rows ([Id.SOURCE]). */
+    private var sourceRows: Map<Int, String> = emptyMap()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_settings, container, false)
@@ -96,6 +100,8 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         val list = mutableListOf<Pair<Id?, PanelOption>>()
         fun header(title: String) = list.add(null to PanelOption(title, header = true))
         fun row(id: Id, label: String, sub: String? = null, checked: Boolean = false) = list.add(id to PanelOption(label, sub, checked))
+        val sourceIndex = HashMap<Int, String>()
+        val hasPlex = browseHost.hasPlex
 
         header("Browsing")
         row(Id.CARD_SIZE, "Card size", CardSizes.label(p.cardSize) + " · smaller fits more per row; a library can pick its own next to Genre")
@@ -162,9 +168,8 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         )
         row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
 
-        val jellyfin = browseHost.isJellyfin
-        // Downloads are a Plex feature: hidden with Jellyfin (Plex downloads stay on the device).
-        if (!jellyfin) {
+        // Downloads are a Plex feature: only with a Plex source (Plex downloads stay on the device otherwise).
+        if (hasPlex) {
             header("Downloads")
             row(Id.DOWNLOAD_LIMIT, "Storage limit", StorageLimit.label(p.downloadLimitGb) + " · new downloads that would go over it are refused")
             row(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
@@ -177,23 +182,34 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         row(Id.IMAGE_CACHE_SIZE, "Image cache size", "${p.imageCacheMb} MB · for artwork saved on this device; applies the next time the app opens")
         row(Id.CLEAR_CACHE, "Clear cache", "Saved artwork and temporary files · $cacheSizeText · keeps downloads")
 
-        header("Account")
-        val account = p.jellyfinAccount
-        if (jellyfin && account != null) {
-            row(Id.BACKEND, "Media server: Jellyfin", "${account.serverName} · signed in as ${account.userName} · switch to Plex")
-            row(Id.SERVER, "Jellyfin server", "${account.serverName} · ${account.url}")
+        header("Sources")
+        val states = browseHost.sourceStates
+        for (st in states) {
+            val status = when {
+                st.loading -> "Connecting…"
+                st.error != null -> "Can't reach it · OK to retry"
+                else -> "${st.sections.size} ${if (st.sections.size == 1) "library" else "libraries"}"
+            }
+            val who = if (st.source.isPlex) (p.homeUserTitle ?: "Plex account") else st.source.userName?.let { "signed in as $it" }
+            val where = if (st.source.isPlex) st.server?.name else st.source.url
+            sourceIndex[list.size] = st.source.id
+            list.add(Id.SOURCE to PanelOption(st.source.label, listOfNotNull(who, where, status).joinToString(" · ")))
+        }
+        row(Id.ADD_SOURCE, "Add a source", "Plex, Jellyfin or Emby · their libraries show together")
+        if (states.size >= 2) {
             row(
-                Id.SECURE_ONLY, "Secure connections only",
-                "Applies to Plex. Jellyfin uses the address you entered (http allowed on your network)",
-                p.secureConnectionsOnly
+                Id.MERGE, "Merge libraries",
+                if (p.mergeLibraries) "One Movies and one TV Shows for every source; a title on several shows once"
+                else "Off · each source's libraries listed under its name",
+                p.mergeLibraries
             )
-            row(Id.SIGN_OUT, "Sign out of Jellyfin", "Forget this Jellyfin sign-in · Plex stays signed in")
-        } else {
-            row(
-                Id.BACKEND, "Media server: Plex",
-                if (p.hasSignIn(Backend.JELLYFIN)) "Switch to Jellyfin (${account?.serverName ?: "signed in"})" else "Switch to Jellyfin · sign in to a Jellyfin server"
-            )
-            row(Id.SERVER, "Plex server", browseHost.server?.name ?: "Not connected")
+            row(Id.PREFERRED, "Preferred source", preferredLabel() + " · plays when a title is on several")
+        }
+        row(Id.SIGN_OUT, "Sign out of everything", "Every source · back to Add a server")
+
+        if (hasPlex) {
+            header("Plex")
+            row(Id.SERVER, "Plex server", browseHost.servers.firstOrNull { it.isPlex && it.clientIdentifier == browseHost.prefs.lastServerId }?.name ?: "Not connected")
             row(Id.SERVER_ENDPOINT, "Server connection", endpointSummary())
             row(
                 Id.SECURE_ONLY, "Secure connections only",
@@ -202,13 +218,12 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
                 p.secureConnectionsOnly
             )
             row(Id.HOME_USER, "Plex user", (p.homeUserTitle ?: "Account owner") + " · switch between your Plex Home's users")
-            row(Id.SIGN_OUT, "Sign out", "Return to the sign-in QR code")
         }
 
         header("Connected services")
         row(Id.SEERR, "Seerr", browseHost.seerr.linkedAs?.let { "Linked as $it" } ?: "Not linked · Discover and requests need your Seerr (Overseerr / Jellyseerr)")
-        // Activity (Tautulli) watches a Plex server: not offered with Jellyfin.
-        if (!jellyfin) {
+        // Activity (Tautulli) watches a Plex server: only with a Plex source.
+        if (hasPlex) {
             row(Id.TAUTULLI, "Tautulli", browseHost.tautulli.linkedAs?.let { "Linked as $it" } ?: "Not linked · Activity needs your Tautulli")
         }
 
@@ -228,6 +243,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         row(Id.ABOUT, getString(R.string.app_name) + " by KruxSYS", "Version ${appVersion()} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
 
         rows = list
+        sourceRows = sourceIndex
         // In place, so the row that was just toggled keeps focus.
         adapter.update(rows.map { it.second })
     }
@@ -343,34 +359,51 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             Id.ROOM_TIMELINE -> p.showRoomTimeline = !p.showRoomTimeline
             Id.ROOM_CHAT -> p.showRoomChat = !p.showRoomChat
 
-            Id.BACKEND -> {
-                val to = if (browseHost.isJellyfin) Backend.PLEX else Backend.JELLYFIN
-                val name = if (to == Backend.JELLYFIN) "Jellyfin" else "Plex"
+            Id.SOURCE -> return sourceActions(sourceRows[index] ?: return)
+            Id.ADD_SOURCE -> {
+                browseHost.showOptions("Add a source", listOf(
+                    PanelOption("Plex", if (browseHost.hasPlex) "Signed in already · your Plex servers are in the menu" else "Sign in with a code or QR"),
+                    PanelOption("Jellyfin", "Server address, then Quick Connect or a password"),
+                    PanelOption("Emby", "Server address, then your user name and password")
+                )) { i ->
+                    when (i) {
+                        0 -> if (!browseHost.hasPlex) browseHost.addSource(Backend.PLEX)
+                        1 -> browseHost.addSource(Backend.JELLYFIN)
+                        2 -> browseHost.addSource(Backend.EMBY)
+                    }
+                }
+                return
+            }
+            Id.MERGE -> {
+                p.mergeLibraries = !p.mergeLibraries
+                browseHost.settingsChanged()
+                render()
+                return
+            }
+            Id.PREFERRED -> {
+                val states = browseHost.sourceStates
+                val current = p.preferredSources.firstOrNull()
                 browseHost.showOptions(
-                    "Switch to $name?",
-                    listOf(
-                        PanelOption("Switch to $name", if (p.hasSignIn(to)) "Klex restarts on your $name server" else "Sign in to a $name server next"),
-                        PanelOption("Cancel")
-                    )
-                ) { i -> if (i == 0) browseHost.switchBackend(to) }
+                    "Preferred source",
+                    listOf(PanelOption("Best quality", "The copy with the highest resolution, HDR and audio", checked = current == null)) +
+                            states.map { PanelOption(it.source.label, "First when a title is on several", checked = it.source.id == current) }
+                ) { i ->
+                    p.preferredSources = if (i == 0) emptyList() else listOf(states[i - 1].source.id)
+                    browseHost.settingsChanged()
+                    if (view != null) render()
+                }
                 return
             }
             Id.SERVER -> {
-                // One Jellyfin server per sign-in: nothing to pick.
-                if (browseHost.isJellyfin) return
-                val servers = browseHost.servers
+                val servers = browseHost.servers.filter { it.isPlex }
                 browseHost.showOptions(
                     "Plex server",
-                    servers.map { PanelOption(it.name, checked = it.clientIdentifier == browseHost.server?.clientIdentifier) }
+                    servers.map { PanelOption(it.name, checked = it.clientIdentifier == browseHost.prefs.lastServerId) }
                 ) { i -> browseHost.switchServer(servers[i]) }
                 return
             }
             Id.SERVER_ENDPOINT -> return pickEndpoint()
             Id.SECURE_ONLY -> {
-                if (browseHost.isJellyfin) {
-                    browseHost.showMessage("Secure connections only applies to Plex servers")
-                    return
-                }
                 if (p.secureConnectionsOnly) {
                     browseHost.showOptions(
                         "Allow unencrypted connections?",
@@ -394,8 +427,8 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
             }
             Id.SIGN_OUT -> {
                 browseHost.showOptions(
-                    if (browseHost.isJellyfin) "Sign out of Jellyfin?" else "Sign out of Plex?",
-                    listOf(PanelOption("Sign out"), PanelOption("Cancel"))
+                    "Sign out of every source?",
+                    listOf(PanelOption("Sign out", "Downloads stay on this device"), PanelOption("Cancel"))
                 ) { i ->
                     if (i == 0) browseHost.signOut()
                 }
@@ -492,7 +525,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
     private fun pickQuality(advanced: Boolean) {
         val p = browseHost.prefs
         val list = if (advanced) Qualities.presets else Qualities.tiers
-        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, browseHost.isJellyfin), checked = it.id == p.qualityId) } +
+        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, qualityProduct()), checked = it.id == p.qualityId) } +
                 if (advanced) emptyList() else listOf(PanelOption("More qualities…", "Exact resolution and bitrate"))
         browseHost.showOptions(if (advanced) "More qualities" else "Default quality", options) { i ->
             val quality = list.getOrNull(i) ?: return@showOptions pickQuality(advanced = true)
@@ -506,7 +539,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
         val p = browseHost.prefs
         // Original and Auto carry no limit at all, so they can't act as a ceiling.
         val list = Qualities.tiers.filterNot { Qualities.allowsDirectPlay(it) }
-        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, browseHost.isJellyfin), checked = p.limitOnMobile && it.id == p.mobileQualityId) } +
+        val options = list.map { PanelOption(it.label, Qualities.noteFor(it, qualityProduct()), checked = p.limitOnMobile && it.id == p.mobileQualityId) } +
                 PanelOption("Unlimited", "Use the default quality on mobile data too", checked = !p.limitOnMobile)
         browseHost.showOptions("Mobile data quality", options) { i ->
             if (i == list.size) {
@@ -558,6 +591,34 @@ class SettingsFragment : Fragment(), ServerAwareScreen {
 
     /** Back from the link screen (pushed over Settings): the service rows may have changed. */
     /** A reconnect (e.g. after a connection setting) finished: the server and connection rows follow it. */
+    /** A source loaded, failed or came back: the Sources rows follow. */
+    override fun onSourcesChanged() {
+        if (view != null) render()
+    }
+
+    /** Retry / Move up / Move down / Sign out for one source. */
+    private fun sourceActions(id: String) {
+        val st = browseHost.sourceStates.firstOrNull { it.source.id == id } ?: return
+        val all = browseHost.sourceStates
+        val i = all.indexOf(st)
+        val actions = buildList<Pair<PanelOption, () -> Unit>> {
+            if (!st.ready) add(PanelOption("Retry", st.error ?: "Connecting…") to { browseHost.retrySource(id) })
+            if (i > 0) add(PanelOption("Move up", "Earlier in the menu") to { browseHost.prefs.moveSource(id, -1); browseHost.showMessage("Applies the next time Klex starts") })
+            if (i < all.lastIndex) add(PanelOption("Move down", "Later in the menu") to { browseHost.prefs.moveSource(id, 1); browseHost.showMessage("Applies the next time Klex starts") })
+            add(PanelOption("Sign out of ${st.source.label}", "The other sources stay signed in") to { browseHost.signOutSource(id) })
+        }
+        browseHost.showOptions(st.source.label, actions.map { it.first }) { k -> actions.getOrNull(k)?.second?.invoke() }
+    }
+
+    private fun preferredLabel(): String {
+        val id = browseHost.prefs.preferredSources.firstOrNull() ?: return "Best quality"
+        return browseHost.sourceStates.firstOrNull { it.source.id == id }?.source?.label ?: "Best quality"
+    }
+
+    /** Who "decides" for Auto quality: the one kind of server signed in, else the server playing. */
+    private fun qualityProduct(): String? =
+        browseHost.sourceStates.map { it.source.kindLabel }.distinct().singleOrNull()
+
     override fun onServerChanged() {
         if (view != null) render()
     }
