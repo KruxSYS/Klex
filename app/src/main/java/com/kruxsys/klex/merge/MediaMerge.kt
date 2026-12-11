@@ -6,8 +6,9 @@ import com.kruxsys.klex.PlexItem
 /**
  * Collapses copies of one title from several servers into one card (2.7.0). Pure.
  *
- * - Items are grouped with [MergeKeys.same]; a group never takes two items from one server (a server's
- *   own duplicates stay separate) and never mixes kinds. Best-effort: no shared id and a different
+ * - The same item listed twice (same server and key) counts once. Items are grouped with [MergeKeys.same];
+ *   a group never takes two items from one server (a server's own duplicates stay separate) and never
+ *   mixes kinds. Best-effort: no shared id and a different
  *   title or year leaves the copies apart.
  * - The result keeps the order of each group's first item. Each merged card is the copy [pick] chooses,
  *   carrying the others in [PlexItem.copies], and shows the **most recently watched** copy's progress
@@ -18,7 +19,10 @@ object MediaMerge {
     fun merge(items: List<PlexItem>, pick: (List<PlexItem>) -> PlexItem = { it.first() }): List<PlexItem> {
         val groups = ArrayList<MutableList<PlexItem>>()
         val byKey = HashMap<String, MutableList<Int>>()
+        val seen = HashSet<String>()
         for (item in items) {
+            // The very same item twice (one server's Continue Watching and Next Up both list it): once.
+            if (!seen.add(item.serverId + "|" + item.type + "|" + item.ratingKey)) continue
             val flat = item.copies.isEmpty()
             val keys = MergeKeys.idKeys(item) + listOfNotNull(MergeKeys.titleKey(item))
             val candidates = keys.flatMap { byKey[it].orEmpty() }.distinct().sorted()

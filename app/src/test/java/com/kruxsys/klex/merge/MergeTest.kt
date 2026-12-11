@@ -92,6 +92,13 @@ class MergeTest {
     }
 
     @Test
+    fun theSameItemTwiceCountsOnce() {
+        val ep = PlexItem(ratingKey = "e2", title = "Ep 2", type = "episode", grandparentTitle = "Test Show", parentIndex = 1, index = 2, serverId = "emby:e")
+        assertEquals(1, MediaMerge.merge(listOf(ep, ep.copy())).size)
+        assertTrue(MediaMerge.merge(listOf(ep, ep.copy())).single().copies.isEmpty())
+    }
+
+    @Test
     fun aServersOwnDuplicatesStaySeparate() {
         val merged = MediaMerge.merge(listOf(movie("1", "plexA", "Alpha", 2020), movie("2", "plexA", "Alpha", 2020), movie("x", "jf:s", "Alpha", 2020)))
         assertEquals(2, merged.size)

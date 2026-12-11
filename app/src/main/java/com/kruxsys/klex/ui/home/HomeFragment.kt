@@ -351,10 +351,32 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         val names = (states.filter { it.error != null && !it.loading }.map { it.source.label } + failedHere).distinct()
         if (states.size < 2 || names.isEmpty()) {
             sourceErrors.visibility = View.GONE
+            if (resources.configuration.screenWidthDp < 600 && rows.paddingTop != 0) rows.setPadding(rows.paddingLeft, 0, rows.paddingRight, rows.paddingBottom)
             return
         }
         sourceErrorsText.text = "Can't reach ${names.joinToString(", ")}"
         sourceErrors.visibility = View.VISIBLE
+        placeSourceErrors()
+    }
+
+    /**
+     * TV: the bar sits in the hero's top-right corner, over the backdrop. A narrow (phone) screen has no
+     * room there (it covered the title): it goes at the top of the rows, which move down to make room.
+     */
+    private fun placeSourceErrors() {
+        if (resources.configuration.screenWidthDp >= 600) return
+        val lp = sourceErrors.layoutParams as android.widget.FrameLayout.LayoutParams
+        val heroHeight = resources.getDimensionPixelSize(R.dimen.hero_height)
+        val gap = (8 * resources.displayMetrics.density).toInt()
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        lp.topMargin = heroHeight + gap
+        lp.marginStart = resources.getDimensionPixelSize(R.dimen.content_padding_start)
+        sourceErrors.layoutParams = lp
+        sourceErrors.post {
+            if (view == null) return@post
+            val top = if (sourceErrors.visibility == View.VISIBLE) sourceErrors.height + 2 * gap else 0
+            rows.setPadding(rows.paddingLeft, top, rows.paddingRight, rows.paddingBottom)
+        }
     }
 
     private fun retryFailedSources() {

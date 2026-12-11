@@ -44,6 +44,8 @@ import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.ui.common.playPartlyWatched
 import com.kruxsys.klex.merge.CopyChooser
 import com.kruxsys.klex.merge.MediaMerge
+import com.kruxsys.klex.merge.MergeKeys
+import com.kruxsys.klex.sources.MergedLibraryApi
 import kotlinx.coroutines.coroutineScope
 import com.kruxsys.klex.merge.CopyLines
 import kotlinx.coroutines.withTimeoutOrNull
@@ -142,11 +144,19 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private data class Copy(val serverId: String, val key: String)
 
-    /** The other copies of this title (merged libraries); empty for a title on one server. */
-    private val otherCopies: List<Copy> by lazy {
+    /**
+     * The other copies of this title: given by a merged card, else looked up on the other sources
+     * ([findCopies]); empty for a title on one server.
+     */
+    private var otherCopies: List<Copy> = emptyList()
+    private var copiesFromArgs = false
+
+    private fun readCopyArgs() {
+        if (copiesFromArgs) return
+        copiesFromArgs = true
         val servers = requireArguments().getStringArrayList(ARG_COPY_SERVERS).orEmpty()
         val keys = requireArguments().getStringArrayList(ARG_COPY_KEYS).orEmpty()
-        servers.zip(keys).map { (s, k) -> Copy(s, k) }
+        otherCopies = servers.zip(keys).map { (s, k) -> Copy(s, k) }
     }
     private val pageCopy get() = Copy(pageServer?.clientIdentifier.orEmpty(), key)
 
@@ -368,7 +378,11 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 val d = if (!fetched.isShow && args.containsKey(ARG_STATE_OFFSET))
                     fetched.copy(viewOffsetMs = args.getLong(ARG_STATE_OFFSET), viewCount = args.getInt(ARG_STATE_VIEWS)) else fetched
                 details = d
-                if (otherCopies.isNotEmpty() && !copiesLoaded) loadCopies(fetched)
+                readCopyArgs()
+                if (!copiesLoaded) {
+                    if (otherCopies.isNotEmpty()) loadCopies(fetched)
+                    else if (browseHost.sourceStates.count { it.ready } > 1) findCopies(fetched)
+                }
                 statusText = null
                 statusIsError = false
                 compactTitle.text = d.title
@@ -625,6 +639,40 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         v.findViewById<View>(R.id.btnSources).apply {
             clickOnDpadCenter()
             applyFocusScale(1.04f)
+        }
+    }
+
+    /**
+     * A title opened from a row that only knew one copy (Continue Watching, search on one server, a
+     * related row): the same title on every other source, by searching each for its name and keeping the
+     * matches ([MergeKeys.same]: same kind, ids or title + year). Best-effort and quiet.
+     */
+    private fun findCopies(page: PlexDetails) {
+        copiesLoaded = true
+        val api = browseHost.api
+        val pageId = pageServer?.clientIdentifier ?: return
+        val me = PlexItem(ratingKey = key, title = page.title, type = page.type, year = page.year, serverId = pageId)
+        val others = browseHost.sourceStates.filter { it.ready }.mapNotNull { it.server }
+            .filter { it.clientIdentifier != pageId && it.clientIdentifier != MergedLibraryApi.SERVER_ID }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                others.map { srv ->
+                    async {
+                        withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                            runCatching { api.search(srv.baseUrl, srv.accessToken, page.title, 20) }.getOrNull()
+                        }.orEmpty().firstOrNull { MergeKeys.same(me, it.copy(serverId = it.serverId ?: srv.clientIdentifier)) }
+                            ?.let { Copy(it.serverId ?: srv.clientIdentifier, it.ratingKey) }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            if (found.isEmpty() || view == null) return@launch
+            otherCopies = found
+            loadCopies(page)
+            // A show: the season on screen again, its episodes now with the newest copy's state.
+            if (page.isShow && chipAdapter.selectedIndex >= 0) {
+                episodesBySeason.clear()
+                selectSeason(chipAdapter.selectedIndex, focusEpisodes = false, force = true)
+            }
         }
     }
 
