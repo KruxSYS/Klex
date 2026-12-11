@@ -3,7 +3,8 @@
 /**
  * Who may see, join, host on or manage which Plex server.
  *
- * `peer.auth` is set by a successful `auth` (plex/verify.js, or jellyfin/verify.js with one `jf:` server): { accountId, servers: Map(serverId ->
+ * `peer.auth` is set by a successful `auth` (plex/verify.js; mediabrowser/verify.js with one `jf:` or
+ * `emby:` server; or several of these at once, merged, for a 2.7.0 multi-source sign-in): { accountId, servers: Map(serverId ->
  * {name, owned}), verifiedAt }. Every room and channel carries exactly one `serverId`; a peer sees
  * and joins it only when that id is in its verified set. Nobody gets the full list.
  */
@@ -20,9 +21,15 @@ function canAccess(peer, serverId) {
 }
 
 /** Channel management: the server's owner, or (CHANNEL_MANAGERS=shared) anyone it is shared with. */
+/** A Jellyfin (`jf:`) or Emby (`emby:`) server: rooms yes, live channels no. */
+function isMediaBrowserServer(serverId) {
+  const s = String(serverId || "");
+  return s.startsWith("jf:") || s.startsWith("emby:");
+}
+
 function canManage(peer, serverId) {
-  // Live channels are Plex-only: nobody manages them on a Jellyfin server (`jf:` ids).
-  if (String(serverId || "").startsWith("jf:")) return false;
+  // Live channels are Plex-only: nobody manages them on a Jellyfin or Emby server (`jf:` / `emby:` ids).
+  if (isMediaBrowserServer(serverId)) return false;
   const s = peer?.auth?.servers?.get(String(serverId || ""));
   if (!s) return false;
   return s.owned || config.CHANNEL_MANAGERS === "shared";
@@ -33,7 +40,7 @@ function canManage(peer, serverId) {
  * `creatorAccountId`, while they still reach the channel's server) or the owner of that server.
  */
 function canAdminChannel(peer, ch) {
-  if (!peer?.auth || !ch?.serverId || String(ch.serverId).startsWith("jf:")) return false;
+  if (!peer?.auth || !ch?.serverId || isMediaBrowserServer(ch.serverId)) return false;
   const s = peer.auth.servers?.get(String(ch.serverId));
   if (!s) return false;
   if (s.owned === true) return true;
@@ -53,4 +60,4 @@ function serverList(peer) {
     .sort((a, b) => Number(b.owned) - Number(a.owned) || a.serverName.localeCompare(b.serverName));
 }
 
-module.exports = { isAuthed, canAccess, canManage, canAdminChannel, canSeeRoom, serverList };
+module.exports = { isAuthed, canAccess, canManage, canAdminChannel, canSeeRoom, serverList, isMediaBrowserServer };

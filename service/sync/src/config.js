@@ -130,6 +130,17 @@ const JELLYFIN_AUTH_RATE_PER_MIN = int("JELLYFIN_AUTH_RATE_PER_MIN", 10, { min: 
 const JELLYFIN_TIMEOUT_MS = int("JELLYFIN_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
 if (JELLYFIN_PRIVATE_HOSTS) warnings.push("JELLYFIN_PRIVATE_HOSTS=on: Jellyfin checks may reach private addresses on this network");
 
+// --- Emby verification (2.7.0; the same rules as Jellyfin's) ----------------
+
+/** Accept `auth {kind:"emby", url, token, userId, deviceId}` (on|off). Off answers AUTH_FAILED with a clear message. */
+const EMBY_AUTH = bool("EMBY_AUTH", true);
+/** As JELLYFIN_PRIVATE_HOSTS, for Emby checks. Off by default; loopback and link-local stay refused either way. */
+const EMBY_PRIVATE_HOSTS = bool("EMBY_PRIVATE_HOSTS", false);
+/** Emby checks per client address per minute. */
+const EMBY_AUTH_RATE_PER_MIN = int("EMBY_AUTH_RATE_PER_MIN", 10, { min: 1 });
+const EMBY_TIMEOUT_MS = int("EMBY_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
+if (EMBY_PRIVATE_HOSTS) warnings.push("EMBY_PRIVATE_HOSTS=on: Emby checks may reach private addresses on this network");
+
 // --- live channels ----------------------------------------------------------
 
 const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max: 100 });
@@ -183,6 +194,10 @@ const config = Object.freeze({
   JELLYFIN_PRIVATE_HOSTS,
   JELLYFIN_AUTH_RATE_PER_MIN,
   JELLYFIN_TIMEOUT_MS,
+  EMBY_AUTH,
+  EMBY_PRIVATE_HOSTS,
+  EMBY_AUTH_RATE_PER_MIN,
+  EMBY_TIMEOUT_MS,
   MAX_CHANNELS_PER_SERVER,
   MAX_ITEMS_PER_CHANNEL,
   MAX_SERVERS_PER_ACCOUNT,

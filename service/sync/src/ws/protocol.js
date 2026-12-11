@@ -94,8 +94,14 @@ function hosts(list, servers = []) {
 }
 
 /** Reply to `auth`. Never echoes the token or any account detail beyond the server list. */
-function authResult({ ok, servers = [], limits = null }) {
-  return { t: "auth", ok: !!ok, servers, limits, serverTime: wallNow() };
+/**
+ * `failed` (2.7.0, only for a multi-source sign-in): the sources that weren't accepted, by their index in
+ * the request's `creds`, with the error code and the server's words; absent otherwise.
+ */
+function authResult({ ok, servers = [], limits = null, failed = null }) {
+  const out = { t: "auth", ok: !!ok, servers, limits, serverTime: wallNow() };
+  if (failed && failed.length) out.failed = failed;
+  return out;
 }
 
 function channels(serverId, list) {

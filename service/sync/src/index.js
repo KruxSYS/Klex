@@ -21,7 +21,7 @@ const wsConnection = require("./ws/connection");
 const handlers = require("./ws/handlers");
 const { openStore } = require("./store");
 const { createVerifier } = require("./plex/verify");
-const { createJellyfinVerifier } = require("./jellyfin/verify");
+const { createJellyfinVerifier, createEmbyVerifier } = require("./mediabrowser/verify");
 const { createChannelManager } = require("./channels/manager");
 
 /**
@@ -45,6 +45,14 @@ async function start(opts = {}) {
     max: config.AUTH_CACHE_MAX,
     timeoutMs: config.JELLYFIN_TIMEOUT_MS,
   });
+  const embyVerifier = createEmbyVerifier({
+    enabled: config.EMBY_AUTH,
+    privateHosts: config.EMBY_PRIVATE_HOSTS,
+    testMode: config.TEST_MODE,
+    ttlMs: config.AUTH_TTL_MS,
+    max: config.AUTH_CACHE_MAX,
+    timeoutMs: config.EMBY_TIMEOUT_MS,
+  });
   const channels = createChannelManager({
     store,
     limits: {
@@ -54,7 +62,7 @@ async function start(opts = {}) {
     },
     prefix: config.CHANNEL_PREFIX,
   });
-  handlers.configure({ verifier, jellyfinVerifier, channels });
+  handlers.configure({ verifier, jellyfinVerifier, embyVerifier, channels });
 
   const server = http.createServer(handleRequest);
   const { wss, heartbeat } = wsConnection.attach(server);

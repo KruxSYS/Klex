@@ -27,36 +27,120 @@ const { sendNotification, notifyPeer } = require("../domain/notify");
 const { buildHostsList, buildServersSummary } = require("../domain/snapshots");
 const access = require("../domain/access");
 const { WindowCounter } = require("../lib/ratelimit");
-const { hostOf } = require("../jellyfin/verify");
+const { hostOf } = require("../mediabrowser/verify");
 
 /** Set by index.js: { verify(token) } and the live-channel manager. */
 const deps = { verifier: null, channels: null };
 
-function configure({ verifier, jellyfinVerifier, channels }) {
+function configure({ verifier, jellyfinVerifier, embyVerifier, channels }) {
   if (verifier) deps.verifier = verifier;
   if (jellyfinVerifier) deps.jellyfinVerifier = jellyfinVerifier;
+  if (embyVerifier) deps.embyVerifier = embyVerifier;
   if (channels) deps.channels = channels;
 }
 
+const PRODUCT = { plex: "Plex", jellyfin: "Jellyfin", emby: "Emby" };
+
 /**
- * Check a peer's credentials: `{kind:"plex", token}` with plex.tv (exactly as before Jellyfin), or
- * `{kind:"jellyfin", url, token}` with that Jellyfin server (jellyfin/verify.js).
+ * Check one credential: `{kind:"plex", token}` with plex.tv (exactly as before Jellyfin),
+ * `{kind:"jellyfin", url, token}` or `{kind:"emby", url, token, userId, deviceId}` with that server
+ * (mediabrowser/verify.js).
  */
-function verifyCred(cred) {
+function verifyOne(cred) {
   if (cred?.kind === "jellyfin") {
     if (!deps.jellyfinVerifier) return Promise.reject(Object.assign(new Error("Jellyfin is not available."), { code: "AUTH_FAILED" }));
     return deps.jellyfinVerifier.verify(cred.url, cred.token);
   }
+  if (cred?.kind === "emby") {
+    if (!deps.embyVerifier) return Promise.reject(Object.assign(new Error("Emby is not available."), { code: "AUTH_FAILED" }));
+    return deps.embyVerifier.verify(cred.url, cred.token, { deviceId: cred.deviceId, userId: cred.userId });
+  }
   return deps.verifier.verify(cred?.token);
 }
 
-/** Jellyfin servers are namespaced `jf:`; live channels are Plex-only. */
-const isJellyfinServer = (serverId) => String(serverId || "").startsWith("jf:");
+const codeOf = (e) => (e?.code === "AUTH_UNAVAILABLE" ? "AUTH_UNAVAILABLE" : "AUTH_FAILED");
+
+/** What a refused credential tells the client (Jellyfin/Emby word their own; never why an address was refused). */
+function refusalText(kind, code, e) {
+  if (kind === "jellyfin" || kind === "emby") return e?.message || `${PRODUCT[kind]} access can't be checked.`;
+  return code === "AUTH_FAILED" ? "Plex did not accept this sign-in." : "Plex access can't be checked right now; try again shortly.";
+}
+
+/**
+ * 2.7.0: several sign-ins at once (Plex and/or Jellyfin and/or Emby), checked in parallel. The peer may
+ * use every server any of them verified; its account (room limits, channel ownership) is the first one
+ * verified, in the order sent (the app puts Plex first). On a re-check, a source that can't be reached
+ * keeps its last answer ([previous]), one that is now refused loses only its own servers.
+ * @throws when none is accepted: AUTH_FAILED if any was refused, else AUTH_UNAVAILABLE
+ */
+async function verifyMulti(creds, previous = null) {
+  const results = await Promise.allSettled(creds.map(verifyOne));
+  const parts = new Array(creds.length).fill(null);
+  const failed = [];
+  results.forEach((r, i) => {
+    if (r.status === "fulfilled") {
+      parts[i] = r.value;
+      return;
+    }
+    const code = codeOf(r.reason);
+    if (code === "AUTH_UNAVAILABLE" && previous?.[i]) parts[i] = previous[i];
+    failed.push({ i, code, message: refusalText(creds[i].kind, code, r.reason), detail: r.reason?.detail || "" });
+  });
+  const ok = parts.filter(Boolean);
+  if (!ok.length) {
+    const code = failed.some((f) => f.code === "AUTH_FAILED") ? "AUTH_FAILED" : "AUTH_UNAVAILABLE";
+    throw Object.assign(new Error(failed[0]?.message || "No sign-in was accepted."), { code, failed });
+  }
+  const servers = new Map();
+  for (const p of ok) for (const [id, s] of p.servers) servers.set(id, s);
+  return {
+    kind: "multi",
+    accountId: ok[0].accountId,
+    name: ok.find((p) => p.name)?.name ?? null,
+    servers,
+    verifiedAt: wallNow(),
+    parts,
+    failed,
+  };
+}
+
+/** Check a peer's credentials (one, or several for a multi-source sign-in); [previous] is its last answer. */
+function verifyCred(cred, previous = null) {
+  if (cred?.kind === "multi") return verifyMulti(cred.creds, previous?.parts || null);
+  return verifyOne(cred);
+}
+
+/** Jellyfin (`jf:`) and Emby (`emby:`) servers: live channels are Plex-only. */
+const isMediaBrowserServer = (serverId) => access.isMediaBrowserServer(serverId);
+
+/** Most sign-ins one `auth` frame may carry. */
+const MAX_CREDS = 6;
+
+/** One credential from the wire (`auth` itself, or an entry of its `creds`); null for an unknown kind. */
+function parseCred(m) {
+  const kind = m?.kind == null ? "plex" : m.kind;
+  const token = typeof m?.token === "string" ? m.token.trim() : "";
+  const url = typeof m?.url === "string" ? m.url.trim() : "";
+  if (kind === "plex") return { kind, token };
+  if (kind === "jellyfin") return { kind, url, token };
+  if (kind === "emby") {
+    return {
+      kind,
+      url,
+      token,
+      userId: typeof m.userId === "string" ? m.userId.trim() : undefined,
+      deviceId: typeof m.deviceId === "string" ? m.deviceId.trim() : "",
+    };
+  }
+  return null;
+}
 
 const AUTH_PER_CONN_PER_MIN = 5;
 const authByIp = new WindowCounter(config.AUTH_RATE_PER_MIN, 60000);
-/** Jellyfin checks fetch from an address the client names: a tighter limit of their own, per address. */
+/** Jellyfin / Emby checks fetch from an address the client names: tighter limits of their own, per address. */
 const jellyfinAuthByIp = new WindowCounter(config.JELLYFIN_AUTH_RATE_PER_MIN, 60000);
+const embyAuthByIp = new WindowCounter(config.EMBY_AUTH_RATE_PER_MIN, 60000);
+const limiterFor = { jellyfin: jellyfinAuthByIp, emby: embyAuthByIp };
 const hostsByAccount = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 const hostsByIp = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 
@@ -95,23 +179,23 @@ async function handleAuth(ws, peer, msg) {
     return;
   }
 
-  const token = typeof msg.token === "string" ? msg.token.trim() : "";
+  // 2.7.0: several sources in one frame.
+  if (Array.isArray(msg.creds)) return handleMultiAuth(ws, peer, msg.creds);
+
   // No `kind` (every client before Jellyfin, and the web player) is Plex.
-  const jellyfin = msg.kind === "jellyfin";
-  if (msg.kind != null && msg.kind !== "plex" && !jellyfin) {
+  const cred = parseCred(msg);
+  if (!cred) {
     send(ws, proto.authResult({ ok: false }));
     send(ws, proto.error("AUTH_FAILED", "Unknown sign-in kind."));
     return;
   }
-  if (jellyfin && !jellyfinAuthByIp.hit(peer.ip || "?")) {
+  const mediaBrowser = cred.kind !== "plex";
+  if (mediaBrowser && !limiterFor[cred.kind].hit(peer.ip || "?")) {
     send(ws, proto.authResult({ ok: false }));
     send(ws, proto.error("RATE_LIMITED", "Too many sign-in checks; wait a minute."));
-    logW("AUTH jellyfin rate limited", rooms.peerLabel(peer), peer.ip);
+    logW(`AUTH ${cred.kind} rate limited`, rooms.peerLabel(peer), peer.ip);
     return;
   }
-  const cred = jellyfin
-    ? { kind: "jellyfin", url: typeof msg.url === "string" ? msg.url.trim() : "", token }
-    : { kind: "plex", token };
   try {
     const auth = await verifyCred(cred);
     peer.cred = cred;
@@ -120,26 +204,58 @@ async function handleAuth(ws, peer, msg) {
     send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits() }));
     logI("AUTH ok", rooms.peerLabel(peer), cred.kind, `servers=${auth.servers.size}`);
   } catch (e) {
-    const code = e?.code === "AUTH_UNAVAILABLE" ? "AUTH_UNAVAILABLE" : "AUTH_FAILED";
+    const code = codeOf(e);
     // A failed check never leaves an older verification in place.
     peer.cred = null;
     peer.auth = null;
     send(ws, proto.authResult({ ok: false }));
-    send(
-      ws,
-      proto.error(
-        code,
-        // Jellyfin's verifier words its own (never saying why an address was refused).
-        jellyfin
-          ? e?.message || "Jellyfin access can't be checked."
-          : code === "AUTH_FAILED"
-            ? "Plex did not accept this sign-in."
-            : "Plex access can't be checked right now; try again shortly."
-      )
-    );
+    send(ws, proto.error(code, refusalText(cred.kind, code, e)));
     // The log names the host only, never the path or the token.
-    if (jellyfin) logW("AUTH failed", rooms.peerLabel(peer), "jellyfin", hostOf(cred.url), code, e?.detail || "");
+    if (mediaBrowser) logW("AUTH failed", rooms.peerLabel(peer), cred.kind, hostOf(cred.url), code, e?.detail || "");
     else logW("AUTH failed", rooms.peerLabel(peer), code);
+  }
+}
+
+/**
+ * `auth {creds:[…]}`: every source's sign-in at once ([verifyMulti]). OK when at least one is accepted;
+ * the reply's `failed` names the others (by index) with their codes and words.
+ */
+async function handleMultiAuth(ws, peer, rawCreds) {
+  const refuse = (code, text) => {
+    peer.cred = null;
+    peer.auth = null;
+    send(ws, proto.authResult({ ok: false }));
+    send(ws, proto.error(code, text));
+  };
+  if (rawCreds.length < 1 || rawCreds.length > MAX_CREDS) return refuse("AUTH_FAILED", `Send between 1 and ${MAX_CREDS} sign-ins.`);
+  const creds = rawCreds.map(parseCred);
+  if (creds.some((c) => !c)) return refuse("AUTH_FAILED", "Unknown sign-in kind.");
+  if (creds.filter((c) => c.kind === "plex").length > 1) return refuse("AUTH_FAILED", "Only one Plex sign-in at a time.");
+  // Each Jellyfin / Emby check counts against its own per-address limit.
+  for (const c of creds) {
+    if (c.kind !== "plex" && !limiterFor[c.kind].hit(peer.ip || "?")) {
+      logW(`AUTH ${c.kind} rate limited (multi)`, rooms.peerLabel(peer), peer.ip);
+      return refuse("RATE_LIMITED", "Too many sign-in checks; wait a minute.");
+    }
+  }
+  const cred = { kind: "multi", creds };
+  try {
+    const auth = await verifyCred(cred);
+    peer.cred = cred;
+    peer.auth = auth;
+    deps.channels?.noteName(auth.accountId, auth.name);
+    const failed = auth.failed.map(({ i, code, message }) => ({ i, code, message }));
+    send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits(), failed }));
+    logI("AUTH ok", rooms.peerLabel(peer), `multi=${creds.map((c) => c.kind).join("+")}`, `servers=${auth.servers.size}`, `failed=${failed.length}`);
+    for (const f of auth.failed) logW("AUTH part failed", rooms.peerLabel(peer), creds[f.i].kind, hostOf(creds[f.i].url || ""), f.code, f.detail);
+  } catch (e) {
+    const code = codeOf(e);
+    peer.cred = null;
+    peer.auth = null;
+    const failed = (e.failed || []).map(({ i, code: c, message }) => ({ i, code: c, message }));
+    send(ws, proto.authResult({ ok: false, failed }));
+    send(ws, proto.error(code, e?.message || "No sign-in was accepted."));
+    logW("AUTH failed", rooms.peerLabel(peer), `multi=${creds.map((c) => c.kind).join("+")}`, code);
   }
 }
 
@@ -154,14 +270,14 @@ async function ensureAuth(ws, peer, { quiet = false } = {}) {
   }
   if (wallNow() - peer.auth.verifiedAt < config.AUTH_TTL_MS || !peer.cred) return true;
   try {
-    peer.auth = await verifyCred(peer.cred);
+    peer.auth = await verifyCred(peer.cred, peer.auth);
     return true;
   } catch (e) {
-    if (e?.code === "AUTH_UNAVAILABLE") return true; // plex.tv (or the Jellyfin server) is down: keep the last answer
-    const wasJellyfin = peer.cred?.kind === "jellyfin";
+    if (e?.code === "AUTH_UNAVAILABLE") return true; // plex.tv (or the Jellyfin/Emby server) is down: keep the last answer
+    const kind = peer.cred?.kind;
     peer.auth = null;
     peer.cred = null;
-    send(ws, proto.error("AUTH_FAILED", wasJellyfin ? "Your Jellyfin sign-in is no longer valid." : "Your Plex sign-in is no longer valid."));
+    send(ws, proto.error("AUTH_FAILED", PRODUCT[kind] ? `Your ${PRODUCT[kind]} sign-in is no longer valid.` : "Your sign-ins are no longer valid."));
     return false;
   }
 }
@@ -403,10 +519,10 @@ function handleNotify(ws, peer, room, msg) {
 async function handleChannelMsg(ws, peer, msg) {
   if (!(await ensureAuth(ws, peer))) return;
   const serverId = msg.serverId != null ? String(msg.serverId) : "";
-  if (isJellyfinServer(serverId)) {
+  if (isMediaBrowserServer(serverId)) {
     // ✅ NOT_MANAGER (never NO_ACCESS, which ends the player's room): live channels are Plex-only.
     send(ws, proto.error("NOT_MANAGER", "Live channels are only available for Plex servers."));
-    logW("CHANNEL rejected: Jellyfin server", rooms.peerLabel(peer), msg.t);
+    logW("CHANNEL rejected: Jellyfin/Emby server", rooms.peerLabel(peer), msg.t);
     return;
   }
   if (!access.canManage(peer, serverId)) {
@@ -519,7 +635,7 @@ function revalidateMembers() {
     for (const p of members) {
       if (!p.auth || !p.cred || p.revalidating || t - p.auth.verifiedAt < config.AUTH_TTL_MS) continue;
       p.revalidating = true;
-      verifyCred(p.cred)
+      verifyCred(p.cred, p.auth)
         .then((auth) => {
           p.auth = auth;
         })
