@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
 import androidx.lifecycle.lifecycleScope
@@ -60,7 +59,7 @@ class UpdateController(
     /** Downloaded and verified, waiting for the unknown-sources permission. */
     private var readyApk: File? = null
 
-    private var dialog: AlertDialog? = null
+    private var dialog: ButtonDialog? = null
 
     /** What Settings shows under "Check for updates" (null = the default text). */
     var lastStatus: String? = null
@@ -185,17 +184,17 @@ class UpdateController(
             info.notes?.let { append("\n\n").append(activity.getString(R.string.update_offer_notes)).append('\n').append(it) }
         }
         dialog?.dismiss()
-        dialog = AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.update_available_title, info.version))
-            .setMessage(message)
-            .setPositiveButton(R.string.update_action_update) { _, _ -> startDownload(info) }
-            .setNegativeButton(R.string.update_action_later, null)
-            .setNeutralButton(R.string.update_action_skip) { _, _ ->
-                prefs.skippedUpdateCode = code
-                host.showMessage(activity.getString(R.string.update_skipped, info.version))
-            }
-            .create()
-            .also { it.focusOnShow(AlertDialog.BUTTON_POSITIVE) }
+        dialog = activity.buttonDialog(
+            activity.getString(R.string.update_available_title, info.version), message,
+            listOf(
+                DialogButton(activity.getString(R.string.update_action_update), primary = true) { startDownload(info) },
+                DialogButton(activity.getString(R.string.update_action_later)),
+                DialogButton(activity.getString(R.string.update_action_skip)) {
+                    prefs.skippedUpdateCode = code
+                    host.showMessage(activity.getString(R.string.update_skipped, info.version))
+                }
+            )
+        )
         dialog?.show()
     }
 
@@ -208,13 +207,13 @@ class UpdateController(
         val bar = view.findViewById<ProgressBar>(R.id.updateProgressBar)
         val text = view.findViewById<TextView>(R.id.updateProgressText)
         text.text = activity.getString(R.string.update_progress_unknown, Formatter.formatShortFileSize(activity, 0))
-        val progress = AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.update_downloading_title, info.version))
-            .setView(view)
-            .setNegativeButton(R.string.update_action_cancel) { _, _ -> cancelDownload() }
-            .setOnCancelListener { cancelDownload() }
-            .create()
-            .also { it.focusOnShow(AlertDialog.BUTTON_NEGATIVE) }
+        view.setPadding(0, 0, 0, 0) // inside the button dialog's own padding
+        val progress = activity.buttonDialog(
+            activity.getString(R.string.update_downloading_title, info.version), null,
+            listOf(DialogButton(activity.getString(R.string.update_action_cancel), primary = true) { cancelDownload() }),
+            content = view,
+            onCancel = { cancelDownload() }
+        )
         dialog?.dismiss()
         dialog = progress
         progress.show()
@@ -232,7 +231,7 @@ class UpdateController(
                 return@launch
             }
             text.text = activity.getString(R.string.update_verifying)
-            progress.getButton(AlertDialog.BUTTON_NEGATIVE)?.visibility = View.INVISIBLE
+            progress.buttons.firstOrNull()?.visibility = View.INVISIBLE
             val problem = withContext(Dispatchers.IO) {
                 runCatching { UpdateVerifier.verify(activity, file, info) }
                     .getOrElse { Log.w(UpdateHttp.TAG, "verify failed: ${it.javaClass.simpleName}"); file.delete(); ApkProblem.NOT_AN_APK }
@@ -280,13 +279,13 @@ class UpdateController(
 
     private fun askForPermission() {
         dialog?.dismiss()
-        dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.update_permission_title)
-            .setMessage(R.string.update_permission_message)
-            .setPositiveButton(R.string.update_permission_open) { _, _ -> openUnknownSources() }
-            .setNegativeButton(R.string.update_action_later, null)
-            .create()
-            .also { it.focusOnShow(AlertDialog.BUTTON_POSITIVE) }
+        dialog = activity.buttonDialog(
+            activity.getString(R.string.update_permission_title), activity.getString(R.string.update_permission_message),
+            listOf(
+                DialogButton(activity.getString(R.string.update_permission_open), primary = true) { openUnknownSources() },
+                DialogButton(activity.getString(R.string.update_action_later))
+            )
+        )
         dialog?.show()
     }
 
@@ -355,19 +354,13 @@ class UpdateController(
     private fun showInfo(title: Int, message: String) {
         if (activity.isFinishing || activity.isDestroyed) return
         dialog?.dismiss()
-        dialog = AlertDialog.Builder(activity)
-            .setTitle(title)
-            .setMessage(message)
-            .setPositiveButton(R.string.update_ok, null)
-            .create()
-            .also { it.focusOnShow(AlertDialog.BUTTON_POSITIVE) }
+        dialog = activity.buttonDialog(
+            activity.getString(title), message,
+            listOf(DialogButton(activity.getString(R.string.update_ok), primary = true))
+        )
         dialog?.show()
     }
 
-    /** ✅ Focus starts on the main button, for a D-pad (a touch screen ignores it). */
-    private fun AlertDialog.focusOnShow(which: Int) {
-        setOnShowListener { getButton(which)?.requestFocus() }
-    }
 
     companion object {
         private const val AUTO_CHECK_DELAY_MS = 8_000L

@@ -1,5 +1,6 @@
 package com.kruxsys.klex.link
 
+import kotlin.coroutines.CoroutineContext
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
@@ -36,7 +37,10 @@ import kotlin.random.asKotlinRandom
  */
 class PhoneLinkServer(
     private val linker: Linker,
-    private val listener: Listener
+    private val listener: Listener,
+    /** Where the listener is called (main; a JVM test passes its own) and the log (never field values). */
+    private val callbackContext: CoroutineContext = Dispatchers.Main,
+    private val log: (String) -> Unit = { Log.i(TAG, it) }
 ) {
     interface Listener {
         /** Called on the main thread when the phone linked the service. */
@@ -78,7 +82,7 @@ class PhoneLinkServer(
         server.bind(InetSocketAddress(address, 0), 4)
         socket = server
         url = "http://${address.hostAddress}:${server.localPort}/link?c=$code"
-        Log.i(TAG, "phone link server up for ${linker.spec.service.id} on port ${server.localPort}")
+        log("phone link server up for ${linker.spec.service.id} on port ${server.localPort}")
         acceptJob = scope.launch {
             launch {
                 kotlinx.coroutines.delay(TIMEOUT_MS)
@@ -87,7 +91,7 @@ class PhoneLinkServer(
             while (!finished) {
                 val client = try { server.accept() } catch (_: SocketException) { break }
                 // One connection at a time: a phone posts once; the next waits.
-                runCatching { handle(client) }.onFailure { Log.w(TAG, "phone link request failed: ${it.javaClass.simpleName}") }
+                runCatching { handle(client) }.onFailure { log("phone link request failed: ${it.javaClass.simpleName}") }
                 runCatching { client.close() }
             }
         }
@@ -111,7 +115,7 @@ class PhoneLinkServer(
     /** Timeout: close, tell the screen, then end the scope (cancelling last, so the callback runs). */
     private suspend fun finish(reason: String) {
         if (!closeSocket()) return
-        withContext(Dispatchers.Main) { listener.onPhoneLinkStopped(reason) }
+        withContext(callbackContext) { listener.onPhoneLinkStopped(reason) }
         scope.cancel()
     }
 
@@ -127,7 +131,7 @@ class PhoneLinkServer(
         when {
             req.path == "/link" && req.method == "GET" -> {
                 if (!LinkHttp.codeMatches(code, req.query["c"])) return notFound(client)
-                respond(client, 200, LinkPage.form(spec, code))
+                respond(client, 200, LinkPage.form(spec, code, values = linker.currentValues()))
             }
             req.path == "/link" && req.method == "POST" -> {
                 val length = headers["content-length"]?.toIntOrNull()
@@ -144,7 +148,7 @@ class PhoneLinkServer(
                 }
                 respond(client, 200, LinkPage.done(spec, linkedAs))
                 if (closeSocket()) {
-                    withContext(Dispatchers.Main) { listener.onPhoneLinked(linkedAs) }
+                    withContext(callbackContext) { listener.onPhoneLinked(linkedAs) }
                     scope.cancel()
                 }
             }

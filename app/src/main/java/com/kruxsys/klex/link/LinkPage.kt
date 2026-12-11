@@ -83,13 +83,13 @@ document.querySelectorAll('input[name=method]').forEach(function(r){r.addEventLi
                 f.hint?.let { append(" placeholder=\"").append(htmlEscape(it)).append('"') }
                 append(" autocapitalize=\"off\" spellcheck=\"false\"></div>")
             }
-            append("<button type=\"submit\">Link</button></form>")
+            append("<button type=\"submit\">").append(htmlEscape(spec.submitLabel)).append("</button></form>")
         }
         return page(spec.title, body, script = spec.methods.size > 1)
     }
 
     fun done(spec: LinkSpec, linkedAs: String): String =
-        page(spec.title, "<p class=\"ok\">Linked as ${htmlEscape(linkedAs)}.</p><p>You can close this page; the TV has the link.</p>")
+        page(spec.title, "<p class=\"ok\">${htmlEscape(spec.doneLabel)} ${htmlEscape(linkedAs)}.</p><p>${htmlEscape(spec.doneNote)}</p>")
 
     fun message(title: String, text: String): String = page(title, "<p>${htmlEscape(text)}</p>")
 

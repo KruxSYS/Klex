@@ -3,7 +3,10 @@ package com.kruxsys.klex.link
 /** A service the app can link to with the user's own server. */
 enum class LinkService(val id: String) {
     SEERR("seerr"),
-    TAUTULLI("tautulli");
+    TAUTULLI("tautulli"),
+    /** Not linked services: the TV's Jellyfin / Emby sign-in from a phone ([MbSignInLinker], 2.7.1). */
+    JELLYFIN_SIGN_IN("jellyfin"),
+    EMBY_SIGN_IN("emby");
 
     companion object {
         fun of(id: String?): LinkService? = entries.firstOrNull { it.id == id }
@@ -36,7 +39,11 @@ data class LinkSpec(
     val title: String,
     val intro: String,
     val methods: List<LinkMethod>,
-    val fields: List<LinkField>
+    val fields: List<LinkField>,
+    /** The phone page's submit button and the start of its success line. */
+    val submitLabel: String = "Link",
+    val doneLabel: String = "Linked as",
+    val doneNote: String = "You can close this page; the TV has the link."
 ) {
     companion object {
         const val FIELD_METHOD = "method"

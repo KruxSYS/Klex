@@ -2227,6 +2227,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun linker(service: LinkService): Linker = when (service) {
         LinkService.SEERR -> seerrLinker
         LinkService.TAUTULLI -> tautulliLinker
+        // Sign-in from a phone lives in AuthActivity; these are never opened as a linked service.
+        LinkService.JELLYFIN_SIGN_IN, LinkService.EMBY_SIGN_IN -> error("not a linked service: $service")
     }
 
     /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */

@@ -49,6 +49,7 @@
 
     <!-- Buttons, chips, panels -->
     <dimen name="button_height">48dp</dimen>
+    <dimen name="dialog_button_gap">12dp</dimen>
     <dimen name="chip_height">40dp</dimen>
     <!-- Interim: the option list becomes a bottom sheet on touch (Phase 2). Until then it must at
          least fit a phone, where the TV's 420dp is wider than the screen. -->

@@ -27,6 +27,9 @@ import com.kruxsys.klex.jellyfin.JellyfinSignIn
 import com.kruxsys.klex.jellyfin.JellyfinUrl
 import com.kruxsys.klex.jellyfin.JellyfinVersion
 import com.kruxsys.klex.link.LinkHttp
+import com.kruxsys.klex.link.MbSignIn
+import com.kruxsys.klex.link.MbSignInLinker
+import com.kruxsys.klex.link.PhoneLinkServer
 import com.kruxsys.klex.ui.common.ErrorText
 import kotlinx.coroutines.delay
 import android.widget.TextView
@@ -150,7 +153,9 @@ class AuthActivity : AppCompatActivity() {
                 // From a sign-in started on the choice screen, BACK returns to the choice; otherwise it leaves.
                 when {
                     // From a Quick Connect code back to the address field.
-                    jfCode.visibility == View.VISIBLE || jfCredentials.visibility == View.VISIBLE -> showJellyfinSignIn(dialect = mbDialect)
+                    jfCode.visibility == View.VISIBLE || jfCredentials.visibility == View.VISIBLE -> showJellyfinSignIn(dialect = mbDialect, typed = true)
+                    // TV: from the typed address form back to the phone sign-in.
+                    typedOnTv && jellyfinForm.visibility == View.VISIBLE -> showJellyfinSignIn(dialect = mbDialect)
                     choiceShown && backendChoice.visibility != View.VISIBLE -> showBackendChoice()
                     else -> finish()
                 }
@@ -453,6 +458,14 @@ class AuthActivity : AppCompatActivity() {
     private lateinit var jfSignIn: TextView
     private lateinit var jfCode: TextView
     private lateinit var jfAlternative: TextView
+    private lateinit var jfAlternative2: TextView
+
+    /** TV: the "Sign in with your phone" server while its screen is up (2.7.1); null otherwise. */
+    private var phoneLink: PhoneLinkServer? = null
+    private var phoneLinker: MbSignInLinker? = null
+
+    /** TV: the address form was picked over the phone ("Type it on the TV"), so BACK returns to the phone. */
+    private var typedOnTv = false
 
     /** The choice screen was shown, so BACK from a sign-in goes back to it. */
     private var choiceShown = false
@@ -482,6 +495,7 @@ class AuthActivity : AppCompatActivity() {
         jfSignIn = findViewById(R.id.jfSignIn)
         jfCode = findViewById(R.id.jfCode)
         jfAlternative = findViewById(R.id.jfAlternative)
+        jfAlternative2 = findViewById(R.id.jfAlternative2)
 
         findViewById<TextView>(R.id.choosePlex).apply {
             setOnClickListener { startSignIn() }
@@ -513,6 +527,7 @@ class AuthActivity : AppCompatActivity() {
         jfSignIn.setOnClickListener { signInWithPassword() }
         jfSignIn.clickOnDpadCenter()
         jfAlternative.clickOnDpadCenter()
+        jfAlternative2.clickOnDpadCenter()
         jfUrl.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 hideKeyboard(v)
@@ -550,6 +565,8 @@ class AuthActivity : AppCompatActivity() {
 
     private fun hideJellyfinViews() {
         jellyfinPoll++
+        stopPhoneLink()
+        jfAlternative2.visibility = View.GONE
         jellyfinForm.visibility = View.GONE
         jfCredentials.visibility = View.GONE
         jfCode.visibility = View.GONE
@@ -574,7 +591,7 @@ class AuthActivity : AppCompatActivity() {
 
     /** The Jellyfin / Emby address field (prefilled with the last one used for that kind). */
     @SuppressLint("SetTextI18n")
-    private fun showJellyfinSignIn(message: String? = null, dialect: MbDialect = mbDialect) {
+    private fun showJellyfinSignIn(message: String? = null, dialect: MbDialect = mbDialect, typed: Boolean = false) {
         pollingPinId = 0L
         if (dialect != mbDialect) {
             jfUrl.setText("")
@@ -586,12 +603,100 @@ class AuthActivity : AppCompatActivity() {
         backendChoice.visibility = View.GONE
         qrView.visibility = View.GONE
         signInButton.visibility = View.GONE
+        if (jfUrl.text.isNullOrBlank()) AppPrefs(this).lastServerUrl(backendOf(dialect))?.let { jfUrl.setText(it) }
+        // TV: the phone types the address and password (2.7.1); a phone or tablet types here as before.
+        val tv = !DeviceProfile.isTouch(this)
+        typedOnTv = tv && typed
+        if (tv && !typed && startPhoneSignIn(dialect, message)) return
         status.text = "Sign in to ${dialect.product}"
-        fallback.text = message ?: "Enter your ${dialect.product} server's address."
+        fallback.text = message ?: if (tv && !typed) "Phone sign-in needs this TV on a local network: type the address here."
+        else "Enter your ${dialect.product} server's address."
         jellyfinForm.visibility = View.VISIBLE
         jfConnect.visibility = View.VISIBLE
-        if (jfUrl.text.isNullOrBlank()) AppPrefs(this).lastServerUrl(backendOf(dialect))?.let { jfUrl.setText(it) }
         (if (jfUrl.text.isNullOrBlank()) jfUrl else jfConnect).requestFocus()
+    }
+
+    /**
+     * TV: "Sign in with your phone" (2.7.1). A [PhoneLinkServer] on the LAN serves the [MbSignIn] form; the
+     * phone's post runs the same checks as Connect + Sign in ([MbSignInLinker]) and, once it works, the TV
+     * carries on as after a password sign-in ([finishJellyfin]). False (nothing shown) without a LAN IPv4
+     * address or when the port can't be opened: the caller shows the address form.
+     */
+    @SuppressLint("SetTextI18n")
+    private fun startPhoneSignIn(dialect: MbDialect, message: String?): Boolean {
+        stopPhoneLink()
+        val address = PhoneLinkServer.lanAddress(this) ?: return false
+        val prefill = jfUrl.text?.toString()?.trim()
+        val linker = MbSignInLinker(dialect, MbSignInLinker.Real(dialect, jellyfinClient)) { prefill }
+        val server = PhoneLinkServer(linker, object : PhoneLinkServer.Listener {
+            override fun onPhoneLinked(linkedAs: String) {
+                val r = linker.result ?: return
+                if (destroyed || phoneLinker !== linker) return
+                stopPhoneLink()
+                jfServer = r.url to r.info
+                jfUrl.setText(r.url)
+                status.text = "Signed in as $linkedAs"
+                finishJellyfin(r.url, r.info, r.signIn)
+            }
+
+            override fun onPhoneLinkStopped(reason: String) {
+                if (destroyed || phoneLinker !== linker) return
+                stopPhoneLink()
+                qrView.visibility = View.GONE
+                status.text = "The phone link expired"
+                fallback.text = reason
+                jfAlternative.text = "Get a new code"
+                jfAlternative.setOnClickListener { showJellyfinSignIn(dialect = mbDialect) }
+                jfAlternative2.text = "Type it on the TV"
+                jfAlternative2.setOnClickListener { showJellyfinSignIn(dialect = mbDialect, typed = true) }
+                jfAlternative2.visibility = View.VISIBLE
+                jfAlternative.requestFocus()
+            }
+        })
+        try {
+            server.start(address)
+        } catch (e: java.io.IOException) {
+            Log.w(TAG_JF, "Phone sign-in didn't start: ${e.javaClass.simpleName}")
+            server.stop()
+            return false
+        }
+        phoneLink = server
+        phoneLinker = linker
+        val url = server.url.orEmpty()
+        val generation = jellyfinPoll
+        // A problem (a sign-in that ended) is the heading, as on the address form.
+        status.text = message ?: "Sign in with your phone"
+        fallback.text = "Scan the QR code with a phone on the same network as this TV, or open\n$url\n" +
+                "and enter your ${dialect.product} server, user name and password there. The code works for 10 minutes."
+        jfAlternative.text = "Type it on the TV"
+        jfAlternative.setOnClickListener { showJellyfinSignIn(dialect = mbDialect, typed = true) }
+        jfAlternative.visibility = View.VISIBLE
+        if (dialect == MbDialect.JELLYFIN) {
+            jfAlternative2.text = "Use Quick Connect"
+            // With a known address straight to the code; else the address first (Connect then starts Quick Connect on TV).
+            jfAlternative2.setOnClickListener {
+                showJellyfinSignIn(dialect = MbDialect.JELLYFIN, typed = true)
+                if (!jfUrl.text.isNullOrBlank()) connectJellyfin()
+            }
+            jfAlternative2.visibility = View.VISIBLE
+        }
+        jfAlternative.requestFocus()
+        lifecycleScope.launch {
+            val bmp = withContext(Dispatchers.Default) { runCatching { qrBitmap(url, 800) }.getOrNull() }
+            if (bmp != null && generation == jellyfinPoll && phoneLink === server && !destroyed) {
+                setQrSize(resources.getDimensionPixelSize(R.dimen.auth_qr_size))
+                qrView.setImageBitmap(bmp)
+                qrView.visibility = View.VISIBLE
+            }
+        }
+        return true
+    }
+
+    /** Stops the phone sign-in server, if any (idempotent; no callback). */
+    private fun stopPhoneLink() {
+        phoneLink?.stop()
+        phoneLink = null
+        phoneLinker = null
     }
 
     private fun backendOf(dialect: MbDialect) = if (dialect == MbDialect.EMBY) Backend.EMBY else Backend.JELLYFIN
@@ -788,6 +893,7 @@ class AuthActivity : AppCompatActivity() {
     override fun onDestroy() {
         destroyed = true
         jellyfinPoll++
+        stopPhoneLink()
         super.onDestroy()
     }
 

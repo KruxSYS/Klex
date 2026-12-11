@@ -22,15 +22,19 @@
         android:duplicateParentState="true"
         app:tint="@color/list_row_text" />
 
+    <!-- ✅ The label ends in "…" a gap before the badge (PLEX / JF / EMBY tags, counts); the badge is
+         measured first and keeps its width (2.7.1: long library names ran into the tag). -->
     <TextView
         android:id="@+id/railLabel"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="32dp"
         android:layout_weight="1"
+        android:layout_marginEnd="8dp"
         android:duplicateParentState="true"
-        android:ellipsize="none"
+        android:ellipsize="end"
         android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
         android:singleLine="true"
         android:textColor="@color/list_row_text"
         android:textSize="15sp" />
@@ -38,6 +42,8 @@
     <TextView
         android:id="@+id/railBadge"
         android:layout_width="wrap_content"
+        android:maxLines="1"
+        android:singleLine="true"
         android:layout_height="20dp"
         android:layout_marginEnd="12dp"
         android:background="@drawable/badge_count"

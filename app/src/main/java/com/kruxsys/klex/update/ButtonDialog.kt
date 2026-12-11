@@ -1,0 +1,66 @@
+package com.kruxsys.klex.update
+
+import android.app.Activity
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.kruxsys.klex.R
+import com.kruxsys.klex.clickOnDpadCenter
+
+/** One button of a [buttonDialog]; [action] runs after the dialog is dismissed (null = just close). */
+class DialogButton(val label: CharSequence, val primary: Boolean = false, val action: (() -> Unit)? = null)
+
+/**
+ * An AlertDialog whose buttons are Klex buttons (2.7.1). ✅ The built-in button bar (setPositiveButton …)
+ * left the update prompt unusable with a remote: its borderless buttons have no [clickOnDpadCenter] (a
+ * plain click listener isn't enough on every TV, see TvViews) and no visible focus on our dark dialog,
+ * so nothing seemed selectable. Here every button is `Widget.Plex.Button(.Primary)` (cyan on focus),
+ * clicks on OK and on tap, chains LEFT/RIGHT, and the first [primary] one (else the first) takes focus.
+ * The message stays AlertDialog's own scrolling panel; [content] (e.g. a progress bar) goes above the row.
+ */
+fun Activity.buttonDialog(
+    title: CharSequence,
+    message: CharSequence?,
+    buttons: List<DialogButton>,
+    content: View? = null,
+    onCancel: (() -> Unit)? = null
+): ButtonDialog {
+    val root = LayoutInflater.from(this).inflate(R.layout.dialog_buttons, null) as LinearLayout
+    val row = root.findViewById<LinearLayout>(R.id.dialogButtonRow)
+    if (content != null) root.addView(content, 0)
+    val builder = AlertDialog.Builder(this).setTitle(title).setView(root)
+    if (message != null) builder.setMessage(message)
+    if (onCancel != null) builder.setOnCancelListener { onCancel() }
+    val dialog = builder.create()
+    val views = buttons.mapIndexed { i, b ->
+        val v = LayoutInflater.from(this).inflate(
+            if (b.primary) R.layout.dialog_button_primary else R.layout.dialog_button, row, false
+        ) as TextView
+        v.id = View.generateViewId()
+        v.text = b.label
+        if (i > 0) (v.layoutParams as LinearLayout.LayoutParams).marginStart = resources.getDimensionPixelSize(R.dimen.dialog_button_gap)
+        v.setOnClickListener {
+            dialog.dismiss()
+            b.action?.invoke()
+        }
+        v.clickOnDpadCenter()
+        row.addView(v)
+        v
+    }
+    views.forEachIndexed { i, v ->
+        v.nextFocusLeftId = views[if (i > 0) i - 1 else i].id
+        v.nextFocusRightId = views[if (i < views.size - 1) i + 1 else i].id
+    }
+    val first = views.getOrNull(buttons.indexOfFirst { it.primary }.coerceAtLeast(0))
+    dialog.setOnShowListener { first?.requestFocus() }
+    return ButtonDialog(dialog, views)
+}
+
+/** A shown-or-not [buttonDialog] plus its buttons (the progress dialog hides Cancel while verifying). */
+class ButtonDialog(val dialog: AlertDialog, val buttons: List<TextView>) {
+    fun show() = dialog.show()
+    fun dismiss() = dialog.dismiss()
+    val isShowing get() = dialog.isShowing
+}
