@@ -82,11 +82,12 @@ android {
     // Opt-in inputs for JVM tests, empty by default:
     //   -PsyncTestUrl=ws://host:port/ -PsyncTestToken=…   SyncSocketLiveTest against a running server
     //   -PlinkPagePreview=/path/page.html                 LinkPageTest writes the phone page there
+    //   -PphoneSignInUrlFile=/path/url [-PphoneSignInDialect=emby]   PhoneSignInLiveTest waits for a curl sign-in
     testOptions {
         // android.util.Log in code under test (SyncSocket) returns 0 instead of throwing.
         unitTests.isReturnDefaultValues = true
         unitTests.all {
-            for (name in listOf("syncTestUrl", "syncTestToken", "linkPagePreview")) {
+            for (name in listOf("syncTestUrl", "syncTestToken", "linkPagePreview", "phoneSignInUrlFile", "phoneSignInDialect")) {
                 it.systemProperty(name, providers.gradleProperty(name).orNull.orEmpty())
             }
         }
