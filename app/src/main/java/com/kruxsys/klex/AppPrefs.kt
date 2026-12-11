@@ -3,6 +3,8 @@ package com.kruxsys.klex
 import android.content.Context
 import androidx.core.content.edit
 import com.kruxsys.klex.playback.NightMode
+import com.kruxsys.klex.sources.Source
+import com.kruxsys.klex.sources.SourceMigration
 import com.kruxsys.klex.sync.SyncUrl
 import com.kruxsys.klex.ui.common.CardSizes
 
@@ -13,58 +15,104 @@ class AppPrefs(context: Context) {
 
     // ------------------- media server: Plex or Jellyfin -------------------
 
+    // ------------------------------------------------------------------ sources (2.7.0)
+
     /**
-     * Which server the app is signed in to. ✅ No key means Plex, so an install signed in to Plex before
-     * 2.5.0 goes straight in as it always did.
+     * Everything signed in, in the user's order (the first is the preferred source when merging).
+     * [com.kruxsys.klex.sources.Source]; written by sign-in and Settings › Sources; migrated from 2.6.x by
+     * [migrateSources].
      */
-    var backend: Backend
-        get() = if (sp.getString(KEY_BACKEND, null) == "jellyfin") Backend.JELLYFIN else Backend.PLEX
-        set(value) = sp.edit { putString(KEY_BACKEND, if (value == Backend.JELLYFIN) "jellyfin" else "plex") }
+    var sources: List<Source>
+        get() = Source.listFromJson(sp.getString(KEY_SOURCES, null))
+        set(value) = sp.edit { putString(KEY_SOURCES, Source.listToJson(value)) }
 
-    /** The Jellyfin access token, encrypted with the Keystore key ([com.kruxsys.klex.link.SecretStore]); never in these prefs. */
-    var jellyfinToken: String?
-        get() = com.kruxsys.klex.link.SecretStore(appContext).get(SECRET_JELLYFIN_TOKEN)
-        set(value) = com.kruxsys.klex.link.SecretStore(appContext).put(SECRET_JELLYFIN_TOKEN, value)
+    val hasPlexSource: Boolean get() = sources.any { it.isPlex } && activeToken.isNotBlank()
 
-    /** The Jellyfin server and user signed in to (no secrets); null when Jellyfin was never set up. */
-    var jellyfinAccount: JellyfinAccount?
-        get() {
-            val url = sp.getString(KEY_JF_URL, null) ?: return null
-            val userId = sp.getString(KEY_JF_USER_ID, null) ?: return null
-            return JellyfinAccount(
-                url = url,
-                userId = userId,
-                userName = sp.getString(KEY_JF_USER_NAME, null) ?: "Jellyfin user",
-                serverId = sp.getString(KEY_JF_SERVER_ID, null) ?: "",
-                serverName = sp.getString(KEY_JF_SERVER_NAME, null) ?: "Jellyfin"
-            )
-        }
-        set(value) = sp.edit {
-            if (value == null) {
-                listOf(KEY_JF_USER_ID, KEY_JF_USER_NAME).forEach(::remove)
-            } else {
-                putString(KEY_JF_URL, value.url)
-                putString(KEY_JF_USER_ID, value.userId)
-                putString(KEY_JF_USER_NAME, value.userName)
-                putString(KEY_JF_SERVER_ID, value.serverId)
-                putString(KEY_JF_SERVER_NAME, value.serverName)
-            }
-        }
+    /** Anything to browse: at least one source with its token. */
+    fun hasSignIn(): Boolean = sources.any { tokenFor(it) != null }
 
-    /** The last Jellyfin address typed, kept after a sign-out to prefill the field. */
-    val jellyfinLastUrl: String? get() = sp.getString(KEY_JF_URL, null)
+    /** A source's token: Plex's active token, else the Keystore-encrypted one; null when it is gone. */
+    fun tokenFor(source: Source): String? =
+        if (source.isPlex) activeToken.takeIf { it.isNotBlank() }
+        else com.kruxsys.klex.link.SecretStore(appContext).get(SECRET_SOURCE_TOKEN_PREFIX + source.id)?.takeIf { it.isNotBlank() }
 
-    /** Signed in to the active backend (a token is stored for it). */
-    fun hasSignIn(of: Backend = backend): Boolean = when (of) {
-        Backend.PLEX -> activeToken.isNotBlank()
-        Backend.JELLYFIN -> jellyfinAccount != null && !jellyfinToken.isNullOrBlank()
-        Backend.EMBY -> false
+    /** A Jellyfin/Emby sign-in: token encrypted, the source added (or replaced, signing in to it again). */
+    fun addMediaBrowserSource(source: Source, token: String) {
+        com.kruxsys.klex.link.SecretStore(appContext).put(SECRET_SOURCE_TOKEN_PREFIX + source.id, token)
+        sources = Source.withSource(sources, source)
+        source.url?.let { url -> sp.edit { putString(KEY_LAST_MB_URL_PREFIX + source.kind.name.lowercase(), url) } }
     }
 
-    /** Jellyfin sign-out: the token and user go; the address stays for next time. Plex is untouched. */
-    fun signOutJellyfin() {
-        jellyfinToken = null
-        jellyfinAccount = null
+    /** Plex signed in (its token is already in `plexToken`): Plex becomes a source. */
+    fun addPlexSource() {
+        sources = Source.withSource(sources, Source.plex())
+    }
+
+    /** Forget one source: its token and entry. Plex also drops its tokens and Home user; others stay. */
+    fun removeSource(id: String) {
+        val src = sources.firstOrNull { it.id == id } ?: return
+        if (src.isPlex) signOut() else com.kruxsys.klex.link.SecretStore(appContext).put(SECRET_SOURCE_TOKEN_PREFIX + id, null)
+        sources = sources.filterNot { it.id == id }
+        preferredSources = preferredSources.filterNot { it == id }
+    }
+
+    /** Settings › Sources › Move up / down: the list order (which is also the fallback merge order). */
+    fun moveSource(id: String, delta: Int) {
+        sources = Source.moved(sources, id, delta)
+    }
+
+    /** The last Jellyfin / Emby address typed, kept after a sign-out to prefill the field. */
+    fun lastServerUrl(kind: Backend): String? = when (kind) {
+        Backend.JELLYFIN -> sp.getString(KEY_LAST_MB_URL_PREFIX + "jellyfin", null) ?: sp.getString(KEY_JF_URL, null)
+        Backend.EMBY -> sp.getString(KEY_LAST_MB_URL_PREFIX + "emby", null)
+        Backend.PLEX -> null
+    }
+
+    /**
+     * Merged libraries (Settings › Merge libraries). ✅ Unset = on as soon as 2+ sources are signed in;
+     * a choice the user made is kept.
+     */
+    var mergeLibraries: Boolean
+        get() = if (sp.contains(KEY_MERGE)) sp.getBoolean(KEY_MERGE, true) else sources.size >= 2
+        set(value) = sp.edit { putBoolean(KEY_MERGE, value) }
+
+    /**
+     * Settings › Preferred source: source ids tried first when a title is on several (in order); empty =
+     * the best quality copy ([com.kruxsys.klex.merge.CopyChooser]).
+     */
+    var preferredSources: List<String>
+        get() = sp.getString(KEY_PREFERRED_SOURCES, null)?.split(',')?.filter { it.isNotBlank() }.orEmpty()
+        set(value) = sp.edit { if (value.isEmpty()) remove(KEY_PREFERRED_SOURCES) else putString(KEY_PREFERRED_SOURCES, value.joinToString(",")) }
+
+    /**
+     * Once, on the first 2.7.0 start: the 2.6.x sign-in (Plex, or the one Jellyfin server) becomes the
+     * first source ([SourceMigration]). The Jellyfin token moves to its source's slot; the old slot is
+     * cleared only after the new one reads back.
+     */
+    fun migrateSources() {
+        val store = com.kruxsys.klex.link.SecretStore(appContext)
+        val result = SourceMigration.migrate(
+            SourceMigration.Snapshot(
+                hasSources = sp.contains(KEY_SOURCES),
+                backend = sp.getString(KEY_BACKEND, null),
+                hasPlexToken = activeToken.isNotBlank(),
+                jellyfinUrl = sp.getString(KEY_JF_URL, null),
+                jellyfinUserId = sp.getString(KEY_JF_USER_ID, null),
+                jellyfinUserName = sp.getString(KEY_JF_USER_NAME, null),
+                jellyfinServerId = sp.getString(KEY_JF_SERVER_ID, null),
+                jellyfinServerName = sp.getString(KEY_JF_SERVER_NAME, null),
+                hasJellyfinToken = !store.get(SECRET_JELLYFIN_TOKEN).isNullOrBlank()
+            )
+        ) ?: return
+        result.moveJellyfinTokenTo?.let { id ->
+            val token = store.get(SECRET_JELLYFIN_TOKEN)
+            if (!token.isNullOrBlank()) {
+                store.put(SECRET_SOURCE_TOKEN_PREFIX + id, token)
+                if (store.get(SECRET_SOURCE_TOKEN_PREFIX + id) == token) store.put(SECRET_JELLYFIN_TOKEN, null)
+            }
+        }
+        sources = result.sources
+        android.util.Log.i("KlexSources", "migrated to sources: ${result.sources.joinToString { it.kind.name }.ifEmpty { "none" }}")
     }
 
     /** Roll on to the next episode when one ends (host or solo only). */
@@ -509,6 +557,11 @@ class AppPrefs(context: Context) {
         const val KEY_JF_SERVER_ID = "jellyfinServerId"
         const val KEY_JF_SERVER_NAME = "jellyfinServerName"
         const val SECRET_JELLYFIN_TOKEN = "jellyfinToken"
+        const val SECRET_SOURCE_TOKEN_PREFIX = "token."
+        const val KEY_SOURCES = "sources_v1"
+        const val KEY_MERGE = "mergeLibraries"
+        const val KEY_PREFERRED_SOURCES = "preferredSources"
+        const val KEY_LAST_MB_URL_PREFIX = "lastServerUrl_"
         const val KEY_HOME_USER_ID = "homeUserId"
         const val KEY_HOME_USER_TITLE = "homeUserTitle"
         const val KEY_SEERR_URL = "seerrUrl"

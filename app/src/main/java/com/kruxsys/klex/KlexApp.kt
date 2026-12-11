@@ -12,6 +12,8 @@ class KlexApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         // 2.1.1: a blank or legacy sync address stored by an older build would hide the build default.
+        // 2.7.0: the 2.6.x sign-in becomes the first source (once), before anything reads the sources.
+        AppPrefs(this).migrateSources()
         AppPrefs(this).migrateSyncServerUrl()
     }
 

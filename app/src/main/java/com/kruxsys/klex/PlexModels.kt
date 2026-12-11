@@ -31,7 +31,9 @@ data class PlexServer(
 data class PlexSection(
     val key: String,      // section id
     val title: String,    // Movies / TV Shows etc.
-    val type: String      // movie / show / artist / photo ...
+    val type: String,     // movie / show / artist / photo ...
+    /** The [PlexServer.clientIdentifier] it belongs to (several sources: section keys repeat across servers). */
+    val serverId: String? = null
 )
 
 /** A library item as shown in grids, hub rows and search results: movie, show, season or episode. */

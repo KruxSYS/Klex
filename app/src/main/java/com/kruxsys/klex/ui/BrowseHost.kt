@@ -12,6 +12,7 @@ import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.downloads.DownloadController
 import com.kruxsys.klex.seerr.SeerrApi
+import com.kruxsys.klex.sources.SourceState
 import com.kruxsys.klex.sync.HostRow
 
 /** What the browse screens (fragments) need from the activity that hosts them. */
@@ -54,8 +55,29 @@ interface BrowseHost {
     /** Checks and saves a link to [service] (the link screen and its phone page use the same one). */
     fun linker(service: LinkService): Linker
 
-    /** Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start). */
-    fun play(ratingKey: String, startPosMs: Long)
+    /**
+     * Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start), on the server
+     * [serverId] (a [PlexItem.serverId]); null = the current server.
+     */
+    fun play(ratingKey: String, startPosMs: Long, serverId: String? = null)
+
+    /** The server an item (or a section, a copy) belongs to: its [PlexItem.serverId], else the current one. */
+    fun serverById(id: String?): PlexServer?
+
+    /** Every signed-in source and how loading it went (Settings › Sources, Home's per-source errors). */
+    val sourceStates: List<SourceState>
+
+    /** Every library of every source that loaded, in source order (each with its [PlexSection.serverId]). */
+    val allSections: List<PlexSection>
+
+    /** Load [id]'s server and libraries again (its Retry). */
+    fun retrySource(id: String)
+
+    /** Settings › Sources: sign in to another Plex / Jellyfin / Emby (restarts the library when done). */
+    fun addSource(kind: Backend)
+
+    /** Settings › Sources: sign out of one source; the others stay (none left: back to sign-in). */
+    fun signOutSource(id: String)
 
     fun showMessage(text: String)
 
@@ -98,14 +120,14 @@ interface BrowseHost {
     /** Try plex.tv, or the chosen server, again after [connectionError]. */
     fun retryConnection()
 
-    /** Signs out of the active server (Plex, or only Jellyfin when it's active), back to sign-in. */
+    /** Signs out of every source, back to sign-in. */
     fun signOut()
 
-    /** Jellyfin is the server for this run (Plex-only features are hidden). */
-    val isJellyfin: Boolean
-
-    /** Settings › Switch to Plex / Jellyfin: restarts on that server, or opens its sign-in. */
-    fun switchBackend(to: Backend)
+    /**
+     * A Plex account is signed in: Plex-only features (Downloads, Activity, Home users, the connection
+     * picker, Seerr's Play on Plex) are offered, for Plex items. 2.6's `isJellyfin` meant "no Plex".
+     */
+    val hasPlex: Boolean
 
     /** Plex Home: pick who's watching (PIN when needed); a switch restarts the library as that user. */
     fun showUserPicker()
