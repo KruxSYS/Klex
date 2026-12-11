@@ -1,0 +1,53 @@
+{
+  "Items": [
+    {
+      "Name": "Season 1",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "124",
+      "IndexNumber": 1,
+      "IsFolder": true,
+      "Type": "Season",
+      "ParentBackdropItemId": "122",
+      "ParentBackdropImageTags": [
+        "3089740848b0ec7758759980ec97d142_639317727285707663"
+      ],
+      "UserData": {
+        "UnplayedItemCount": 3,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "SeriesName": "Test Show",
+      "SeriesId": "122",
+      "SeriesPrimaryImageTag": "1c0bfcad61f0cce019ae2535d9098915_639317727285137634",
+      "ImageTags": {},
+      "BackdropImageTags": []
+    },
+    {
+      "Name": "Season 2",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "123",
+      "IndexNumber": 2,
+      "IsFolder": true,
+      "Type": "Season",
+      "ParentBackdropItemId": "122",
+      "ParentBackdropImageTags": [
+        "3089740848b0ec7758759980ec97d142_639317727285707663"
+      ],
+      "UserData": {
+        "UnplayedItemCount": 3,
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "SeriesName": "Test Show",
+      "SeriesId": "122",
+      "SeriesPrimaryImageTag": "1c0bfcad61f0cce019ae2535d9098915_639317727285137634",
+      "ImageTags": {},
+      "BackdropImageTags": []
+    }
+  ],
+  "TotalRecordCount": 2
+}

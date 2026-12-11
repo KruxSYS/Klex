@@ -1,0 +1,67 @@
+{
+  "Name": "Test Show",
+  "ServerId": "00000000000000000000000000000001",
+  "Id": "122",
+  "Etag": "00000000000000000000000000000009",
+  "DateCreated": "2026-12-02T01:45:38.0822603Z",
+  "DateModified": "2026-12-02T01:45:38.0822603Z",
+  "CanDelete": false,
+  "CanDownload": false,
+  "PresentationUniqueKey": "00000000000000000000000000000010",
+  "SupportsSync": true,
+  "SortName": "Test Show",
+  "ForcedSortName": "Test Show",
+  "ExternalUrls": [],
+  "Path": "/media/shows/Test Show (2024)",
+  "OfficialRating": "TV-PG",
+  "Overview": "Two seasons of generated test patterns, each episode with an English subtitle file.",
+  "Taglines": [],
+  "Genres": [
+    "Comedy"
+  ],
+  "CommunityRating": 8.1,
+  "FileName": "Test Show (2024)",
+  "ProductionYear": 2024,
+  "RemoteTrailers": [],
+  "ProviderIds": {},
+  "IsFolder": true,
+  "ParentId": "6",
+  "Type": "Series",
+  "People": [
+    {
+      "Name": "Robin Sample",
+      "Id": "131",
+      "Role": "Host",
+      "Type": "Actor"
+    }
+  ],
+  "Studios": [],
+  "GenreItems": [
+    {
+      "Name": "Comedy",
+      "Id": 132
+    }
+  ],
+  "TagItems": [],
+  "LocalTrailerCount": 0,
+  "UserData": {
+    "UnplayedItemCount": 6,
+    "PlaybackPositionTicks": 0,
+    "PlayCount": 0,
+    "IsFavorite": false,
+    "Played": false
+  },
+  "ChildCount": 2,
+  "DisplayPreferencesId": "00000000000000000000000000000011",
+  "AirDays": [],
+  "PrimaryImageAspectRatio": 0.6666666666666666,
+  "DisplayOrder": "Aired",
+  "ImageTags": {
+    "Primary": "1c0bfcad61f0cce019ae2535d9098915_639317727285137634"
+  },
+  "BackdropImageTags": [
+    "3089740848b0ec7758759980ec97d142_639317727285707663"
+  ],
+  "LockedFields": [],
+  "LockData": false
+}

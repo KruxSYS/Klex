@@ -1,0 +1,75 @@
+{
+  "Items": [
+    {
+      "Name": "Movies",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "3",
+      "Guid": "00000000000000000000000000000005",
+      "Etag": "00000000000000000000000000000006",
+      "DateCreated": "2026-12-11T10:19:02.9841571Z",
+      "DateModified": "0001-01-01T00:00:00.0000000Z",
+      "CanDelete": false,
+      "CanDownload": false,
+      "PresentationUniqueKey": "00000000000000000000000000000005",
+      "SortName": "Movies",
+      "ForcedSortName": "Movies",
+      "ExternalUrls": [],
+      "Taglines": [],
+      "RemoteTrailers": [],
+      "ProviderIds": {},
+      "IsFolder": true,
+      "ParentId": "2",
+      "Type": "CollectionFolder",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "DisplayPreferencesId": "00000000000000000000000000000005",
+      "PrimaryImageAspectRatio": 1.7777777777777777,
+      "CollectionType": "movies",
+      "ImageTags": {
+        "Primary": "42cfad4dc43a0b8603de4265532dff85_639325811458654871"
+      },
+      "BackdropImageTags": [],
+      "LockedFields": [],
+      "LockData": false
+    },
+    {
+      "Name": "Shows",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "5",
+      "Guid": "00000000000000000000000000000007",
+      "Etag": "00000000000000000000000000000008",
+      "DateCreated": "2026-12-11T10:19:03.0418099Z",
+      "DateModified": "0001-01-01T00:00:00.0000000Z",
+      "CanDelete": false,
+      "CanDownload": false,
+      "PresentationUniqueKey": "00000000000000000000000000000007",
+      "SortName": "Shows",
+      "ForcedSortName": "Shows",
+      "ExternalUrls": [],
+      "Taglines": [],
+      "RemoteTrailers": [],
+      "ProviderIds": {},
+      "IsFolder": true,
+      "ParentId": "2",
+      "Type": "CollectionFolder",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "DisplayPreferencesId": "00000000000000000000000000000007",
+      "PrimaryImageAspectRatio": 1.7777777777777777,
+      "CollectionType": "tvshows",
+      "ImageTags": {
+        "Primary": "42cfad4dc43a0b8603de4265532dff85_639325811458673213"
+      },
+      "BackdropImageTags": [],
+      "LockedFields": [],
+      "LockData": false
+    }
+  ],
+  "TotalRecordCount": 2
+}

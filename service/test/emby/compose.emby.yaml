@@ -1,0 +1,49 @@
+# TEST ONLY: an Emby server on the Jellyfin rig's generated library (the same files, so the same titles
+# merge across sources), for the app's Emby checks and the sync server's Emby tests. Never part of
+# compose.yaml or a deploy. The media volume is the Jellyfin rig's: create it first with
+#   docker compose -p jf-rig -f service/test/jellyfin/compose.jellyfin.yaml up -d media
+# then
+#   docker compose -p emby-rig -f service/test/emby/compose.emby.yaml up -d --wait
+#   docker compose -p emby-rig -f service/test/emby/compose.emby.yaml logs setup
+#   docker compose -p emby-rig -f service/test/emby/compose.emby.yaml down -v
+#
+# EMBY_IMAGE picks the other pinned version (emby/embyserver:4.9.5.0, the previous stable line);
+# EMBY_PORT the dind port (default 8097).
+name: emby-rig
+
+services:
+  emby:
+    image: ${EMBY_IMAGE:-emby/embyserver:4.10.3.0}
+    environment:
+      UID: "1000"
+      GID: "1000"
+    ports:
+      - "${EMBY_PORT:-8097}:8096"
+    volumes:
+      - emby-config:/config
+      - jf-media:/media:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8096/emby/System/Info/Public"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+      start_period: 20s
+
+  setup:
+    image: node:24.22.3-bookworm-slim
+    depends_on:
+      emby:
+        condition: service_healthy
+    environment:
+      EMBY_URL: http://emby:8096
+    working_dir: /rig
+    command: ["node", "setup.mjs"]
+    volumes:
+      - ./setup.mjs:/rig/setup.mjs:ro
+    restart: "no"
+
+volumes:
+  emby-config:
+  jf-media:
+    external: true
+    name: jf-rig_jf-media

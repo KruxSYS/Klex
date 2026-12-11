@@ -1,0 +1,69 @@
+{
+  "Items": [
+    {
+      "Name": "Documentary",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "120",
+      "Type": "Genre",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "ImageTags": {
+        "Primary": "3f8151525eee23f722b3b07fb6efc3ef_639325811460344797"
+      },
+      "BackdropImageTags": []
+    },
+    {
+      "Name": "Drama",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "118",
+      "Type": "Genre",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "ImageTags": {
+        "Primary": "3f8151525eee23f722b3b07fb6efc3ef_639325811459292944"
+      },
+      "BackdropImageTags": []
+    },
+    {
+      "Name": "Science Fiction",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "121",
+      "Type": "Genre",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "ImageTags": {
+        "Primary": "3f8151525eee23f722b3b07fb6efc3ef_639325811460868729"
+      },
+      "BackdropImageTags": []
+    },
+    {
+      "Name": "Test",
+      "ServerId": "00000000000000000000000000000001",
+      "Id": "119",
+      "Type": "Genre",
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      },
+      "ImageTags": {
+        "Primary": "3f8151525eee23f722b3b07fb6efc3ef_639325811459820694"
+      },
+      "BackdropImageTags": []
+    }
+  ],
+  "TotalRecordCount": 4
+}
