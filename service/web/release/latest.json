@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.7.0",
-  "versionCode": 15,
-  "file": "klex-2.7.0.apk",
-  "url": "/downloads/klex-2.7.0.apk",
+  "version": "2.7.1",
+  "versionCode": 16,
+  "file": "klex-2.7.1.apk",
+  "url": "/downloads/klex-2.7.1.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21919497,
-  "sha256": "96eb3b8860aa4b733c8477cefc3d516acc474bd52569abe8a767c162d5682c57",
+  "sizeBytes": 21946673,
+  "sha256": "c1abf8e90380d64cf2da1c638acd923a2afa55ef925fc0769ddfee0a726430d8",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-11T12:44:36Z",
-  "notes": "Emby support: sign in to Emby 4.8+ with your user name and password, browse, play (direct or converted) and watch together. Several sources at once: one Plex account plus any Jellyfin and Emby servers, merged into one Movies and TV Shows with each title once; Details shows where else it is (Available on) and plays the preferred or best copy. A server that's down no longer holds up the others. The web player stays Plex-only."
+  "publishedAt": "2026-12-11T16:49:48Z",
+  "notes": "Sign in to Jellyfin or Emby from your phone: on a TV, scan the QR code with a phone on the same network and type the server address, user name and password there (typing on the TV and Quick Connect are still there). Long library names in the menu now end in \"…\" before their PLEX / JF / EMBY tag. The update prompt now works with a remote: Update, Later and Skip can be picked with OK."
 }
