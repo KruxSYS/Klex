@@ -58,6 +58,7 @@ class AppPrefs(context: Context) {
     fun hasSignIn(of: Backend = backend): Boolean = when (of) {
         Backend.PLEX -> activeToken.isNotBlank()
         Backend.JELLYFIN -> jellyfinAccount != null && !jellyfinToken.isNullOrBlank()
+        Backend.EMBY -> false
     }
 
     /** Jellyfin sign-out: the token and user go; the address stays for next time. Plex is untouched. */

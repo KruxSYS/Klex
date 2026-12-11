@@ -105,6 +105,7 @@ object JellyfinTicks {
  * Artwork. A Jellyfin item's image is carried in the Plex models' `thumb` / `art` fields as
  * `jf:<itemId>:<Primary|Backdrop|Thumb>:<tag>`, and only turned into a URL when loaded. Jellyfin serves
  * images without auth, so the URL never carries a token; the cache key is server id + path + size.
+ * Emby items use the same `jf:` paths (the server's kind picks the URL form: [MbDialect.imageSize]).
  */
 object JellyfinImages {
     private const val PREFIX = "jf:"
@@ -115,11 +116,11 @@ object JellyfinImages {
     fun isPath(path: String?): Boolean = path?.startsWith(PREFIX) == true
 
     /** The resized image for a [path] from [path], or null when it isn't one. */
-    fun url(baseUrl: String, path: String?, width: Int, height: Int): String? {
+    fun url(baseUrl: String, path: String?, width: Int, height: Int, dialect: MbDialect = MbDialect.JELLYFIN): String? {
         if (!isPath(path)) return null
         val parts = path!!.removePrefix(PREFIX).split(':')
         if (parts.size != 3 || parts.any { it.isBlank() }) return null
         val (id, type, tag) = parts
-        return "${baseUrl.trimEnd('/')}/Items/$id/Images/$type?tag=$tag&fillWidth=$width&fillHeight=$height&quality=90"
+        return dialect.url(baseUrl, "/Items/$id/Images/$type?tag=$tag&${dialect.imageSize(width, height)}&quality=90")
     }
 }

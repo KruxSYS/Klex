@@ -6,26 +6,17 @@
       "Id": "122",
       "DateCreated": "2026-12-02T01:45:38.0000000Z",
       "SortName": "Test Show",
-      "Path": "/media/shows/Test Show (2024)",
       "OfficialRating": "TV-PG",
       "Overview": "Two seasons of generated test patterns, each episode with an English subtitle file.",
-      "Taglines": [],
       "Genres": [
         "Comedy"
       ],
       "CommunityRating": 8.1,
+      "ProductionYear": 2024,
       "ProviderIds": {},
       "IsFolder": true,
+      "ParentId": "6",
       "Type": "Series",
-      "People": [
-        {
-          "Name": "Robin Sample",
-          "Id": "131",
-          "Role": "Host",
-          "Type": "Actor"
-        }
-      ],
-      "Studios": [],
       "GenreItems": [
         {
           "Name": "Comedy",
@@ -33,7 +24,7 @@
         }
       ],
       "UserData": {
-        "UnplayedItemCount": 6,
+        "UnplayedItemCount": 5,
         "PlaybackPositionTicks": 0,
         "PlayCount": 0,
         "IsFavorite": false,
@@ -42,6 +33,7 @@
       "RecursiveItemCount": 6,
       "ChildCount": 2,
       "AirDays": [],
+      "PrimaryImageAspectRatio": 0.6666666666666666,
       "ImageTags": {
         "Primary": "1c0bfcad61f0cce019ae2535d9098915_639317727285137634"
       },

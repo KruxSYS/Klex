@@ -3,7 +3,7 @@ package com.kruxsys.klex
 import java.net.URLEncoder
 
 /** Which kind of media server the app is signed in to; one is active at a time. */
-enum class Backend { PLEX, JELLYFIN }
+enum class Backend { PLEX, JELLYFIN, EMBY }
 
 data class PlexServer(
     val name: String,
@@ -21,6 +21,11 @@ data class PlexServer(
     val kind: Backend = Backend.PLEX
 ) {
     val isJellyfin: Boolean get() = kind == Backend.JELLYFIN
+    val isEmby: Boolean get() = kind == Backend.EMBY
+    val isPlex: Boolean get() = kind == Backend.PLEX
+
+    /** Jellyfin or Emby: the MediaBrowser family, played through PlaybackInfo ([com.kruxsys.klex.jellyfin.MbDialect]). */
+    val isMediaBrowser: Boolean get() = kind == Backend.JELLYFIN || kind == Backend.EMBY
 }
 
 data class PlexSection(
@@ -63,7 +68,18 @@ data class PlexItem(
     val imageUrl: String? = null,
     /** A short label in the card's corner (Seerr: Available / Requested ...), on [badgeColor] (a colour resource). */
     val badge: String? = null,
-    val badgeColor: Int? = null
+    val badgeColor: Int? = null,
+    /**
+     * The [PlexServer.clientIdentifier] this item came from (stamped by the activity on every fetch), so a
+     * card opens and plays on its own server when several sources are signed in. Null = the current server.
+     */
+    val serverId: String? = null,
+    /** Provider ids for merging copies across servers: "imdb" → "tt…", "tmdb" → "603", "tvdb" → "…". */
+    val guids: Map<String, String> = emptyMap(),
+    /** When the user last watched it (epoch seconds), to pick the newest copy's state. */
+    val lastViewedAt: Long? = null,
+    /** A merged item's copies on other servers (each with its own [serverId]); empty for a plain item. */
+    val copies: List<PlexItem> = emptyList()
 ) {
     val isWatched: Boolean
         get() = if (leafCount != null && leafCount > 0) {

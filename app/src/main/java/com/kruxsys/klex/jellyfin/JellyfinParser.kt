@@ -29,7 +29,7 @@ object JellyfinParser {
 
     /** Fields asked for on lists and items: what [item] / [details] / [playbackMeta] read. */
     const val ITEM_FIELDS = "PrimaryImageAspectRatio,SortName,Overview,Genres,DateCreated,ProductionYear," +
-            "ChildCount,RecursiveItemCount,OfficialRating,CommunityRating,ParentId"
+            "ChildCount,RecursiveItemCount,OfficialRating,CommunityRating,ParentId,ProviderIds"
     const val DETAIL_FIELDS = "$ITEM_FIELDS,People,Taglines,Studios,CriticRating,PremiereDate,MediaSources,MediaStreams,Chapters"
 
     const val MAX_PEOPLE = 30
@@ -94,9 +94,28 @@ object JellyfinParser {
             grandparentRatingKey = if (type == "episode") o.str("SeriesId") else null,
             addedAt = o.str("DateCreated")?.let(::epochSeconds),
             contentRating = o.str("OfficialRating"),
-            rating = o.doubleOrNull("CommunityRating")
+            rating = o.doubleOrNull("CommunityRating"),
+            guids = providerIds(o),
+            lastViewedAt = user?.str("LastPlayedDate")?.let(::epochSeconds)
         )
     }
+
+    /**
+     * `ProviderIds` as the merge keys want them: lower-case provider → id ("imdb" → "tt0133093", "tmdb" →
+     * "603", "tvdb" → "…"); blank, zero and unknown providers left out.
+     */
+    fun providerIds(o: JSONObject): Map<String, String> {
+        val ids = o.optJSONObject("ProviderIds") ?: return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        for (name in ids.keys()) {
+            val provider = name.lowercase(Locale.ROOT).takeIf { it in PROVIDERS } ?: continue
+            val v = ids.optString(name).trim()
+            if (v.isNotEmpty() && v != "0") out[provider] = v
+        }
+        return out
+    }
+
+    private val PROVIDERS = setOf("imdb", "tmdb", "tvdb")
 
     /** The user's views that Klex can browse: movie and TV libraries, as sections. */
     fun sections(reply: Any?): List<PlexSection> = array(reply).mapNotNull { v ->
@@ -211,7 +230,7 @@ object JellyfinParser {
      * What the player needs about an item: its first media source's file, streams, chapters (and the
      * [segments] reply, if any, as intro/credits markers).
      */
-    fun playbackMeta(o: JSONObject, segments: JSONObject? = null): PlexPlaybackMeta {
+    fun playbackMeta(o: JSONObject, segments: JSONObject? = null, dialect: MbDialect = MbDialect.JELLYFIN): PlexPlaybackMeta {
         val base = item(o) ?: throw IllegalArgumentException("Not a playable item")
         val source = firstSource(o)
         val sourceId = source?.str("Id") ?: base.ratingKey
@@ -222,7 +241,8 @@ object JellyfinParser {
         val defaultAudio = audio.firstOrNull { it.intOrNull("Index") == defaultAudioIndex }
             ?: audio.firstOrNull { it.optBoolean("IsDefault") } ?: audio.firstOrNull()
         val duration = base.durationMs ?: JellyfinTicks.toMs(source?.longOrNull("RunTimeTicks"))
-        val range = video?.str("VideoRangeType").orEmpty()
+        // Jellyfin names the range in VideoRangeType; Emby in VideoRange + ExtendedVideoSubType.
+        val range = video?.str("VideoRangeType") ?: video?.let(::embyRangeType).orEmpty()
         val user = o.optJSONObject("UserData")
         return PlexPlaybackMeta(
             ratingKey = base.ratingKey,
@@ -265,8 +285,8 @@ object JellyfinParser {
                 else -> video?.str("ColorTransfer")
             },
             videoBitDepth = video?.intOrNull("BitDepth"),
-            markers = segments?.let { markers(it, duration) }.orEmpty(),
-            streams = streams.mapNotNull { stream(it, base.ratingKey, sourceId, defaultAudio?.intOrNull("Index")) },
+            markers = segments?.let { markers(it, duration) }?.takeIf { it.isNotEmpty() } ?: chapterMarkers(o, duration),
+            streams = streams.mapNotNull { stream(it, base.ratingKey, sourceId, defaultAudio?.intOrNull("Index"), dialect) },
             chapters = chapters(o, duration),
             hasPreviewThumbs = false,
             partSize = source?.longOrNull("Size"),
@@ -280,7 +300,13 @@ object JellyfinParser {
      * null for external files, so the direct-play track matcher counts file tracks in order; text
      * subtitles get Jellyfin's subtitle URL as `key` (it converts embedded text subtitles too).
      */
-    fun stream(s: JSONObject, itemId: String, sourceId: String, defaultAudioIndex: Int? = null): PlexStream? {
+    fun stream(
+        s: JSONObject,
+        itemId: String,
+        sourceId: String,
+        defaultAudioIndex: Int? = null,
+        dialect: MbDialect = MbDialect.JELLYFIN
+    ): PlexStream? {
         val index = s.intOrNull("Index") ?: return null
         val type = when (s.str("Type")) {
             "Audio" -> PlexStream.AUDIO
@@ -290,7 +316,7 @@ object JellyfinParser {
         val codec = s.str("Codec")?.lowercase(Locale.ROOT)
         val external = s.optBoolean("IsExternal", false)
         val text = type == PlexStream.SUBTITLE && s.optBoolean("IsTextSubtitleStream", false)
-        val key = if (text) subtitlePath(itemId, sourceId, index, codec) else null
+        val key = if (text) subtitlePath(itemId, sourceId, index, codec, dialect) else null
         return PlexStream(
             id = index.toString(),
             streamType = type,
@@ -330,9 +356,56 @@ object JellyfinParser {
     }
 
     /** Jellyfin serves any text subtitle as srt or vtt (converting embedded ones). */
-    fun subtitlePath(itemId: String, sourceId: String, index: Int, codec: String?): String {
+    fun subtitlePath(itemId: String, sourceId: String, index: Int, codec: String?, dialect: MbDialect = MbDialect.JELLYFIN): String {
         val ext = if (codec == "vtt" || codec == "webvtt") "vtt" else "srt"
-        return "/Videos/$itemId/$sourceId/Subtitles/$index/0/Stream.$ext"
+        return dialect.subtitlePath(itemId, sourceId, index, ext)
+    }
+
+    /**
+     * Emby's range as a Jellyfin VideoRangeType, so one reading serves both: `ExtendedVideoSubType`
+     * "DoviProfile76" / "DoviProfile81" / "DoviProfile50" → DOVIWithEL / DOVIWithHDR10 / DOVI;
+     * "Hdr10" / "Hdr10Plus" / "Hlg" (or a `VideoRange` naming HDR 10 / HLG) → HDR10 / HDR10Plus / HLG.
+     */
+    fun embyRangeType(video: JSONObject): String? {
+        val sub = video.str("ExtendedVideoSubType")?.lowercase(Locale.ROOT).orEmpty()
+        val range = video.str("VideoRange")?.lowercase(Locale.ROOT).orEmpty()
+        Regex("doviprofile(\\d)(\\d)?").find(sub)?.let { m ->
+            return when (m.groupValues[1]) {
+                "7" -> "DOVIWithEL"
+                "5" -> "DOVI"
+                "8" -> when (m.groupValues[2]) { "4" -> "DOVIWithHLG"; "2" -> "DOVIWithSDR"; else -> "DOVIWithHDR10" }
+                else -> null
+            }
+        }
+        return when {
+            "hdr10plus" in sub || "hdr10+" in range -> "HDR10Plus"
+            "hdr10" in sub || "hdr 10" in range || "hdr10" in range -> "HDR10"
+            "hlg" in sub || "hlg" in range -> "HLG"
+            range == "sdr" || sub == "none" -> "SDR"
+            else -> null
+        }
+    }
+
+    /**
+     * Emby (4.8+) marks intro and credits as chapters: `MarkerType` IntroStart … IntroEnd → intro,
+     * CreditsStart → credits up to the end (always `final`). Ordinary chapters are ignored.
+     */
+    fun chapterMarkers(o: JSONObject, durationMs: Long?): List<PlexMarker> {
+        val arr = o.optJSONArray("Chapters") ?: return emptyList()
+        val marks = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { c ->
+            val type = c.str("MarkerType") ?: return@mapNotNull null
+            JellyfinTicks.toMs(c.longOrNull("StartPositionTicks"))?.let { type to it }
+        }.sortedBy { it.second }
+        val out = mutableListOf<PlexMarker>()
+        marks.filter { it.first == "IntroStart" }.forEach { (_, start) ->
+            val end = marks.firstOrNull { it.first == "IntroEnd" && it.second > start }?.second ?: return@forEach
+            out += PlexMarker(type = "intro", startMs = start, endMs = end, final = false)
+        }
+        marks.firstOrNull { it.first == "CreditsStart" }?.let { (_, start) ->
+            val end = durationMs?.takeIf { it > start } ?: return@let
+            out += PlexMarker(type = "credits", startMs = start, endMs = end, final = true)
+        }
+        return out.sortedBy { it.startMs }
     }
 
     /** `/MediaSegments/{id}` → Skip Intro / Skip Credits markers. Recap, preview and commercial are left out. */

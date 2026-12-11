@@ -33,29 +33,43 @@ data class JellyfinClient(val device: String, val deviceId: String, val version:
 }
 
 /**
- * Blocking JSON calls to a Jellyfin server over the app's shared OkHttp client; callers use
+ * Blocking JSON calls to a Jellyfin or Emby server ([MbDialect]) over the app's shared OkHttp client; callers use
  * Dispatchers.IO. The token only ever travels in the header; URLs are logged redacted.
  */
 internal object JellyfinHttp {
     private const val TAG = "JellyfinHttp"
     private val JSON = "application/json".toMediaType()
 
-    fun get(baseUrl: String, path: String, client: JellyfinClient, token: String?): Any? =
-        call("GET", baseUrl, path, client, token, null)
+    fun get(baseUrl: String, path: String, client: JellyfinClient, token: String?, dialect: MbDialect = MbDialect.JELLYFIN): Any? =
+        call("GET", baseUrl, path, client, token, null, dialect)
 
-    fun post(baseUrl: String, path: String, client: JellyfinClient, token: String?, body: JSONObject? = null): Any? =
-        call("POST", baseUrl, path, client, token, body)
+    fun post(
+        baseUrl: String,
+        path: String,
+        client: JellyfinClient,
+        token: String?,
+        body: JSONObject? = null,
+        dialect: MbDialect = MbDialect.JELLYFIN
+    ): Any? = call("POST", baseUrl, path, client, token, body, dialect)
 
-    fun delete(baseUrl: String, path: String, client: JellyfinClient, token: String?): Any? =
-        call("DELETE", baseUrl, path, client, token, null)
+    fun delete(baseUrl: String, path: String, client: JellyfinClient, token: String?, dialect: MbDialect = MbDialect.JELLYFIN): Any? =
+        call("DELETE", baseUrl, path, client, token, null, dialect)
 
     /** The reply as a JSONObject / JSONArray / Boolean, or null when empty. Non-2xx → [PlexApi.HttpStatusException]. */
-    fun call(method: String, baseUrl: String, path: String, client: JellyfinClient, token: String?, body: JSONObject?): Any? {
-        val url = baseUrl.trimEnd('/') + path
+    fun call(
+        method: String,
+        baseUrl: String,
+        path: String,
+        client: JellyfinClient,
+        token: String?,
+        body: JSONObject?,
+        dialect: MbDialect = MbDialect.JELLYFIN
+    ): Any? {
+        val url = dialect.url(baseUrl, path)
         val builder = Request.Builder()
             .url(url)
-            .header("Authorization", client.header(token))
             .header("Accept", "application/json")
+        dialect.headers(client, token).forEach { (name, value) -> builder.header(name, value) }
         val reqBody = when {
             body != null -> body.toString().toRequestBody(JSON)
             method == "POST" -> ByteArray(0).toRequestBody(JSON)
@@ -65,7 +79,7 @@ internal object JellyfinHttp {
         PlexHttp.client.newCall(builder.build()).execute().use { resp ->
             if (!resp.isSuccessful) {
                 Log.w(TAG, "$method ${LinkHttp.redactUrl(url)} -> HTTP ${resp.code}")
-                throw PlexApi.HttpStatusException(resp.code, "Jellyfin answered HTTP ${resp.code}")
+                throw PlexApi.HttpStatusException(resp.code, "${dialect.product} answered HTTP ${resp.code}")
             }
             val text = resp.body.string().trim()
             if (text.isEmpty()) return null
@@ -73,6 +87,6 @@ internal object JellyfinHttp {
         }
     }
 
-    fun obj(reply: Any?): JSONObject = reply as? JSONObject ?: throw IllegalStateException("Unexpected reply from Jellyfin")
+    fun obj(reply: Any?): JSONObject = reply as? JSONObject ?: throw IllegalStateException("Unexpected reply from the server")
     fun arr(reply: Any?): JSONArray = reply as? JSONArray ?: (reply as? JSONObject)?.optJSONArray("Items") ?: JSONArray()
 }

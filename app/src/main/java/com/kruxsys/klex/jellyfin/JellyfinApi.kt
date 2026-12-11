@@ -22,9 +22,11 @@ import java.util.concurrent.ConcurrentHashMap
  * address and token; [userId] is the signed-in Jellyfin user. Every route is one 10.10, 10.11 and 12.x
  * all have (no legacy `/Users/{id}/…` ones).
  */
-class JellyfinApi(
+open class JellyfinApi(
     val userId: String,
-    private val client: JellyfinClient
+    val client: JellyfinClient,
+    /** Jellyfin, or Emby through [com.kruxsys.klex.emby.EmbyApi]: same JSON, other routes and headers. */
+    val dialect: MbDialect = MbDialect.JELLYFIN
 ) : LibraryApi {
 
     private val sectionTypes = ConcurrentHashMap<String, String>()
@@ -33,7 +35,7 @@ class JellyfinApi(
 
     /** The user's movie and TV libraries, as sections (remembered so a section's type is known later). */
     fun fetchSections(baseUrl: String, token: String): List<PlexSection> {
-        val sections = JellyfinParser.sections(JellyfinHttp.get(baseUrl, "/UserViews?userId=${enc(userId)}", client, token))
+        val sections = JellyfinParser.sections(get(baseUrl, dialect.views(enc(userId)), token))
         sections.forEach { sectionTypes[it.key] = it.type }
         return sections
     }
@@ -49,14 +51,14 @@ class JellyfinApi(
         size: Int,
         query: LibraryQuery
     ): PlexPage<PlexItem> {
-        val path = JellyfinQuery.libraryPage(userId, sectionKey, sectionType(serverBaseUrl, serverToken, sectionKey), start, size, query)
-        val reply = JellyfinHttp.get(serverBaseUrl, path, client, serverToken)
+        val path = JellyfinQuery.libraryPage(userId, sectionKey, sectionType(serverBaseUrl, serverToken, sectionKey), start, size, query, dialect)
+        val reply = get(serverBaseUrl, path, serverToken)
         return PlexPage(totalSize = JellyfinParser.total(reply), items = JellyfinParser.items(reply))
     }
 
     override fun fetchGenres(serverBaseUrl: String, serverToken: String, sectionKey: String): List<PlexGenre> =
         JellyfinParser.genres(
-            JellyfinHttp.get(serverBaseUrl, "/Genres?userId=${enc(userId)}&ParentId=${enc(sectionKey)}&SortBy=SortName", client, serverToken)
+            get(serverBaseUrl, "/Genres?userId=${enc(userId)}&ParentId=${enc(sectionKey)}&SortBy=SortName", serverToken)
         )
 
     override fun findStartForLetter(
@@ -67,8 +69,8 @@ class JellyfinApi(
         pageSize: Int,
         query: LibraryQuery
     ): Int {
-        val path = JellyfinQuery.letterCount(userId, sectionKey, sectionType(serverBaseUrl, serverToken, sectionKey), letter, query) ?: return 0
-        return JellyfinParser.total(JellyfinHttp.get(serverBaseUrl, path, client, serverToken))
+        val path = JellyfinQuery.letterCount(userId, sectionKey, sectionType(serverBaseUrl, serverToken, sectionKey), letter, query, dialect) ?: return 0
+        return JellyfinParser.total(get(serverBaseUrl, path, serverToken))
     }
 
     // ------------------------------------------------------------------ hubs
@@ -96,8 +98,8 @@ class JellyfinApi(
         fetchHubItems(serverBaseUrl, serverToken, JellyfinQuery.HUB_RESUME, 0, size).items
 
     override fun fetchHubItems(serverBaseUrl: String, serverToken: String, hubKey: String, start: Int, size: Int): PlexPage<PlexItem> {
-        val path = JellyfinQuery.hubRequest(userId, hubKey, start, size) ?: return PlexPage(0, emptyList())
-        val reply = JellyfinHttp.get(serverBaseUrl, path, client, serverToken)
+        val path = JellyfinQuery.hubRequest(userId, hubKey, start, size, dialect) ?: return PlexPage(0, emptyList())
+        val reply = get(serverBaseUrl, path, serverToken)
         return PlexPage(totalSize = JellyfinParser.total(reply), items = JellyfinParser.items(reply))
     }
 
@@ -115,11 +117,7 @@ class JellyfinApi(
 
     /** `/Items/Latest` (new episodes grouped under their show), with "See all" as the library by date. */
     private fun latest(baseUrl: String, token: String, section: PlexSection, count: Int, title: String? = null): PlexHub? = try {
-        val reply = JellyfinHttp.get(
-            baseUrl,
-            "/Items/Latest?userId=${enc(userId)}&ParentId=${enc(section.key)}&Limit=$count&Fields=${JellyfinParser.ITEM_FIELDS}",
-            client, token
-        )
+        val reply = get(baseUrl, dialect.latest(enc(userId)) + "&ParentId=${enc(section.key)}&Limit=$count&Fields=${JellyfinParser.ITEM_FIELDS}", token)
         val items = JellyfinParser.items(reply)
         val key = JellyfinQuery.latestHub(section)
         items.takeIf { it.isNotEmpty() }?.let {
@@ -135,38 +133,34 @@ class JellyfinApi(
     override fun search(serverBaseUrl: String, serverToken: String, query: String, limit: Int): List<PlexItem> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
-        val path = "/Items?userId=${enc(userId)}&searchTerm=${enc(q)}&Recursive=true&IncludeItemTypes=Movie,Series,Episode" +
+        val path = dialect.items(enc(userId)) + "&searchTerm=${enc(q)}&Recursive=true&IncludeItemTypes=Movie,Series,Episode" +
                 "&Limit=$limit&Fields=${JellyfinParser.ITEM_FIELDS}"
-        return JellyfinParser.items(JellyfinHttp.get(serverBaseUrl, path, client, serverToken)).distinctBy { it.ratingKey }
+        return JellyfinParser.items(get(serverBaseUrl, path, serverToken)).distinctBy { it.ratingKey }
     }
 
     override fun fetchSeasons(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexSeason> =
         JellyfinParser.seasons(
-            JellyfinHttp.get(serverBaseUrl, "/Shows/${enc(showRatingKey)}/Seasons?userId=${enc(userId)}&Fields=ChildCount,RecursiveItemCount", client, serverToken)
+            get(serverBaseUrl, "/Shows/${enc(showRatingKey)}/Seasons?userId=${enc(userId)}&Fields=ChildCount,RecursiveItemCount", serverToken)
         )
 
     override fun fetchEpisodes(serverBaseUrl: String, serverToken: String, seasonRatingKey: String): List<PlexEpisode> {
         // /Shows/{id}/Episodes wants the show; a season's ParentId is its show.
-        val season = JellyfinHttp.obj(JellyfinHttp.get(serverBaseUrl, "/Items/${enc(seasonRatingKey)}?userId=${enc(userId)}", client, serverToken))
+        val season = JellyfinHttp.obj(get(serverBaseUrl, dialect.item(enc(userId), enc(seasonRatingKey)), serverToken))
         val showId = season.str("SeriesId") ?: season.str("ParentId") ?: return emptyList()
         return JellyfinParser.episodes(
-            JellyfinHttp.get(
-                serverBaseUrl,
-                "/Shows/${enc(showId)}/Episodes?userId=${enc(userId)}&seasonId=${enc(seasonRatingKey)}&Fields=Overview",
-                client, serverToken
-            )
+            get(serverBaseUrl, "/Shows/${enc(showId)}/Episodes?userId=${enc(userId)}&seasonId=${enc(seasonRatingKey)}&Fields=Overview,ProviderIds", serverToken)
         )
     }
 
     override fun fetchShowEpisodes(serverBaseUrl: String, serverToken: String, showRatingKey: String): List<PlexItem> =
         JellyfinParser.items(
-            JellyfinHttp.get(serverBaseUrl, "/Shows/${enc(showRatingKey)}/Episodes?userId=${enc(userId)}&Fields=Overview", client, serverToken)
+            get(serverBaseUrl, "/Shows/${enc(showRatingKey)}/Episodes?userId=${enc(userId)}&Fields=Overview,ProviderIds", serverToken)
         ).filter { it.type == "episode" }
 
     // ------------------------------------------------------------------ details
 
     override fun fetchDetails(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexDetails {
-        val o = JellyfinHttp.obj(JellyfinHttp.get(serverBaseUrl, "/Items/${enc(ratingKey)}?userId=${enc(userId)}", client, serverToken))
+        val o = JellyfinHttp.obj(get(serverBaseUrl, dialect.item(enc(userId), enc(ratingKey)), serverToken))
         return JellyfinParser.details(o) ?: throw IllegalStateException("Not a movie or show")
     }
 
@@ -176,7 +170,7 @@ class JellyfinApi(
     /** One "More like this" row from `/Items/{id}/Similar`. */
     override fun fetchRelated(serverBaseUrl: String, serverToken: String, ratingKey: String): List<PlexHub> {
         val items = JellyfinParser.items(
-            JellyfinHttp.get(serverBaseUrl, "/Items/${enc(ratingKey)}/Similar?userId=${enc(userId)}&Limit=20&Fields=${JellyfinParser.ITEM_FIELDS}", client, serverToken)
+            get(serverBaseUrl, "/Items/${enc(ratingKey)}/Similar?userId=${enc(userId)}&Limit=20&Fields=${JellyfinParser.ITEM_FIELDS}", serverToken)
         )
         if (items.isEmpty()) return emptyList()
         return listOf(PlexHub("jf:similar", null, "More like this", items.first().type, false, items))
@@ -184,49 +178,51 @@ class JellyfinApi(
 
     /** A person's titles in one library ([actorId] = the person's Jellyfin id). */
     override fun fetchActorItems(serverBaseUrl: String, serverToken: String, sectionId: String, actorId: String, size: Int): List<PlexItem> {
-        val path = "/Items?userId=${enc(userId)}&ParentId=${enc(sectionId)}&Recursive=true&PersonIds=${enc(actorId)}" +
+        val path = dialect.items(enc(userId)) + "&ParentId=${enc(sectionId)}&Recursive=true&PersonIds=${enc(actorId)}" +
                 "&IncludeItemTypes=Movie,Series&SortBy=ProductionYear,SortName&SortOrder=Descending&Limit=$size&Fields=${JellyfinParser.ITEM_FIELDS}"
-        return JellyfinParser.items(JellyfinHttp.get(serverBaseUrl, path, client, serverToken))
+        return JellyfinParser.items(get(serverBaseUrl, path, serverToken))
     }
 
     override fun setWatched(serverBaseUrl: String, serverToken: String, ratingKey: String, watched: Boolean) {
-        val path = "/UserPlayedItems/${enc(ratingKey)}?userId=${enc(userId)}"
-        if (watched) JellyfinHttp.post(serverBaseUrl, path, client, serverToken) else JellyfinHttp.delete(serverBaseUrl, path, client, serverToken)
+        val path = dialect.played(enc(userId), enc(ratingKey))
+        if (watched) JellyfinHttp.post(serverBaseUrl, path, client, serverToken, dialect = dialect)
+        else JellyfinHttp.delete(serverBaseUrl, path, client, serverToken, dialect)
     }
 
     // ------------------------------------------------------------------ playback
 
     override fun fetchPlaybackMeta(serverBaseUrl: String, serverToken: String, ratingKey: String): PlexPlaybackMeta {
-        val o = JellyfinHttp.obj(
-            JellyfinHttp.get(serverBaseUrl, "/Items/${enc(ratingKey)}?userId=${enc(userId)}&Fields=${JellyfinParser.DETAIL_FIELDS}", client, serverToken)
-        )
-        // Skip Intro / Credits when the server has segments (a plugin makes them); none is normal.
-        val segments = try {
-            JellyfinHttp.get(serverBaseUrl, "/MediaSegments/${enc(ratingKey)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro", client, serverToken) as? JSONObject
+        val o = JellyfinHttp.obj(get(serverBaseUrl, dialect.item(enc(userId), enc(ratingKey)) + "&Fields=${JellyfinParser.DETAIL_FIELDS}", serverToken))
+        // Skip Intro / Credits: Jellyfin's segments when the server has them (a plugin makes them; none is
+        // normal); Emby has no /MediaSegments and marks them as chapter MarkerTypes, read by the parser.
+        val segments = if (dialect != MbDialect.JELLYFIN) null else try {
+            get(serverBaseUrl, "/MediaSegments/${enc(ratingKey)}?includeSegmentTypes=Intro&includeSegmentTypes=Outro", serverToken) as? JSONObject
         } catch (e: Exception) {
             Log.i(TAG, "No media segments for $ratingKey: ${e.message}")
             null
         }
-        return JellyfinParser.playbackMeta(o, segments)
+        return JellyfinParser.playbackMeta(o, segments, dialect)
     }
 
     /** `POST /Items/{id}/PlaybackInfo`. */
     fun playbackInfo(baseUrl: String, token: String, itemId: String, body: JSONObject): JSONObject =
-        JellyfinHttp.obj(JellyfinHttp.post(baseUrl, "/Items/${enc(itemId)}/PlaybackInfo?userId=${enc(userId)}", client, token, body))
+        JellyfinHttp.obj(JellyfinHttp.post(baseUrl, "/Items/${enc(itemId)}/PlaybackInfo?userId=${enc(userId)}", client, token, body, dialect))
 
     /** `/Sessions/Playing` (start), `/Progress`, `/Stopped`. */
     fun report(baseUrl: String, token: String, kind: ReportKind, body: JSONObject) {
-        JellyfinHttp.post(baseUrl, kind.path, client, token, body)
+        JellyfinHttp.post(baseUrl, kind.path, client, token, body, dialect)
     }
 
     /** Ends a conversion on the server (no-op when there is none). */
     fun stopEncoding(baseUrl: String, token: String, playSessionId: String) {
-        JellyfinHttp.delete(baseUrl, "/Videos/ActiveEncodings?deviceId=${enc(client.deviceId)}&playSessionId=${enc(playSessionId)}", client, token)
+        JellyfinHttp.delete(baseUrl, "/Videos/ActiveEncodings?deviceId=${enc(client.deviceId)}&playSessionId=${enc(playSessionId)}", client, token, dialect)
     }
 
     enum class ReportKind(val path: String) { START("/Sessions/Playing"), PROGRESS("/Sessions/Playing/Progress"), STOPPED("/Sessions/Playing/Stopped") }
 
     private fun enc(v: String) = JellyfinQuery.enc(v)
+
+    private fun get(baseUrl: String, path: String, token: String): Any? = JellyfinHttp.get(baseUrl, path, client, token, dialect)
 
     companion object {
         private const val TAG = "JellyfinApi"

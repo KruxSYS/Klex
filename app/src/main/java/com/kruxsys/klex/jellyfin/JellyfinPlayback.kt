@@ -37,7 +37,13 @@ object JellyfinProfile {
      * are HLS (ts) in the codecs this device decodes. Text subtitles come as files beside the stream
      * (the player shows them), everything else is burned in.
      */
-    fun deviceProfile(caps: JellyfinCaps, directContainer: String? = null, directVideo: String? = null, directAudio: String? = null): JSONObject {
+    fun deviceProfile(
+        caps: JellyfinCaps,
+        directContainer: String? = null,
+        directVideo: String? = null,
+        directAudio: String? = null,
+        dialect: MbDialect = MbDialect.JELLYFIN
+    ): JSONObject {
         val video = caps.videoCodecs.ifEmpty { listOf("h264") }
         val audio = caps.audioCodecs.ifEmpty { listOf("aac") }
         val direct = JSONArray()
@@ -65,7 +71,11 @@ object JellyfinProfile {
         val conditions = JSONArray()
         caps.maxHeight?.let { conditions.put(condition("LessThanEqual", "Height", it.toString())) }
         // HDR off: only SDR video, so Jellyfin tone-maps (when it can) instead of copying HDR.
-        if (!caps.hdr) conditions.put(condition("EqualsAny", "VideoRangeType", "SDR"))
+        // Emby has no VideoRangeType condition; its VideoRange is "SDR" for SDR video.
+        if (!caps.hdr) {
+            if (dialect == MbDialect.EMBY) conditions.put(condition("Equals", "VideoRange", "SDR"))
+            else conditions.put(condition("EqualsAny", "VideoRangeType", "SDR"))
+        }
         if (conditions.length() > 0) {
             codecProfiles.put(JSONObject().put("Type", "Video").put("Conditions", conditions))
         }
@@ -99,7 +109,8 @@ object JellyfinProfile {
         audioIndex: Int?,
         subtitleIndex: Int?,
         allowDirect: Boolean,
-        maxBitrate: Long?
+        maxBitrate: Long?,
+        dialect: MbDialect = MbDialect.JELLYFIN
     ): JSONObject = JSONObject().apply {
         put("UserId", userId)
         mediaSourceId?.let { put("MediaSourceId", it) }
@@ -114,6 +125,8 @@ object JellyfinProfile {
         put("AllowVideoStreamCopy", true)
         put("AllowAudioStreamCopy", true)
         put("AutoOpenLiveStream", false)
+        // Emby counts the request as the start of playback only with this (its PlaybackInfoRequest has it).
+        if (dialect == MbDialect.EMBY) put("IsPlayback", true)
     }
 }
 
@@ -136,9 +149,9 @@ sealed interface JellyfinDecision {
          * The reply's first media source: direct play when the player wanted it ([wantDirect]) and Jellyfin
          * agrees; otherwise its transcoding URL; otherwise a failure with Jellyfin's error code.
          */
-        fun choose(reply: JSONObject, itemId: String, wantDirect: Boolean): JellyfinDecision {
+        fun choose(reply: JSONObject, itemId: String, wantDirect: Boolean, dialect: MbDialect = MbDialect.JELLYFIN): JellyfinDecision {
             val session = reply.str("PlaySessionId")
-            reply.str("ErrorCode")?.let { return Fail(errorText(it), session) }
+            reply.str("ErrorCode")?.let { return Fail(errorText(it, dialect), session) }
             val source = reply.optJSONArray("MediaSources")?.optJSONObject(0)
                 ?: return Fail("The server sent nothing to play.", session)
             val sourceId = source.str("Id")
@@ -159,8 +172,8 @@ sealed interface JellyfinDecision {
         }
 
         /** Jellyfin's PlaybackInfo error codes in plain words. */
-        fun errorText(code: String): String = when (code) {
-            "NotAllowed" -> "Your Jellyfin account isn't allowed to play this."
+        fun errorText(code: String, dialect: MbDialect = MbDialect.JELLYFIN): String = when (code) {
+            "NotAllowed" -> "Your ${dialect.product} account isn't allowed to play this."
             "NoCompatibleStream" -> "The server can't make a stream this device plays."
             "RateLimitExceeded" -> "The server's streaming limit is reached; try again later."
             else -> "The server can't play this ($code)."

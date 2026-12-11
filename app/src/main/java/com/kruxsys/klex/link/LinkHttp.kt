@@ -70,9 +70,13 @@ object LinkHttp {
     fun linkedAs(name: String?, baseUrl: String): String =
         (name?.trim()?.takeIf { it.isNotEmpty() } ?: "linked") + " @ " + hostOf(baseUrl)
 
-    /** `apikey=`, `X-Plex-Token=` and `token=` values in a URL replaced by `***`, for logs. */
+    /**
+     * Token values in a URL replaced by `***`, for logs: Plex's `X-Plex-Token`, Jellyfin's `ApiKey` /
+     * `api_key`, Emby's `api_key` / `X-Emby-Token` / `api-key`, and any `token` / `access_token`.
+     */
     fun redactUrl(url: String): String =
-        Regex("(?i)([?&](?:apikey|api_key|x-plex-token|token)=)[^&#]*").replace(url) { it.groupValues[1] + "***" }
+        Regex("(?i)([?&](?:apikey|api_key|api-key|x-plex-token|x-emby-token|x-mediabrowser-token|token|access_token)=)[^&#]*")
+            .replace(url) { it.groupValues[1] + "***" }
 
     data class Request(val method: String, val path: String, val query: Map<String, String>)
 
