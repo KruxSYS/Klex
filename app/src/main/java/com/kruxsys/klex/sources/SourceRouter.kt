@@ -36,7 +36,7 @@ class SourceRouter : LibraryApi {
     fun register(server: PlexServer, api: LibraryApi) {
         byBase.entries.removeIf { it.value.server.clientIdentifier == server.clientIdentifier }
         byBase[key(server.baseUrl)] = Entry(server, api)
-        if (server.isPlex) plexServerId = server.clientIdentifier
+        if (server.isPlex && server.clientIdentifier != MergedLibraryApi.SERVER_ID) plexServerId = server.clientIdentifier
     }
 
     fun unregister(clientIdentifier: String) {
@@ -58,7 +58,8 @@ class SourceRouter : LibraryApi {
         return p to plexServerId
     }
 
-    private fun PlexItem.stamp(id: String?): PlexItem = if (id == null || serverId == id) this else copy(serverId = id)
+    /** Only items that don't know their server yet (a merged list's items keep their own). */
+    private fun PlexItem.stamp(id: String?): PlexItem = if (id == null || serverId != null) this else copy(serverId = id)
     private fun List<PlexItem>.stamp(id: String?) = map { it.stamp(id) }
     private fun PlexPage<PlexItem>.stamp(id: String?) = PlexPage(totalSize, items.stamp(id))
     private fun List<PlexHub>.stampHubs(id: String?) = map { it.copy(items = it.items.stamp(id)) }

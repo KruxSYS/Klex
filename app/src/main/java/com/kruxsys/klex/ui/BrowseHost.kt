@@ -41,7 +41,7 @@ interface BrowseHost {
     fun openSeerrDetails(mediaType: String, tmdbId: Int)
 
     /** Titles with a cast member (a Role's [actorId]), else a search for [name]; over the current screen like Details. */
-    fun openPersonSearch(name: String, actorId: String?)
+    fun openPersonSearch(name: String, actorId: String?, serverId: String? = null)
 
     /** Settings (from a screen's "set this up" state). */
     fun openSettings()

@@ -164,6 +164,14 @@
                 android:layout_marginStart="12dp"
                 android:drawablePadding="8dp"
                 android:visibility="gone" />
+
+            <!-- A title on several servers (merged libraries): which copy plays, and the others. -->
+            <TextView
+                android:id="@+id/btnSources"
+                style="@style/Widget.Plex.Button"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="12dp"
+                android:visibility="gone" />
         </LinearLayout>
     </HorizontalScrollView>
 

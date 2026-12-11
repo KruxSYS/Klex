@@ -21,6 +21,11 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
+import com.kruxsys.klex.PlexServer
+import com.kruxsys.klex.merge.CopyChooser
+import com.kruxsys.klex.merge.MediaMerge
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.seerr.MediaStatus
@@ -188,10 +193,14 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             return
         }
 
-        val server = browseHost.server ?: run {
+        // Every source that loaded (2.7.0); a single one searches as before.
+        val servers = browseHost.sourceStates.filter { it.ready }.mapNotNull { it.server }.ifEmpty { listOfNotNull(browseHost.server) }
+        if (servers.isEmpty()) {
             if (browseHost.isOffline) status.text = OfflineText.MESSAGE
             return
         }
+        val prefs = browseHost.prefs
+        val order = browseHost.sourceStates.map { it.source.id }
         val seerr = browseHost.seerr
         searchJob = viewLifecycleOwner.lifecycleScope.launch {
             delay(debounceMs)
@@ -203,7 +212,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
             var found = emptyList<PlexItem>()
             var failed = false
             try {
-                found = withContext(Dispatchers.IO) { browseHost.api.search(server.baseUrl, server.accessToken, q) }
+                found = withContext(Dispatchers.IO) { searchAll(servers, q, prefs.preferredSources, order) }
                 showResults(found)
                 if (found.isNotEmpty()) status.text = ""
             } catch (c: CancellationException) {
@@ -219,6 +228,26 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
     }
 
     /**
+     * [q] on every server at once (each within [SOURCE_TIMEOUT_MS]; ✅ one that's down is skipped, not
+     * waited out), copies of one title shown once ([MediaMerge]). Throws only when every server failed.
+     */
+    private suspend fun searchAll(servers: List<PlexServer>, q: String, preferred: List<String>, order: List<String>): List<PlexItem> = coroutineScope {
+        if (servers.size == 1) return@coroutineScope servers[0].let { browseHost.api.search(it.baseUrl, it.accessToken, q) }
+        val api = browseHost.api
+        val results = servers.map { srv ->
+            async {
+                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                    runCatching { api.search(srv.baseUrl, srv.accessToken, q) }
+                        .onFailure { Log.w("PlexSearch", "Search on ${srv.name} failed: ${it.message}") }
+                        .getOrNull()
+                }
+            }
+        }.awaitAll()
+        if (results.all { it == null }) throw java.io.IOException("no source answered")
+        MediaMerge.merge(results.filterNotNull().flatten()) { CopyChooser.choose(it, preferred, order) }
+    }
+
+    /**
      * [name]'s titles in the movie and TV libraries (`?actor=` with the Role's id), newest first; a
      * plain search for the name when there's no id or nothing comes back.
      */
@@ -226,8 +255,10 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         lastQuery = name
         input.setText(name)
         input.setSelection(name.length)
-        val server = browseHost.server ?: return
-        val sections = browseHost.sections.filter { it.type == "movie" || it.type == "show" }
+        // Actor ids belong to one server: the one the cast card came from.
+        val server = browseHost.serverById(requireArguments().getString(ARG_PERSON_SERVER)) ?: return
+        val sections = browseHost.allSections.filter { it.serverId == server.clientIdentifier && (it.type == "movie" || it.type == "show") }
+            .ifEmpty { browseHost.sections.filter { it.type == "movie" || it.type == "show" } }
         searchJob?.cancel()
         searchJob = viewLifecycleOwner.lifecycleScope.launch {
             status.text = "Searching…"
@@ -299,8 +330,11 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         private const val ARG_ACTOR = "actorId"
 
         /** Search opened from a cast card (pushed over Details, so BACK returns to it). */
-        fun forPerson(name: String, actorId: String?) = SearchFragment().apply {
-            arguments = androidx.core.os.bundleOf(ARG_PERSON to name, ARG_ACTOR to actorId)
+        fun forPerson(name: String, actorId: String?, serverId: String? = null) = SearchFragment().apply {
+            arguments = androidx.core.os.bundleOf(ARG_PERSON to name, ARG_ACTOR to actorId, ARG_PERSON_SERVER to serverId)
         }
+
+        private const val ARG_PERSON_SERVER = "personServer"
+        private const val SOURCE_TIMEOUT_MS = 10_000L
     }
 }

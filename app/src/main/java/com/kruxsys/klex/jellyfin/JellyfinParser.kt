@@ -162,7 +162,8 @@ object JellyfinParser {
             isWatched = played,
             durationMs = JellyfinTicks.toMs(e.longOrNull("RunTimeTicks")),
             viewOffsetMs = if (played) 0L else JellyfinTicks.toMs(user?.longOrNull("PlaybackPositionTicks")) ?: 0L,
-            summary = e.str("Overview")
+            summary = e.str("Overview"),
+            lastViewedAt = user?.str("LastPlayedDate")?.let(::epochSeconds)
         )
     }.sortedWith(compareBy<PlexEpisode> { it.episodeIndex ?: Int.MAX_VALUE }.thenBy { it.title })
 

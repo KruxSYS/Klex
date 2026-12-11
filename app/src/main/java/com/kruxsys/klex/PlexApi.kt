@@ -328,7 +328,7 @@ class PlexApi(
     /** Server-wide home hubs: On Deck, Recently Added per library, and so on. */
     override fun fetchHomeHubs(serverBaseUrl: String, serverToken: String, count: Int): List<PlexHub> {
         val root = getXml(
-            "$serverBaseUrl/hubs?count=$count&includeLibraryPlaylists=0&includeStations=0&includeRecentChannels=0",
+            "$serverBaseUrl/hubs?count=$count&includeLibraryPlaylists=0&includeStations=0&includeRecentChannels=0&includeGuids=1",
             tokenOverride = serverToken
         )
         return parseHubs(root)
@@ -337,7 +337,7 @@ class PlexApi(
     /** Hub rows for one library (Continue Watching, Recently Added, ...), as webui listSectionHubs. */
     override fun fetchSectionHubs(serverBaseUrl: String, serverToken: String, sectionKey: String, count: Int): List<PlexHub> {
         val root = getXml(
-            "$serverBaseUrl/hubs/sections/${enc(sectionKey)}?count=$count&includeLibraryPlaylists=0",
+            "$serverBaseUrl/hubs/sections/${enc(sectionKey)}?count=$count&includeLibraryPlaylists=0&includeGuids=1",
             tokenOverride = serverToken
         )
         return parseHubs(root)
@@ -380,7 +380,7 @@ class PlexApi(
 
         val root = try {
             getXml(
-                "$serverBaseUrl/library/search?query=${enc(q)}&searchTypes=movies,tv&limit=$limit&includeCollections=0",
+                "$serverBaseUrl/library/search?query=${enc(q)}&searchTypes=movies,tv&limit=$limit&includeCollections=0&includeGuids=1",
                 tokenOverride = serverToken
             )
         } catch (e: HttpStatusException) {
@@ -445,7 +445,8 @@ class PlexApi(
                     isWatched = isWatched,
                     durationMs = e.attrLong("duration"),
                     viewOffsetMs = e.attrLong("viewOffset") ?: 0L,
-                    summary = e.attr("summary")
+                    summary = e.attr("summary"),
+                    lastViewedAt = e.attrLong("lastViewedAt")
                 )
             )
         }
@@ -631,8 +632,9 @@ class PlexApi(
 
     private fun parseHubs(root: Element): List<PlexHub> = parsePlexHubs(root)
 
+    /** Paging, plus each item's `<Guid>` ids (IMDb/TMDB/TVDB) so copies on other servers can be merged. */
     private fun containerParams(start: Int, size: Int): String =
-        "X-Plex-Container-Start=$start&X-Plex-Container-Size=$size"
+        "X-Plex-Container-Start=$start&X-Plex-Container-Size=$size&includeGuids=1"
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 }
@@ -664,8 +666,46 @@ internal fun parsePlexItem(e: Element): PlexItem? {
         grandparentRatingKey = e.attr("grandparentRatingKey"),
         addedAt = e.attrLong("addedAt"),
         contentRating = e.attr("contentRating"),
-        rating = e.attrDouble("rating") ?: e.attrDouble("audienceRating")
+        rating = e.attrDouble("rating") ?: e.attrDouble("audienceRating"),
+        guids = PlexGuids.parse(plexGuidIds(e) + listOfNotNull(e.attr("guid"))),
+        lastViewedAt = e.attrLong("lastViewedAt")
     )
+}
+
+/** The `id`s of an item's own `<Guid>` children ("imdb://tt0133093", "tmdb://603", "tvdb://…"). */
+private fun plexGuidIds(e: Element): List<String> {
+    val out = ArrayList<String>()
+    val nodes = e.childNodes
+    for (i in 0 until nodes.length) {
+        val c = nodes.item(i) as? Element ?: continue
+        if (c.tagName == "Guid") c.attr("id")?.let(out::add)
+    }
+    return out
+}
+
+/**
+ * Plex's ids as merge keys: the new agents' `<Guid id="imdb://tt…">` / `tmdb://` / `tvdb://`, and the
+ * legacy agents' `guid` attribute (`com.plexapp.agents.imdb://tt…?lang=en`, `…themoviedb://603`,
+ * `…thetvdb://81189/1/2` — an episode's path is not its own id and is ignored). Plex's own `plex://` guid
+ * means nothing on Jellyfin/Emby and is left out.
+ */
+object PlexGuids {
+    fun parse(ids: List<String>): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for (raw in ids) {
+            val m = Regex("^(?:com\\.plexapp\\.agents\\.)?([a-z]+)://([^?]+)").find(raw.trim()) ?: continue
+            val provider = when (m.groupValues[1]) {
+                "imdb" -> "imdb"
+                "tmdb", "themoviedb" -> "tmdb"
+                "tvdb", "thetvdb" -> "tvdb"
+                else -> continue
+            }
+            val id = m.groupValues[2]
+            if (id.contains('/') || id.isBlank() || id == "0") continue
+            out.putIfAbsent(provider, id)
+        }
+        return out
+    }
 }
 
 /** Items directly under [parent], in server order (not nested Media/Genre/... nodes). */

@@ -16,13 +16,17 @@ import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.merge.CopyChooser
+import com.kruxsys.klex.merge.HomeRows
 import com.kruxsys.klex.sources.ServerDirectory
+import com.kruxsys.klex.sources.SourceState
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.ConnectionAwareScreen
 import com.kruxsys.klex.ui.PlaybackAwareScreen
+import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.OfflineText
@@ -35,6 +39,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,10 +49,13 @@ import kotlinx.coroutines.withContext
  * Netflix-style billboard: the hero shows the first Continue Watching (else first hub) item, then
  * follows the focused card after [HERO_DEBOUNCE_MS], so a fast scroll loads one backdrop, not one per card.
  */
-class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, BackAwareScreen {
+class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, BackAwareScreen, SourcesAwareScreen {
 
     private lateinit var rows: RecyclerView
     private lateinit var status: StatusView
+    private lateinit var sourceErrors: View
+    private lateinit var sourceErrorsText: TextView
+    private lateinit var sourceErrorsRetry: TextView
     private lateinit var adapter: HubRowAdapter
     private var loadJob: Job? = null
 
@@ -74,6 +83,12 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         heroSummary = view.findViewById(R.id.heroSummary)
         heroPlay = view.findViewById(R.id.heroPlay)
         val heroInfo = view.findViewById<TextView>(R.id.heroInfo)
+        sourceErrors = view.findViewById(R.id.sourceErrors)
+        sourceErrorsText = view.findViewById(R.id.sourceErrorsText)
+        sourceErrorsRetry = view.findViewById(R.id.sourceErrorsRetry)
+        sourceErrorsRetry.clickOnDpadCenter()
+        sourceErrorsRetry.setOnClickListener { retryFailedSources() }
+        heroInfo.nextFocusRightId = R.id.sourceErrorsRetry
         heroPlay.setOnClickListener { heroItem?.let { item -> heroRow?.let { row -> playFromHero(row, item) } } }
         heroInfo.setOnClickListener { heroItem?.let { browseHost.openDetails(it) } }
         for (b in listOf(heroPlay, heroInfo)) {
@@ -129,6 +144,11 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     /** The connection failed or is being retried: show that (or the rows, once a server is back). */
     override fun onConnectionChanged() {
         if (view != null) load()
+    }
+
+    /** A source loaded, failed or came back: its rows join (or its error shows) without moving focus. */
+    override fun onSourcesChanged() {
+        if (view != null) load(quiet = adapter.itemCount > 0)
     }
 
     override fun onDestroyView() {
@@ -190,7 +210,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
 
     private fun playFromHero(row: HubRow, item: PlexItem) {
         if (item.type == "movie" || item.type == "episode") {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID, serverId = item.serverId)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID || row.id.endsWith(".continue"), serverId = item.serverId)
         } else {
             browseHost.openDetails(item)
         }
@@ -206,6 +226,19 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     }
 
     private fun load(quiet: Boolean = false) {
+        // Several sources signed in: every one that loaded, merged (or by source), each on its own time.
+        val states = browseHost.sourceStates
+        if (states.size > 1) {
+            val ready = states.filter { it.ready }
+            showSourceErrors()
+            if (ready.isNotEmpty()) return loadSources(ready, quiet)
+            if (states.any { it.loading } && browseHost.connectionError == null) {
+                status.text = "Loading…"
+                return
+            }
+        } else {
+            sourceErrors.visibility = View.GONE
+        }
         val server = browseHost.server ?: run {
             val error = browseHost.connectionError
             // Offline with downloads: say what still works (Downloads is in the menu); Retry as before.
@@ -262,6 +295,76 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         }
     }
 
+    /**
+     * Several sources: each one's Continue Watching and home rows at once, each within
+     * [SOURCE_TIMEOUT_MS] (✅ a slow or dead one never holds the others up: it is named in the error bar
+     * instead), then merged ([HomeRows]).
+     */
+    private fun loadSources(ready: List<SourceState>, quiet: Boolean) {
+        val api = browseHost.api
+        val merge = browseHost.prefs.mergeLibraries
+        val preferred = browseHost.prefs.preferredSources
+        val order = browseHost.sourceStates.map { it.source.id }
+        loadJob?.cancel()
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
+            if (!quiet) status.text = "Loading…"
+            val homes = withContext(Dispatchers.IO) {
+                ready.map { st ->
+                    async {
+                        val srv = st.server ?: return@async (null as HomeRows.SourceHome?) to st
+                        withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                            val cw = async { runCatching { api.fetchContinueWatching(srv.baseUrl, srv.accessToken) } }
+                            val hb = async { runCatching { api.fetchHomeHubs(srv.baseUrl, srv.accessToken) } }
+                            val c = cw.await()
+                            val h = hb.await()
+                            if (c.isFailure && h.isFailure) null
+                            else HomeRows.SourceHome(st.source.label, c.getOrDefault(emptyList()), h.getOrDefault(emptyList()))
+                        }.also { if (it == null) Log.w("PlexHome", "Home of ${st.source.label} didn't load in time") } to st
+                    }
+                }.awaitAll()
+            }
+            failedHere = homes.filter { it.first == null }.map { it.second.source.label }
+            showSourceErrors()
+            val sources = homes.mapNotNull { it.first }
+            val pick: (List<PlexItem>) -> PlexItem = { CopyChooser.choose(it, preferred, order) }
+            val rows = (if (merge) HomeRows.merged(sources, pick) else HomeRows.bySource(sources))
+                .map { HubRow(it.id, it.title, it.items, wide = true) }
+            val keep = heroItem?.let { h -> rows.firstOrNull { r -> r.items.any { it.ratingKey == h.ratingKey } } }
+            val first = keep ?: rows.firstOrNull()
+            if (first != null) showHero(first, first.items.firstOrNull { it.ratingKey == heroItem?.ratingKey } ?: first.items.first())
+            else hero.visibility = View.INVISIBLE
+            adapter.submitList(rows) {
+                if (!quiet) rows.isNotEmpty().let { if (it) this@HomeFragment.rows.post { this@HomeFragment.rows.findViewHolderForAdapterPosition(0)?.itemView?.let { v -> focusFirstCard(v) } } }
+            }
+            status.text = if (rows.isEmpty()) {
+                if (sources.isEmpty()) "Couldn't load Home from any source." else "Nothing here yet. Pick a library on the left."
+            } else ""
+        }
+    }
+
+    /** Sources whose Home didn't load this time (in addition to those whose libraries didn't). */
+    private var failedHere: List<String> = emptyList()
+
+    /** The error bar: every source that can't be reached, in a short line, with Retry. */
+    private fun showSourceErrors() {
+        val states = browseHost.sourceStates
+        val names = (states.filter { it.error != null && !it.loading }.map { it.source.label } + failedHere).distinct()
+        if (states.size < 2 || names.isEmpty()) {
+            sourceErrors.visibility = View.GONE
+            return
+        }
+        sourceErrorsText.text = "Can't reach ${names.joinToString(", ")}"
+        sourceErrors.visibility = View.VISIBLE
+    }
+
+    private fun retryFailedSources() {
+        val states = browseHost.sourceStates
+        failedHere = emptyList()
+        states.filter { it.error != null && !it.loading }.forEach { browseHost.retrySource(it.source.id) }
+        sourceErrorsText.text = "Trying again…"
+        load(quiet = true)
+    }
+
     private fun focusFirstCard(rowView: View) {
         val list = rowView.findViewById<RecyclerView>(R.id.hubItems) ?: return
         // Only take focus when nothing on screen has it yet (e.g. first open), not after a refresh.
@@ -276,6 +379,8 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private companion object {
         const val CONTINUE_ID = "continueWatching"
         const val HERO_DEBOUNCE_MS = 300L
+        /** Each source's Home rows must come within this, or that source is named in the error bar. */
+        const val SOURCE_TIMEOUT_MS = 10_000L
         const val HERO_ART_W = 1280
         const val HERO_ART_H = 720
         val BROWSABLE = setOf("movie", "show", "season", "episode")

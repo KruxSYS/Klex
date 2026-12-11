@@ -42,6 +42,11 @@ import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.formatClock
 import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.ui.common.playPartlyWatched
+import com.kruxsys.klex.merge.CopyChooser
+import com.kruxsys.klex.merge.MediaMerge
+import kotlinx.coroutines.coroutineScope
+import com.kruxsys.klex.merge.CopyLines
+import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.ui.home.HubRow
 import com.kruxsys.klex.ui.home.HubRowAdapter
 import kotlinx.coroutines.CancellationException
@@ -75,6 +80,10 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         private const val ARG_SEASON = "focusSeason"
         private const val ARG_EPISODE = "focusEpisode"
         private const val ARG_SERVER = "server"         // the item's server (several sources); null = current
+        private const val ARG_COPY_SERVERS = "copyServers" // a merged title's other copies: their servers…
+        private const val ARG_COPY_KEYS = "copyKeys"       // …and the keys their pages open
+        private const val ARG_STATE_OFFSET = "mergedOffset" // a merged movie's newest progress (any copy)
+        private const val ARG_STATE_VIEWS = "mergedViews"
         private const val EXTRAS_ROW = "extras"
 
         /**
@@ -82,6 +91,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
          * they play through the normal path.
          */
         private const val OFFER_ONLINE_EXTRAS = true
+        private const val COPY_TIMEOUT_MS = 8_000L
 
         fun forItem(item: PlexItem): DetailsFragment {
             val args = when (item.type) {
@@ -94,7 +104,24 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 else -> bundleOf(ARG_KEY to item.ratingKey, ARG_KIND to "movie")
             }
             args.putString(ARG_SERVER, item.serverId)
+            // A title on several servers: the other copies (for "Available on") and the newest state.
+            val copies = item.copies.filter { !it.serverId.isNullOrBlank() }
+            if (copies.isNotEmpty()) {
+                args.putStringArrayList(ARG_COPY_SERVERS, ArrayList(copies.map { it.serverId!! }))
+                args.putStringArrayList(ARG_COPY_KEYS, ArrayList(copies.map(::pageKeyOf)))
+                if (item.type == "movie") {
+                    args.putLong(ARG_STATE_OFFSET, item.viewOffsetMs)
+                    args.putInt(ARG_STATE_VIEWS, item.viewCount)
+                }
+            }
             return DetailsFragment().apply { arguments = args }
+        }
+
+        /** The key a copy's Details page opens: an episode's or season's show, else the item. */
+        private fun pageKeyOf(item: PlexItem): String = when (item.type) {
+            "episode" -> item.grandparentRatingKey ?: item.ratingKey
+            "season" -> item.parentRatingKey ?: item.ratingKey
+            else -> item.ratingKey
         }
 
         /** Resume from here, or null when there's nothing worth resuming (webui resumeStartMs). */
@@ -110,6 +137,25 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     /** The page's server: the item's own (several sources are signed in), else the current one. */
     private val pageServer get() = browseHost.serverById(requireArguments().getString(ARG_SERVER))
+
+    // ------------------- copies (a title on several servers) -------------------
+
+    private data class Copy(val serverId: String, val key: String)
+
+    /** The other copies of this title (merged libraries); empty for a title on one server. */
+    private val otherCopies: List<Copy> by lazy {
+        val servers = requireArguments().getStringArrayList(ARG_COPY_SERVERS).orEmpty()
+        val keys = requireArguments().getStringArrayList(ARG_COPY_KEYS).orEmpty()
+        servers.zip(keys).map { (s, k) -> Copy(s, k) }
+    }
+    private val pageCopy get() = Copy(pageServer?.clientIdentifier.orEmpty(), key)
+
+    /** Each copy's details, once read (a copy that didn't answer is missing). */
+    private var copyDetails: Map<Copy, PlexDetails> = emptyMap()
+    private var copiesLoaded = false
+
+    /** A movie: the copy Play uses (Settings › Preferred source, else the best quality; or the one picked). */
+    private var activeCopy: Copy? = null
 
     private lateinit var backdrop: ImageView
     private lateinit var pageDim: View
@@ -316,8 +362,13 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val api = browseHost.api
         viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val d = withContext(Dispatchers.IO) { api.fetchDetails(server.baseUrl, server.accessToken, key) }
+                val fetched = withContext(Dispatchers.IO) { api.fetchDetails(server.baseUrl, server.accessToken, key) }
+                // A merged movie shows the progress of the copy watched last (whichever server that was).
+                val args = requireArguments()
+                val d = if (!fetched.isShow && args.containsKey(ARG_STATE_OFFSET))
+                    fetched.copy(viewOffsetMs = args.getLong(ARG_STATE_OFFSET), viewCount = args.getInt(ARG_STATE_VIEWS)) else fetched
                 details = d
+                if (otherCopies.isNotEmpty() && !copiesLoaded) loadCopies(fetched)
                 statusText = null
                 statusIsError = false
                 compactTitle.text = d.title
@@ -468,7 +519,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         seasonJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val eps = withContext(Dispatchers.IO) {
-                    browseHost.api.fetchEpisodes(server.baseUrl, server.accessToken, season.ratingKey)
+                    val own = browseHost.api.fetchEpisodes(server.baseUrl, server.accessToken, season.ratingKey)
+                    // A merged show: the same season on the other copies, for the newest state of each episode.
+                    if (otherCopies.isEmpty()) own else MediaMerge.newestEpisodeStates(own, copyEpisodes(season.index))
                 }
                 episodesBySeason[season.ratingKey] = eps
                 if (chipAdapter.selectedIndex == index) showEpisodes(season.ratingKey, eps, focusEpisodes)
@@ -569,6 +622,109 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         v.findViewById<View>(R.id.btnTrailer).setOnClickListener { trailer()?.let { play(it.item.ratingKey, 0L) } }
         v.findViewById<View>(R.id.btnWatched).setOnClickListener { toggleWatched() }
         v.findViewById<View>(R.id.btnDownload).setOnClickListener { onDownloadClicked() }
+        v.findViewById<View>(R.id.btnSources).apply {
+            clickOnDpadCenter()
+            applyFocusScale(1.04f)
+        }
+    }
+
+    /** Every copy's details at once (each within [COPY_TIMEOUT_MS]); then a movie's default copy. */
+    private fun loadCopies(page: PlexDetails) {
+        copiesLoaded = true
+        val api = browseHost.api
+        viewLifecycleOwner.lifecycleScope.launch {
+            val got = withContext(Dispatchers.IO) {
+                otherCopies.map { c ->
+                    async {
+                        val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async null
+                        withTimeoutOrNull(COPY_TIMEOUT_MS) { runCatching { api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
+                            ?.let { c to it }
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+            copyDetails = got + (pageCopy to page)
+            if (!page.isShow && activeCopy == null) activeCopy = defaultCopy()
+            if (view != null) headerAdapter.refresh()
+        }
+    }
+
+    /** Each other copy's seasons, read once. */
+    private val copySeasons = java.util.concurrent.ConcurrentHashMap<Copy, List<PlexSeason>>()
+
+    /** Season [index]'s episodes on every other copy that answers in time (blocking; Dispatchers.IO). */
+    private suspend fun copyEpisodes(index: Int?): List<List<PlexEpisode>> = coroutineScope {
+        if (index == null) return@coroutineScope emptyList()
+        val api = browseHost.api
+        otherCopies.map { c ->
+            async {
+                val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async null
+                withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                    runCatching {
+                        val seasons = copySeasons.getOrPut(c) { api.fetchSeasons(srv.baseUrl, srv.accessToken, c.key) }
+                        val s = seasons.firstOrNull { it.index == index } ?: return@runCatching emptyList()
+                        api.fetchEpisodes(srv.baseUrl, srv.accessToken, s.ratingKey)
+                    }.getOrNull()
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
+    /** Settings › Preferred source, else the best quality, among the copies that answered. */
+    private fun defaultCopy(): Copy {
+        val all = listOf(pageCopy) + otherCopies.filter { it in copyDetails }
+        val items = all.map { PlexItem(ratingKey = it.key, title = "", type = "movie", serverId = it.serverId) }
+        val prefs = browseHost.prefs
+        val chosen = CopyChooser.choose(items, prefs.preferredSources, browseHost.sourceStates.map { it.source.id }) { item ->
+            copyDetails[Copy(item.serverId.orEmpty(), item.ratingKey)]?.let { d -> CopyLines.quality(d.videoResolution, d.hdrFormat, d.audioChannels, d.audioAtmos) }
+        }
+        return Copy(chosen.serverId.orEmpty(), chosen.ratingKey)
+    }
+
+    /** "Jellyfin · Den", "Plex · Home" for a copy's server. */
+    private fun shortLabel(serverId: String): String {
+        val st = browseHost.sourceStates.firstOrNull { it.server?.clientIdentifier == serverId || it.source.id == serverId }
+        val srv = browseHost.serverById(serverId)?.takeIf { it.clientIdentifier == serverId }
+        return when {
+            st != null && st.source.isPlex -> "Plex · ${srv?.name ?: st.server?.name ?: "server"}"
+            st != null -> st.source.label
+            srv != null && srv.isPlex -> "Plex · ${srv.name}"
+            else -> srv?.name ?: "Another server"
+        }
+    }
+
+    /**
+     * "Available on": one line per copy (its server, then resolution · HDR · audio). A movie plays the
+     * picked copy from here on; a show opens the picked copy's page.
+     */
+    private fun showCopies() {
+        val d = details ?: return
+        val all = listOf(pageCopy) + otherCopies
+        val current = if (d.isShow) pageCopy else (activeCopy ?: pageCopy)
+        val options = all.map { c ->
+            val info = copyDetails[c]
+            val line = when {
+                info != null -> CopyLines.version(
+                    info.isShow, info.childCount,
+                    DetailsFormat.resolutionBadge(info.videoResolution, info.hdrFormat),
+                    DetailsFormat.audioBadge(info.audioCodec, info.audioChannels, info.audioAtmos)
+                ) ?: "Details not available"
+                copiesLoaded && copyDetails.isNotEmpty() -> "Can't reach it right now"
+                else -> "Loading…"
+            }
+            PanelOption(shortLabel(c.serverId), line, checked = c == current)
+        }
+        browseHost.showOptions("Available on", options) { i ->
+            val c = all.getOrNull(i) ?: return@showOptions
+            if (d.isShow) {
+                if (c == pageCopy) return@showOptions
+                val others = all.filter { it != c }.map { PlexItem(ratingKey = it.key, title = d.title, type = "show", serverId = it.serverId) }
+                browseHost.openDetails(PlexItem(ratingKey = c.key, title = d.title, type = "show", serverId = c.serverId, copies = others))
+            } else {
+                activeCopy = c
+                headerAdapter.refresh()
+                browseHost.showMessage("Plays from ${shortLabel(c.serverId)}")
+            }
+        }
     }
 
     /** Renders the header from the fragment's state; called on bind and to update it in place. */
@@ -683,6 +839,17 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         v.findViewById<View>(R.id.btnTrailer).visibility = if (trailer() != null) View.VISIBLE else View.GONE
         bindDownloadButton(v.findViewById(R.id.btnDownload), d)
 
+        val sources = v.findViewById<TextView>(R.id.btnSources)
+        if (otherCopies.isEmpty()) {
+            sources.visibility = View.GONE
+        } else {
+            sources.visibility = View.VISIBLE
+            val n = otherCopies.size + 1
+            val playing = if (d.isShow) null else (activeCopy ?: pageCopy).let { shortLabel(it.serverId) }
+            sources.text = listOfNotNull("Available on $n", playing).joinToString(" · ")
+            sources.setOnClickListener { showCopies() }
+        }
+
         val watched = v.findViewById<TextView>(R.id.btnWatched)
         watched.visibility = if (browseHost.isRoomClient) View.GONE else View.VISIBLE
         watched.text = if (d.isWatched) "Mark unwatched" else "Mark watched"
@@ -788,7 +955,23 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { api.setWatched(server.baseUrl, server.accessToken, d.ratingKey, watched) }
-                browseHost.showMessage(if (watched) "Marked watched" else "Marked unwatched")
+                // A merged title: every other copy too (each on its own server); failures are named.
+                val failed = withContext(Dispatchers.IO) {
+                    otherCopies.map { c ->
+                        async {
+                            val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async shortLabel(c.serverId)
+                            runCatching { api.setWatched(srv.baseUrl, srv.accessToken, c.key, watched) }.exceptionOrNull()?.let { shortLabel(c.serverId) }
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                if (requireArguments().containsKey(ARG_STATE_OFFSET)) {
+                    requireArguments().putLong(ARG_STATE_OFFSET, 0L)
+                    requireArguments().putInt(ARG_STATE_VIEWS, if (watched) 1 else 0)
+                }
+                browseHost.showMessage(
+                    (if (watched) "Marked watched" else "Marked unwatched") +
+                            if (failed.isEmpty()) "" else " (not on ${failed.joinToString(", ")})"
+                )
                 // Re-read the header; a show's episodes change too.
                 episodesBySeason.clear()
                 pendingFocusEpisode = null
@@ -808,7 +991,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         // Only cast ids work with ?actor=; crew members are searched by name.
         // ✅ By value: a header reload (Mark watched, playback) replaces the details, not the cast row.
         val isCast = details?.roles?.any { it.id == p.id && it.name == p.name && it.role == p.role } == true
-        browseHost.openPersonSearch(p.name, if (isCast) p.id else null)
+        browseHost.openPersonSearch(p.name, if (isCast) p.id else null, pageServer?.clientIdentifier)
     }
 
     private fun onRowItemClicked(row: HubRow, item: PlexItem) {
@@ -858,6 +1041,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun play(ratingKey: String, startMs: Long) {
         pendingFocusEpisode = null
-        browseHost.play(ratingKey, startMs, pageServer?.clientIdentifier)
+        // A merged movie plays the chosen copy (it reports to that copy's server).
+        val copy = activeCopy?.takeIf { !isShow && ratingKey == key && it != pageCopy }
+        if (copy != null) browseHost.play(copy.key, startMs, copy.serverId)
+        else browseHost.play(ratingKey, startMs, pageServer?.clientIdentifier)
     }
 }

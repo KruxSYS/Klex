@@ -18,7 +18,9 @@ data class PlexEpisode(
     val isWatched: Boolean,
     val durationMs: Long? = null,
     val viewOffsetMs: Long = 0L,
-    val summary: String? = null
+    val summary: String? = null,
+    /** When it was last watched (epoch seconds): a merged show shows the newest copy's state. */
+    val lastViewedAt: Long? = null
 ) {
     /** Resume progress 0..1 for a partly watched episode, null otherwise. */
     val progress: Float?

@@ -3,6 +3,8 @@ package com.kruxsys.klex
 import com.kruxsys.klex.emby.EmbyApi
 import com.kruxsys.klex.emby.EmbyAuth
 import com.kruxsys.klex.jellyfin.MbDialect
+import com.kruxsys.klex.merge.CopyChooser
+import com.kruxsys.klex.sources.MergedLibraryApi
 import com.kruxsys.klex.sources.ServerDirectory
 import com.kruxsys.klex.sources.Source
 import com.kruxsys.klex.sources.SourceRouter
@@ -276,8 +278,39 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override val allSections: List<PlexSection>
         get() = states.values.filter { it.ready }.flatMap { it.sections }
 
-    override fun serverById(id: String?): PlexServer? =
-        id?.let { want -> servers.firstOrNull { it.clientIdentifier == want } ?: selectedServer?.takeIf { it.clientIdentifier == want } } ?: server
+    override fun serverById(id: String?): PlexServer? {
+        if (id == MergedLibraryApi.SERVER_ID) return MergedLibraryApi.SERVER
+        return id?.let { want -> servers.firstOrNull { it.clientIdentifier == want } ?: selectedServer?.takeIf { it.clientIdentifier == want } } ?: server
+    }
+
+    /** Merged libraries are on (Settings › Merge libraries) and there is more than one source to merge. */
+    private val mergeOn: Boolean get() = states.size > 1 && prefs.mergeLibraries
+
+    /** The merged "Movies" / "TV Shows" libraries ([MergedLibraryApi]), over every loaded source's libraries. */
+    private val mergedApi by lazy {
+        MergedLibraryApi(
+            real = router,
+            libraries = { readyLibraries() },
+            pick = ::pickCopy,
+            onSourceFailed = { names -> runOnUiThread { showMessage("Couldn't reach ${names.joinToString(", ")}: showing the other sources") } }
+        )
+    }
+
+    /** Every loaded source's (server, library) pairs, in source order (read from any thread). */
+    @Volatile private var readyLibrarySnapshot: List<Pair<PlexServer, PlexSection>> = emptyList()
+    private fun readyLibraries(): List<Pair<PlexServer, PlexSection>> = readyLibrarySnapshot
+
+    /** Which copy of a title a merged card shows and plays: Settings › Preferred source, else source order. */
+    private fun pickCopy(copies: List<PlexItem>): PlexItem =
+        CopyChooser.choose(copies, prefs.preferredSources, prefs.sources.map { it.id })
+
+    /** The merged libraries in the menu (merging on), then every source's own. */
+    private fun railSections(): List<PlexSection> {
+        val own = allSections
+        if (!mergeOn) return own
+        val merged = listOf("movie", "show").filter { t -> own.any { it.type == t } }.map(MergedLibraryApi::section)
+        return merged + own
+    }
 
     // ------------------- playback -------------------
     private lateinit var playback: PlaybackController
@@ -701,9 +734,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             add(RailItem(DEST_SEARCH, R.drawable.ic_search, "Search"))
             add(RailItem(DEST_HOME, R.drawable.ic_home, "Home"))
             add(RailItem(DEST_DISCOVER, R.drawable.ic_discover, "Discover"))
-            for (s in allSections) {
-                // Several sources: each library carries its source's tag (PLEX / JF / EMBY).
-                val tag = if (multi) states[sourceIdOf(s.serverId)]?.source?.tag else null
+            for (s in railSections()) {
+                // Several sources: each library carries its source's tag (PLEX / JF / EMBY); merged ones none.
+                val tag = if (multi && s.serverId != MergedLibraryApi.SERVER_ID) states[sourceIdOf(s.serverId)]?.source?.tag else null
                 add(RailItem(libraryDest(s), if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title, tag))
             }
             // Downloads and Activity (Tautulli) are Plex features: in the menu only with a Plex source.
@@ -1746,12 +1779,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             mbApis[src.id] = mb
             states[src.id] = SourceState(src, server = server)
         }
+        router.register(MergedLibraryApi.SERVER, mergedApi)
         publishServers()
     }
 
     /** Every server signed in, for [ServerDirectory] (cards find their item's server there). */
     private fun publishServers() {
         ServerDirectory.update(servers + listOfNotNull(selectedServer))
+        readyLibrarySnapshot = states.values.filter { it.ready }.flatMap { st -> st.sections.map { st.server!! to it } }
     }
 
     /** The first frame of every sync connection: each source's sign-in ([SyncProtocol.authFor]). */
@@ -1790,6 +1825,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** A source finished loading (or failed): the menu, the screens, and "nothing reachable". */
     private fun sourcesChanged() {
+        mergedApi.invalidate()
         rebuildRail()
         updateRailServerName()
         val anyReady = states.values.any { it.ready }
@@ -2111,7 +2147,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             item.id == DEST_ACTIVITY -> ActivityFragment()
             item.id == DEST_SETTINGS -> SettingsFragment()
             item.id.startsWith(DEST_LIBRARY_PREFIX) -> {
-                val s = allSections.firstOrNull { libraryDest(it) == item.id } ?: return
+                val s = railSections().firstOrNull { libraryDest(it) == item.id } ?: return
                 LibraryFragment.newInstance(s.key, s.title, s.type, s.serverId)
             }
             else -> return
@@ -2141,7 +2177,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun openSeerrDetails(mediaType: String, tmdbId: Int) = pushDetails(SeerrDetailsFragment.newInstance(mediaType, tmdbId))
 
-    override fun openPersonSearch(name: String, actorId: String?) = pushDetails(SearchFragment.forPerson(name, actorId))
+    override fun openPersonSearch(name: String, actorId: String?, serverId: String?) = pushDetails(SearchFragment.forPerson(name, actorId, serverId))
 
     override fun openLink(service: LinkService) = pushDetails(LinkServiceFragment.newInstance(service))
 
@@ -2526,6 +2562,22 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }.awaitAll().filterNotNull()
         }
 
+    /** The merge setting or the preferred source changed: the menu, and the merged lists picked again. */
+    private var mergeInUse: Pair<Boolean, List<String>>? = null
+
+    private fun applyMergeSettings() {
+        val now = mergeOn to prefs.preferredSources
+        if (now == mergeInUse) return
+        val first = mergeInUse == null
+        mergeInUse = now
+        if (first) return
+        mergedApi.invalidate()
+        rebuildRail()
+        // A merged library left open after merging was turned off: Home.
+        if (!mergeOn && currentTopId?.contains(MergedLibraryApi.SERVER_ID) == true) openTop(DEST_HOME, HomeFragment(), focusContent = false)
+        (currentScreen() as? SourcesAwareScreen)?.onSourcesChanged()
+    }
+
     /** "Plex" / "Jellyfin" / "Emby" for [srv]'s kind. */
     private fun productOf(srv: PlexServer?): String? = when (srv?.kind) {
         Backend.PLEX -> "Plex"
@@ -2547,6 +2599,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         touchControls?.reevaluate(restart = true)
         updateKeepScreenOn()
         applyConnectionSettings()
+        applyMergeSettings()
         // A different sync server: leave the old one (a room lives on its server).
         if (prefs.syncServerUrl != syncUrlInUse) {
             syncUrlInUse = prefs.syncServerUrl
@@ -3046,6 +3099,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * bars and watched badges after BACK.
      */
     private fun notifyPlaybackChanged(lastKey: String?) {
+        // Progress and watched states changed: the merged libraries read them again.
+        mergedApi.invalidate()
         (currentScreen() as? PlaybackAwareScreen)?.onPlaybackStopped(lastKey)
         supportFragmentManager.fragments
             .filter { it.id == R.id.content && it.isHidden && it is PlaybackAwareScreen }
