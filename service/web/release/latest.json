@@ -6,10 +6,10 @@
   "file": "klex-2.7.0.apk",
   "url": "/downloads/klex-2.7.0.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21914377,
-  "sha256": "679429d02eee4c71f315f8ed242a4e0be056956a16195dd5f317ce1869ba498f",
+  "sizeBytes": 21919497,
+  "sha256": "96eb3b8860aa4b733c8477cefc3d516acc474bd52569abe8a767c162d5682c57",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-11T12:34:39Z",
+  "publishedAt": "2026-12-11T12:44:36Z",
   "notes": "Emby support: sign in to Emby 4.8+ with your user name and password, browse, play (direct or converted) and watch together. Several sources at once: one Plex account plus any Jellyfin and Emby servers, merged into one Movies and TV Shows with each title once; Details shows where else it is (Available on) and plays the preferred or best copy. A server that's down no longer holds up the others. The web player stays Plex-only."
 }

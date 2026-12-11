@@ -31,12 +31,11 @@ object HomeRows {
         val started = all.filter { it.viewOffsetMs > 0L }
         val cw = MediaMerge.merge(started) { MediaMerge.newest(it) ?: pick(it) }
             .sortedByDescending { it.lastViewedAt ?: 0L }.take(count)
-        val cwKeys = cw.flatMap { MediaMerge.allCopies(it) }.map { it.serverId + "|" + it.ratingKey }.toSet()
-
-        val nextUpRaw = all.filter { it.viewOffsetMs <= 0L } +
-                sources.flatMap { s -> s.hubs.filter { NEXT_UP.containsMatchIn(idOf(it)) }.flatMap { it.items } }
-        val nextUp = MediaMerge.merge(nextUpRaw.filter { it.type in BROWSABLE && (it.serverId + "|" + it.ratingKey) !in cwKeys }, pick)
-            .sortedByDescending { it.lastViewedAt ?: 0L }.take(count)
+        val nextUpRaw = (all.filter { it.viewOffsetMs <= 0L } +
+                sources.flatMap { s -> s.hubs.filter { NEXT_UP.containsMatchIn(idOf(it)) }.flatMap { it.items } })
+            .filter { it.type in BROWSABLE }
+        val everything = sources.flatMap { s -> s.continueWatching + s.hubs.flatMap { it.items } }
+        val nextUp = nextUp(nextUpRaw, cw, everything, pick).take(count)
 
         val recent = sources.flatMap { s -> s.hubs.filter { RECENT.containsMatchIn(idOf(it)) }.flatMap { it.items } }.filter { it.type in BROWSABLE }
         val recentMovies = MediaMerge.merge(recent.filter { it.type == "movie" }, pick).sortedByDescending { it.addedAt ?: 0L }.take(count)
@@ -57,6 +56,54 @@ object HomeRows {
             }
         }
         return rows
+    }
+
+    /**
+     * The merged show an item belongs to: an episode's or season's show, a show itself (normalised title;
+     * the items carry no show-level provider ids), or the item's own merge key for a movie.
+     */
+    fun showKeyOf(item: PlexItem): String? = when (item.type) {
+        "episode", "season" -> MergeKeys.normaliseTitle(item.grandparentTitle).takeIf { it.isNotEmpty() }?.let { "show|$it" }
+        "show" -> MergeKeys.normaliseTitle(item.title).takeIf { it.isNotEmpty() }?.let { "show|$it" }
+        else -> MergeKeys.idKeys(item).firstOrNull() ?: MergeKeys.titleKey(item)
+    }
+
+    /**
+     * Next Up, merged by **show**: one entry per show, from the source whose copy of the show was watched
+     * most recently (any of its items' `lastViewedAt`; [pick] only when that is tied or unknown), carrying
+     * the same episode on other sources as copies. ✅ A show already in Continue Watching is left out (each
+     * source used to add its own next episode beside the one in progress). Newest show first.
+     */
+    fun nextUp(candidates: List<PlexItem>, continueWatching: List<PlexItem>, everything: List<PlexItem>, pick: (List<PlexItem>) -> PlexItem): List<PlexItem> {
+        val inProgress = continueWatching.flatMap { MediaMerge.allCopies(it) }.mapNotNull(::showKeyOf).toSet()
+        // When each source last watched each show.
+        val watched = HashMap<String, Long>()
+        for (it in everything + candidates) {
+            val show = showKeyOf(it) ?: continue
+            val at = it.lastViewedAt ?: continue
+            val k = it.serverId + "|" + show
+            if (at > (watched[k] ?: 0L)) watched[k] = at
+        }
+        val seen = HashSet<String>()
+        val groups = LinkedHashMap<String, MutableList<PlexItem>>()
+        for (c in candidates) {
+            val show = showKeyOf(c) ?: continue
+            if (show in inProgress) continue
+            if (!seen.add(c.serverId + "|" + c.type + "|" + c.ratingKey)) continue
+            groups.getOrPut(show) { mutableListOf() }.add(c)
+        }
+        val out = groups.map { (show, group) ->
+            val at = { c: PlexItem -> watched[c.serverId + "|" + show] ?: 0L }
+            val best = group.maxOf(at)
+            val top = group.filter { at(it) == best }
+            // One entry per source first (a source may list two episodes of a show), then the newest source.
+            val chosen = if (best > 0L && top.map { it.serverId }.distinct().size == 1) top.first() else pick(top.distinctBy { it.serverId })
+            val copies = group.filter { it !== chosen && it.serverId != chosen.serverId && MergeKeys.same(it, chosen) }
+                .distinctBy { it.serverId }.map { it.copy(copies = emptyList()) }
+            Triple(chosen.copy(copies = copies), best, show)
+        }
+        return out.withIndex().sortedWith(compareByDescending<IndexedValue<Triple<PlexItem, Long, String>>> { it.value.second }.thenBy { it.index })
+            .map { it.value.first }
     }
 
     /** Merging off: each source's own Home in turn (Continue Watching first), its rows named after it. */

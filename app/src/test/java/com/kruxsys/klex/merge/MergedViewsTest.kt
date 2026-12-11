@@ -87,6 +87,40 @@ class MergedViewsTest {
     }
 
     @Test
+    fun nextUpIsOnePerShowAndSkipsShowsInContinueWatching() {
+        fun ep(key: String, server: String, show: String, s: Int, e: Int, offset: Long = 0, viewed: Long? = null) =
+            PlexItem(ratingKey = key, title = "Episode $e", type = "episode", grandparentTitle = show, parentIndex = s, index = e,
+                serverId = server, viewOffsetMs = offset, lastViewedAt = viewed, durationMs = 60_000)
+        // Screenshot 05: Jellyfin has S1E3 in progress; Emby lists S1E2 (Continue Watching at 0 s and Next Up);
+        // Jellyfin's Next Up has S2E2. Next Up showed S1E2 and S2E2 beside the S1E3 in progress.
+        val jf = HomeRows.SourceHome(
+            "Jellyfin", listOf(ep("j13", "jf:s", "Test Show", 1, 3, offset = 20_000, viewed = 300)),
+            listOf(PlexHub("jf.nextup", "jf:nextup", "Next Up", "episode", false, listOf(ep("j22", "jf:s", "Test Show", 2, 2))))
+        )
+        val emby = HomeRows.SourceHome(
+            "Emby", listOf(ep("e12", "emby:e", "Test Show", 1, 2)),
+            listOf(PlexHub("jf.nextup", "jf:nextup", "Next Up", "episode", false, listOf(ep("e12", "emby:e", "Test Show", 1, 2))))
+        )
+        val rows = HomeRows.merged(listOf(jf, emby), pick = { it.first() })
+        assertEquals(listOf("j13"), rows.first { it.id == HomeRows.CONTINUE_ID }.items.map { it.ratingKey })
+        assertTrue("Test Show is in Continue Watching: no Next Up for it", rows.none { it.id == "merged.nextup" })
+
+        // Not in progress anywhere: one entry, from the source that watched the show last, the other source's
+        // same episode as its copy.
+        val jf2 = HomeRows.SourceHome("Jellyfin", emptyList(), listOf(PlexHub("jf.nextup", null, "Next Up", "episode", false,
+            listOf(ep("j22", "jf:s", "Test Show", 2, 2, viewed = 500), ep("jx", "jf:s", "Other Show", 1, 1)))))
+        val emby2 = HomeRows.SourceHome("Emby", emptyList(), listOf(PlexHub("jf.nextup", null, "Next Up", "episode", false,
+            listOf(ep("e12", "emby:e", "Test Show", 1, 2, viewed = 100), ep("e22", "emby:e", "Test Show", 2, 2)))))
+        val next = HomeRows.merged(listOf(emby2, jf2), pick = { it.first() }).first { it.id == "merged.nextup" }.items
+        assertEquals(listOf("j22", "jx"), next.map { it.ratingKey })
+        assertEquals(listOf("e22"), next[0].copies.map { it.ratingKey })
+        // Tied (nobody knows when): pick decides, still one per show.
+        val tie = HomeRows.nextUp(listOf(ep("a", "jf:s", "S", 1, 1), ep("b", "emby:e", "S", 1, 1)), emptyList(), emptyList()) { l -> l.last() }
+        assertEquals(listOf("b"), tie.map { it.ratingKey })
+        assertEquals(listOf("a"), tie[0].copies.map { it.ratingKey })
+    }
+
+    @Test
     fun homeRowsBySource() {
         val rows = HomeRows.bySource(listOf(
             HomeRows.SourceHome("Plex", listOf(m("1", "plex", "Alpha", offset = 5)), emptyList()),
