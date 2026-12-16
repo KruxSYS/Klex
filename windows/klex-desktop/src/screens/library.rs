@@ -77,6 +77,7 @@ impl Library {
         self.total = None;
         self.error = None;
         self.scroll_to = Some(0.0);
+        self.anchor = None;
         self.load_page(ctx, s, 0);
     }
 
@@ -303,17 +304,9 @@ impl Library {
             // first loaded title on screen.
             let last_visible =
                 (self.first_visible + visible_rows.max(1) * cols).saturating_sub(1) as i64;
-            let anchor = self.anchor.filter(|a| {
-                library_scroll::anchor_holds(
-                    self.first_visible as i64,
-                    last_visible,
-                    0,
-                    Some(*a as i64),
-                )
-            });
-            if anchor.is_none() {
-                self.anchor = None;
-            }
+            // The anchor holds until the user scrolls or the query changes (the jump always puts
+            // its target on screen).
+            let anchor = self.anchor;
             match library_scroll::current_letter(
                 self.first_visible as i64,
                 last_visible,
@@ -376,7 +369,7 @@ impl Library {
             }
         });
         // A scroll releases the jump's anchor.
-        if ui.input(|i| i.smooth_scroll_delta.y != 0.0) {
+        if ui.input(|i| i.smooth_scroll_delta.y != 0.0 || (i.pointer.is_decidedly_dragging() && i.pointer.primary_down())) {
             self.anchor = None;
         }
         action
