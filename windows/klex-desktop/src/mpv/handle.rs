@@ -57,16 +57,30 @@ pub enum EndReason {
 pub enum Event {
     None,
     Shutdown,
-    Log { prefix: String, level: String, text: String },
-    CommandReply { id: u64, error: i32 },
+    Log {
+        prefix: String,
+        level: String,
+        text: String,
+    },
+    CommandReply {
+        id: u64,
+        error: i32,
+    },
     StartFile,
-    EndFile { reason: EndReason, error: i32 },
+    EndFile {
+        reason: EndReason,
+        error: i32,
+    },
     FileLoaded,
     VideoReconfig,
     AudioReconfig,
     Seek,
     PlaybackRestart,
-    Property { id: u64, name: String, value: PropValue },
+    Property {
+        id: u64,
+        name: String,
+        value: PropValue,
+    },
     Other(i32),
 }
 
@@ -103,7 +117,11 @@ impl Mpv {
         // SAFETY: no preconditions.
         let h = unsafe { (lib.fns.create)() };
         if h.is_null() {
-            return Err(MpvError { call: "create".into(), code: -2, message: "out of memory".into() });
+            return Err(MpvError {
+                call: "create".into(),
+                code: -2,
+                message: "out of memory".into(),
+            });
         }
         Ok(Mpv { lib, h })
     }
@@ -122,7 +140,11 @@ impl Mpv {
         }
         // SAFETY: mpv_error_string returns a static string for any code.
         let message = unsafe { owned((self.lib.fns.error_string)(code)) };
-        Err(MpvError { call: call.to_string(), code, message })
+        Err(MpvError {
+            call: call.to_string(),
+            code,
+            message,
+        })
     }
 
     pub fn set_option(&self, name: &str, value: &str) -> Result<(), MpvError> {
@@ -173,7 +195,12 @@ impl Mpv {
         let mut v: c_int = value.into();
         // SAFETY: FLAG takes a pointer to an int.
         let r = unsafe {
-            (self.lib.fns.set_property)(self.h, n.as_ptr(), ffi::FORMAT_FLAG, (&mut v as *mut c_int).cast())
+            (self.lib.fns.set_property)(
+                self.h,
+                n.as_ptr(),
+                ffi::FORMAT_FLAG,
+                (&mut v as *mut c_int).cast(),
+            )
         };
         self.check(&format!("set {name}"), r)
     }
@@ -183,7 +210,12 @@ impl Mpv {
         let mut v = value;
         // SAFETY: DOUBLE takes a pointer to a double.
         let r = unsafe {
-            (self.lib.fns.set_property)(self.h, n.as_ptr(), ffi::FORMAT_DOUBLE, (&mut v as *mut f64).cast())
+            (self.lib.fns.set_property)(
+                self.h,
+                n.as_ptr(),
+                ffi::FORMAT_DOUBLE,
+                (&mut v as *mut f64).cast(),
+            )
         };
         self.check(&format!("set {name}"), r)
     }
@@ -207,7 +239,12 @@ impl Mpv {
         let mut v = 0f64;
         // SAFETY: DOUBLE writes one double.
         let r = unsafe {
-            (self.lib.fns.get_property)(self.h, n.as_ptr(), ffi::FORMAT_DOUBLE, (&mut v as *mut f64).cast())
+            (self.lib.fns.get_property)(
+                self.h,
+                n.as_ptr(),
+                ffi::FORMAT_DOUBLE,
+                (&mut v as *mut f64).cast(),
+            )
         };
         (r >= 0).then_some(v)
     }
@@ -217,7 +254,12 @@ impl Mpv {
         let mut v = 0i64;
         // SAFETY: INT64 writes one int64.
         let r = unsafe {
-            (self.lib.fns.get_property)(self.h, n.as_ptr(), ffi::FORMAT_INT64, (&mut v as *mut i64).cast())
+            (self.lib.fns.get_property)(
+                self.h,
+                n.as_ptr(),
+                ffi::FORMAT_INT64,
+                (&mut v as *mut i64).cast(),
+            )
         };
         (r >= 0).then_some(v)
     }
@@ -227,7 +269,12 @@ impl Mpv {
         let mut v: c_int = 0;
         // SAFETY: FLAG writes one int.
         let r = unsafe {
-            (self.lib.fns.get_property)(self.h, n.as_ptr(), ffi::FORMAT_FLAG, (&mut v as *mut c_int).cast())
+            (self.lib.fns.get_property)(
+                self.h,
+                n.as_ptr(),
+                ffi::FORMAT_FLAG,
+                (&mut v as *mut c_int).cast(),
+            )
         };
         (r >= 0).then_some(v != 0)
     }
@@ -256,7 +303,11 @@ impl Mpv {
     ///
     /// # Safety
     /// `data` must stay valid until the handle is dropped or the callback replaced.
-    pub unsafe fn set_wakeup_callback(&self, cb: Option<unsafe extern "C" fn(*mut c_void)>, data: *mut c_void) {
+    pub unsafe fn set_wakeup_callback(
+        &self,
+        cb: Option<unsafe extern "C" fn(*mut c_void)>,
+        data: *mut c_void,
+    ) {
         // SAFETY: forwarded contract.
         unsafe { (self.lib.fns.set_wakeup_callback)(self.h, cb, data) }
     }
@@ -276,9 +327,16 @@ impl Mpv {
                 ffi::EVENT_SHUTDOWN => Event::Shutdown,
                 ffi::EVENT_LOG_MESSAGE if !e.data.is_null() => {
                     let m = &*(e.data as *const ffi::RawLogMessage);
-                    Event::Log { prefix: owned(m.prefix), level: owned(m.level), text: owned(m.text) }
+                    Event::Log {
+                        prefix: owned(m.prefix),
+                        level: owned(m.level),
+                        text: owned(m.text),
+                    }
                 }
-                ffi::EVENT_COMMAND_REPLY => Event::CommandReply { id: e.reply_userdata, error: e.error },
+                ffi::EVENT_COMMAND_REPLY => Event::CommandReply {
+                    id: e.reply_userdata,
+                    error: e.error,
+                },
                 ffi::EVENT_START_FILE => Event::StartFile,
                 ffi::EVENT_END_FILE if !e.data.is_null() => {
                     let m = &*(e.data as *const ffi::RawEndFile);
@@ -290,7 +348,10 @@ impl Mpv {
                         5 => EndReason::Redirect,
                         n => EndReason::Other(n),
                     };
-                    Event::EndFile { reason, error: m.error }
+                    Event::EndFile {
+                        reason,
+                        error: m.error,
+                    }
                 }
                 ffi::EVENT_FILE_LOADED => Event::FileLoaded,
                 ffi::EVENT_VIDEO_RECONFIG => Event::VideoReconfig,
@@ -303,14 +364,20 @@ impl Mpv {
                         PropValue::None
                     } else {
                         match p.format {
-                            ffi::FORMAT_STRING => PropValue::String(owned(*(p.data as *const *const c_char))),
+                            ffi::FORMAT_STRING => {
+                                PropValue::String(owned(*(p.data as *const *const c_char)))
+                            }
                             ffi::FORMAT_FLAG => PropValue::Flag(*(p.data as *const c_int) != 0),
                             ffi::FORMAT_INT64 => PropValue::Int64(*(p.data as *const i64)),
                             ffi::FORMAT_DOUBLE => PropValue::Double(*(p.data as *const f64)),
                             _ => PropValue::None,
                         }
                     };
-                    Event::Property { id: e.reply_userdata, name: owned(p.name), value }
+                    Event::Property {
+                        id: e.reply_userdata,
+                        name: owned(p.name),
+                        value,
+                    }
                 }
                 n => Event::Other(n),
             }

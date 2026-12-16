@@ -3,7 +3,9 @@
 
 use roxmltree::Node;
 
-use crate::model::{PlexChapter, PlexMarker, PlexPlaybackMeta, PlexStream, STREAM_AUDIO, STREAM_SUBTITLE};
+use crate::model::{
+    PlexChapter, PlexMarker, PlexPlaybackMeta, PlexStream, STREAM_AUDIO, STREAM_SUBTITLE,
+};
 use crate::playback::audio_labels;
 use crate::xml::{self, NodeExt};
 
@@ -30,7 +32,8 @@ pub fn parse(root: Node, rating_key: &str) -> Result<PlexPlaybackMeta, PlaybackP
     let media = item.all("Media").into_iter().next();
     let part = media.and_then(|m| m.all("Part").into_iter().next());
 
-    let watched = item.attr_i32("viewCount").unwrap_or(0) > 0 || item.attr_i64("viewedAt").unwrap_or(0) > 0;
+    let watched =
+        item.attr_i32("viewCount").unwrap_or(0) > 0 || item.attr_i64("viewedAt").unwrap_or(0) > 0;
 
     let markers = item
         .all("Marker")
@@ -63,7 +66,9 @@ pub fn parse(root: Node, rating_key: &str) -> Result<PlexPlaybackMeta, PlaybackP
     chapters.sort_by_key(|c| c.start_ms);
 
     let stream_nodes = part.map(|p| p.all("Stream")).unwrap_or_default();
-    let video = stream_nodes.iter().find(|s| s.attr_i32("streamType") == Some(1));
+    let video = stream_nodes
+        .iter()
+        .find(|s| s.attr_i32("streamType") == Some(1));
     let streams = stream_nodes
         .iter()
         .filter_map(|s| {
@@ -75,9 +80,13 @@ pub fn parse(root: Node, rating_key: &str) -> Result<PlexPlaybackMeta, PlaybackP
             Some(PlexStream {
                 id: s.attr("id")?,
                 stream_type: kind,
-                language: t("language").or_else(|| t("languageTag")).or_else(|| t("languageCode")),
+                language: t("language")
+                    .or_else(|| t("languageTag"))
+                    .or_else(|| t("languageCode")),
                 language_code: t("languageCode").or_else(|| t("languageTag")),
-                title: t("displayTitle").or_else(|| t("extendedDisplayTitle")).or_else(|| t("title")),
+                title: t("displayTitle")
+                    .or_else(|| t("extendedDisplayTitle"))
+                    .or_else(|| t("title")),
                 codec: t("codec").map(|c| c.to_lowercase()),
                 selected: s.attr_bool("selected"),
                 is_default: s.attr_bool("default"),
@@ -86,8 +95,18 @@ pub fn parse(root: Node, rating_key: &str) -> Result<PlexPlaybackMeta, PlaybackP
                 key: t("key"),
                 stream_index: s.attr_i32("index"),
                 atmos: kind == STREAM_AUDIO && {
-                    let (a, b, c, d) = (t("title"), t("displayTitle"), t("extendedDisplayTitle"), t("profile"));
-                    audio_labels::is_atmos(&[a.as_deref(), b.as_deref(), c.as_deref(), d.as_deref()])
+                    let (a, b, c, d) = (
+                        t("title"),
+                        t("displayTitle"),
+                        t("extendedDisplayTitle"),
+                        t("profile"),
+                    );
+                    audio_labels::is_atmos(&[
+                        a.as_deref(),
+                        b.as_deref(),
+                        c.as_deref(),
+                        d.as_deref(),
+                    ])
                 },
             })
         })
@@ -119,7 +138,9 @@ pub fn parse(root: Node, rating_key: &str) -> Result<PlexPlaybackMeta, PlaybackP
         art: item.attr("art"),
         grandparent_thumb: item.attr("grandparentThumb"),
         content_rating: item.attr("contentRating"),
-        rating: item.attr_f64("rating").or_else(|| item.attr_f64("audienceRating")),
+        rating: item
+            .attr_f64("rating")
+            .or_else(|| item.attr_f64("audienceRating")),
         video_resolution: media.and_then(|m| m.attr("videoResolution")),
         source_width: media.and_then(|m| m.attr_i32("width")),
         source_height: media.and_then(|m| m.attr_i32("height")),

@@ -16,14 +16,28 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let lib = MpvLib::load()?;
-    println!("loaded {} (client API {})", lib.path.display(), lib.api_version());
+    println!(
+        "loaded {} (client API {})",
+        lib.path.display(),
+        lib.api_version()
+    );
     let mpv = Mpv::create(lib)?;
-    for (k, v) in [("vo", "null"), ("ao", "null"), ("idle", "yes"), ("terminal", "no")] {
+    for (k, v) in [
+        ("vo", "null"),
+        ("ao", "null"),
+        ("idle", "yes"),
+        ("terminal", "no"),
+    ] {
         mpv.set_option(k, v)?;
     }
     mpv.initialize()?;
-    println!("mpv-version: {}", mpv.get_string("mpv-version").unwrap_or_default());
-    let Some(file) = std::env::args().nth(1) else { return Ok(()) };
+    println!(
+        "mpv-version: {}",
+        mpv.get_string("mpv-version").unwrap_or_default()
+    );
+    let Some(file) = std::env::args().nth(1) else {
+        return Ok(());
+    };
     mpv.observe(1, "time-pos", Format::Double)?;
     mpv.command(&["loadfile", &file, "replace"])?;
     let start = Instant::now();
@@ -40,7 +54,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     mpv.get_string("audio-codec-name").unwrap_or_default()
                 );
             }
-            Event::Property { value: klex_desktop::mpv::PropValue::Double(p), .. } => last_pos = p,
+            Event::Property {
+                value: klex_desktop::mpv::PropValue::Double(p),
+                ..
+            } => last_pos = p,
             Event::EndFile { reason, error } => {
                 println!("end: {reason:?} error={error} last time-pos={last_pos:.2}s");
                 return if reason == EndReason::Eof && loaded {

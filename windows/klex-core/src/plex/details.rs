@@ -26,18 +26,29 @@ pub fn parse_details(root: Node) -> Option<PlexDetails> {
         .map(|p| p.kids(Some("Stream")))
         .unwrap_or_default();
     let video = streams.iter().find(|s| s.attr_i32("streamType") == Some(1));
-    let audio: Vec<Node> = streams.iter().copied().filter(|s| s.attr_i32("streamType") == Some(2)).collect();
-    let subs: Vec<Node> = streams.iter().copied().filter(|s| s.attr_i32("streamType") == Some(3)).collect();
+    let audio: Vec<Node> = streams
+        .iter()
+        .copied()
+        .filter(|s| s.attr_i32("streamType") == Some(2))
+        .collect();
+    let subs: Vec<Node> = streams
+        .iter()
+        .copied()
+        .filter(|s| s.attr_i32("streamType") == Some(3))
+        .collect();
     let default_audio = audio
         .iter()
         .find(|s| s.attr_bool("selected"))
         .or_else(|| audio.iter().find(|s| s.attr_bool("default")))
         .or_else(|| audio.first());
-    let hdr = video.and_then(|v| hdr_format(v.attr_i32("DOVIProfile"), v.attr("colorTrc").as_deref()));
+    let hdr =
+        video.and_then(|v| hdr_format(v.attr_i32("DOVIProfile"), v.attr("colorTrc").as_deref()));
 
     Some(PlexDetails {
         rating_key,
-        kind: item.attr("type").unwrap_or_else(|| item.tag().to_lowercase()),
+        kind: item
+            .attr("type")
+            .unwrap_or_else(|| item.tag().to_lowercase()),
         title: item.attr("title").unwrap_or_else(|| "(untitled)".into()),
         year: item.attr_i32("year"),
         originally_available_at: item.attr("originallyAvailableAt"),
@@ -48,7 +59,9 @@ pub fn parse_details(root: Node) -> Option<PlexDetails> {
         summary: item.attr("summary"),
         thumb: item.attr("thumb"),
         art: item.attr("art"),
-        library_section_id: item.attr("librarySectionID").or_else(|| root.attr("librarySectionID")),
+        library_section_id: item
+            .attr("librarySectionID")
+            .or_else(|| root.attr("librarySectionID")),
         ratings: parse_ratings(item),
         user_rating: item.attr_f64("userRating"),
         view_count: item.attr_i32("viewCount").unwrap_or(0),
@@ -56,25 +69,46 @@ pub fn parse_details(root: Node) -> Option<PlexDetails> {
         leaf_count: item.attr_i32("leafCount"),
         viewed_leaf_count: item.attr_i32("viewedLeafCount"),
         child_count: item.attr_i32("childCount"),
-        genres: item.kids(Some("Genre")).iter().filter_map(|g| g.attr("tag")).collect(),
+        genres: item
+            .kids(Some("Genre"))
+            .iter()
+            .filter_map(|g| g.attr("tag"))
+            .collect(),
         directors: people(item, "Director"),
         writers: people(item, "Writer"),
         roles: people(item, "Role"),
         video_resolution: media.and_then(|m| m.attr("videoResolution")),
         hdr_format: hdr.map(str::to_string),
-        audio_codec: default_audio.and_then(|a| a.attr("codec")).or_else(|| media.and_then(|m| m.attr("audioCodec"))),
+        audio_codec: default_audio
+            .and_then(|a| a.attr("codec"))
+            .or_else(|| media.and_then(|m| m.attr("audioCodec"))),
         audio_channels: default_audio
             .and_then(|a| a.attr_i32("channels"))
             .or_else(|| media.and_then(|m| m.attr_i32("audioChannels"))),
         audio_atmos: default_audio.is_some_and(|a| {
             let t = |n: &str| a.attr(n);
-            let (x, y, z, w) = (t("title"), t("displayTitle"), t("extendedDisplayTitle"), t("profile"));
+            let (x, y, z, w) = (
+                t("title"),
+                t("displayTitle"),
+                t("extendedDisplayTitle"),
+                t("profile"),
+            );
             audio_labels::is_atmos(&[x.as_deref(), y.as_deref(), z.as_deref(), w.as_deref()])
         }),
         audio_languages: languages(&audio),
         subtitle_languages: languages(&subs),
-        extras: item.kids(Some("Extras")).into_iter().next().map(parse_extras).unwrap_or_default(),
-        related: item.kids(Some("Related")).into_iter().next().map(parse_hubs).unwrap_or_default(),
+        extras: item
+            .kids(Some("Extras"))
+            .into_iter()
+            .next()
+            .map(parse_extras)
+            .unwrap_or_default(),
+        related: item
+            .kids(Some("Related"))
+            .into_iter()
+            .next()
+            .map(parse_hubs)
+            .unwrap_or_default(),
     })
 }
 
@@ -94,10 +128,18 @@ pub fn parse_ratings(item: Node) -> Vec<PlexRating> {
         .collect();
     if out.is_empty() {
         if let Some(v) = item.attr_f64("rating") {
-            out.push(PlexRating { image: item.attr("ratingImage"), value: v, kind: "critic".into() });
+            out.push(PlexRating {
+                image: item.attr("ratingImage"),
+                value: v,
+                kind: "critic".into(),
+            });
         }
         if let Some(v) = item.attr_f64("audienceRating") {
-            out.push(PlexRating { image: item.attr("audienceRatingImage"), value: v, kind: "audience".into() });
+            out.push(PlexRating {
+                image: item.attr("audienceRatingImage"),
+                value: v,
+                kind: "audience".into(),
+            });
         }
     }
     let mut seen = Vec::new();
@@ -129,7 +171,11 @@ pub fn parse_extras(parent: Node) -> Vec<PlexExtra> {
         .filter(is_item)
         .filter_map(|v| {
             let item = parse_item(v)?;
-            let part = v.kids(Some("Media")).into_iter().next().and_then(|m| m.kids(Some("Part")).into_iter().next());
+            let part = v
+                .kids(Some("Media"))
+                .into_iter()
+                .next()
+                .and_then(|m| m.kids(Some("Part")).into_iter().next());
             Some(PlexExtra {
                 item,
                 extra_type: v.attr_i32("extraType"),
@@ -142,7 +188,11 @@ pub fn parse_extras(parent: Node) -> Vec<PlexExtra> {
 
 /// The hubs of `/related` (or the inline `<Related>`): direct `<Hub>` children, capped per row.
 pub fn parse_hubs(parent: Node) -> Vec<PlexHub> {
-    parent.kids(Some("Hub")).into_iter().filter_map(|h| hub(h, MAX_HUB_ITEMS)).collect()
+    parent
+        .kids(Some("Hub"))
+        .into_iter()
+        .filter_map(|h| hub(h, MAX_HUB_ITEMS))
+        .collect()
 }
 
 /// A hub that Plex cut short (`more=1`) and is worth fetching in full from its key.
@@ -156,22 +206,42 @@ pub fn with_more(hub: &PlexHub, full: Vec<PlexItem>) -> PlexHub {
         return hub.clone();
     }
     let mut seen = std::collections::HashSet::new();
-    let items = full.into_iter().filter(|i| seen.insert(i.rating_key.clone())).take(MAX_HUB_ITEMS).collect();
-    PlexHub { items, more: false, ..hub.clone() }
+    let items = full
+        .into_iter()
+        .filter(|i| seen.insert(i.rating_key.clone()))
+        .take(MAX_HUB_ITEMS)
+        .collect();
+    PlexHub {
+        items,
+        more: false,
+        ..hub.clone()
+    }
 }
 
 /// `/similar`: items directly in the container, as one row.
 pub fn parse_similar(root: Node, title: &str) -> Option<PlexHub> {
     let items: Vec<PlexItem> = child_items(root).into_iter().take(MAX_HUB_ITEMS).collect();
     let kind = items.first()?.kind.clone();
-    Some(PlexHub { identifier: "similar".into(), key: None, title: title.into(), kind, more: false, items })
+    Some(PlexHub {
+        identifier: "similar".into(),
+        key: None,
+        title: title.into(),
+        kind,
+        more: false,
+        items,
+    })
 }
 
 fn people(item: Node, tag: &str) -> Vec<PlexPerson> {
     item.kids(Some(tag))
         .iter()
         .filter_map(|p| {
-            Some(PlexPerson { id: p.attr("id"), name: p.attr("tag")?, role: p.attr("role"), thumb: p.attr("thumb") })
+            Some(PlexPerson {
+                id: p.attr("id"),
+                name: p.attr("tag")?,
+                role: p.attr("role"),
+                thumb: p.attr("thumb"),
+            })
         })
         .take(MAX_PEOPLE)
         .collect()
@@ -179,11 +249,13 @@ fn people(item: Node, tag: &str) -> Vec<PlexPerson> {
 
 fn languages(streams: &[Node]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for s in streams {
-        if let Some(l) = s.attr("language").or_else(|| s.attr("languageTag")).or_else(|| s.attr("languageCode")) {
-            if !out.contains(&l) {
-                out.push(l);
-            }
+    for l in streams.iter().filter_map(|s| {
+        s.attr("language")
+            .or_else(|| s.attr("languageTag"))
+            .or_else(|| s.attr("languageCode"))
+    }) {
+        if !out.contains(&l) {
+            out.push(l);
         }
     }
     out

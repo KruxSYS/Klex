@@ -137,7 +137,11 @@ pub enum LoadError {
     #[error("{path} can't be loaded: {reason}")]
     Broken { path: String, reason: String },
     #[error("{path} is libmpv client API {major}.{minor}; Klex needs 2.x")]
-    WrongVersion { path: String, major: u64, minor: u64 },
+    WrongVersion {
+        path: String,
+        major: u64,
+        minor: u64,
+    },
 }
 
 /// The library names tried, in order: `KLEX_LIBMPV` (a full path), the folder of the running
@@ -154,7 +158,10 @@ pub fn candidates() -> Vec<PathBuf> {
     if let Some(p) = std::env::var_os("KLEX_LIBMPV") {
         out.push(PathBuf::from(p));
     }
-    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
         out.extend(names.iter().map(|n| dir.join(n)));
     }
     out.extend(names.iter().map(PathBuf::from));
@@ -184,14 +191,20 @@ impl MpvLib {
                 LoadError::Broken { path, reason }
             }
             _ => LoadError::NotFound(
-                list.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "),
+                list.iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
             ),
         })
     }
 
     pub fn load_from(path: &Path) -> Result<Arc<MpvLib>, LoadError> {
         let shown = path.display().to_string();
-        let broken = |reason: String| LoadError::Broken { path: shown.clone(), reason };
+        let broken = |reason: String| LoadError::Broken {
+            path: shown.clone(),
+            reason,
+        };
         // SAFETY: loading libmpv runs its initialisers, which have no preconditions.
         let lib = unsafe { libloading::Library::new(path) }.map_err(|e| broken(e.to_string()))?;
         macro_rules! sym {
@@ -227,19 +240,33 @@ impl MpvLib {
             render_context_report_swap: sym!("mpv_render_context_report_swap"),
             render_context_free: sym!("mpv_render_context_free"),
         };
-        // SAFETY: no arguments, returns a plain integer.
-        let v = unsafe { (fns.client_api_version)() } as u64;
+        let v = api_version_raw(&fns);
         let (major, minor) = (v >> 16, v & 0xffff);
         if major != 2 {
-            return Err(LoadError::WrongVersion { path: shown, major, minor });
+            return Err(LoadError::WrongVersion {
+                path: shown,
+                major,
+                minor,
+            });
         }
-        Ok(Arc::new(MpvLib { fns, path: path.to_path_buf(), _lib: lib }))
+        Ok(Arc::new(MpvLib {
+            fns,
+            path: path.to_path_buf(),
+            _lib: lib,
+        }))
     }
 
     /// The client API version as "major.minor".
     pub fn api_version(&self) -> String {
-        // SAFETY: as above.
-        let v = unsafe { (self.fns.client_api_version)() } as u64;
+        let v = api_version_raw(&self.fns);
         format!("{}.{}", v >> 16, v & 0xffff)
     }
+}
+
+/// `mpv_client_api_version()` as u64: `c_ulong` is 64-bit on Linux but 32-bit on Windows, so the
+/// conversion is needed on one target and a no-op on the other.
+#[allow(clippy::useless_conversion)]
+fn api_version_raw(fns: &Fns) -> u64 {
+    // SAFETY: no arguments, returns a plain integer.
+    u64::from(unsafe { (fns.client_api_version)() })
 }

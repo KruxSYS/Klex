@@ -192,7 +192,10 @@ pub struct PlexStream {
 
 impl PlexStream {
     pub fn label(&self) -> String {
-        self.title.clone().or_else(|| self.language.clone()).unwrap_or_else(|| format!("Track {}", self.id))
+        self.title
+            .clone()
+            .or_else(|| self.language.clone())
+            .unwrap_or_else(|| format!("Track {}", self.id))
     }
     /// What a remembered language preference is stored as.
     pub fn language_key(&self) -> Option<&str> {
@@ -234,7 +237,12 @@ pub struct LibraryQuery {
 
 impl Default for LibraryQuery {
     fn default() -> Self {
-        LibraryQuery { sort: Self::SORT_TITLE.into(), unwatched: false, in_progress: false, genre_id: None }
+        LibraryQuery {
+            sort: Self::SORT_TITLE.into(),
+            unwatched: false,
+            in_progress: false,
+            genre_id: None,
+        }
     }
 }
 
@@ -322,7 +330,10 @@ impl PlexPlaybackMeta {
     }
 }
 
-pub(crate) fn hdr_format(dovi_profile: Option<i32>, color_trc: Option<&str>) -> Option<&'static str> {
+pub(crate) fn hdr_format(
+    dovi_profile: Option<i32>,
+    color_trc: Option<&str>,
+) -> Option<&'static str> {
     if dovi_profile.is_some() {
         Some("Dolby Vision")
     } else if color_trc.is_some_and(|t| t.eq_ignore_ascii_case("smpte2084")) {
@@ -362,11 +373,17 @@ pub struct PlexExtra {
 
 impl PlexExtra {
     pub fn is_trailer(&self) -> bool {
-        self.extra_type == Some(1) || self.subtype.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("trailer"))
+        self.extra_type == Some(1)
+            || self
+                .subtype
+                .as_deref()
+                .is_some_and(|s| s.eq_ignore_ascii_case("trailer"))
     }
     /// Plex Pass online extras (`/services/iva/...`).
     pub fn is_online(&self) -> bool {
-        self.part_key.as_deref().is_some_and(|k| k.starts_with("/services/"))
+        self.part_key
+            .as_deref()
+            .is_some_and(|k| k.starts_with("/services/"))
     }
 }
 

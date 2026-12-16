@@ -7,7 +7,9 @@ use klex_desktop::mpv::{LoadError, Mpv, MpvLib};
 fn loads_and_initialises_libmpv() {
     let lib = match MpvLib::load() {
         Ok(lib) => lib,
-        Err(e @ LoadError::NotFound(_)) if std::env::var("KLEX_REQUIRE_MPV").as_deref() != Ok("1") => {
+        Err(e @ LoadError::NotFound(_))
+            if std::env::var("KLEX_REQUIRE_MPV").as_deref() != Ok("1") =>
+        {
             eprintln!("skipped: {e}");
             return;
         }
@@ -25,6 +27,8 @@ fn loads_and_initialises_libmpv() {
 
 #[test]
 fn missing_library_is_a_clear_error() {
-    let err = MpvLib::load_from(std::path::Path::new("/nonexistent/libmpv-2.dll")).err().unwrap();
+    let err = MpvLib::load_from(std::path::Path::new("/nonexistent/libmpv-2.dll"))
+        .err()
+        .unwrap();
     assert!(matches!(err, LoadError::Broken { .. }), "{err}");
 }

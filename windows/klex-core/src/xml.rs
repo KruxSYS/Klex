@@ -6,7 +6,13 @@ use roxmltree::{Document, Node, ParsingOptions};
 
 /// Parses an XML reply. DTDs are refused (a reply or a stored `meta.xml` never has one).
 pub fn parse(text: &str) -> Result<Document<'_>, roxmltree::Error> {
-    Document::parse_with_options(text, ParsingOptions { allow_dtd: false, ..Default::default() })
+    Document::parse_with_options(
+        text,
+        ParsingOptions {
+            allow_dtd: false,
+            ..Default::default()
+        },
+    )
 }
 
 pub trait NodeExt<'a, 'i> {
@@ -43,7 +49,8 @@ impl<'a, 'i> NodeExt<'a, 'i> for Node<'a, 'i> {
         v.is_finite().then_some(v)
     }
     fn attr_bool(&self, name: &str) -> bool {
-        self.attribute(name).is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        self.attribute(name)
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
     }
     fn attr_opt_bool(&self, name: &str) -> Option<bool> {
         trimmed_raw(self, name).map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
