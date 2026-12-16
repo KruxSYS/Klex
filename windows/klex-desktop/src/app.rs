@@ -116,6 +116,9 @@ struct Main {
 }
 
 enum Stage {
+    /// `klex --play <file>`: a local file straight in the player (no sign-in), for checking video
+    /// output (HDR, passthrough) with one's own files.
+    Local(String, Option<Player>),
     Boot(Pending<TokenCheck>),
     SignIn(SignIn),
     Connecting(
@@ -173,7 +176,15 @@ impl KlexApp {
                 format!("klexwin_{k}_{}", now_ms())
             })),
         };
-        app.boot(&cc.egui_ctx);
+        let args: Vec<String> = std::env::args().collect();
+        match args
+            .iter()
+            .position(|a| a == "--play")
+            .and_then(|i| args.get(i + 1))
+        {
+            Some(path) => app.stage = Stage::Local(path.clone(), None),
+            None => app.boot(&cc.egui_ctx),
+        }
         app
     }
 
@@ -1046,6 +1057,64 @@ impl eframe::App for KlexApp {
         let ctx = ui.ctx().clone();
         self.images.pump(&ctx);
         match &mut self.stage {
+            Stage::Local(path, player) => {
+                if player.is_none() {
+                    let lib = match &self.mpv {
+                        Ok(l) => l.clone(),
+                        Err(e) => {
+                            egui::CentralPanel::default().show(ui, |ui| {
+                                widgets::status(
+                                    ui,
+                                    &format!("The player is unavailable: {e}"),
+                                    false,
+                                )
+                            });
+                            return;
+                        }
+                    };
+                    let mut prefs = player_prefs(&self.settings);
+                    prefs.auto_play_next = false;
+                    let req = LoadRequest {
+                        url: path.clone(),
+                        headers: vec![],
+                        start_ms: 0,
+                        title: std::path::Path::new(path)
+                            .file_name()
+                            .map(|f| f.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        subtitle: String::new(),
+                        sidecars: vec![],
+                        markers: vec![],
+                        chapters: vec![],
+                        mode: if prefs.compatibility_video {
+                            VideoMode::Software
+                        } else {
+                            video_mode(&self.settings, main_hwnd(frame))
+                        },
+                        prefs,
+                        stream_note: "Local file".into(),
+                        hdr_format: None,
+                        source_tier: None,
+                    };
+                    match Player::start(lib, &ctx, req) {
+                        Ok(p) => *player = Some(p),
+                        Err(e) => {
+                            eprintln!("klex: can't play {path}: {e}");
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            return;
+                        }
+                    }
+                }
+                if let Some(p) = player {
+                    let a = egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
+                        .show(ui, |ui| p.ui(ui))
+                        .inner;
+                    if matches!(a, PlayerAction::Close | PlayerAction::PlayNext(_)) {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                }
+            }
             Stage::Boot(p) => {
                 if let Some(check) = ready(p) {
                     if check == TokenCheck::Rejected {

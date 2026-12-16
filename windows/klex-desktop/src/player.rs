@@ -165,6 +165,7 @@ pub struct Player {
     auto_skip: Option<(i64, Instant)>,
     dismissed_skip: Option<i64>,
     up_next_dismissed: bool,
+    subs_lifted: Option<i64>,
 }
 
 const OVERLAY_TITLE: &str = "Klex controls";
@@ -306,6 +307,7 @@ impl Player {
             auto_skip: None,
             dismissed_skip: None,
             up_next_dismissed: false,
+            subs_lifted: None,
         })
     }
 
@@ -406,6 +408,10 @@ impl Player {
                         Color32::WHITE,
                     );
                 }
+            }
+            Some(VideoOut::Window { win, .. }) if std::env::var_os("KLEX_NO_OVERLAY").is_some() => {
+                // Diagnostics: the video window alone, controls drawn (hidden) in the main window.
+                win.place((rect.min.x * ppp) as i32, (rect.min.y * ppp) as i32, (rect.width() * ppp) as i32, (rect.height() * ppp) as i32);
             }
             Some(VideoOut::Window { win, .. }) => {
                 win.place(
@@ -618,6 +624,16 @@ impl Player {
             || self.scrub.is_some()
             || st.error.is_some()
             || self.last_move.elapsed() < Duration::from_secs(5);
+        // Subtitles sit above the control bar while it is up (Android updateSubtitlePosition).
+        let lift = if show {
+            (100.0 - 150.0 / rect.height().max(1.0) * 100.0).round() as i64
+        } else {
+            100
+        };
+        if self.subs_lifted != Some(lift) {
+            let _ = self.mpv.set_property_string("sub-pos", &lift.to_string());
+            self.subs_lifted = Some(lift);
+        }
         let panel_rect = Rect::from_min_max(pos2(rect.max.x - 380.0, rect.min.y), rect.max);
         let bar = Rect::from_min_max(
             pos2(rect.min.x, rect.max.y - 130.0),

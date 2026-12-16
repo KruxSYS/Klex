@@ -51,6 +51,10 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Klex")
             .with_icon(icon())
+            // ✅ egui-wgpu gives surfaces an alpha channel only when the root window is created
+            // transparent; the player's overlay viewport needs one (every screen paints its own
+            // background, so the main window looks the same).
+            .with_transparent(true)
             .with_inner_size([1280.0, 720.0])
             .with_min_inner_size([960.0, 540.0]),
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
