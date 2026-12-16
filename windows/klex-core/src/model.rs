@@ -1,0 +1,421 @@
+//! The library models shared by every source (port of `PlexModels.kt`, `PlexDetails.kt`).
+//! Jellyfin and Emby are mapped into the same shapes, as on Android.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+/// Which kind of media server an item or source belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Backend {
+    #[default]
+    Plex,
+    Jellyfin,
+    Emby,
+}
+
+/// One address plex.tv lists for a server (`<Connection>`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlexConnection {
+    pub uri: String,
+    pub address: Option<String>,
+    pub port: Option<i32>,
+    pub local: bool,
+    pub relay: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexServer {
+    pub name: String,
+    /// Plex machineIdentifier, `jf:<ServerId>` or `emby:<ServerId>`: the id rooms are scoped by.
+    pub client_identifier: String,
+    pub base_url: String,
+    /// Addresses to try, best first (`PlexConnections::candidates` under the policy in use).
+    pub candidates: Vec<String>,
+    /// The per-server token (plex.tv resources), or the Jellyfin/Emby token.
+    pub access_token: String,
+    pub connections: Vec<PlexConnection>,
+    pub kind: Backend,
+    /// Plex: the signed-in account owns the server.
+    pub owned: bool,
+}
+
+impl PlexServer {
+    pub fn is_plex(&self) -> bool {
+        self.kind == Backend::Plex
+    }
+    pub fn is_jellyfin(&self) -> bool {
+        self.kind == Backend::Jellyfin
+    }
+    pub fn is_emby(&self) -> bool {
+        self.kind == Backend::Emby
+    }
+    /// Jellyfin or Emby (played through PlaybackInfo).
+    pub fn is_media_browser(&self) -> bool {
+        matches!(self.kind, Backend::Jellyfin | Backend::Emby)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlexSection {
+    pub key: String,
+    pub title: String,
+    /// movie / show / artist / photo …
+    pub kind: String,
+    /// The server it belongs to (section keys repeat across servers).
+    pub server_id: Option<String>,
+}
+
+/// A card: movie, show, season or episode.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlexItem {
+    pub rating_key: String,
+    pub title: String,
+    pub kind: String,
+    pub title_sort: Option<String>,
+    pub year: Option<i32>,
+    pub thumb: Option<String>,
+    pub art: Option<String>,
+    pub summary: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub view_offset_ms: i64,
+    pub view_count: i32,
+    pub leaf_count: Option<i32>,
+    pub viewed_leaf_count: Option<i32>,
+    pub grandparent_title: Option<String>,
+    pub grandparent_thumb: Option<String>,
+    pub parent_index: Option<i32>,
+    pub index: Option<i32>,
+    pub parent_rating_key: Option<String>,
+    pub grandparent_rating_key: Option<String>,
+    pub added_at: Option<i64>,
+    pub content_rating: Option<String>,
+    pub rating: Option<f64>,
+    /// Replaces the card's second line (Activity: who's watching).
+    pub caption: Option<String>,
+    /// Absolute artwork for titles not on a media server (Seerr's TMDB posters).
+    pub image_url: Option<String>,
+    pub badge: Option<String>,
+    pub badge_color: Option<BadgeColor>,
+    /// The server the item came from; `None` = the current one.
+    pub server_id: Option<String>,
+    /// Provider ids for merging: "imdb" → "tt…", "tmdb" → "603", "tvdb" → "…".
+    pub guids: BTreeMap<String, String>,
+    /// Epoch seconds of the last watch.
+    pub last_viewed_at: Option<i64>,
+    /// A merged item's copies on other servers.
+    pub copies: Vec<PlexItem>,
+}
+
+/// Card badge colours (the KruxSYS status tokens).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BadgeColor {
+    Green,
+    Blue,
+    Amber,
+    Coral,
+}
+
+impl PlexItem {
+    pub fn new(rating_key: &str, title: &str, kind: &str) -> Self {
+        PlexItem {
+            rating_key: rating_key.into(),
+            title: title.into(),
+            kind: kind.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn is_watched(&self) -> bool {
+        match self.leaf_count {
+            Some(leaves) if leaves > 0 => self.viewed_leaf_count.is_some_and(|v| v >= leaves),
+            _ => self.view_count > 0 && self.view_offset_ms <= 0,
+        }
+    }
+
+    /// Resume progress 0..1 for a partly watched movie/episode.
+    pub fn progress(&self) -> Option<f32> {
+        let dur = self.duration_ms?;
+        if dur <= 0 || self.view_offset_ms <= 0 {
+            return None;
+        }
+        Some((self.view_offset_ms as f32 / dur as f32).clamp(0.0, 1.0))
+    }
+
+    /// Unwatched episodes left in a show/season.
+    pub fn unwatched_count(&self) -> Option<i32> {
+        let left = self.leaf_count? - self.viewed_leaf_count?;
+        (left > 0).then_some(left)
+    }
+}
+
+/// A row from /hubs (Continue Watching, Recently Added, …).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexHub {
+    pub identifier: String,
+    pub key: Option<String>,
+    pub title: String,
+    pub kind: String,
+    pub more: bool,
+    pub items: Vec<PlexItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlexGenre {
+    pub id: String,
+    pub title: String,
+}
+
+pub const STREAM_AUDIO: i32 = 2;
+pub const STREAM_SUBTITLE: i32 = 3;
+
+/// An audio or subtitle stream of the playing part.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlexStream {
+    pub id: String,
+    pub stream_type: i32,
+    pub language: Option<String>,
+    pub language_code: Option<String>,
+    pub title: Option<String>,
+    pub codec: Option<String>,
+    pub selected: bool,
+    pub is_default: bool,
+    pub forced: bool,
+    pub channels: Option<i32>,
+    /// A subtitle the server serves as a file (external, or extracted text).
+    pub key: Option<String>,
+    /// Position in the file; `None` for external subtitle files.
+    pub stream_index: Option<i32>,
+    pub atmos: bool,
+}
+
+impl PlexStream {
+    pub fn label(&self) -> String {
+        self.title.clone().or_else(|| self.language.clone()).unwrap_or_else(|| format!("Track {}", self.id))
+    }
+    /// What a remembered language preference is stored as.
+    pub fn language_key(&self) -> Option<&str> {
+        self.language_code.as_deref().or(self.language.as_deref())
+    }
+    pub fn matches_language(&self, key: &str) -> bool {
+        let eq = |v: &Option<String>| v.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(key));
+        eq(&self.language_code) || eq(&self.language)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexChapter {
+    pub index: i32,
+    pub title: Option<String>,
+    pub start_ms: i64,
+    pub end_ms: Option<i64>,
+}
+
+/// An intro/credits marker.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexMarker {
+    /// "intro" / "credits"
+    pub kind: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    /// Credits that run to the end, as opposed to a mid-show tag.
+    pub is_final: bool,
+}
+
+/// Sort and filters for a library grid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryQuery {
+    pub sort: String,
+    pub unwatched: bool,
+    pub in_progress: bool,
+    pub genre_id: Option<String>,
+}
+
+impl Default for LibraryQuery {
+    fn default() -> Self {
+        LibraryQuery { sort: Self::SORT_TITLE.into(), unwatched: false, in_progress: false, genre_id: None }
+    }
+}
+
+impl LibraryQuery {
+    pub const SORT_TITLE: &'static str = "titleSort:asc";
+    pub const SORT_ADDED: &'static str = "addedAt:desc";
+    pub const SORT_YEAR: &'static str = "year:desc";
+    pub const SORT_RATING: &'static str = "rating:desc";
+
+    pub fn is_title_sort(&self) -> bool {
+        self.sort == Self::SORT_TITLE
+    }
+
+    pub fn to_query_string(&self) -> String {
+        let enc = |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
+        let mut s = format!("sort={}", enc(&self.sort));
+        if self.unwatched {
+            s.push_str("&unwatched=1");
+        }
+        if self.in_progress {
+            s.push_str("&inProgress=1");
+        }
+        if let Some(g) = &self.genre_id {
+            s.push_str("&genre=");
+            s.push_str(&enc(g));
+        }
+        s
+    }
+}
+
+/// What playback needs about one item (`/library/metadata/{key}?includeMarkers=1&includeChapters=1`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlexPlaybackMeta {
+    pub rating_key: String,
+    pub kind: String,
+    pub title: String,
+    pub duration_ms: Option<i64>,
+    pub media_container: Option<String>,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+    pub part_key: Option<String>,
+    pub part_id: Option<String>,
+    pub view_offset_ms: Option<i64>,
+    pub viewed_before: Option<bool>,
+    pub parent_rating_key: Option<String>,
+    pub grandparent_rating_key: Option<String>,
+    pub grandparent_title: Option<String>,
+    pub parent_index: Option<i32>,
+    pub index: Option<i32>,
+    pub series_title: Option<String>,
+    pub parent_title: Option<String>,
+    pub year: Option<i32>,
+    pub guid: Option<String>,
+    pub summary: Option<String>,
+    pub thumb: Option<String>,
+    pub art: Option<String>,
+    pub grandparent_thumb: Option<String>,
+    pub content_rating: Option<String>,
+    pub rating: Option<f64>,
+    pub video_resolution: Option<String>,
+    pub source_width: Option<i32>,
+    pub source_height: Option<i32>,
+    pub source_bitrate_kbps: Option<i32>,
+    pub dovi_profile: Option<i32>,
+    pub dovi_bl_compat_id: Option<i32>,
+    pub dovi_el_present: Option<bool>,
+    pub dovi_rpu_present: Option<bool>,
+    pub video_color_trc: Option<String>,
+    pub video_bit_depth: Option<i32>,
+    pub markers: Vec<PlexMarker>,
+    pub streams: Vec<PlexStream>,
+    pub chapters: Vec<PlexChapter>,
+    pub has_preview_thumbs: bool,
+    pub part_size: Option<i64>,
+    pub audio_channels: Option<i32>,
+}
+
+impl PlexPlaybackMeta {
+    /// "Dolby Vision" / "HDR10" / "HLG", or `None` for SDR.
+    pub fn hdr_format(&self) -> Option<&'static str> {
+        hdr_format(self.dovi_profile, self.video_color_trc.as_deref())
+    }
+    pub fn is_hdr(&self) -> bool {
+        self.hdr_format().is_some()
+    }
+}
+
+pub(crate) fn hdr_format(dovi_profile: Option<i32>, color_trc: Option<&str>) -> Option<&'static str> {
+    if dovi_profile.is_some() {
+        Some("Dolby Vision")
+    } else if color_trc.is_some_and(|t| t.eq_ignore_ascii_case("smpte2084")) {
+        Some("HDR10")
+    } else if color_trc.is_some_and(|t| t.eq_ignore_ascii_case("arib-std-b67")) {
+        Some("HLG")
+    } else {
+        None
+    }
+}
+
+/// A cast or crew member. `id` is the tag id used by `?actor=`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexPerson {
+    pub id: Option<String>,
+    pub name: String,
+    pub role: Option<String>,
+    pub thumb: Option<String>,
+}
+
+/// One rating source: `image` is Plex's source URI (`rottentomatoes://image.rating.ripe`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexRating {
+    pub image: Option<String>,
+    pub value: f64,
+    /// critic / audience
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexExtra {
+    pub item: PlexItem,
+    pub extra_type: Option<i32>,
+    pub subtype: Option<String>,
+    pub part_key: Option<String>,
+}
+
+impl PlexExtra {
+    pub fn is_trailer(&self) -> bool {
+        self.extra_type == Some(1) || self.subtype.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("trailer"))
+    }
+    /// Plex Pass online extras (`/services/iva/...`).
+    pub fn is_online(&self) -> bool {
+        self.part_key.as_deref().is_some_and(|k| k.starts_with("/services/"))
+    }
+}
+
+/// Everything the Details page shows.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlexDetails {
+    pub rating_key: String,
+    pub kind: String,
+    pub title: String,
+    pub year: Option<i32>,
+    pub originally_available_at: Option<String>,
+    pub duration_ms: Option<i64>,
+    pub content_rating: Option<String>,
+    pub studio: Option<String>,
+    pub tagline: Option<String>,
+    pub summary: Option<String>,
+    pub thumb: Option<String>,
+    pub art: Option<String>,
+    pub library_section_id: Option<String>,
+    pub ratings: Vec<PlexRating>,
+    pub user_rating: Option<f64>,
+    pub view_count: i32,
+    pub view_offset_ms: i64,
+    pub leaf_count: Option<i32>,
+    pub viewed_leaf_count: Option<i32>,
+    pub child_count: Option<i32>,
+    pub genres: Vec<String>,
+    pub directors: Vec<PlexPerson>,
+    pub writers: Vec<PlexPerson>,
+    pub roles: Vec<PlexPerson>,
+    pub video_resolution: Option<String>,
+    pub hdr_format: Option<String>,
+    pub audio_codec: Option<String>,
+    pub audio_channels: Option<i32>,
+    pub audio_atmos: bool,
+    pub audio_languages: Vec<String>,
+    pub subtitle_languages: Vec<String>,
+    pub extras: Vec<PlexExtra>,
+    pub related: Vec<PlexHub>,
+}
+
+impl PlexDetails {
+    pub fn is_show(&self) -> bool {
+        self.kind == "show"
+    }
+    pub fn is_watched(&self) -> bool {
+        match self.leaf_count {
+            Some(leaves) if leaves > 0 => self.viewed_leaf_count.is_some_and(|v| v >= leaves),
+            _ => self.view_count > 0 && self.view_offset_ms <= 0,
+        }
+    }
+}
