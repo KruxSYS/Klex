@@ -15,14 +15,22 @@ pub enum Backend {
     Emby,
 }
 
-/// One address plex.tv lists for a server (`<Connection>`).
+/// One of a Plex server's addresses (`<Connection>` in plex.tv's resources): on the LAN
+/// (`local`), on the internet, or through Plex Relay (`relay`, bandwidth-limited).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlexConnection {
     pub uri: String,
-    pub address: Option<String>,
+    pub address: String,
     pub port: Option<i32>,
     pub local: bool,
     pub relay: bool,
+    pub ipv6: bool,
+}
+
+impl PlexConnection {
+    pub fn secure(&self) -> bool {
+        self.uri.len() >= 8 && self.uri[..8].eq_ignore_ascii_case("https://")
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

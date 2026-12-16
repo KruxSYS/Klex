@@ -29,8 +29,25 @@ fn movie_header_fields() {
     assert_eq!(d.library_section_id.as_deref(), Some("1"));
     assert_eq!(d.duration_ms, Some(5546560));
     assert_eq!(d.view_offset_ms, 2069711);
-    assert_eq!(d.genres, ["Comedy", "Animation", "Adventure", "Family", "Fantasy", "Music", "Musical"]);
-    assert_eq!(d.directors.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mike Mitchell"]);
+    assert_eq!(
+        d.genres,
+        [
+            "Comedy",
+            "Animation",
+            "Adventure",
+            "Family",
+            "Fantasy",
+            "Music",
+            "Musical"
+        ]
+    );
+    assert_eq!(
+        d.directors
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Mike Mitchell"]
+    );
     assert_eq!(d.writers.len(), 5);
 }
 
@@ -41,7 +58,13 @@ fn movie_cast_has_character_thumb_and_actor_id() {
     assert_eq!(first.name, "Anna Kendrick");
     assert_eq!(first.role.as_deref(), Some("Poppy (voice)"));
     assert_eq!(first.id.as_deref(), Some("21667"));
-    assert!(first.thumb.as_deref().unwrap().starts_with("https://metadata-static.plex.tv/"));
+    assert!(
+        first
+            .thumb
+            .as_deref()
+            .unwrap()
+            .starts_with("https://metadata-static.plex.tv/")
+    );
     assert_eq!(d.roles.len(), 10);
 }
 
@@ -61,7 +84,10 @@ fn movie_ratings_come_from_rating_children() {
     let d = parse_details(&fx("movie_main.xml")).unwrap();
     let critic: Vec<_> = d.ratings.iter().filter(|r| r.kind == "critic").collect();
     assert_eq!(critic.len(), 1);
-    assert_eq!(critic[0].image.as_deref(), Some("rottentomatoes://image.rating.ripe"));
+    assert_eq!(
+        critic[0].image.as_deref(),
+        Some("rottentomatoes://image.rating.ripe")
+    );
     assert!((critic[0].value - 7.6).abs() < 0.001);
     assert_eq!(d.ratings.len(), 4);
 }
@@ -74,7 +100,12 @@ fn movie_inline_extras_and_related() {
     let titles: Vec<_> = d.related.iter().map(|h| h.title.as_str()).collect();
     assert_eq!(
         titles,
-        ["The Trolls Collection", "More by Mike Mitchell", "More with Anna Kendrick", "More with Justin Timberlake"]
+        [
+            "The Trolls Collection",
+            "More by Mike Mitchell",
+            "More with Anna Kendrick",
+            "More with Justin Timberlake"
+        ]
     );
     assert_eq!(d.directors.len(), 1);
 }
@@ -110,11 +141,19 @@ fn related_hubs_in_server_order() {
     let titles: Vec<_> = hubs.iter().map(|h| h.title.as_str()).collect();
     assert_eq!(
         titles,
-        ["The Trolls Collection", "More by Mike Mitchell", "More with Anna Kendrick", "More with Justin Timberlake"]
+        [
+            "The Trolls Collection",
+            "More by Mike Mitchell",
+            "More with Anna Kendrick",
+            "More with Justin Timberlake"
+        ]
     );
     assert_eq!(hubs[2].identifier, "movie.same.actor.0");
     assert!(hubs[2].more);
-    assert!(hubs.iter().all(|h| h.items.iter().all(|i| i.kind == "movie")));
+    assert!(
+        hubs.iter()
+            .all(|h| h.items.iter().all(|i| i.kind == "movie"))
+    );
 }
 
 #[test]
@@ -148,7 +187,10 @@ fn show_fields() {
     assert_eq!(d.viewed_leaf_count, Some(1));
     assert!(!d.is_watched());
     assert_eq!(d.studio.as_deref(), Some("Toei Animation"));
-    assert_eq!(d.content_rating.as_deref(), Some("PG-13 - Teens 13 or older"));
+    assert_eq!(
+        d.content_rating.as_deref(),
+        Some("PG-13 - Teens 13 or older")
+    );
     assert_eq!(d.genres, ["Action", "Adventure", "Fantasy", "Shounen"]);
     assert_eq!(d.roles.len(), 12);
     assert!(d.video_resolution.is_none());
@@ -156,8 +198,12 @@ fn show_fields() {
 
 #[test]
 fn people_are_capped() {
-    let roles: String = (1..=50).map(|i| format!(r#"<Role id="{i}" tag="Actor {i}"/>"#)).collect();
-    let writers: String = (1..=40).map(|i| format!(r#"<Writer tag="Writer {i}"/>"#)).collect();
+    let roles: String = (1..=50)
+        .map(|i| format!(r#"<Role id="{i}" tag="Actor {i}"/>"#))
+        .collect();
+    let writers: String = (1..=40)
+        .map(|i| format!(r#"<Writer tag="Writer {i}"/>"#))
+        .collect();
     let d = parse_details(&format!(
         r#"<MediaContainer><Directory ratingKey="1" type="show" title="T">{roles}{writers}</Directory></MediaContainer>"#
     ))
@@ -169,8 +215,12 @@ fn people_are_capped() {
 
 #[test]
 fn hub_items_are_capped() {
-    let items: String = (1..=30).map(|i| format!(r#"<Video ratingKey="{i}" type="movie" title="M{i}"/>"#)).collect();
-    let text = format!(r#"<MediaContainer><Hub title="H" more="1" key="/k">{items}</Hub></MediaContainer>"#);
+    let items: String = (1..=30)
+        .map(|i| format!(r#"<Video ratingKey="{i}" type="movie" title="M{i}"/>"#))
+        .collect();
+    let text = format!(
+        r#"<MediaContainer><Hub title="H" more="1" key="/k">{items}</Hub></MediaContainer>"#
+    );
     let doc = xml::parse(&text).unwrap();
     let hubs = details::parse_hubs(doc.root_element());
     assert_eq!(hubs.len(), 1);
@@ -189,9 +239,17 @@ fn more_hubs_are_followed_only_when_short() {
         items: vec![PlexItem::new("1", "A", "movie")],
     };
     assert!(details::needs_more(&hub));
-    assert!(!details::needs_more(&PlexHub { more: false, ..hub.clone() }));
-    assert!(!details::needs_more(&PlexHub { key: None, ..hub.clone() }));
-    let full: Vec<_> = (1..=25).map(|i| PlexItem::new(&i.to_string(), &format!("M{i}"), "movie")).collect();
+    assert!(!details::needs_more(&PlexHub {
+        more: false,
+        ..hub.clone()
+    }));
+    assert!(!details::needs_more(&PlexHub {
+        key: None,
+        ..hub.clone()
+    }));
+    let full: Vec<_> = (1..=25)
+        .map(|i| PlexItem::new(&i.to_string(), &format!("M{i}"), "movie"))
+        .collect();
     assert_eq!(details::with_more(&hub, full).items.len(), MAX_HUB_ITEMS);
     assert_eq!(details::with_more(&hub, vec![]), hub);
 }
@@ -202,7 +260,13 @@ fn rating_attributes_fallback() {
         r#"<MediaContainer><Video ratingKey="1" type="movie" title="T" rating="8.7" ratingImage="rottentomatoes://image.rating.ripe" audienceRating="9.1" audienceRatingImage="rottentomatoes://image.rating.upright"/></MediaContainer>"#,
     )
     .unwrap();
-    assert_eq!(d.ratings.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["critic", "audience"]);
+    assert_eq!(
+        d.ratings
+            .iter()
+            .map(|r| r.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["critic", "audience"]
+    );
 }
 
 #[test]
@@ -232,7 +296,9 @@ fn duplicate_rating_sources_collapse() {
 
 #[test]
 fn missing_attributes_are_null() {
-    let d = parse_details(r#"<MediaContainer><Video ratingKey="9" type="movie"/></MediaContainer>"#).unwrap();
+    let d =
+        parse_details(r#"<MediaContainer><Video ratingKey="9" type="movie"/></MediaContainer>"#)
+            .unwrap();
     assert_eq!(d.title, "(untitled)");
     assert!(d.tagline.is_none());
     assert!(d.audio_codec.is_none());

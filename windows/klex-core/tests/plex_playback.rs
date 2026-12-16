@@ -46,7 +46,11 @@ fn no_dovi_at_all() {
 #[test]
 fn atmos_truehd_from_extended_title() {
     let m = playback_parser::parse_xml(&fx("p7_truehd_atmos.xml"), "9001").unwrap();
-    let audio: Vec<_> = m.streams.iter().filter(|s| s.stream_type == STREAM_AUDIO).collect();
+    let audio: Vec<_> = m
+        .streams
+        .iter()
+        .filter(|s| s.stream_type == STREAM_AUDIO)
+        .collect();
     assert!(audio.iter().find(|s| s.id == "9302").unwrap().atmos);
     assert!(!audio.iter().find(|s| s.id == "9303").unwrap().atmos);
     assert!(!m.streams.iter().find(|s| s.id == "9304").unwrap().atmos);
@@ -77,7 +81,8 @@ fn details_without_atmos() {
 
 #[test]
 fn stored_episode_meta() {
-    let m = playback_parser::parse_xml(&common::fixture("downloads/meta_episode.xml"), "1").unwrap();
+    let m =
+        playback_parser::parse_xml(&common::fixture("downloads/meta_episode.xml"), "1").unwrap();
     assert_eq!(m.kind, "episode");
     assert!(m.part_key.is_some());
     assert!(m.part_id.is_some());
@@ -92,5 +97,8 @@ fn no_item_is_an_error() {
 
 #[test]
 fn dtd_is_refused() {
-    assert!(playback_parser::parse_xml(r#"<!DOCTYPE x [<!ENTITY a "b">]><MediaContainer/>"#, "1").is_err());
+    assert!(
+        playback_parser::parse_xml(r#"<!DOCTYPE x [<!ENTITY a "b">]><MediaContainer/>"#, "1")
+            .is_err()
+    );
 }
