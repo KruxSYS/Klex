@@ -621,14 +621,26 @@ impl Player {
             || st.error.is_some()
             || self.last_move.elapsed() < Duration::from_secs(5);
         // Subtitles sit above the control bar while it is up (Android updateSubtitlePosition).
-        let lift = if show {
-            (100.0 - 150.0 / rect.height().max(1.0) * 100.0).round() as i64
+        // Subtitles sit above the control bar while it is up (Android updateSubtitlePosition), and
+        // above the Skip button when that shows; the open settings panel narrows the picture so
+        // neither video nor subtitles run under it.
+        let skip_up =
+            markers::skip_prompt(st.pos_ms, st.dur_ms, &self.markers, self.next.is_some())
+                .is_some();
+        let clear_px = if show { 150.0 } else { 0.0 } + if skip_up { 70.0 } else { 0.0 };
+        let lift = (100.0 - clear_px / rect.height().max(1.0) * 100.0).round() as i64;
+        let right = if self.panel && show {
+            (380.0 / rect.width().max(1.0) * 1000.0).round() as i64
         } else {
-            100
+            0
         };
-        if self.subs_lifted != Some(lift) {
+        if self.subs_lifted != Some(lift * 10_000 + right) {
             let _ = self.mpv.set_property_string("sub-pos", &lift.to_string());
-            self.subs_lifted = Some(lift);
+            let _ = self.mpv.set_property_string(
+                "video-margin-ratio-right",
+                &format!("{:.3}", right as f64 / 1000.0),
+            );
+            self.subs_lifted = Some(lift * 10_000 + right);
         }
         let panel_rect = Rect::from_min_max(pos2(rect.max.x - 380.0, rect.min.y), rect.max);
         let bar = Rect::from_min_max(

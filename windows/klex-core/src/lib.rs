@@ -7,6 +7,7 @@ pub mod error;
 pub mod http;
 pub mod letter_search;
 pub mod library_scroll;
+pub mod mb;
 pub mod model;
 pub mod playback;
 pub mod plex;
