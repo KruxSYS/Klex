@@ -1,0 +1,20 @@
+[package]
+name = "klex-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "klex"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "persistence"] }
+egui = { version = "0.38.1", default-features = false }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+klex-core = { path = "../klex-core" }
+libloading = { version = "0.9.1", default-features = false }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "time"] }
+tracing = { version = "0.1.45", default-features = false }
+tracing-subscriber = { version = "0.3.24", default-features = false }

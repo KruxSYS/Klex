@@ -1,0 +1,6 @@
+# libmpv for Windows: shinchiro/mpv-winbuild-cmake, the baseline x86-64 build (not -v3).
+# fetch-mpv.sh downloads it and refuses any other bytes.
+MPV_RELEASE=20261210
+MPV_FILE=mpv-dev-x86_64-20261210-git-afd386480c.7z
+MPV_URL=https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z
+MPV_SHA256=9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
