@@ -118,7 +118,7 @@ struct Main {
 enum Stage {
     /// `klex --play <file>`: a local file straight in the player (no sign-in), for checking video
     /// output (HDR, passthrough) with one's own files.
-    Local(String, Option<Player>),
+    Local(String, Option<Box<Player>>),
     Boot(Pending<TokenCheck>),
     SignIn(SignIn),
     Connecting(
@@ -997,7 +997,7 @@ fn player_prefs(s: &Settings) -> PlayerPrefs {
         auto_play_next: s.auto_play_next,
         skip_back_sec: s.skip_back_sec,
         skip_forward_sec: s.skip_forward_sec,
-        compatibility_video: s.picture_fit == 99,
+        compatibility_video: !s.hdr_video_output,
     }
 }
 
@@ -1013,7 +1013,7 @@ fn store_prefs(s: &mut Settings, p: &PlayerPrefs) {
     s.audio_passthrough = p.audio_passthrough;
     s.hdr_enabled = p.hdr_enabled;
     s.quality_id = p.quality_id.clone();
-    s.picture_fit = if p.compatibility_video { 99 } else { 0 };
+    s.hdr_video_output = !p.compatibility_video;
 }
 
 /// Window (HDR-capable) on Windows when the main window's handle is known; else software.
@@ -1097,7 +1097,7 @@ impl eframe::App for KlexApp {
                         source_tier: None,
                     };
                     match Player::start(lib, &ctx, req) {
-                        Ok(p) => *player = Some(p),
+                        Ok(p) => *player = Some(Box::new(p)),
                         Err(e) => {
                             eprintln!("klex: can't play {path}: {e}");
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

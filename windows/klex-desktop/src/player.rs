@@ -409,10 +409,6 @@ impl Player {
                     );
                 }
             }
-            Some(VideoOut::Window { win, .. }) if std::env::var_os("KLEX_NO_OVERLAY").is_some() => {
-                // Diagnostics: the video window alone, controls drawn (hidden) in the main window.
-                win.place((rect.min.x * ppp) as i32, (rect.min.y * ppp) as i32, (rect.width() * ppp) as i32, (rect.height() * ppp) as i32);
-            }
             Some(VideoOut::Window { win, .. }) => {
                 win.place(
                     (rect.min.x * ppp) as i32,
@@ -1176,8 +1172,8 @@ impl Player {
                     if cfg!(windows)
                         && widgets::chip(
                             ui,
-                            "Compatibility video output (SDR)",
-                            self.prefs.compatibility_video,
+                            "HDR video output (experimental)",
+                            !self.prefs.compatibility_video,
                         )
                         .clicked()
                     {

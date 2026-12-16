@@ -58,6 +58,10 @@ pub struct Settings {
     pub controls_hide_sec: Option<i32>,
     pub allow_screensaver: bool,
     pub allow_direct_play: bool,
+    /// Windows: mpv in its own window with the controls in an overlay (HDR passthrough).
+    /// Experimental and off by default: on the test VM the overlay didn't composite cleanly
+    /// (see .pipeline/windows-plan.md › HDR); the software output is used otherwise.
+    pub hdr_video_output: bool,
     pub resume_mode: String,
     pub subtitle_size: i32,
     pub subtitle_style: i32,
@@ -131,6 +135,7 @@ impl Default for Settings {
             controls_hide_sec: None,
             allow_screensaver: false,
             allow_direct_play: true,
+            hdr_video_output: false,
             resume_mode: resume_mode::DEFAULT.into(),
             subtitle_size: 1,
             subtitle_style: 0,
