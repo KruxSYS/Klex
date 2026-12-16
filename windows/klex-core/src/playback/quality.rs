@@ -14,13 +14,41 @@ pub struct QualityOption {
 pub const ORIGINAL: &str = "original";
 pub const AUTO: &str = "auto";
 
-const fn q(id: &'static str, label: &'static str, note: &'static str, h: i32, res: &'static str, kbps: i32) -> QualityOption {
-    QualityOption { id, label, note, height: Some(h), video_resolution: Some(res), max_video_bitrate_kbps: Some(kbps) }
+const fn q(
+    id: &'static str,
+    label: &'static str,
+    note: &'static str,
+    h: i32,
+    res: &'static str,
+    kbps: i32,
+) -> QualityOption {
+    QualityOption {
+        id,
+        label,
+        note,
+        height: Some(h),
+        video_resolution: Some(res),
+        max_video_bitrate_kbps: Some(kbps),
+    }
 }
 
 pub static TIERS: [QualityOption; 6] = [
-    QualityOption { id: ORIGINAL, label: "Original", note: "Direct play when possible", height: None, video_resolution: None, max_video_bitrate_kbps: None },
-    QualityOption { id: AUTO, label: "Auto", note: "Plex decides", height: None, video_resolution: None, max_video_bitrate_kbps: None },
+    QualityOption {
+        id: ORIGINAL,
+        label: "Original",
+        note: "Direct play when possible",
+        height: None,
+        video_resolution: None,
+        max_video_bitrate_kbps: None,
+    },
+    QualityOption {
+        id: AUTO,
+        label: "Auto",
+        note: "Plex decides",
+        height: None,
+        video_resolution: None,
+        max_video_bitrate_kbps: None,
+    },
     q("t_2160", "4K", "40 Mbps", 2160, "3840x2160", 40000),
     q("t_1080", "1080p", "20 Mbps", 1080, "1920x1080", 20000),
     q("t_720", "720p", "8 Mbps", 720, "1280x720", 8000),
@@ -42,12 +70,30 @@ pub fn fits_source(q: &QualityOption, source_tier: Option<i32>) -> bool {
     }
 }
 
-const STANDARD: [(i32, i32); 7] = [(2160, 3840), (1440, 2560), (1080, 1920), (720, 1280), (480, 854), (360, 640), (240, 426)];
+const STANDARD: [(i32, i32); 7] = [
+    (2160, 3840),
+    (1440, 2560),
+    (1080, 1920),
+    (720, 1280),
+    (480, 854),
+    (360, 640),
+    (240, 426),
+];
 
 /// The source's tier by width or height (a 3840x1600 scope film is 4K).
 pub fn source_tier(width: Option<i32>, height: Option<i32>) -> Option<i32> {
-    let by_w = width.and_then(|w| STANDARD.iter().find(|s| w as f64 >= s.1 as f64 * 0.9).map(|s| s.0));
-    let by_h = height.and_then(|h| STANDARD.iter().find(|s| h as f64 >= s.0 as f64 * 0.9).map(|s| s.0));
+    let by_w = width.and_then(|w| {
+        STANDARD
+            .iter()
+            .find(|s| w as f64 >= s.1 as f64 * 0.9)
+            .map(|s| s.0)
+    });
+    let by_h = height.and_then(|h| {
+        STANDARD
+            .iter()
+            .find(|s| h as f64 >= s.0 as f64 * 0.9)
+            .map(|s| s.0)
+    });
     by_w.into_iter().chain(by_h).max().or(height)
 }
 

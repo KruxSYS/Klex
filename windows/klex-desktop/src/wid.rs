@@ -6,8 +6,9 @@ mod imp {
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, FindWindowW, GWLP_HWNDPARENT, HWND_BOTTOM, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos,
-        WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED, WS_VISIBLE,
+        CreateWindowExW, DestroyWindow, FindWindowW, GWLP_HWNDPARENT, HWND_BOTTOM, SWP_NOACTIVATE,
+        SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
+        WS_VISIBLE,
     };
 
     fn wide(s: &str) -> Vec<u16> {
@@ -50,7 +51,17 @@ mod imp {
         /// Moves it to `x, y, w, h` (physical pixels in the parent's client area), under the UI.
         pub fn place(&self, x: i32, y: i32, w: i32, h: i32) {
             // SAFETY: our own window handle.
-            unsafe { SetWindowPos(self.0, HWND_BOTTOM, x, y, w.max(1), h.max(1), SWP_NOACTIVATE | SWP_SHOWWINDOW) };
+            unsafe {
+                SetWindowPos(
+                    self.0,
+                    HWND_BOTTOM,
+                    x,
+                    y,
+                    w.max(1),
+                    h.max(1),
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+            };
         }
     }
 
@@ -92,6 +103,11 @@ impl VideoWindow {
         0
     }
     pub fn place(&self, _x: i32, _y: i32, _w: i32, _h: i32) {}
+}
+
+#[cfg(not(windows))]
+impl Drop for VideoWindow {
+    fn drop(&mut self) {}
 }
 
 #[cfg(not(windows))]

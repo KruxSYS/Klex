@@ -112,7 +112,11 @@ impl PlexApi {
 
     /// GET returning bytes with the Plex headers (preview thumbnails).
     pub async fn get_bytes(&self, url: &str, token: &str) -> Result<Vec<u8>> {
-        let resp = self.request(reqwest::Method::GET, url, Some(token)).timeout(Duration::from_secs(120)).send().await?;
+        let resp = self
+            .request(reqwest::Method::GET, url, Some(token))
+            .timeout(Duration::from_secs(120))
+            .send()
+            .await?;
         if !resp.status().is_success() {
             return Err(KlexError::status(resp.status().as_u16(), url));
         }

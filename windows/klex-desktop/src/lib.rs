@@ -7,7 +7,7 @@ pub mod player;
 pub mod rt;
 pub mod screens;
 pub mod theme;
-pub mod widgets;
 pub mod wid;
+pub mod widgets;
 
 pub use klex_core as core;
