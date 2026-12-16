@@ -61,7 +61,8 @@ impl Http {
 impl Http {
     /// GET returning the body bytes (artwork), with extra headers. Non-2xx is an error.
     pub async fn get_bytes(&self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
-        let mut r = self.client.get(url);
+        // Artwork: a short limit, so one slow host can't hold the image queue for 20 s.
+        let mut r = self.client.get(url).timeout(Duration::from_secs(8));
         for (k, v) in headers {
             r = r.header(*k, *v);
         }

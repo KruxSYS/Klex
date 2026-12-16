@@ -369,7 +369,10 @@ impl Library {
             }
         });
         // A scroll releases the jump's anchor.
-        if ui.input(|i| i.smooth_scroll_delta.y != 0.0 || (i.pointer.is_decidedly_dragging() && i.pointer.primary_down())) {
+        if ui.input(|i| {
+            i.smooth_scroll_delta.y != 0.0
+                || (i.pointer.is_decidedly_dragging() && i.pointer.primary_down())
+        }) {
             self.anchor = None;
         }
         action

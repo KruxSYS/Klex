@@ -20,6 +20,9 @@ pub const CORAL: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x80);
 pub const RADIUS: CornerRadius = CornerRadius::same(2);
 
 pub fn apply(ctx: &egui::Context) {
+    // ✅ Always dark: eframe otherwise follows the system theme, and Windows' light mode replaced
+    // these visuals with egui's light ones (found on the Windows 11 VM).
+    ctx.options_mut(|o| o.theme_preference = egui::ThemePreference::Dark);
     let mut style = (*ctx.global_style()).clone();
     style.text_styles = [
         (TextStyle::Heading, FontId::proportional(28.0)),

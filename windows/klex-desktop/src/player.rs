@@ -117,8 +117,14 @@ impl Player {
                 .spawn(move || event_loop(mpv, state, stop, ctx))
                 .ok()
         };
-        let start = format!("start={:.3}", req.start_ms.max(0) as f64 / 1000.0);
-        mpv.command(&["loadfile", &req.url, "replace", "-1", &start])
+        // ✅ `start` as a property, then a plain loadfile: the per-file options argument moved
+        // (0.38 added an index before it), and this form works on every libmpv 2.x.
+        mpv.set_property_string(
+            "start",
+            &format!("{:.3}", req.start_ms.max(0) as f64 / 1000.0),
+        )
+        .map_err(|e| e.to_string())?;
+        mpv.command(&["loadfile", &req.url, "replace"])
             .map_err(|e| e.to_string())?;
         // Sidecar subtitles are added once the file is open (sub-add needs a loaded file).
         let pending_subs = req.sidecars.clone();
@@ -215,6 +221,27 @@ impl Player {
         let mut action = PlayerAction::None;
 
         // Keyboard.
+        // Home = the start; 0–9 = that tenth of the title.
+        if ctx.input(|i| i.key_pressed(Key::Home)) {
+            self.seek_to(0);
+            self.last_move = Instant::now();
+        }
+        let digits = [
+            Key::Num0,
+            Key::Num1,
+            Key::Num2,
+            Key::Num3,
+            Key::Num4,
+            Key::Num5,
+            Key::Num6,
+            Key::Num7,
+            Key::Num8,
+            Key::Num9,
+        ];
+        if let Some(n) = digits.iter().position(|k| ctx.input(|i| i.key_pressed(*k))) {
+            self.seek_to(self.state().dur_ms * n as i64 / 10);
+            self.last_move = Instant::now();
+        }
         if ctx.input(|i| i.key_pressed(Key::C)) {
             // Next subtitle track, then off.
             let _ = self.mpv.command(&["cycle", "sid"]);
@@ -251,7 +278,11 @@ impl Player {
         if space || left || right || ctx.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
             self.last_move = Instant::now();
         }
-        if resp.clicked() {
+        // A click on the picture toggles play/pause; not one on the control bar.
+        let last_pos = ctx.input(|i| i.pointer.interact_pos().or(i.pointer.hover_pos()));
+        let in_bar = last_pos.is_some_and(|p| p.y > rect.max.y - 140.0)
+            && self.last_move.elapsed() < Duration::from_secs(5);
+        if resp.clicked() && !in_bar {
             self.toggle_pause();
         }
 
@@ -319,24 +350,31 @@ impl Player {
                 theme::TEXT_SECONDARY,
             );
         }
-        // Time bar.
+        // Time bar and buttons read the pointer directly (the picture under them is one big
+        // click target). Press/drag scrubs, release seeks.
         let track = Rect::from_min_max(
             pos2(bar.min.x + 32.0, bar.min.y + 22.0),
             pos2(bar.max.x - 32.0, bar.min.y + 30.0),
         );
-        let hit = ui.interact(
-            track.expand2(vec2(0.0, 10.0)),
-            ui.scope_id().with("timebar"),
-            Sense::click_and_drag(),
-        );
+        let (pos, down, pressed, released, clicked) = ui.ctx().input(|i| {
+            (
+                i.pointer.interact_pos().or(i.pointer.hover_pos()),
+                i.pointer.primary_down(),
+                i.pointer.primary_pressed(),
+                i.pointer.primary_released(),
+                i.pointer.primary_clicked(),
+            )
+        });
         let dur = st.dur_ms.max(1) as f32;
-        if let Some(pos) = hit.interact_pointer_pos() {
-            self.scrub = Some(((pos.x - track.min.x) / track.width()).clamp(0.0, 1.0));
+        let over_track = pos.is_some_and(|p| track.expand2(vec2(0.0, 12.0)).contains(p));
+        if let Some(p) = pos
+            && ((pressed && over_track) || (down && self.scrub.is_some()))
+        {
+            self.scrub = Some(((p.x - track.min.x) / track.width()).clamp(0.0, 1.0));
         }
         let frac = self.scrub.unwrap_or(st.pos_ms as f32 / dur).clamp(0.0, 1.0);
-        if (hit.drag_stopped() || hit.clicked()) && self.scrub.is_some() {
-            self.seek_to((self.scrub.unwrap_or(0.0) * dur) as i64);
-            self.scrub = None;
+        if released && let Some(f) = self.scrub.take() {
+            self.seek_to((f * dur) as i64);
         }
         p.rect_filled(track, theme::RADIUS, Color32::from_white_alpha(60));
         p.rect_filled(
@@ -377,8 +415,7 @@ impl Player {
         ];
         for (label, k) in labels {
             let r = Rect::from_min_size(pos2(x, y), vec2(72.0, 44.0));
-            let b = ui.interact(r, ui.scope_id().with(("pb", k)), Sense::click());
-            let hot = b.hovered();
+            let hot = pos.is_some_and(|p| r.contains(p));
             p.rect_filled(
                 r,
                 theme::RADIUS,
@@ -407,7 +444,7 @@ impl Player {
                     egui::StrokeKind::Outside,
                 );
             }
-            if b.clicked() {
+            if clicked && hot {
                 match k {
                     0 => self.seek_by(-self.skip_back_ms),
                     1 => self.toggle_pause(),

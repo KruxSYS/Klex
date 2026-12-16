@@ -637,6 +637,12 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
         p.dur_ms
     };
     let pos = st.pos_ms;
+    #[cfg(debug_assertions)]
+    eprintln!(
+        "klex: timeline {} {} at {pos} ms",
+        p.rating_key,
+        state.as_str()
+    );
     rt::fire(async move {
         let _ = api
             .send_timeline(&base, &token, &key, state, pos, dur, &sid)
