@@ -20,17 +20,33 @@ pub fn card_scale(index: i32) -> f32 {
 }
 
 /// Server-resized artwork through the item's server.
-pub fn artwork(ui: &Ui, images: &mut Images, s: &Session, path: Option<&str>, w: u32, h: u32) -> Option<egui::TextureHandle> {
+pub fn artwork(
+    ui: &Ui,
+    images: &mut Images,
+    s: &Session,
+    path: Option<&str>,
+    w: u32,
+    h: u32,
+) -> Option<egui::TextureHandle> {
     let path = path?;
     let key = format!("{}|{}|{}x{}", s.server.client_identifier, path, w, h);
     // Jellyfin/Emby artwork (`jf:` paths) needs no auth: no token in the request at all.
     if klex_core::mb::core::is_image_path(Some(path)) {
-        let dialect = if s.server.is_emby() { klex_core::mb::MbDialect::Emby } else { klex_core::mb::MbDialect::Jellyfin };
+        let dialect = if s.server.is_emby() {
+            klex_core::mb::MbDialect::Emby
+        } else {
+            klex_core::mb::MbDialect::Jellyfin
+        };
         let url = klex_core::mb::core::image_url(dialect, &s.server.base_url, path, w, h);
         return images.get(ui.ctx(), &key, url, vec![]);
     }
     let url = klex_core::plex::playback::image_url(&s.server.base_url, None, Some(path), w, h);
-    images.get(ui.ctx(), &key, url, vec![("X-Plex-Token", s.server.access_token.clone())])
+    images.get(
+        ui.ctx(),
+        &key,
+        url,
+        vec![("X-Plex-Token", s.server.access_token.clone())],
+    )
 }
 
 pub fn paint_image(ui: &Ui, rect: Rect, tex: Option<&egui::TextureHandle>, fallback: &str) {
@@ -96,10 +112,11 @@ pub fn card(
             item.thumb.as_deref()
         };
         let ppp = ui.ctx().pixels_per_point();
+        let on = s.on(item.server_id.as_deref());
         let tex = artwork(
             ui,
             images,
-            s,
+            &on,
             path,
             (size.x * ppp) as u32,
             (size.y * ppp) as u32,

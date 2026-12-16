@@ -17,6 +17,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 klex-core = { path = "../klex-core" }
 libloading = "0.9.1"
 raw-window-handle = "0.6"
+serde_json = "1.0.157"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "time", "macros"] }
 webbrowser = "1.2.8"

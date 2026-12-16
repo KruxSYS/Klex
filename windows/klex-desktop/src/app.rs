@@ -225,6 +225,14 @@ impl KlexApp {
         let dir = settings::config_dir();
         let settings = settings::load(&dir);
         let _ = settings::save(&dir, &settings); // keeps the generated client id
+        #[cfg(debug_assertions)]
+        let (secrets, why): (Arc<dyn SecretStore>, Option<String>) =
+            match std::env::var("KLEX_TEST_SECRETS") {
+                // TEST ONLY (debug builds): tokens in a file, so rig runs survive a restart.
+                Ok(path) => (Arc::new(TestFileStore(path.into())), None),
+                Err(_) => secrets::open_default(),
+            };
+        #[cfg(not(debug_assertions))]
         let (secrets, why) = secrets::open_default();
         if let Some(w) = why {
             eprintln!("klex: no OS credential store ({w}); sign-in is kept for this run only");
@@ -235,7 +243,9 @@ impl KlexApp {
             let _ = secrets.set(secrets::PLEX_ACCOUNT_TOKEN, &t);
         }
         // A Plex token without a Plex source (the debug test token, or an older settings file).
-        if secrets.get(secrets::PLEX_ACCOUNT_TOKEN).is_some() && !settings.sources.iter().any(|x| x.is_plex()) {
+        if secrets.get(secrets::PLEX_ACCOUNT_TOKEN).is_some()
+            && !settings.sources.iter().any(|x| x.is_plex())
+        {
             let mut settings = settings.clone();
             klex_core::sources::upsert(&mut settings.sources, plex_source());
             let _ = settings::save(&dir, &settings);
@@ -1546,6 +1556,41 @@ pub enum SettingsAction {
     Merge(bool),
     Prefer(Vec<String>),
     SignOutAll,
+}
+
+/// TEST ONLY (debug builds, `KLEX_TEST_SECRETS=<file>`): a JSON file of secrets for rig runs.
+#[cfg(debug_assertions)]
+struct TestFileStore(std::path::PathBuf);
+
+#[cfg(debug_assertions)]
+impl TestFileStore {
+    fn read(&self) -> std::collections::HashMap<String, String> {
+        std::fs::read_to_string(&self.0)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok())
+            .unwrap_or_default()
+    }
+}
+
+#[cfg(debug_assertions)]
+impl SecretStore for TestFileStore {
+    fn get(&self, key: &str) -> Option<String> {
+        self.read().get(key).cloned()
+    }
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        let mut m = self.read();
+        m.insert(key.into(), value.into());
+        std::fs::write(
+            &self.0,
+            serde_json::to_string(&m).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
+    }
+    fn delete(&self, key: &str) {
+        let mut m = self.read();
+        m.remove(key);
+        let _ = std::fs::write(&self.0, serde_json::to_string(&m).unwrap_or_default());
+    }
 }
 
 fn plex_source() -> klex_core::sources::Source {

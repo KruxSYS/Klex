@@ -1556,6 +1556,7 @@ dependencies = [
  "klex-core",
  "libloading 0.9.1",
  "raw-window-handle",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "webbrowser",

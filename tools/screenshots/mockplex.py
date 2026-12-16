@@ -207,6 +207,10 @@ def movie_xml(m, full=False, playable=False):
         body += markers_xml(m["duration"])
     if m.get("collection"):
         body += f'<Collection {a(id=700, filter="collection=700", tag=m["collection"])}/>'
+    # TEST ONLY: the merge titles carry an IMDb id (the Jellyfin rig's copy gets the same one), so
+    # Klex can match them by id as well as by title + year.
+    if rk == "951":
+        body += '<Guid id="imdb://tt9510001"/>'
     return f"<Video {attrs}>{body}</Video>"
 
 

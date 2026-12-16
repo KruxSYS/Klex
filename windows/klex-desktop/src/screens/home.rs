@@ -257,10 +257,11 @@ fn hero(ui: &mut egui::Ui, images: &mut Images, s: &Session, item: &PlexItem) ->
     let (rect, _) = ui.allocate_exact_size(vec2(w, h), egui::Sense::hover());
     let ppp = ui.ctx().pixels_per_point();
     let art = item.art.as_deref().or(item.thumb.as_deref());
+    let on = s.on(item.server_id.as_deref());
     if let Some(t) = widgets::artwork(
         ui,
         images,
-        s,
+        &on,
         art,
         (w * ppp).min(1920.0) as u32,
         (h * ppp).min(1080.0) as u32,
