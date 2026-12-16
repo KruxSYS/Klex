@@ -717,6 +717,37 @@ fn start_playback(
             (Some(show), Some(se), Some(ep)) => format!("{show} · S{se} E{ep}"),
             _ => meta.year.map(|y| y.to_string()).unwrap_or_default(),
         };
+        // Text subtitles the server serves as files: added to mpv as sidecars (the token goes in
+        // the header like the video's). The remembered language is picked when subtitles are on.
+        let sidecars = meta
+            .streams
+            .iter()
+            .filter(|st| st.stream_type == klex_core::model::STREAM_SUBTITLE && st.key.is_some())
+            .filter(|st| {
+                matches!(
+                    st.codec.as_deref(),
+                    Some("srt" | "subrip" | "vtt" | "webvtt" | "ass" | "ssa")
+                )
+            })
+            .map(|st| {
+                let lang = st.language_key().unwrap_or("").to_string();
+                let on = settings.subtitles_on
+                    && settings
+                        .subtitle_language
+                        .as_deref()
+                        .is_none_or(|l| st.matches_language(l));
+                (
+                    format!(
+                        "{}{}",
+                        base.trim_end_matches('/'),
+                        st.key.clone().unwrap_or_default()
+                    ),
+                    st.label(),
+                    lang,
+                    on,
+                )
+            })
+            .collect::<Vec<_>>();
         let headers = api
             .headers(&token)
             .into_iter()
@@ -732,6 +763,7 @@ fn start_playback(
                 subtitle,
                 skip_back_sec: settings.skip_back_sec,
                 skip_fwd_sec: settings.skip_forward_sec,
+                sidecars,
             },
             rating_key,
             !direct,

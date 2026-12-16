@@ -47,6 +47,7 @@ pub struct Player {
     scrub: Option<f32>,
     skip_back_ms: i64,
     skip_fwd_ms: i64,
+    pending_subs: Vec<(String, String, String, bool)>,
 }
 
 pub struct LoadRequest {
@@ -58,6 +59,8 @@ pub struct LoadRequest {
     pub subtitle: String,
     pub skip_back_sec: i32,
     pub skip_fwd_sec: i32,
+    /// Text subtitle files (srt/vtt) the server serves: (url, title, language, selected).
+    pub sidecars: Vec<(String, String, String, bool)>,
 }
 
 impl Player {
@@ -117,6 +120,8 @@ impl Player {
         let start = format!("start={:.3}", req.start_ms.max(0) as f64 / 1000.0);
         mpv.command(&["loadfile", &req.url, "replace", "-1", &start])
             .map_err(|e| e.to_string())?;
+        // Sidecar subtitles are added once the file is open (sub-add needs a loaded file).
+        let pending_subs = req.sidecars.clone();
         Ok(Player {
             mpv,
             video: Some(video),
@@ -131,6 +136,7 @@ impl Player {
             scrub: None,
             skip_back_ms: req.skip_back_sec as i64 * 1000,
             skip_fwd_ms: req.skip_fwd_sec as i64 * 1000,
+            pending_subs,
         })
     }
 
@@ -200,9 +206,19 @@ impl Player {
             );
         }
         let st = self.state();
+        if st.loaded && !self.pending_subs.is_empty() {
+            for (url, title, lang, selected) in std::mem::take(&mut self.pending_subs) {
+                let flag = if selected { "select" } else { "auto" };
+                let _ = self.mpv.command(&["sub-add", &url, flag, &title, &lang]);
+            }
+        }
         let mut action = PlayerAction::None;
 
         // Keyboard.
+        if ctx.input(|i| i.key_pressed(Key::C)) {
+            // Next subtitle track, then off.
+            let _ = self.mpv.command(&["cycle", "sid"]);
+        }
         let (space, left, right, esc, f) = ctx.input(|i| {
             (
                 i.key_pressed(Key::Space) || i.key_pressed(Key::K),
