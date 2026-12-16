@@ -5,6 +5,7 @@
 
 pub mod ffi;
 mod handle;
+pub mod sw;
 
 pub use ffi::{LoadError, MpvLib};
 pub use handle::{EndReason, Event, Format, Mpv, MpvError, PropValue};

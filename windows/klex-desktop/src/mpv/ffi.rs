@@ -34,6 +34,12 @@ pub const RENDER_PARAM_OPENGL_INIT_PARAMS: c_int = 2;
 pub const RENDER_PARAM_OPENGL_FBO: c_int = 3;
 pub const RENDER_PARAM_FLIP_Y: c_int = 4;
 pub const RENDER_PARAM_ADVANCED_CONTROL: c_int = 10;
+pub const RENDER_PARAM_SW_SIZE: c_int = 17;
+pub const RENDER_PARAM_SW_FORMAT: c_int = 18;
+pub const RENDER_PARAM_SW_STRIDE: c_int = 19;
+pub const RENDER_PARAM_SW_POINTER: c_int = 20;
+/// `mpv_render_context_update()`: a new frame should be rendered.
+pub const RENDER_UPDATE_FRAME: u64 = 1;
 
 #[repr(C)]
 pub struct RawEvent {
