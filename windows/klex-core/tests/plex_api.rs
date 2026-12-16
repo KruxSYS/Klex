@@ -255,10 +255,8 @@ async fn details_and_playback_meta_from_fixtures() {
         } else if r
             .target
             .starts_with("/:/scrobble?key=9001&identifier=com.plexapp.plugins.library")
-        {
-            (200, String::new())
-        } else if r.method == "PUT"
-            && r.target == "/library/parts/77?allParts=1&audioStreamID=9302&subtitleStreamID=0"
+            || (r.method == "PUT"
+                && r.target == "/library/parts/77?allParts=1&audioStreamID=9302&subtitleStreamID=0")
         {
             (200, String::new())
         } else {
