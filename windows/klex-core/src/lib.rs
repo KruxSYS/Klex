@@ -2,7 +2,13 @@
 //! downloads, the updater). Pure functions are unit-tested on Linux; fixtures are shared with
 //! the Android app (`app/src/test/resources`).
 
+pub mod error;
+pub mod http;
+pub mod letter_search;
 pub mod model;
 pub mod playback;
 pub mod plex;
+pub mod redact;
+pub mod secrets;
+pub mod settings;
 pub mod xml;

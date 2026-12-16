@@ -444,3 +444,45 @@ impl PlexDetails {
         }
     }
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexSeason {
+    pub rating_key: String,
+    pub title: String,
+    pub index: Option<i32>,
+    pub thumb: Option<String>,
+    pub leaf_count: Option<i32>,
+    pub viewed_leaf_count: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlexEpisode {
+    pub rating_key: String,
+    pub title: String,
+    pub season_index: Option<i32>,
+    pub episode_index: Option<i32>,
+    pub thumb: Option<String>,
+    pub is_watched: bool,
+    pub duration_ms: Option<i64>,
+    pub view_offset_ms: i64,
+    pub summary: Option<String>,
+    /// Epoch seconds: a merged show shows the newest copy's state.
+    pub last_viewed_at: Option<i64>,
+}
+
+impl PlexEpisode {
+    pub fn progress(&self) -> Option<f32> {
+        let dur = self.duration_ms?;
+        if dur <= 0 || self.view_offset_ms <= 0 {
+            return None;
+        }
+        Some((self.view_offset_ms as f32 / dur as f32).clamp(0.0, 1.0))
+    }
+}
+
+/// One page of a list: `total` is the server's total size.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page<T> {
+    pub total: usize,
+    pub items: Vec<T>,
+}

@@ -1,0 +1,59 @@
+//! Shared HTTP clients (port of `PlexHttp`): one client for API calls and one with short
+//! timeouts for connection probes, sharing nothing else. TLS is rustls on ring with the platform
+//! verifier (the Windows certificate store; on Linux the system bundle, or `SSL_CERT_FILE`).
+
+use std::sync::Once;
+use std::time::Duration;
+
+use reqwest::Client;
+
+use crate::error::{KlexError, Result};
+
+static CRYPTO: Once = Once::new();
+
+/// Installs rustls' ring provider as the process default (once).
+pub fn install_crypto() {
+    CRYPTO.call_once(|| {
+        // ✅ ring, not aws-lc-rs: it cross-compiles with mingw-w64 without cmake/nasm. rustls
+        // deprecates it only for lacking post-quantum key exchange; classic TLS 1.2/1.3 is unchanged.
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
+    });
+}
+
+/// "Klex/1.0.0 (Windows)".
+pub fn user_agent() -> String {
+    format!("Klex/{} ({})", env!("CARGO_PKG_VERSION"), platform_name())
+}
+
+/// The platform name Klex reports to servers.
+pub fn platform_name() -> &'static str {
+    if cfg!(windows) { "Windows" } else { "Linux" }
+}
+
+#[derive(Clone, Debug)]
+pub struct Http {
+    /// API calls: 10 s to connect, 20 s per call.
+    pub client: Client,
+    /// `/identity` probes: 3 s to connect, 4 s per call.
+    pub probe: Client,
+}
+
+impl Http {
+    pub fn new() -> Result<Http> {
+        install_crypto();
+        let build = |connect: u64, total: u64| {
+            Client::builder()
+                .user_agent(user_agent())
+                .connect_timeout(Duration::from_secs(connect))
+                .timeout(Duration::from_secs(total))
+                .build()
+                .map_err(|e| KlexError::Other(format!("HTTP client: {e}")))
+        };
+        Ok(Http {
+            client: build(10, 20)?,
+            probe: build(3, 4)?,
+        })
+    }
+}
