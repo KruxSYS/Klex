@@ -1,0 +1,6 @@
+//! The M1 screens. Each `ui` returns an [`crate::app::Action`] for the shell.
+
+pub mod details;
+pub mod home;
+pub mod library;
+pub mod search;

@@ -82,20 +82,34 @@ impl SwVideo {
         });
         let api = CString::new("sw").expect("static");
         let mut params = [
-            RenderParam { kind: ffi::RENDER_PARAM_API_TYPE, data: api.as_ptr() as *mut c_void },
-            RenderParam { kind: ffi::RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_API_TYPE,
+                data: api.as_ptr() as *mut c_void,
+            },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
         ];
         let mut ctx: *mut ffi::RenderContext = std::ptr::null_mut();
         let fns = &mpv.lib().fns;
         // SAFETY: valid handle and a terminated parameter list.
         let r = unsafe { (fns.render_context_create)(&mut ctx, mpv.raw(), params.as_mut_ptr()) };
         if r < 0 || ctx.is_null() {
-            return Err(MpvError { call: "render_context_create(sw)".into(), code: r, message: "software rendering unavailable".into() });
+            return Err(MpvError {
+                call: "render_context_create(sw)".into(),
+                code: r,
+                message: "software rendering unavailable".into(),
+            });
         }
         // SAFETY: the Signal lives in `shared`, which outlives the context (freed on the thread
         // before it exits, and the thread holds an Arc).
         unsafe {
-            (fns.render_context_set_update_callback)(ctx, Some(on_update), (&shared.signal as *const Signal) as *mut c_void)
+            (fns.render_context_set_update_callback)(
+                ctx,
+                Some(on_update),
+                (&shared.signal as *const Signal) as *mut c_void,
+            )
         };
         let s2 = shared.clone();
         let ctx = CtxPtr(ctx);
@@ -103,7 +117,10 @@ impl SwVideo {
             .name("mpv-sw-render".into())
             .spawn(move || render_loop(mpv, ctx, s2, on_frame))
             .expect("spawn render thread");
-        Ok(SwVideo { shared, thread: Some(thread) })
+        Ok(SwVideo {
+            shared,
+            thread: Some(thread),
+        })
     }
 }
 
@@ -138,11 +155,26 @@ fn render_loop(mpv: Arc<Mpv>, ctx: CtxPtr, shared: Arc<SwShared>, on_frame: impl
         let mut size: [c_int; 2] = [w as c_int, h as c_int];
         let mut stride: usize = w * 4;
         let mut params = [
-            RenderParam { kind: ffi::RENDER_PARAM_SW_SIZE, data: size.as_mut_ptr().cast() },
-            RenderParam { kind: ffi::RENDER_PARAM_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
-            RenderParam { kind: ffi::RENDER_PARAM_SW_STRIDE, data: (&mut stride as *mut usize).cast() },
-            RenderParam { kind: ffi::RENDER_PARAM_SW_POINTER, data: buf.as_mut_ptr().cast() },
-            RenderParam { kind: ffi::RENDER_PARAM_INVALID, data: std::ptr::null_mut() },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_SW_SIZE,
+                data: size.as_mut_ptr().cast(),
+            },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_SW_FORMAT,
+                data: fmt.as_ptr() as *mut c_void,
+            },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_SW_STRIDE,
+                data: (&mut stride as *mut usize).cast(),
+            },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_SW_POINTER,
+                data: buf.as_mut_ptr().cast(),
+            },
+            RenderParam {
+                kind: ffi::RENDER_PARAM_INVALID,
+                data: std::ptr::null_mut(),
+            },
         ];
         // SAFETY: buffer of w*h 4-byte pixels, 4-byte aligned, with the stride given.
         let r = unsafe { (fns.render_context_render)(ctx.0, params.as_mut_ptr()) };
@@ -155,7 +187,12 @@ fn render_loop(mpv: Arc<Mpv>, ctx: CtxPtr, shared: Arc<SwShared>, on_frame: impl
             rgba.extend_from_slice(&[b[0], b[1], b[2], 255]);
         }
         serial += 1;
-        *shared.frame.lock().expect("frame") = Some(Frame { width: w, height: h, rgba, serial });
+        *shared.frame.lock().expect("frame") = Some(Frame {
+            width: w,
+            height: h,
+            rgba,
+            serial,
+        });
         on_frame();
     }
     // SAFETY: freed once, on the thread that used it, before the handle can be destroyed (the

@@ -1,4 +1,12 @@
-//! Klex for Windows: the desktop app's pieces that tests and helper binaries share.
+//! Klex for Windows: the desktop app.
 
+pub mod app;
+pub mod images;
 pub mod mpv;
+pub mod player;
+pub mod rt;
+pub mod screens;
+pub mod theme;
+pub mod widgets;
+
 pub use klex_core as core;

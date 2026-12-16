@@ -57,3 +57,18 @@ impl Http {
         })
     }
 }
+
+impl Http {
+    /// GET returning the body bytes (artwork), with extra headers. Non-2xx is an error.
+    pub async fn get_bytes(&self, url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let mut r = self.client.get(url);
+        for (k, v) in headers {
+            r = r.header(*k, *v);
+        }
+        let resp = r.send().await?;
+        if !resp.status().is_success() {
+            return Err(KlexError::status(resp.status().as_u16(), url));
+        }
+        Ok(resp.bytes().await?.to_vec())
+    }
+}

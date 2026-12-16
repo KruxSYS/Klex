@@ -1,21 +1,31 @@
 // Klex for Windows: no console window in release builds.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use std::sync::Arc;
+
+use klex_desktop::app::KlexApp;
 use klex_desktop::mpv::{Mpv, MpvLib};
 
 fn main() -> eframe::Result {
-    let mpv_status = mpv_status();
-    eprintln!("klex: {mpv_status}");
+    let mpv = load_mpv();
+    match &mpv {
+        Ok(lib) => eprintln!(
+            "klex: libmpv loaded: {} ({})",
+            mpv_version(lib),
+            lib.path.display()
+        ),
+        Err(e) => eprintln!("klex: libmpv not available: {e}"),
+    }
     // ✅ wgpu first: D3D12 (with Windows' WARP software adapter when there is no GPU driver),
     // Vulkan or GL. A VM's display driver offers only OpenGL 1.1, which the glow renderer can't
     // use ("egui_glow requires opengl 2.0+"), so glow is the fallback, not the default.
     let mut last = None;
     for renderer in [eframe::Renderer::Wgpu, eframe::Renderer::Glow] {
-        let status = mpv_status.clone();
+        let lib = mpv.clone();
         match eframe::run_native(
             "Klex",
             native_options(renderer),
-            Box::new(move |_cc| Ok(Box::new(Placeholder { mpv_status: status }))),
+            Box::new(move |cc| Ok(Box::new(KlexApp::new(cc, lib)))),
         ) {
             Ok(()) => return Ok(()),
             Err(e) => {
@@ -38,55 +48,17 @@ fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
     }
 }
 
-/// Loads libmpv and initialises a handle, for the start-up line.
-fn mpv_status() -> String {
-    match MpvLib::load() {
-        Ok(lib) => {
-            let path = lib.path.display().to_string();
-            match Mpv::create(lib).and_then(|m| {
-                m.set_option("vo", "null")?;
-                m.set_option("ao", "null")?;
-                m.initialize()?;
-                Ok(m.get_string("mpv-version").unwrap_or_default())
-            }) {
-                Ok(v) => format!("libmpv loaded: {v} ({path})"),
-                Err(e) => format!("libmpv found but failed: {e}"),
-            }
-        }
-        Err(e) => format!("libmpv not available: {e}"),
-    }
+fn load_mpv() -> Result<Arc<MpvLib>, String> {
+    MpvLib::load().map_err(|e| e.to_string())
 }
 
-struct Placeholder {
-    mpv_status: String,
-}
-
-impl eframe::App for Placeholder {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let bg = egui::Color32::from_rgb(0x0C, 0x10, 0x16);
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(bg))
-            .show(ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    ui.add_space(ui.available_height() * 0.35);
-                    ui.label(
-                        egui::RichText::new("Klex")
-                            .size(64.0)
-                            .strong()
-                            .color(egui::Color32::from_rgb(0xE8, 0xEC, 0xF2)),
-                    );
-                    ui.label(
-                        egui::RichText::new("by KruxSYS")
-                            .size(18.0)
-                            .color(egui::Color32::from_rgb(0x8E, 0x9B, 0xB0)),
-                    );
-                    ui.add_space(24.0);
-                    ui.label(
-                        egui::RichText::new(&self.mpv_status)
-                            .size(14.0)
-                            .color(egui::Color32::from_rgb(0x22, 0xD3, 0xEE)),
-                    );
-                });
-            });
-    }
+fn mpv_version(lib: &Arc<MpvLib>) -> String {
+    Mpv::create(lib.clone())
+        .and_then(|m| {
+            m.set_option("vo", "null")?;
+            m.set_option("ao", "null")?;
+            m.initialize()?;
+            Ok(m.get_string("mpv-version").unwrap_or_default())
+        })
+        .unwrap_or_else(|e| e.to_string())
 }
