@@ -105,6 +105,8 @@ pub struct Settings {
     pub tautulli_mode: Option<String>,
     pub tautulli_linked_as: Option<String>,
 
+    /// Signed-in sources (no tokens: those are in the OS credential store).
+    pub sources: Vec<crate::sources::Source>,
     pub merge_libraries: Option<bool>,
     pub preferred_sources: Vec<String>,
     pub menu_hints_left: i32,
@@ -171,6 +173,7 @@ impl Default for Settings {
             tautulli_url: None,
             tautulli_mode: None,
             tautulli_linked_as: None,
+            sources: Vec::new(),
             merge_libraries: None,
             preferred_sources: Vec::new(),
             menu_hints_left: 3,
@@ -227,6 +230,7 @@ impl Settings {
             tautulli_mode: keep.tautulli_mode,
             tautulli_linked_as: keep.tautulli_linked_as,
             sync_server_url: keep.sync_server_url,
+            sources: keep.sources,
             merge_libraries: keep.merge_libraries,
             preferred_sources: keep.preferred_sources,
             update_from_version: keep.update_from_version,

@@ -91,11 +91,36 @@ impl Search {
             if at.elapsed() >= Duration::from_millis(400) && self.query.trim() != self.sent {
                 self.edited = None;
                 self.sent = self.query.trim().to_string();
-                let (api, base, token, q) = (s.api.clone(), s.base(), s.token(), self.sent.clone());
+                let q = self.sent.clone();
+                let servers: Vec<(String, String, klex_core::sources::Lib)> = s
+                    .servers
+                    .iter()
+                    .map(|(x, l)| (x.base_url.clone(), x.access_token.clone(), l.clone()))
+                    .collect();
+                let merging = s.merging();
+                // Every source; with merging, each title once.
                 self.loading = rt::task(ui.ctx(), async move {
-                    api.search(&base, &token, &q, 60)
-                        .await
-                        .map_err(|e| describe(&e))
+                    let calls = servers
+                        .iter()
+                        .map(|(base, token, lib)| lib.search(base, token, &q, 60));
+                    let mut all = vec![];
+                    let mut err = None;
+                    for r in futures_util::future::join_all(calls).await {
+                        match r {
+                            Ok(v) => all.extend(v),
+                            Err(e) => err = Some(describe(&e)),
+                        }
+                    }
+                    if all.is_empty()
+                        && let Some(e) = err
+                    {
+                        return Err(e);
+                    }
+                    Ok(if merging {
+                        klex_core::merge::merge(&all, &|g| g[0].clone())
+                    } else {
+                        all
+                    })
                 });
             } else {
                 ui.ctx().request_repaint_after(Duration::from_millis(420));

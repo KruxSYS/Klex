@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "glow", "default_fonts", "x11", "wayland", "persistence"] }
 egui = { version = "0.38.1", default-features = false }
+futures-util = "0.3.34"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 klex-core = { path = "../klex-core" }
 libloading = "0.9.1"

@@ -14,6 +14,7 @@ use klex_core::plex::pin::{Pin, PlexAuth, TokenCheck};
 use klex_core::plex::playback::{self as pb, StableSessionIds, TimelineState, TimelineThrottle};
 use klex_core::secrets::{self, SecretStore};
 use klex_core::settings::{self, Settings};
+use klex_core::sources::Lib;
 
 use crate::images::Images;
 use crate::mpv::MpvLib;
@@ -22,13 +23,17 @@ use crate::rt::{self, Pending, ready};
 use crate::screens::{details::Details, home::Home, library::Library, search::Search};
 use crate::{theme, widgets};
 
-/// The signed-in Plex server and its libraries.
+/// Every loaded source: `api`/`server` are the one a screen works on (`on(server_id)` gives
+/// the session for an item's or library's own server); `sections` are every library.
 #[derive(Clone)]
 pub struct Session {
-    pub api: PlexApi,
+    pub api: Lib,
     pub server: PlexServer,
     pub sections: Vec<PlexSection>,
     pub settings: Settings,
+    pub servers: Vec<(PlexServer, Lib)>,
+    /// Sources that didn't answer: (name, reason).
+    pub errors: Vec<(String, String)>,
 }
 
 impl Session {
@@ -38,6 +43,61 @@ impl Session {
     pub fn token(&self) -> String {
         self.server.access_token.clone()
     }
+    /// The session for `server_id`'s server (this one when unknown).
+    pub fn on(&self, server_id: Option<&str>) -> Session {
+        match server_id.and_then(|id| self.servers.iter().find(|(s, _)| s.client_identifier == id))
+        {
+            Some((srv, lib)) => Session {
+                api: lib.clone(),
+                server: srv.clone(),
+                ..self.clone()
+            },
+            None => self.clone(),
+        }
+    }
+    pub fn plex_api(&self) -> Option<&PlexApi> {
+        self.api.as_plex()
+    }
+    /// Merged Home and libraries: two or more sources, unless turned off.
+    pub fn merging(&self) -> bool {
+        self.servers.len() > 1 && self.settings.merge_libraries.unwrap_or(true)
+    }
+    pub fn server_name(&self, id: Option<&str>) -> String {
+        self.on(id).server.name
+    }
+    /// The source ids in the user's order.
+    pub fn source_order(&self) -> Vec<String> {
+        self.servers
+            .iter()
+            .map(|(s, _)| klex_core::merge::source_id_of(Some(&s.client_identifier)))
+            .collect()
+    }
+    /// Which copy a merged card shows: the preferred source, else the first.
+    pub fn pick(&self) -> impl Fn(&[PlexItem]) -> PlexItem + '_ {
+        move |g: &[PlexItem]| {
+            klex_core::merge::choose_copy(
+                g,
+                &self.settings.preferred_sources,
+                &self.source_order(),
+                &|_| None,
+            )
+            .clone()
+        }
+    }
+}
+
+/// One source loading: its server, client and libraries.
+type SourceLoad = std::pin::Pin<
+    Box<
+        dyn std::future::Future<Output = Result<(PlexServer, Lib, Vec<PlexSection>), String>>
+            + Send,
+    >,
+>;
+
+/// What connecting produced: every source that loaded, and the ones that didn't.
+pub struct Connected {
+    servers: Vec<(PlexServer, Lib, Vec<PlexSection>)>,
+    errors: Vec<(String, String)>,
 }
 
 /// What a screen asks the shell to do.
@@ -47,6 +107,8 @@ pub enum Action {
     Play {
         rating_key: String,
         from_start: bool,
+        /// The item's server (None = the current one).
+        server: Option<String>,
     },
     Toast(String),
     /// A cast card: that person's titles.
@@ -71,6 +133,8 @@ enum Root {
     Search,
     Home,
     Library(usize),
+    /// The merged Movies (0) / TV Shows (1).
+    Merged(usize),
     Settings,
 }
 
@@ -88,6 +152,18 @@ struct Started {
     transcode: bool,
     dur: Option<i64>,
     meta: klex_core::model::PlexPlaybackMeta,
+    lib: Lib,
+    base: String,
+    token: String,
+    mb: Option<MbPlay>,
+}
+
+/// A Jellyfin/Emby play session (PlaybackInfo's ids, for the reports and the encoding stop).
+#[derive(Clone)]
+struct MbPlay {
+    source: Option<String>,
+    session: Option<String>,
+    started: bool,
 }
 type PlayStart = Result<Started, String>;
 
@@ -105,6 +181,8 @@ struct PlaybackSession {
     dur_ms: Option<i64>,
     next: Pending<Option<(String, String)>>,
     bif: Pending<Option<Vec<u8>>>,
+    lib: Lib,
+    mb: Option<MbPlay>,
 }
 
 struct Main {
@@ -121,10 +199,8 @@ enum Stage {
     Local(String, Option<Box<Player>>),
     Boot(Pending<TokenCheck>),
     SignIn(SignIn),
-    Connecting(
-        Pending<Result<(PlexServer, Vec<PlexSection>), String>>,
-        String,
-    ),
+    Connecting(Pending<Result<Connected, String>>, String),
+    AddSource(Box<crate::screens::add_source::AddSource>),
     Main(Box<Main>),
 }
 
@@ -206,6 +282,7 @@ impl KlexApp {
                         async move { auth.validate_token(&token).await },
                     ));
             }
+            None if !self.settings.sources.iter().all(|x| x.is_plex()) => self.connect(ctx),
             None => self.sign_in_screen(),
         }
     }
@@ -220,26 +297,21 @@ impl KlexApp {
     }
 
     fn connect(&mut self, ctx: &egui::Context) {
-        let token = self
-            .secrets
-            .get(secrets::PLEX_ACCOUNT_TOKEN)
-            .unwrap_or_default();
-        let api = PlexApi::new(self.http.clone(), &token, &self.settings.client_identifier);
+        let plex_token = self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN);
+        let api = PlexApi::new(
+            self.http.clone(),
+            plex_token.as_deref().unwrap_or(""),
+            &self.settings.client_identifier,
+        );
         let policy = self.settings.connection_policy();
         let last = self.settings.last_server_id.clone();
-        let fut = async move {
-            let list = api
-                .fetch_servers(&policy)
-                .await
-                .map_err(|e| format!("Can't reach plex.tv: {}", describe(&e)))?;
+        let plex = plex_token.is_some().then_some(async move {
+            let list = api.fetch_servers(&policy).await.map_err(|e| format!("Can't reach plex.tv: {}", describe(&e)))?;
             if list.servers.is_empty() {
                 return Err(if list.blocked.is_empty() {
                     "No Plex server found for this account.".to_string()
                 } else {
-                    format!(
-                        "{} only offers unencrypted connections. Turn off Settings › Secure connections only to use it.",
-                        list.blocked.join(", ")
-                    )
+                    format!("{} only offers unencrypted connections. Turn off Settings › Secure connections only to use it.", list.blocked.join(", "))
                 });
             }
             let server = list
@@ -249,23 +321,116 @@ impl KlexApp {
                 .or_else(|| list.servers.iter().find(|s| s.owned))
                 .unwrap_or(&list.servers[0])
                 .clone();
-            api.fetch_sections_with_fallback(&server)
-                .await
-                .map_err(|e| format!("Can't reach {}: {}", server.name, describe(&e)))
+            let (srv, sections) = api.fetch_sections_with_fallback(&server).await.map_err(|e| format!("Can't reach {}: {}", server.name, describe(&e)))?;
+            Ok((srv.clone(), Lib::plex(api, &srv.client_identifier), sections))
+        });
+        // Jellyfin / Emby sources, each with its token from the OS store.
+        let mb: Vec<_> = self
+            .settings
+            .sources
+            .iter()
+            .filter(|x| !x.is_plex())
+            .map(|src| {
+                let token = self
+                    .secrets
+                    .get(&secrets::source_token_key(&src.id))
+                    .unwrap_or_default();
+                let client = klex_core::mb::api::MbClient::new(
+                    self.http.clone(),
+                    src.dialect().unwrap_or(klex_core::mb::MbDialect::Jellyfin),
+                    &device_name(),
+                    &self.settings.client_identifier,
+                );
+                let api = klex_core::mb::api::MbApi::new(client, &src.user_id);
+                let server = PlexServer {
+                    name: src.server_name.clone(),
+                    client_identifier: src.id.clone(),
+                    base_url: src.url.clone(),
+                    candidates: vec![],
+                    access_token: token,
+                    connections: vec![],
+                    kind: src.kind,
+                    owned: false,
+                };
+                async move {
+                    let sections = api
+                        .fetch_sections(&server.base_url, &server.access_token)
+                        .await
+                        .map_err(|e| format!("Can't reach {}: {}", server.name, describe(&e)))?;
+                    Ok::<_, String>((
+                        server.clone(),
+                        Lib::mb(api, &server.client_identifier),
+                        sections,
+                    ))
+                }
+            })
+            .collect();
+        let names: Vec<String> = self
+            .settings
+            .sources
+            .iter()
+            .filter(|x| !x.is_plex())
+            .map(|x| x.server_name.clone())
+            .collect();
+        let fut = async move {
+            let timed = |name: String, f: SourceLoad| async move {
+                tokio::time::timeout(CONNECT_TIMEOUT, f)
+                    .await
+                    .unwrap_or_else(|_| Err(format!("Can't reach {name} (timed out).")))
+            };
+            let mut futs: Vec<_> = vec![];
+            if let Some(p) = plex {
+                futs.push(timed("your Plex server".into(), Box::pin(p)));
+            }
+            for (f, n) in mb.into_iter().zip(names) {
+                futs.push(timed(n, Box::pin(f)));
+            }
+            let mut c = Connected {
+                servers: vec![],
+                errors: vec![],
+            };
+            for r in futures_util::future::join_all(futs).await {
+                match r {
+                    Ok(x) => c.servers.push(x),
+                    Err(e) => c.errors.push((String::new(), e)),
+                }
+            }
+            if c.servers.is_empty() {
+                return Err(c
+                    .errors
+                    .first()
+                    .map(|e| e.1.clone())
+                    .unwrap_or_else(|| "No sources are signed in.".into()));
+            }
+            Ok(c)
         };
-        let timed = async move {
-            tokio::time::timeout(CONNECT_TIMEOUT, fut)
-                .await
-                .unwrap_or_else(|_| Err("Can't reach your Plex server (timed out).".into()))
-        };
-        self.stage = Stage::Connecting(rt::task(ctx, timed), "Connecting to Plex…".into());
+        self.stage = Stage::Connecting(rt::task(ctx, fut), "Connecting…".into());
+    }
+
+    /// Signs out of one source (Plex: the account; Jellyfin/Emby: that server).
+    fn remove_source(&mut self, id: &str) {
+        if id == klex_core::sources::PLEX_ID {
+            self.secrets.delete(secrets::PLEX_ACCOUNT_TOKEN);
+            self.secrets.delete(secrets::PLEX_ACTIVE_TOKEN);
+            self.settings.last_server_id = None;
+        } else {
+            self.secrets.delete(&secrets::source_token_key(id));
+        }
+        self.settings.sources.retain(|x| x.id != id);
+        self.save_settings();
     }
 
     fn sign_out(&mut self) {
-        self.secrets.delete(secrets::PLEX_ACCOUNT_TOKEN);
-        self.secrets.delete(secrets::PLEX_ACTIVE_TOKEN);
-        self.settings.last_server_id = None;
-        self.save_settings();
+        for id in self
+            .settings
+            .sources
+            .iter()
+            .map(|x| x.id.clone())
+            .collect::<Vec<_>>()
+        {
+            self.remove_source(&id);
+        }
+        self.remove_source(klex_core::sources::PLEX_ID);
         self.sign_in_screen();
     }
 
@@ -315,6 +480,19 @@ impl KlexApp {
             match t {
                 Some(token) => {
                     let _ = self.secrets.set(secrets::PLEX_ACCOUNT_TOKEN, &token);
+                    klex_core::sources::upsert(
+                        &mut self.settings.sources,
+                        klex_core::sources::Source {
+                            id: klex_core::sources::PLEX_ID.into(),
+                            kind: klex_core::model::Backend::Plex,
+                            url: "https://plex.tv".into(),
+                            user_id: String::new(),
+                            user_name: String::new(),
+                            server_id: String::new(),
+                            server_name: "Plex".into(),
+                        },
+                    );
+                    let _ = settings::save(&settings::config_dir(), &self.settings);
                     self.connect(&ctx);
                     return;
                 }
@@ -325,6 +503,7 @@ impl KlexApp {
             }
         }
         let mut start = false;
+        let mut add: Option<klex_core::mb::MbDialect> = None;
         let mut open: Option<String> = None;
         ui.vertical_centered(|ui| {
             ui.add_space(ui.available_height() * 0.16);
@@ -333,7 +512,7 @@ impl KlexApp {
             ui.add_space(36.0);
             match &si.shown {
                 None => {
-                    ui.label(RichText::new("Sign in with your Plex account").size(20.0));
+                    ui.label(RichText::new("Add a server").size(20.0));
                     ui.add_space(16.0);
                     let b = widgets::primary(ui, "Sign in with Plex");
                     if si.pins.is_none() && !b.has_focus() && ctx.memory(|m| m.focused().is_none())
@@ -343,6 +522,16 @@ impl KlexApp {
                     if b.clicked() && si.pins.is_none() {
                         start = true;
                     }
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        ui.add_space((ui.available_width() - 240.0).max(0.0) / 2.0);
+                        if widgets::button(ui, "Jellyfin").clicked() {
+                            add = Some(klex_core::mb::MbDialect::Jellyfin);
+                        }
+                        if widgets::button(ui, "Emby").clicked() {
+                            add = Some(klex_core::mb::MbDialect::Emby);
+                        }
+                    });
                 }
                 Some((strong, short)) => {
                     match short {
@@ -409,8 +598,18 @@ impl KlexApp {
             Root::Home => Screen::Home(Box::new(Home::new(ctx, s))),
             Root::Search => Screen::Search(Box::new(Search::new())),
             Root::Library(i) => {
-                Screen::Library(Box::new(Library::new(ctx, s, s.sections[i].clone())))
+                let sec = s.sections[i].clone();
+                Screen::Library(Box::new(Library::new(
+                    ctx,
+                    &s.on(sec.server_id.as_deref()),
+                    sec,
+                )))
             }
+            Root::Merged(k) => Screen::Library(Box::new(Library::merged(
+                ctx,
+                s,
+                if k == 0 { "movie" } else { "show" },
+            ))),
             Root::Settings => Screen::Settings,
         }];
     }
@@ -423,8 +622,14 @@ impl KlexApp {
             .frame(egui::Frame::NONE.fill(theme::SURFACE).inner_margin(12.0))
             .show(ui, |ui| {
                 ui.label(RichText::new("Klex").size(30.0).strong());
+                let names: Vec<String> = m
+                    .session
+                    .servers
+                    .iter()
+                    .map(|(x, _)| x.name.clone())
+                    .collect();
                 ui.label(
-                    RichText::new(&m.session.server.name)
+                    RichText::new(names.join(" · "))
                         .size(13.0)
                         .color(theme::MUTED),
                 );
@@ -448,8 +653,22 @@ impl KlexApp {
                 };
                 item(ui, "Search", Root::Search);
                 item(ui, "Home", Root::Home);
-                for (i, s) in m.session.sections.clone().iter().enumerate() {
-                    item(ui, &s.title, Root::Library(i));
+                let several = m.session.servers.len() > 1;
+                if m.session.merging() {
+                    item(ui, "Movies", Root::Merged(0));
+                    item(ui, "TV Shows", Root::Merged(1));
+                }
+                for (i, sec) in m.session.sections.clone().iter().enumerate() {
+                    let tag = if several {
+                        format!("  ·  {}", source_tag(sec.server_id.as_deref()))
+                    } else {
+                        String::new()
+                    };
+                    item(
+                        ui,
+                        &format!("{}{tag}", widgets::elide(&sec.title, 130.0, 17.0)),
+                        Root::Library(i),
+                    );
                 }
                 item(ui, "Settings", Root::Settings);
             });
@@ -468,13 +687,22 @@ impl KlexApp {
                 (Ok(st), Ok(lib)) => match Player::start(lib.clone(), &ctx, st.req) {
                     Ok(player) => {
                         let session_id = self.sessions.get_or_create(&st.rating_key);
-                        let next = find_next(&ctx, &m.session, &st.meta);
-                        let bif = fetch_bif(&ctx, &m.session, &st.meta);
+                        let on = Session {
+                            api: st.lib.clone(),
+                            server: PlexServer {
+                                base_url: st.base.clone(),
+                                access_token: st.token.clone(),
+                                ..m.session.server.clone()
+                            },
+                            ..m.session.clone()
+                        };
+                        let next = find_next(&ctx, &on, &st.meta);
+                        let bif = fetch_bif(&ctx, &on, &st.meta);
                         m.playback = Some(PlaybackSession {
                             player,
                             rating_key: st.rating_key,
-                            base: m.session.base(),
-                            token: m.session.token(),
+                            base: st.base.clone(),
+                            token: st.token.clone(),
                             session_id,
                             transcode: st.transcode,
                             throttle: TimelineThrottle::default(),
@@ -484,6 +712,8 @@ impl KlexApp {
                             dur_ms: st.dur,
                             next,
                             bif,
+                            lib: st.lib.clone(),
+                            mb: st.mb.clone(),
                         });
                     }
                     Err(e) => {
@@ -509,6 +739,7 @@ impl KlexApp {
                 .inner;
             report(&m.session, pbk, &self.sessions, false);
             let mut start_next: Option<(String, bool, Option<i64>)> = None;
+            let mut next_server: Option<String> = None;
             let leaving = !matches!(action, PlayerAction::None | PlayerAction::Prefs(_));
             match action {
                 PlayerAction::None => {}
@@ -527,7 +758,10 @@ impl KlexApp {
                         Some(pbk.player.state().pos_ms),
                     ));
                 }
-                PlayerAction::PlayNext(key) => start_next = Some((key, false, None)),
+                PlayerAction::PlayNext(key) => {
+                    start_next = Some((key, false, None));
+                    next_server = Some(pbk.lib.server_id.clone());
+                }
                 PlayerAction::Close => {}
             }
             if leaving {
@@ -538,15 +772,19 @@ impl KlexApp {
                 }
                 for s in &mut m.stack {
                     match s {
-                        Screen::Details(d) => d.refresh(&ctx, &m.session),
+                        Screen::Details(d) => {
+                            let on = m.session.on(d.server());
+                            d.refresh(&ctx, &on)
+                        }
                         Screen::Home(h) => h.refresh(&ctx, &m.session),
                         _ => {}
                     }
                 }
                 if let Some((key, from_start, at)) = start_next {
+                    let on = m.session.on(next_server.as_deref());
                     m.loading_play = start_playback(
                         &ctx,
-                        &m.session,
+                        &on,
                         key,
                         from_start,
                         at,
@@ -562,7 +800,8 @@ impl KlexApp {
             Self::open_root(m, root, &ctx);
         }
         let mut action = Action::None;
-        let mut sign_out = false;
+        let sign_out = false;
+        let mut settings_action = SettingsAction::None;
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -581,24 +820,17 @@ impl KlexApp {
                 }
                 match m.stack.last_mut() {
                     Some(Screen::Home(h)) => action = h.ui(ui, &mut self.images, s),
-                    Some(Screen::Library(l)) => action = l.ui(ui, &mut self.images, s),
-                    Some(Screen::Details(d)) => action = d.ui(ui, &mut self.images, s),
+                    Some(Screen::Library(l)) => {
+                        let on = s.on(l.server());
+                        action = l.ui(ui, &mut self.images, &on)
+                    }
+                    Some(Screen::Details(d)) => {
+                        let on = s.on(d.server());
+                        action = d.ui(ui, &mut self.images, &on)
+                    }
                     Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
                     Some(Screen::Settings) => {
-                        ui.heading("Settings");
-                        ui.add_space(12.0);
-                        ui.label(format!("Plex server: {}", s.server.name));
-                        ui.label(
-                            RichText::new(format!(
-                                "Klex for Windows {}",
-                                env!("CARGO_PKG_VERSION")
-                            ))
-                            .color(theme::MUTED),
-                        );
-                        ui.add_space(12.0);
-                        if widgets::button(ui, "Sign out").clicked() {
-                            sign_out = true;
-                        }
+                        settings_action = settings_ui(ui, s);
                     }
                     None => {}
                 }
@@ -607,22 +839,68 @@ impl KlexApp {
             self.sign_out();
             return;
         }
+        match settings_action {
+            SettingsAction::None => {}
+            SettingsAction::Add(d) => {
+                self.stage = Stage::AddSource(Box::new(
+                    crate::screens::add_source::AddSource::new(d, None),
+                ));
+                return;
+            }
+            SettingsAction::AddPlex => {
+                self.sign_in_screen();
+                return;
+            }
+            SettingsAction::Remove(id) => {
+                self.remove_source(&id);
+                if self.settings.sources.is_empty()
+                    && self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN).is_none()
+                {
+                    self.sign_in_screen();
+                } else {
+                    self.connect(&ctx);
+                }
+                return;
+            }
+            SettingsAction::Merge(on) => {
+                self.settings.merge_libraries = Some(on);
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                    Self::open_root(m, Root::Settings, &ctx);
+                }
+            }
+            SettingsAction::Prefer(list) => {
+                self.settings.preferred_sources = list;
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+            }
+            SettingsAction::SignOutAll => {
+                self.sign_out();
+                return;
+            }
+        }
         let Stage::Main(m) = &mut self.stage else {
             return;
         };
         match action {
             Action::Open(item) => {
-                let d = Details::new(&ctx, &m.session, *item);
+                let on = m.session.on(item.server_id.as_deref());
+                let d = Details::new(&ctx, &on, *item);
                 m.stack.push(Screen::Details(Box::new(d)));
             }
             Action::Play {
                 rating_key,
                 from_start,
+                server,
             } => {
                 if m.loading_play.is_none() {
+                    let on = m.session.on(server.as_deref());
                     m.loading_play = start_playback(
                         &ctx,
-                        &m.session,
+                        &on,
                         rating_key,
                         from_start,
                         None,
@@ -690,8 +968,7 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
     }
     p.last_state = Some(state);
     p.last_report = Instant::now();
-    let (api, base, token, key, sid) = (
-        s.api.clone(),
+    let (base, token, key, sid) = (
         p.base.clone(),
         p.token.clone(),
         p.rating_key.clone(),
@@ -709,46 +986,89 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
         p.rating_key,
         state.as_str()
     );
-    rt::fire(async move {
-        let _ = api
-            .send_timeline(&base, &token, &key, state, pos, dur, &sid)
-            .await;
-    });
-    if p.transcode && st.paused && p.last_ping.elapsed() >= Duration::from_secs(20) {
-        p.last_ping = Instant::now();
-        let (api, base, token, sid) = (
-            s.api.clone(),
-            p.base.clone(),
-            p.token.clone(),
-            p.session_id.clone(),
+    let _ = s;
+    if let Some(mb) = p.lib.as_mb().cloned() {
+        // Jellyfin/Emby: Playing once, then Progress, then Stopped (+ the encoding stop).
+        let play = p.mb.clone().unwrap_or(MbPlay {
+            source: None,
+            session: None,
+            started: false,
+        });
+        let kind = if closing {
+            klex_core::mb::playback::ReportKind::Stopped
+        } else if !play.started {
+            klex_core::mb::playback::ReportKind::Start
+        } else {
+            klex_core::mb::playback::ReportKind::Progress
+        };
+        if let Some(m) = &mut p.mb {
+            m.started = true;
+        }
+        let event = match state {
+            TimelineState::Paused => Some("pause"),
+            TimelineState::Playing if kind == klex_core::mb::playback::ReportKind::Progress => {
+                Some("timeupdate")
+            }
+            _ => None,
+        };
+        let body = klex_core::mb::playback::report_body(
+            &key,
+            play.source.as_deref(),
+            play.session.as_deref(),
+            pos,
+            st.paused,
+            !p.transcode,
+            None,
+            None,
+            event,
         );
-        rt::fire(async move { api.transcode_action(&base, &token, "ping", &sid).await });
+        let transcode = p.transcode;
+        let (base, token) = (base.clone(), token.clone());
+        rt::fire(async move {
+            let _ = mb.report(&base, &token, kind, body).await;
+            if closing
+                && transcode
+                && let Some(sess) = play.session
+            {
+                mb.stop_encoding(&base, &token, &sess).await;
+            }
+        });
+    } else if let Some(api) = p.lib.as_plex().cloned() {
+        let (b2, t2, k2, s2) = (base.clone(), token.clone(), key.clone(), sid.clone());
+        rt::fire(async move {
+            let _ = api.send_timeline(&b2, &t2, &k2, state, pos, dur, &s2).await;
+        });
+        if p.transcode && st.paused && p.last_ping.elapsed() >= Duration::from_secs(20) {
+            p.last_ping = Instant::now();
+            let (api, b2, t2, s2) = (
+                p.lib.as_plex().cloned().expect("plex"),
+                base.clone(),
+                token.clone(),
+                sid.clone(),
+            );
+            rt::fire(async move { api.transcode_action(&b2, &t2, "ping", &s2).await });
+        }
+        if closing && p.transcode {
+            let (api, b2, t2, s2) = (
+                p.lib.as_plex().cloned().expect("plex"),
+                base.clone(),
+                token.clone(),
+                sid.clone(),
+            );
+            rt::fire(async move { api.transcode_action(&b2, &t2, "stop", &s2).await });
+        }
     }
     if closing {
         // Watched at the end: past 90 %, or played out.
         if st.ended || (st.dur_ms > 0 && st.pos_ms * 10 >= st.dur_ms * 9) {
             #[cfg(debug_assertions)]
             eprintln!("klex: marking {} watched", p.rating_key);
-            let (api, base, token, key) = (
-                s.api.clone(),
-                p.base.clone(),
-                p.token.clone(),
-                p.rating_key.clone(),
-            );
+            let lib = p.lib.clone();
             rt::fire(async move {
-                let _ = api.set_watched(&base, &token, &key, true).await;
+                let _ = lib.set_watched(&base, &token, &key, true).await;
             });
         }
         sessions.remove(&p.rating_key);
-        if p.transcode {
-            let (api, base, token, sid) = (
-                s.api.clone(),
-                p.base.clone(),
-                p.token.clone(),
-                p.session_id.clone(),
-            );
-            rt::fire(async move { api.transcode_action(&base, &token, "stop", &sid).await });
-        }
     }
 }
 
@@ -764,7 +1084,12 @@ fn start_playback(
     sessions: &Arc<StableSessionIds>,
 ) -> Pending<PlayStart> {
     use klex_core::playback::{direct_play as dp, quality};
-    let (api, base, token, settings) = (s.api.clone(), s.base(), s.token(), s.settings.clone());
+    if s.api.as_mb().is_some() {
+        return start_mb(ctx, s, rating_key, from_start, at_ms, mode);
+    }
+    let lib = s.api.clone();
+    let api = s.plex_api().cloned()?;
+    let (base, token, settings) = (s.base(), s.token(), s.settings.clone());
     let session_id = sessions.get_or_create(&rating_key);
     let prefs = player_prefs(&settings);
     rt::task(ctx, async move {
@@ -901,6 +1226,176 @@ fn start_playback(
             transcode,
             dur: meta.duration_ms,
             meta,
+            lib,
+            base,
+            token,
+            mb: None,
+        })
+    })
+}
+
+/// Jellyfin / Emby: the PC direct-play rule decides whether to ask for the file or a conversion
+/// (quality, HDR off → SDR), then PlaybackInfo with the device profile picks the stream.
+fn start_mb(
+    ctx: &egui::Context,
+    s: &Session,
+    rating_key: String,
+    from_start: bool,
+    at_ms: Option<i64>,
+    mode: VideoMode,
+) -> Pending<PlayStart> {
+    use klex_core::mb::playback::{Caps, Decision, choose, device_profile, playback_info_body};
+    use klex_core::playback::{direct_play as dp, quality};
+    let lib = s.api.clone();
+    let mb = lib.as_mb().cloned().expect("a Jellyfin/Emby source");
+    let (base, token, settings) = (s.base(), s.token(), s.settings.clone());
+    let prefs = player_prefs(&settings);
+    rt::task(ctx, async move {
+        let d = mb.dialect();
+        let meta = mb
+            .fetch_playback_meta(&base, &token, &rating_key)
+            .await
+            .map_err(|e| format!("Can't load this title: {}", describe(&e)))?;
+        let start_ms = at_ms.unwrap_or(if from_start {
+            0
+        } else {
+            meta.view_offset_ms.unwrap_or(0)
+        });
+        let q = quality::by_id(Some(&prefs.quality_id));
+        let path = dp::decide(&meta, q, prefs.hdr_enabled, settings.allow_direct_play);
+        let want_direct = matches!(path, dp::PlayPath::Direct { .. });
+        let to_sdr = matches!(path, dp::PlayPath::Convert { to_sdr: true, .. });
+        let caps = Caps::pc(
+            prefs.audio_passthrough,
+            q.max_video_bitrate_kbps.map(|k| k as i64 * 1000),
+            q.height,
+            !to_sdr,
+        );
+        let direct = want_direct.then(|| {
+            (
+                meta.media_container.clone().unwrap_or_default(),
+                meta.video_codec.clone(),
+                meta.audio_codec.clone(),
+            )
+        });
+        let profile = device_profile(
+            &caps,
+            direct
+                .as_ref()
+                .map(|(c, v, a)| (c.as_str(), v.as_deref(), a.as_deref())),
+            d,
+        );
+        let body = playback_info_body(
+            &mb.user_id,
+            meta.part_id.as_deref(),
+            profile,
+            start_ms,
+            None,
+            None,
+            want_direct,
+            caps.max_bitrate,
+            d,
+        );
+        let reply = mb
+            .playback_info(&base, &token, &rating_key, body)
+            .await
+            .map_err(|e| format!("Can't start this title: {}", describe(&e)))?;
+        let (url, note, transcode, source, session) =
+            match choose(&reply, &rating_key, want_direct, d) {
+                Decision::Direct {
+                    path,
+                    session,
+                    source,
+                } => (
+                    d.url(&base, &path),
+                    "Direct play".to_string(),
+                    false,
+                    source,
+                    session,
+                ),
+                Decision::Transcode {
+                    path,
+                    session,
+                    source,
+                    reasons,
+                } => (
+                    d.url(&base, &path),
+                    format!(
+                        "Converted by {}{}",
+                        d.product(),
+                        reasons.map(|r| format!(" ({r})")).unwrap_or_default()
+                    ),
+                    true,
+                    source,
+                    session,
+                ),
+                Decision::Fail { reason, .. } => return Err(reason),
+            };
+        let subtitle = match (
+            meta.grandparent_title.as_ref(),
+            meta.parent_index,
+            meta.index,
+        ) {
+            (Some(show), Some(se), Some(ep)) => format!("{show} · S{se} E{ep}"),
+            _ => meta.year.map(|y| y.to_string()).unwrap_or_default(),
+        };
+        let sidecars = meta
+            .streams
+            .iter()
+            .filter(|st| st.stream_type == klex_core::model::STREAM_SUBTITLE && st.key.is_some())
+            .map(|st| {
+                let on = settings.subtitles_on
+                    && settings
+                        .subtitle_language
+                        .as_deref()
+                        .is_none_or(|l| st.matches_language(l));
+                (
+                    d.url(&base, st.key.as_deref().unwrap_or_default()),
+                    st.label(),
+                    st.language_key().unwrap_or("").to_string(),
+                    on,
+                )
+            })
+            .collect();
+        let headers = mb
+            .client
+            .headers(Some(&token))
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect();
+        let mode = if prefs.compatibility_video {
+            VideoMode::Software
+        } else {
+            mode
+        };
+        Ok(Started {
+            req: LoadRequest {
+                url,
+                headers,
+                start_ms,
+                title: meta.title.clone(),
+                subtitle,
+                sidecars,
+                markers: meta.markers.clone(),
+                chapters: meta.chapters.clone(),
+                prefs,
+                mode,
+                stream_note: note,
+                hdr_format: meta.hdr_format().map(str::to_string),
+                source_tier: quality::source_tier(meta.source_width, meta.source_height),
+            },
+            rating_key,
+            transcode,
+            dur: meta.duration_ms,
+            meta,
+            lib,
+            base,
+            token,
+            mb: Some(MbPlay {
+                source,
+                session,
+                started: false,
+            }),
         })
     })
 }
@@ -971,7 +1466,8 @@ fn fetch_bif(
     meta: &klex_core::model::PlexPlaybackMeta,
 ) -> Pending<Option<Vec<u8>>> {
     let part = meta.part_id.clone().filter(|_| meta.has_preview_thumbs)?;
-    let (http, base, token) = (s.api.clone(), s.base(), s.token());
+    let http = s.plex_api().cloned()?;
+    let (base, token) = (s.base(), s.token());
     rt::task(ctx, async move {
         let url = format!("{base}/library/parts/{part}/indexes/sd");
         http.get_bytes(&url, &token).await.ok()
@@ -1044,6 +1540,122 @@ fn device_name() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "Klex for Windows".into())
+}
+
+pub enum SettingsAction {
+    None,
+    Add(klex_core::mb::MbDialect),
+    AddPlex,
+    Remove(String),
+    Merge(bool),
+    Prefer(Vec<String>),
+    SignOutAll,
+}
+
+/// "PLEX" / "JF" / "EMBY" for a server id.
+fn source_tag(server_id: Option<&str>) -> &'static str {
+    match server_id {
+        Some(s) if s.starts_with("jf:") => "JF",
+        Some(s) if s.starts_with("emby:") => "EMBY",
+        _ => "PLEX",
+    }
+}
+
+/// Settings › Sources, Merge libraries, Preferred source, account.
+fn settings_ui(ui: &mut egui::Ui, s: &Session) -> SettingsAction {
+    let mut action = SettingsAction::None;
+    egui::ScrollArea::vertical()
+        .id_salt("settings")
+        .show(ui, |ui| {
+            ui.heading("Settings");
+            ui.add_space(10.0);
+            widgets::row_title(ui, "Sources");
+            for src in &s.settings.sources {
+                ui.horizontal(|ui| {
+                    let loaded = s.servers.iter().any(|(x, _)| {
+                        x.client_identifier == src.id || (src.is_plex() && x.is_plex())
+                    });
+                    let name = if src.is_plex() {
+                        s.servers
+                            .iter()
+                            .find(|(x, _)| x.is_plex())
+                            .map(|(x, _)| x.name.clone())
+                            .unwrap_or_else(|| "Plex".into())
+                    } else {
+                        src.server_name.clone()
+                    };
+                    ui.label(RichText::new(format!("{}  ·  {}", name, src.tag())).size(17.0));
+                    if !src.user_name.is_empty() {
+                        ui.label(RichText::new(&src.user_name).color(theme::MUTED));
+                    }
+                    if !loaded {
+                        ui.label(RichText::new("not reachable").color(theme::CORAL));
+                    }
+                    if widgets::button(ui, "Sign out").clicked() {
+                        action = SettingsAction::Remove(src.id.clone());
+                    }
+                });
+            }
+            ui.horizontal(|ui| {
+                if !s.settings.sources.iter().any(|x| x.is_plex())
+                    && widgets::button(ui, "Add Plex").clicked()
+                {
+                    action = SettingsAction::AddPlex;
+                }
+                if widgets::button(ui, "Add Jellyfin").clicked() {
+                    action = SettingsAction::Add(klex_core::mb::MbDialect::Jellyfin);
+                }
+                if widgets::button(ui, "Add Emby").clicked() {
+                    action = SettingsAction::Add(klex_core::mb::MbDialect::Emby);
+                }
+            });
+            if s.servers.len() > 1 {
+                widgets::row_title(ui, "Merge libraries");
+                let on = s.settings.merge_libraries.unwrap_or(true);
+                if widgets::chip(
+                    ui,
+                    if on {
+                        "On: one Home, Movies and TV Shows"
+                    } else {
+                        "Off: each source on its own"
+                    },
+                    on,
+                )
+                .clicked()
+                {
+                    action = SettingsAction::Merge(!on);
+                }
+                widgets::row_title(ui, "Preferred source");
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::chip(ui, "Best quality", s.settings.preferred_sources.is_empty())
+                        .clicked()
+                    {
+                        action = SettingsAction::Prefer(vec![]);
+                    }
+                    for (srv, _) in &s.servers {
+                        let id = klex_core::merge::source_id_of(Some(&srv.client_identifier));
+                        if widgets::chip(
+                            ui,
+                            &srv.name,
+                            s.settings.preferred_sources.first() == Some(&id),
+                        )
+                        .clicked()
+                        {
+                            action = SettingsAction::Prefer(vec![id]);
+                        }
+                    }
+                });
+            }
+            widgets::row_title(ui, "Account");
+            ui.label(
+                RichText::new(format!("Klex for Windows {}", env!("CARGO_PKG_VERSION")))
+                    .color(theme::MUTED),
+            );
+            if widgets::button(ui, "Sign out of everything").clicked() {
+                action = SettingsAction::SignOutAll;
+            }
+        });
+    action
 }
 
 impl eframe::App for KlexApp {
@@ -1127,31 +1739,85 @@ impl eframe::App for KlexApp {
                 egui::CentralPanel::default()
                     .show(ui, |ui| widgets::status(ui, "Checking sign-in…", false));
             }
+            Stage::AddSource(a) => {
+                let (http, dev, id) = (
+                    self.http.clone(),
+                    device_name(),
+                    self.settings.client_identifier.clone(),
+                );
+                let r = egui::CentralPanel::default()
+                    .show(ui, |ui| a.ui(ui, &http, &dev, &id))
+                    .inner;
+                match r {
+                    crate::screens::add_source::AddResult::None => {}
+                    crate::screens::add_source::AddResult::Cancel => {
+                        if self.settings.sources.is_empty() {
+                            self.sign_in_screen();
+                        } else {
+                            self.connect(&ctx);
+                        }
+                    }
+                    crate::screens::add_source::AddResult::Done {
+                        dialect,
+                        url,
+                        info,
+                        sign_in,
+                    } => {
+                        let id =
+                            dialect.server_key(sign_in.server_id.as_deref().unwrap_or(&info.id));
+                        let _ = self
+                            .secrets
+                            .set(&secrets::source_token_key(&id), &sign_in.token);
+                        klex_core::sources::upsert(
+                            &mut self.settings.sources,
+                            klex_core::sources::Source {
+                                id,
+                                kind: if dialect == klex_core::mb::MbDialect::Emby {
+                                    klex_core::model::Backend::Emby
+                                } else {
+                                    klex_core::model::Backend::Jellyfin
+                                },
+                                url,
+                                user_id: sign_in.user_id,
+                                user_name: sign_in.user_name,
+                                server_id: info.id,
+                                server_name: info.name,
+                            },
+                        );
+                        self.save_settings();
+                        self.connect(&ctx);
+                    }
+                }
+            }
             Stage::SignIn(_) => {
                 egui::CentralPanel::default().show(ui, |ui| self.sign_in_ui(ui));
             }
             Stage::Connecting(p, msg) => {
                 if let Some(r) = ready(p) {
                     match r {
-                        Ok((server, mut sections)) => {
-                            for sec in &mut sections {
-                                sec.server_id = Some(server.client_identifier.clone());
+                        Ok(c) => {
+                            let mut servers = vec![];
+                            let mut sections = vec![];
+                            for (server, lib, secs) in c.servers {
+                                if server.is_plex() {
+                                    self.settings.last_server_id =
+                                        Some(server.client_identifier.clone());
+                                }
+                                for mut sec in secs {
+                                    sec.server_id = Some(server.client_identifier.clone());
+                                    sections.push(sec);
+                                }
+                                servers.push((server, lib));
                             }
-                            self.settings.last_server_id = Some(server.client_identifier.clone());
                             self.save_settings();
-                            let api = PlexApi::new(
-                                self.http.clone(),
-                                &self
-                                    .secrets
-                                    .get(secrets::PLEX_ACCOUNT_TOKEN)
-                                    .unwrap_or_default(),
-                                &self.settings.client_identifier,
-                            );
+                            let (server, api) = servers[0].clone();
                             let session = Session {
                                 api,
                                 server,
                                 sections,
                                 settings: self.settings.clone(),
+                                servers,
+                                errors: c.errors,
                             };
                             let mut m = Main {
                                 session,

@@ -16,7 +16,15 @@ use crate::{theme, widgets};
 const PAGE: usize = 60;
 const LETTERS: &str = "#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+/// The merged Movies / TV Shows: every library of that kind on every source, merged.
+struct MergedView {
+    all: Option<Vec<PlexItem>>,
+    view: Vec<PlexItem>,
+    loading: Pending<Result<Vec<PlexItem>, String>>,
+}
+
 pub struct Library {
+    merged: Option<MergedView>,
     section: PlexSection,
     query: LibraryQuery,
     genres: Vec<PlexGenre>,
@@ -50,6 +58,7 @@ impl Library {
                 .unwrap_or_default()
         });
         let mut l = Library {
+            merged: None,
             section,
             query: LibraryQuery::default(),
             genres: vec![],
@@ -71,7 +80,136 @@ impl Library {
         l
     }
 
+    /// The merged library of `kind` ("movie" / "show") across every source.
+    pub fn merged(ctx: &egui::Context, s: &Session, kind: &str) -> Library {
+        let title = if kind == "movie" {
+            "Movies"
+        } else {
+            "TV Shows"
+        };
+        let section = PlexSection {
+            key: format!("merged:{kind}"),
+            title: title.into(),
+            kind: kind.into(),
+            server_id: None,
+        };
+        let mut l = Library::new_blank(s, section);
+        let sources: Vec<(String, String, klex_core::sources::Lib, String)> = s
+            .sections
+            .iter()
+            .filter(|x| x.kind == kind)
+            .map(|x| {
+                let on = s.on(x.server_id.as_deref());
+                (on.base(), on.token(), on.api.clone(), x.key.clone())
+            })
+            .collect();
+        let preferred = s.settings.preferred_sources.clone();
+        let order = s.source_order();
+        let loading = rt::task(ctx, async move {
+            let mut all = vec![];
+            for (base, token, lib, key) in sources {
+                let mut start = 0;
+                loop {
+                    let page = lib
+                        .fetch_section_items_paged(
+                            &base,
+                            &token,
+                            &key,
+                            start,
+                            500,
+                            &LibraryQuery::default(),
+                        )
+                        .await
+                        .map_err(|e| describe(&e))?;
+                    let n = page.items.len();
+                    all.extend(page.items);
+                    start += n;
+                    if n == 0 || start >= page.total || all.len() >= 20_000 {
+                        break;
+                    }
+                }
+            }
+            Ok(klex_core::merge::merge(&all, &|g| {
+                klex_core::merge::choose_copy(g, &preferred, &order, &|_| None).clone()
+            }))
+        });
+        l.merged = Some(MergedView {
+            all: None,
+            view: vec![],
+            loading,
+        });
+        l
+    }
+
+    fn new_blank(s: &Session, section: PlexSection) -> Library {
+        Library {
+            merged: None,
+            card_size: s.settings.card_size,
+            section,
+            query: LibraryQuery::default(),
+            genres: vec![],
+            genres_loading: None,
+            total: None,
+            error: None,
+            pages: HashMap::new(),
+            inflight: HashMap::new(),
+            scroll_to: None,
+            jump: None,
+            jump_letter: None,
+            current: None,
+            first_visible: 0,
+            pending_jump: None,
+            anchor: None,
+        }
+    }
+
+    /// The server this library lives on (None for a merged one).
+    pub fn server(&self) -> Option<&str> {
+        if self.merged.is_some() {
+            None
+        } else {
+            self.section.server_id.as_deref()
+        }
+    }
+
+    /// Sorts and filters the merged list in memory (as the server would).
+    fn apply_merged(&mut self) {
+        let Some(m) = &mut self.merged else { return };
+        let Some(all) = &m.all else { return };
+        let q = &self.query;
+        let mut v: Vec<PlexItem> = all
+            .iter()
+            .filter(|i| !q.unwatched || !i.is_watched())
+            .filter(|i| !q.in_progress || i.progress().is_some())
+            .cloned()
+            .collect();
+        let key = |i: &PlexItem| {
+            i.title_sort
+                .clone()
+                .unwrap_or_else(|| i.title.clone())
+                .to_lowercase()
+        };
+        match q.sort.as_str() {
+            LibraryQuery::SORT_ADDED => {
+                v.sort_by_key(|i| std::cmp::Reverse(i.added_at.unwrap_or(0)))
+            }
+            LibraryQuery::SORT_YEAR => v.sort_by_key(|i| std::cmp::Reverse(i.year.unwrap_or(0))),
+            LibraryQuery::SORT_RATING => {
+                v.sort_by(|a, b| b.rating.unwrap_or(0.0).total_cmp(&a.rating.unwrap_or(0.0)))
+            }
+            _ => v.sort_by_key(key),
+        }
+        self.total = Some(v.len());
+        m.view = v;
+    }
+
     fn reload(&mut self, ctx: &egui::Context, s: &Session) {
+        if self.merged.is_some() {
+            self.scroll_to = Some(0.0);
+            self.anchor = None;
+            self.apply_merged();
+            return;
+        }
         self.pages.clear();
         self.inflight.clear();
         self.total = None;
@@ -82,7 +220,10 @@ impl Library {
     }
 
     fn load_page(&mut self, ctx: &egui::Context, s: &Session, page: usize) {
-        if self.pages.contains_key(&page) || self.inflight.contains_key(&page) {
+        if self.merged.is_some()
+            || self.pages.contains_key(&page)
+            || self.inflight.contains_key(&page)
+        {
             return;
         }
         let (api, base, token, key, q) = (
@@ -111,6 +252,9 @@ impl Library {
     }
 
     fn item(&self, idx: usize) -> Option<&PlexItem> {
+        if let Some(m) = &self.merged {
+            return m.view.get(idx);
+        }
         self.pages
             .get(&(idx / PAGE))
             .and_then(|p| p.get(idx % PAGE))
@@ -120,6 +264,17 @@ impl Library {
         let ctx = ui.ctx().clone();
         if let Some(g) = ready(&mut self.genres_loading) {
             self.genres = g;
+        }
+        if let Some(m) = &mut self.merged
+            && let Some(r) = ready(&mut m.loading)
+        {
+            match r {
+                Ok(all) => {
+                    m.all = Some(all);
+                    self.apply_merged();
+                }
+                Err(e) => self.error = Some(e),
+            }
         }
         let done: Vec<usize> = self.inflight.keys().copied().collect();
         for page in done {
@@ -344,6 +499,17 @@ impl Library {
                         ));
                         if ui.add(b).clicked() {
                             self.jump_letter = Some(l);
+                            if let Some(m) = &self.merged {
+                                let idx = m
+                                    .view
+                                    .iter()
+                                    .position(|i| klex_core::library_scroll::item_letter(i) >= l)
+                                    .unwrap_or(m.view.len().saturating_sub(1));
+                                self.pending_jump = Some(idx);
+                                self.anchor = Some(idx);
+                                self.jump_letter = None;
+                                continue;
+                            }
                             let (api, base, token, key, q) = (
                                 s.api.clone(),
                                 s.base(),

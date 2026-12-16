@@ -28,6 +28,10 @@ pub struct Details {
     related_loading: Pending<Vec<PlexHub>>,
     marking: Pending<Result<(), String>>,
     focused: bool,
+    /// Every copy (this one included) with its details, for Available on.
+    copies: Vec<(PlexItem, Option<PlexDetails>)>,
+    copies_loading: Pending<Vec<(PlexItem, Option<PlexDetails>)>>,
+    show_copies: bool,
 }
 
 impl Details {
@@ -46,6 +50,9 @@ impl Details {
             related_loading: None,
             marking: None,
             focused: false,
+            copies: vec![],
+            copies_loading: None,
+            show_copies: false,
         };
         d.refresh(ctx, s);
         let (api, base, token, key) = (s.api.clone(), s.base(), s.token(), d.key());
@@ -55,6 +62,7 @@ impl Details {
                 .unwrap_or_default()
         });
         let (api, base, token, key) = (s.api.clone(), s.base(), s.token(), d.key());
+        d.copies_loading = find_copies(ctx, s, &d.item);
         d.related_loading = rt::task(ctx, async move {
             api.fetch_related(&base, &token, &key)
                 .await
@@ -118,6 +126,11 @@ impl Details {
         });
     }
 
+    /// The server this title lives on.
+    pub fn server(&self) -> Option<&str> {
+        self.item.server_id.as_deref()
+    }
+
     pub fn back(&mut self) -> bool {
         false
     }
@@ -148,6 +161,9 @@ impl Details {
         }
         if let Some(e) = ready(&mut self.extras_loading) {
             self.extras = e;
+        }
+        if let Some(c) = ready(&mut self.copies_loading) {
+            self.copies = c;
         }
         if let Some(r) = ready(&mut self.related_loading) {
             self.related = r;
@@ -307,8 +323,38 @@ impl Details {
                                     self.focused = true;
                                 }
                                 if b.clicked() {
+                                    // Preferred source, else the best quality copy.
+                                    let (server, key) = if self.copies.len() > 1 {
+                                        let items: Vec<PlexItem> =
+                                            self.copies.iter().map(|c| c.0.clone()).collect();
+                                        let dets = self.copies.clone();
+                                        let q = move |i: &PlexItem| {
+                                            copy_quality(
+                                                dets.iter()
+                                                    .find(|c| {
+                                                        c.0.rating_key == i.rating_key
+                                                            && c.0.server_id == i.server_id
+                                                    })
+                                                    .and_then(|c| c.1.as_ref()),
+                                            )
+                                        };
+                                        let c = klex_core::merge::choose_copy(
+                                            &items,
+                                            &s.settings.preferred_sources,
+                                            &s.source_order(),
+                                            &q,
+                                        )
+                                        .clone();
+                                        (c.server_id.clone(), c.rating_key.clone())
+                                    } else {
+                                        (
+                                            Some(s.server.client_identifier.clone()),
+                                            d.rating_key.clone(),
+                                        )
+                                    };
                                     action = Action::Play {
-                                        rating_key: d.rating_key.clone(),
+                                        server,
+                                        rating_key: key,
                                         from_start: false,
                                     };
                                 }
@@ -316,6 +362,7 @@ impl Details {
                                     && widgets::button(ui, "Play from start").clicked()
                                 {
                                     action = Action::Play {
+                                        server: Some(s.server.client_identifier.clone()),
                                         rating_key: d.rating_key.clone(),
                                         from_start: true,
                                     };
@@ -325,9 +372,19 @@ impl Details {
                                 && widgets::button(ui, "Trailer").clicked()
                             {
                                 action = Action::Play {
+                                    server: Some(s.server.client_identifier.clone()),
                                     rating_key: t.item.rating_key.clone(),
                                     from_start: true,
                                 };
+                            }
+                            if self.copies.len() > 1
+                                && widgets::button(
+                                    ui,
+                                    &format!("Available on {}", self.copies.len()),
+                                )
+                                .clicked()
+                            {
+                                self.show_copies = !self.show_copies;
                             }
                             let label = if d.is_watched() {
                                 "Mark unwatched"
@@ -351,6 +408,57 @@ impl Details {
                         });
                     });
                 });
+
+                // Available on: a line per copy (server, resolution, HDR, audio), each playable.
+                if self.show_copies {
+                    ui.add_space(8.0);
+                    for (c, cd) in self.copies.clone() {
+                        ui.horizontal(|ui| {
+                            let line = cd.as_ref().and_then(|x| {
+                                let video: Vec<String> = [
+                                    klex_core::details_format::resolution(
+                                        x.video_resolution.as_deref(),
+                                    ),
+                                    x.hdr_format.clone(),
+                                ]
+                                .into_iter()
+                                .flatten()
+                                .collect();
+                                klex_core::merge::copy_line(
+                                    x.is_show(),
+                                    x.child_count,
+                                    (!video.is_empty()).then(|| video.join(" ")).as_deref(),
+                                    klex_core::details_format::audio_badge(
+                                        x.audio_codec.as_deref(),
+                                        x.audio_channels,
+                                        x.audio_atmos,
+                                    )
+                                    .as_deref(),
+                                )
+                            });
+                            ui.label(
+                                RichText::new(s.server_name(c.server_id.as_deref()))
+                                    .size(17.0)
+                                    .strong(),
+                            );
+                            ui.label(
+                                RichText::new(line.unwrap_or_default())
+                                    .color(theme::TEXT_SECONDARY),
+                            );
+                            if d.is_show() {
+                                if widgets::button(ui, "Open").clicked() {
+                                    action = Action::Open(Box::new(c.clone()));
+                                }
+                            } else if widgets::button(ui, "Play this copy").clicked() {
+                                action = Action::Play {
+                                    server: c.server_id.clone(),
+                                    rating_key: c.rating_key.clone(),
+                                    from_start: false,
+                                };
+                            }
+                        });
+                    }
+                }
 
                 // Seasons and episodes.
                 if d.is_show() && !seasons.is_empty() {
@@ -378,6 +486,7 @@ impl Details {
                     for e in self.episodes.clone() {
                         if episode_row(ui, images, s, &e).clicked() {
                             action = Action::Play {
+                                server: Some(s.server.client_identifier.clone()),
                                 rating_key: e.rating_key.clone(),
                                 from_start: false,
                             };
@@ -419,6 +528,7 @@ impl Details {
                                 for e in &self.extras {
                                     if widgets::card(ui, images, s, &e.item, true, 0.8).clicked() {
                                         action = Action::Play {
+                                            server: Some(s.server.client_identifier.clone()),
                                             rating_key: e.item.rating_key.clone(),
                                             from_start: true,
                                         };
@@ -553,4 +663,72 @@ fn episode_row(
         resp.scroll_to_me(None);
     }
     resp
+}
+
+/// The title's copies on every source: the merged card's, else found by searching the other
+/// sources by title (same ids or title + year), each with its details for the quality line.
+fn find_copies(
+    ctx: &egui::Context,
+    s: &Session,
+    item: &PlexItem,
+) -> Pending<Vec<(PlexItem, Option<PlexDetails>)>> {
+    if s.servers.len() < 2 || !matches!(item.kind.as_str(), "movie" | "show") {
+        return None;
+    }
+    let servers: Vec<(String, String, String, klex_core::sources::Lib)> = s
+        .servers
+        .iter()
+        .map(|(x, l)| {
+            (
+                x.client_identifier.clone(),
+                x.base_url.clone(),
+                x.access_token.clone(),
+                l.clone(),
+            )
+        })
+        .collect();
+    let item = PlexItem {
+        server_id: item
+            .server_id
+            .clone()
+            .or_else(|| Some(s.server.client_identifier.clone())),
+        ..item.clone()
+    };
+    rt::task(ctx, async move {
+        let mut copies = klex_core::merge::all_copies(&item);
+        if item.copies.is_empty() {
+            for (id, base, token, lib) in &servers {
+                if Some(id) == item.server_id.as_ref() {
+                    continue;
+                }
+                if let Ok(found) = lib.search(base, token, &item.title, 20).await
+                    && let Some(c) = found.into_iter().find(|c| klex_core::merge::same(c, &item))
+                {
+                    copies.push(c);
+                }
+            }
+        }
+        let mut out = vec![];
+        for c in copies {
+            let d = match servers.iter().find(|x| Some(&x.0) == c.server_id.as_ref()) {
+                Some((_, base, token, lib)) => {
+                    lib.fetch_details(base, token, &c.rating_key).await.ok()
+                }
+                None => None,
+            };
+            out.push((c, d));
+        }
+        out
+    })
+}
+
+fn copy_quality(d: Option<&PlexDetails>) -> Option<klex_core::merge::CopyQuality> {
+    let d = d?;
+    Some(klex_core::merge::CopyQuality {
+        resolution: d.video_resolution.clone(),
+        hdr: d.hdr_format.clone(),
+        audio_channels: d.audio_channels,
+        atmos: d.audio_atmos,
+        bitrate_kbps: None,
+    })
 }

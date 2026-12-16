@@ -1551,6 +1551,7 @@ version = "1.0.0"
 dependencies = [
  "eframe",
  "egui",
+ "futures-util",
  "image",
  "klex-core",
  "libloading 0.9.1",

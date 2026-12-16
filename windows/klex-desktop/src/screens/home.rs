@@ -12,9 +12,13 @@ use crate::images::Images;
 use crate::rt::{self, Pending, ready};
 use crate::{theme, widgets};
 
+/// Home's rows and the sources that didn't answer.
+type Loaded = Result<(Vec<PlexHub>, Vec<String>), String>;
+
 pub struct Home {
     rows: Option<Result<Vec<PlexHub>, String>>,
-    loading: Pending<Result<Vec<PlexHub>, String>>,
+    loading: Pending<Loaded>,
+    failed: Vec<String>,
     hero: Option<PlexItem>,
     candidate: Option<(PlexItem, Instant)>,
     focused_once: bool,
@@ -33,6 +37,7 @@ fn keep_hub(h: &PlexHub) -> bool {
 impl Home {
     pub fn new(ctx: &egui::Context, s: &Session) -> Home {
         let mut h = Home {
+            failed: vec![],
             rows: None,
             loading: None,
             hero: None,
@@ -43,40 +48,126 @@ impl Home {
         h
     }
 
+    /// Loads every source at once (10 s each); one failing never blocks the others. With two or
+    /// more sources the rows are merged (or shown per source when merging is off).
     pub fn refresh(&mut self, ctx: &egui::Context, s: &Session) {
-        let (api, base, token) = (s.api.clone(), s.base(), s.token());
+        let servers: Vec<(String, String, String, klex_core::sources::Lib)> = s
+            .servers
+            .iter()
+            .map(|(srv, lib)| {
+                (
+                    srv.name.clone(),
+                    srv.base_url.clone(),
+                    srv.access_token.clone(),
+                    lib.clone(),
+                )
+            })
+            .collect();
+        let merging = s.merging();
+        let preferred = s.settings.preferred_sources.clone();
+        let order = s.source_order();
+        let mut failed: Vec<String> = s.errors.iter().map(|e| e.1.clone()).collect();
         self.loading = rt::task(ctx, async move {
-            let (cw, hubs) = tokio::join!(
-                api.fetch_continue_watching(&base, &token, 30),
-                api.fetch_home_hubs(&base, &token, 20)
-            );
-            let hubs = hubs.map_err(|e| format!("Can't load Home: {}", describe(&e)))?;
-            let mut rows = Vec::new();
-            if let Ok(cw) = cw
-                && !cw.is_empty()
-            {
-                rows.push(PlexHub {
-                    identifier: "home.continue".into(),
-                    key: None,
-                    title: "Continue Watching".into(),
-                    kind: "mixed".into(),
-                    more: false,
-                    items: cw,
+            let loads = servers
+                .into_iter()
+                .map(|(name, base, token, lib)| async move {
+                    let work = async {
+                        let (cw, hubs) = tokio::join!(
+                            lib.fetch_continue_watching(&base, &token, 30),
+                            lib.fetch_home_hubs(&base, &token, 20)
+                        );
+                        let hubs =
+                            hubs.map_err(|e| format!("Can't reach {name}: {}", describe(&e)))?;
+                        Ok::<_, String>(klex_core::merge::SourceHome {
+                            label: name.clone(),
+                            continue_watching: cw.unwrap_or_default(),
+                            hubs,
+                        })
+                    };
+                    tokio::time::timeout(std::time::Duration::from_secs(10), work)
+                        .await
+                        .unwrap_or_else(|_| Err(format!("Can't reach {name} (timed out).")))
                 });
+            let mut homes = vec![];
+            for r in futures_util::future::join_all(loads).await {
+                match r {
+                    Ok(h) => homes.push(h),
+                    Err(e) => failed.push(e),
+                }
             }
-            rows.extend(hubs.into_iter().filter(keep_hub));
-            Ok(rows)
+            if homes.is_empty() {
+                return Err(failed
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "Can't load Home.".into()));
+            }
+            let rows: Vec<PlexHub> = if homes.len() == 1 && failed.is_empty() {
+                let h = homes.remove(0);
+                let mut rows = vec![];
+                if !h.continue_watching.is_empty() {
+                    rows.push(PlexHub {
+                        identifier: "home.continue".into(),
+                        key: None,
+                        title: "Continue Watching".into(),
+                        kind: "mixed".into(),
+                        more: false,
+                        items: h.continue_watching,
+                    });
+                }
+                rows.extend(h.hubs.into_iter().filter(keep_hub));
+                rows
+            } else {
+                let pick = |g: &[PlexItem]| {
+                    klex_core::merge::choose_copy(g, &preferred, &order, &|_| None).clone()
+                };
+                let rows = if merging {
+                    klex_core::merge::merged_home(&homes, &pick, 30)
+                } else {
+                    klex_core::merge::by_source(&homes, 30)
+                };
+                rows.into_iter()
+                    .map(|r| PlexHub {
+                        identifier: if r.id == klex_core::merge::CONTINUE_ID {
+                            "home.continue".into()
+                        } else {
+                            r.id
+                        },
+                        key: None,
+                        title: r.title,
+                        kind: "mixed".into(),
+                        more: false,
+                        items: r.items,
+                    })
+                    .collect()
+            };
+            Ok((rows, failed))
         });
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, images: &mut Images, s: &Session) -> Action {
         if let Some(r) = ready(&mut self.loading) {
+            let r = r.map(|(rows, failed)| {
+                self.failed = failed;
+                rows
+            });
             if let Ok(rows) = &r
                 && self.hero.is_none()
             {
                 self.hero = rows.first().and_then(|h| h.items.first().cloned());
             }
             self.rows = Some(r);
+        }
+        // A source that didn't answer is named, with Retry.
+        if !self.failed.is_empty() && self.rows.is_some() {
+            let mut retry = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(self.failed.join("  ·  ")).color(theme::CORAL));
+                retry = widgets::button(ui, "Retry").clicked();
+            });
+            if retry {
+                self.failed.clear();
+                self.refresh(ui.ctx(), s);
+            }
         }
         let rows = match &self.rows {
             None => {
@@ -143,6 +234,7 @@ impl Home {
                                         && item.progress().is_some()
                                     {
                                         Action::Play {
+                                            server: item.server_id.clone(),
                                             rating_key: item.rating_key.clone(),
                                             from_start: false,
                                         }
@@ -246,6 +338,7 @@ fn hero(ui: &mut egui::Ui, images: &mut Images, s: &Session, item: &PlexItem) ->
             let playable = matches!(item.kind.as_str(), "movie" | "episode");
             if playable && widgets::primary(ui, play).clicked() {
                 action = Action::Play {
+                    server: item.server_id.clone(),
                     rating_key: item.rating_key.clone(),
                     from_start: false,
                 };
