@@ -234,6 +234,13 @@ impl KlexApp {
             // TEST ONLY (debug builds): seed the mock rig's token without a browser sign-in.
             let _ = secrets.set(secrets::PLEX_ACCOUNT_TOKEN, &t);
         }
+        // A Plex token without a Plex source (the debug test token, or an older settings file).
+        if secrets.get(secrets::PLEX_ACCOUNT_TOKEN).is_some() && !settings.sources.iter().any(|x| x.is_plex()) {
+            let mut settings = settings.clone();
+            klex_core::sources::upsert(&mut settings.sources, plex_source());
+            let _ = settings::save(&dir, &settings);
+        }
+        let settings = settings::load(&dir);
         let mut app = KlexApp {
             images: Images::new(http.clone()),
             http,
@@ -480,18 +487,7 @@ impl KlexApp {
             match t {
                 Some(token) => {
                     let _ = self.secrets.set(secrets::PLEX_ACCOUNT_TOKEN, &token);
-                    klex_core::sources::upsert(
-                        &mut self.settings.sources,
-                        klex_core::sources::Source {
-                            id: klex_core::sources::PLEX_ID.into(),
-                            kind: klex_core::model::Backend::Plex,
-                            url: "https://plex.tv".into(),
-                            user_id: String::new(),
-                            user_name: String::new(),
-                            server_id: String::new(),
-                            server_name: "Plex".into(),
-                        },
-                    );
+                    klex_core::sources::upsert(&mut self.settings.sources, plex_source());
                     let _ = settings::save(&settings::config_dir(), &self.settings);
                     self.connect(&ctx);
                     return;
@@ -1550,6 +1546,18 @@ pub enum SettingsAction {
     Merge(bool),
     Prefer(Vec<String>),
     SignOutAll,
+}
+
+fn plex_source() -> klex_core::sources::Source {
+    klex_core::sources::Source {
+        id: klex_core::sources::PLEX_ID.into(),
+        kind: klex_core::model::Backend::Plex,
+        url: "https://plex.tv".into(),
+        user_id: String::new(),
+        user_name: String::new(),
+        server_id: String::new(),
+        server_name: "Plex".into(),
+    }
 }
 
 /// "PLEX" / "JF" / "EMBY" for a server id.
