@@ -6,18 +6,36 @@ use klex_desktop::mpv::{Mpv, MpvLib};
 fn main() -> eframe::Result {
     let mpv_status = mpv_status();
     eprintln!("klex: {mpv_status}");
-    let options = eframe::NativeOptions {
+    // ✅ wgpu first: D3D12 (with Windows' WARP software adapter when there is no GPU driver),
+    // Vulkan or GL. A VM's display driver offers only OpenGL 1.1, which the glow renderer can't
+    // use ("egui_glow requires opengl 2.0+"), so glow is the fallback, not the default.
+    let mut last = None;
+    for renderer in [eframe::Renderer::Wgpu, eframe::Renderer::Glow] {
+        let status = mpv_status.clone();
+        match eframe::run_native(
+            "Klex",
+            native_options(renderer),
+            Box::new(move |_cc| Ok(Box::new(Placeholder { mpv_status: status }))),
+        ) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                eprintln!("klex: the {renderer:?} renderer failed: {e}");
+                last = Some(e);
+            }
+        }
+    }
+    Err(last.expect("at least one renderer was tried"))
+}
+
+fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
+    eframe::NativeOptions {
+        renderer,
         viewport: egui::ViewportBuilder::default()
             .with_title("Klex")
             .with_inner_size([1280.0, 720.0])
             .with_min_inner_size([960.0, 540.0]),
         ..Default::default()
-    };
-    eframe::run_native(
-        "Klex",
-        options,
-        Box::new(move |_cc| Ok(Box::new(Placeholder { mpv_status }))),
-    )
+    }
 }
 
 /// Loads libmpv and initialises a handle, for the start-up line.

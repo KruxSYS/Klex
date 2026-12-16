@@ -4,3 +4,7 @@ MPV_RELEASE=20261210
 MPV_FILE=mpv-dev-x86_64-20261210-git-afd386480c.7z
 MPV_URL=https://github.com/shinchiro/mpv-winbuild-cmake/releases/download/20261210/mpv-dev-x86_64-20261210-git-afd386480c.7z
 MPV_SHA256=9f7cb0c52e4e1297aa5ab2e33fe59273b81646a8d93b9361042d8d4c875d3af5
+# What it contains (checked 2026-12-16 on Windows 11 and under Wine 9.0):
+MPV_VERSION="mpv v0.42.0-269-gafd386480"
+MPV_CLIENT_API=2.7
+MPV_DLL_SHA256=0cdea144d82472c0fa7b74e6184d30cbea123d2bcad9f4f8dec9bded4fccb62a
