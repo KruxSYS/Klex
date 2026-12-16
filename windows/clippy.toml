@@ -1,0 +1,3 @@
+# The API mirrors the Android client: every call names its server (base URL, token) plus its own
+# arguments, which runs past clippy's default of 7.
+too-many-arguments-threshold = 10

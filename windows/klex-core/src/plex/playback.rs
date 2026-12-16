@@ -11,9 +11,12 @@ use crate::plex::pin::enc;
 
 /// Transcode session ids, one per ratingKey while it plays. ✅ Stable per item, or Plex restarts
 /// the transcode and the player rebuffers. Capped by dropping the least recently used.
+/// rating key → (session id, last use), plus the use counter.
+type SessionMap = (HashMap<String, (String, u64)>, u64);
+
 pub struct StableSessionIds {
     max: usize,
-    ids: Mutex<(HashMap<String, (String, u64)>, u64)>,
+    ids: Mutex<SessionMap>,
     new_id: Box<dyn Fn(&str) -> String + Send + Sync>,
 }
 
