@@ -297,9 +297,9 @@ impl Details {
                         ui.horizontal(|ui| {
                             if !d.is_show() {
                                 let label = if d.view_offset_ms > 0 {
-                                    "▶ Resume"
+                                    "Resume"
                                 } else {
-                                    "▶ Play"
+                                    "Play"
                                 };
                                 let b = widgets::primary(ui, label);
                                 if !self.focused {
@@ -516,7 +516,7 @@ fn episode_row(
         .episode_index
         .map(|i| format!("{i}. "))
         .unwrap_or_default();
-    let watched = if e.is_watched { "  ✔" } else { "" };
+    let watched = if e.is_watched { "  (watched)" } else { "" };
     p.text(
         pos2(x, rect.min.y + 10.0),
         egui::Align2::LEFT_TOP,

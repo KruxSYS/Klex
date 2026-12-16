@@ -427,13 +427,12 @@ impl KlexApp {
                         pick = Some(root);
                     }
                 };
-                item(ui, "🔍  Search", Root::Search);
-                item(ui, "🏠  Home", Root::Home);
+                item(ui, "Search", Root::Search);
+                item(ui, "Home", Root::Home);
                 for (i, s) in m.session.sections.clone().iter().enumerate() {
-                    let icon = if s.kind == "show" { "📺" } else { "🎬" };
-                    item(ui, &format!("{icon}  {}", s.title), Root::Library(i));
+                    item(ui, &s.title, Root::Library(i));
                 }
-                item(ui, "⚙  Settings", Root::Settings);
+                item(ui, "Settings", Root::Settings);
             });
         pick
     }

@@ -129,7 +129,7 @@ pub fn card(
             p.text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                "✔",
+                "W",
                 FontId::proportional(13.0),
                 theme::TEXT_ON_ACCENT,
             );

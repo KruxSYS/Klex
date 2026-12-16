@@ -353,14 +353,14 @@ impl Player {
         let y = bar.min.y + 64.0;
         let mut x = bar.center().x - 170.0;
         let labels: [(&str, u8); 5] = [
-            ("⏪", 0),
-            (if st.paused { "▶" } else { "⏸" }, 1),
-            ("⏩", 2),
-            ("⛶", 3),
-            ("⏹", 4),
+            ("-10s", 0),
+            (if st.paused { "Play" } else { "Pause" }, 1),
+            ("+30s", 2),
+            ("Full", 3),
+            ("Stop", 4),
         ];
         for (label, k) in labels {
-            let r = Rect::from_min_size(pos2(x, y), vec2(56.0, 48.0));
+            let r = Rect::from_min_size(pos2(x, y), vec2(72.0, 44.0));
             let b = ui.interact(r, ui.scope_id().with(("pb", k)), Sense::click());
             let hot = b.hovered();
             p.rect_filled(
@@ -376,7 +376,7 @@ impl Player {
                 r.center(),
                 Align2::CENTER_CENTER,
                 label,
-                FontId::proportional(24.0),
+                FontId::proportional(17.0),
                 if hot {
                     theme::TEXT_ON_ACCENT
                 } else {
@@ -405,7 +405,7 @@ impl Player {
                 }
                 self.last_move = Instant::now();
             }
-            x += 68.0;
+            x += 84.0;
         }
         stop
     }

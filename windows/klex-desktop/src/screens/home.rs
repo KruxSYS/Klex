@@ -22,10 +22,11 @@ pub struct Home {
 
 /// Hubs Home shows from `/hubs` besides Continue Watching (which has its own call).
 fn keep_hub(h: &PlexHub) -> bool {
-    let id = h.identifier.as_str();
+    let id = h.identifier.to_lowercase();
     !(id.contains("ondeck")
-        || id.contains("continueWatching")
+        || id.contains("continue")
         || id.contains("playlists")
+        || h.title == "Continue Watching"
         || h.items.is_empty())
 }
 
@@ -221,7 +222,7 @@ fn hero(ui: &mut egui::Ui, images: &mut Images, s: &Session, item: &PlexItem) ->
             meta.push(c.clone());
         }
         if let Some(r) = item.rating {
-            meta.push(format!("★ {r:.1}"));
+            meta.push(format!("Rating {r:.1}"));
         }
         ui.label(
             RichText::new(meta.join(" · "))
@@ -238,9 +239,9 @@ fn hero(ui: &mut egui::Ui, images: &mut Images, s: &Session, item: &PlexItem) ->
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let play = if item.progress().is_some() {
-                "▶ Resume"
+                "Resume"
             } else {
-                "▶ Play"
+                "Play"
             };
             let playable = matches!(item.kind.as_str(), "movie" | "episode");
             if playable && widgets::primary(ui, play).clicked() {

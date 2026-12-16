@@ -60,6 +60,5 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = Stroke::new(2.0, FOCUS);
     v.widgets.active.weak_bg_fill = ACCENT;
     v.widgets.active.bg_fill = ACCENT;
-    v.widgets.active.fg_stroke = Stroke::new(1.0, TEXT_ON_ACCENT);
     ctx.set_global_style(style);
 }

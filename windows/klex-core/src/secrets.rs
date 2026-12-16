@@ -89,9 +89,24 @@ impl SecretStore for OsStore {
 }
 
 /// The OS store, or memory (with the reason) when the OS has none.
+/// The store is probed with a write + read: a kernel keyring that refuses writes (some
+/// containers) counts as none.
 pub fn open_default() -> (Arc<dyn SecretStore>, Option<String>) {
     match OsStore::open() {
-        Ok(s) => (Arc::new(s), None),
+        Ok(s) => {
+            const PROBE: &str = "probe";
+            match s.set(PROBE, "1") {
+                Ok(()) if s.get(PROBE).as_deref() == Some("1") => {
+                    s.delete(PROBE);
+                    (Arc::new(s), None)
+                }
+                Ok(()) => (
+                    Arc::new(MemoryStore::default()),
+                    Some("the credential store doesn't keep entries".into()),
+                ),
+                Err(e) => (Arc::new(MemoryStore::default()), Some(e)),
+            }
+        }
         Err(e) => (Arc::new(MemoryStore::default()), Some(e)),
     }
 }

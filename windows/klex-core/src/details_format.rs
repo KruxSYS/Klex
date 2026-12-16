@@ -48,12 +48,16 @@ pub fn rating(source: &str, kind: &str, value: f64) -> String {
     match source {
         "rottentomatoes" => format!(
             "{} {}%",
-            if kind == "critic" { "🍅" } else { "🍿" },
+            if kind == "critic" {
+                "Rotten Tomatoes"
+            } else {
+                "Audience"
+            },
             (value * 10.0).round() as i64
         ),
         "imdb" => format!("IMDb {value:.1}"),
         "themoviedb" => format!("TMDB {}%", (value * 10.0).round() as i64),
-        _ => format!("★ {value:.1}"),
+        _ => format!("Rating {value:.1}"),
     }
 }
 
@@ -78,7 +82,10 @@ mod tests {
         assert_eq!(audio_badge(None, Some(2), false), None);
         assert_eq!(resolution(Some("4k")).as_deref(), Some("4K"));
         assert_eq!(resolution(Some("1080")).as_deref(), Some("1080p"));
-        assert_eq!(rating("rottentomatoes", "critic", 7.6), "🍅 76%");
+        assert_eq!(
+            rating("rottentomatoes", "critic", 7.6),
+            "Rotten Tomatoes 76%"
+        );
         assert_eq!(rating("imdb", "audience", 6.5), "IMDb 6.5");
     }
 }
