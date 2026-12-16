@@ -8,5 +8,6 @@ pub mod rt;
 pub mod screens;
 pub mod theme;
 pub mod widgets;
+pub mod wid;
 
 pub use klex_core as core;

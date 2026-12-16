@@ -17,7 +17,7 @@ use klex_core::settings::{self, Settings};
 
 use crate::images::Images;
 use crate::mpv::MpvLib;
-use crate::player::{LoadRequest, Player, PlayerAction};
+use crate::player::{LoadRequest, Player, PlayerAction, PlayerPrefs, VideoMode};
 use crate::rt::{self, Pending, ready};
 use crate::screens::{details::Details, home::Home, library::Library, search::Search};
 use crate::{theme, widgets};
@@ -81,9 +81,15 @@ struct SignIn {
     status: String,
 }
 
-/// What starting playback produces: the load request, the rating key, whether it is a
-/// transcode, the duration.
-type PlayStart = Result<(LoadRequest, String, bool, Option<i64>), String>;
+/// What starting playback produces.
+struct Started {
+    req: LoadRequest,
+    rating_key: String,
+    transcode: bool,
+    dur: Option<i64>,
+    meta: klex_core::model::PlexPlaybackMeta,
+}
+type PlayStart = Result<Started, String>;
 
 struct PlaybackSession {
     player: Player,
@@ -97,6 +103,8 @@ struct PlaybackSession {
     last_report: Instant,
     last_ping: Instant,
     dur_ms: Option<i64>,
+    next: Pending<Option<(String, String)>>,
+    bif: Pending<Option<Vec<u8>>>,
 }
 
 struct Main {
@@ -437,7 +445,7 @@ impl KlexApp {
         pick
     }
 
-    fn main_ui(&mut self, ui: &mut egui::Ui) {
+    fn main_ui(&mut self, ui: &mut egui::Ui, parent: Option<isize>) {
         let ctx = ui.ctx().clone();
         let Stage::Main(m) = &mut self.stage else {
             return;
@@ -445,55 +453,79 @@ impl KlexApp {
 
         // Playback: loading, then the player over everything.
         if let Some(r) = ready(&mut m.loading_play) {
-            match r {
-                Ok((req, rating_key, transcode, dur)) => match &self.mpv {
-                    Ok(lib) => match Player::start(lib.clone(), &ctx, req) {
-                        Ok(player) => {
-                            let session_id = self.sessions.get_or_create(&rating_key);
-                            m.playback = Some(PlaybackSession {
-                                player,
-                                rating_key,
-                                base: m.session.base(),
-                                token: m.session.token(),
-                                session_id,
-                                transcode,
-                                throttle: TimelineThrottle::default(),
-                                last_state: None,
-                                last_report: Instant::now(),
-                                last_ping: Instant::now(),
-                                dur_ms: dur,
-                            });
-                        }
-                        Err(e) => {
-                            self.toast =
-                                Some((format!("Can't start the player: {e}"), Instant::now()))
-                        }
-                    },
-                    Err(e) => {
-                        self.toast =
-                            Some((format!("The player is unavailable: {e}"), Instant::now()))
+            match (r, &self.mpv) {
+                (Ok(st), Ok(lib)) => match Player::start(lib.clone(), &ctx, st.req) {
+                    Ok(player) => {
+                        let session_id = self.sessions.get_or_create(&st.rating_key);
+                        let next = find_next(&ctx, &m.session, &st.meta);
+                        let bif = fetch_bif(&ctx, &m.session, &st.meta);
+                        m.playback = Some(PlaybackSession {
+                            player,
+                            rating_key: st.rating_key,
+                            base: m.session.base(),
+                            token: m.session.token(),
+                            session_id,
+                            transcode: st.transcode,
+                            throttle: TimelineThrottle::default(),
+                            last_state: None,
+                            last_report: Instant::now(),
+                            last_ping: Instant::now(),
+                            dur_ms: st.dur,
+                            next,
+                            bif,
+                        });
                     }
+                    Err(e) => self.toast = Some((format!("Can't start the player: {e}"), Instant::now())),
                 },
-                Err(e) => self.toast = Some((e, Instant::now())),
+                (Ok(_), Err(e)) => self.toast = Some((format!("The player is unavailable: {e}"), Instant::now())),
+                (Err(e), _) => self.toast = Some((e, Instant::now())),
             }
         }
         if let Some(pbk) = &mut m.playback {
+            if let Some(n) = ready(&mut pbk.next) {
+                pbk.player.set_next(n);
+            }
+            if let Some(Some(data)) = ready(&mut pbk.bif) {
+                pbk.player.set_bif(data);
+            }
             let action = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
                 .show(ui, |ui| pbk.player.ui(ui))
                 .inner;
             report(&m.session, pbk, &self.sessions, false);
-            let ended = pbk.player.state().ended;
-            if action == PlayerAction::Close || ended {
+            let mut start_next: Option<(String, bool, Option<i64>)> = None;
+            let leaving = !matches!(action, PlayerAction::None | PlayerAction::Prefs(_));
+            match action {
+                PlayerAction::None => {}
+                PlayerAction::Prefs(p) => {
+                    store_prefs(&mut self.settings, &p);
+                    m.session.settings = self.settings.clone();
+                    let _ = settings::save(&settings::config_dir(), &self.settings);
+                }
+                PlayerAction::Restart => {
+                    store_prefs(&mut self.settings, &pbk.player.prefs);
+                    m.session.settings = self.settings.clone();
+                    let _ = settings::save(&settings::config_dir(), &self.settings);
+                    start_next = Some((pbk.rating_key.clone(), false, Some(pbk.player.state().pos_ms)));
+                }
+                PlayerAction::PlayNext(key) => start_next = Some((key, false, None)),
+                PlayerAction::Close => {}
+            }
+            if leaving {
                 report(&m.session, pbk, &self.sessions, true);
                 m.playback = None;
-                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                if start_next.is_none() {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                }
                 for s in &mut m.stack {
                     match s {
                         Screen::Details(d) => d.refresh(&ctx, &m.session),
                         Screen::Home(h) => h.refresh(&ctx, &m.session),
                         _ => {}
                     }
+                }
+                if let Some((key, from_start, at)) = start_next {
+                    m.loading_play = start_playback(&ctx, &m.session, key, from_start, at, video_mode(&self.settings, parent), &self.sessions);
                 }
             }
             return;
@@ -561,8 +593,7 @@ impl KlexApp {
                 from_start,
             } => {
                 if m.loading_play.is_none() {
-                    m.loading_play =
-                        start_playback(&ctx, &m.session, rating_key, from_start, &self.sessions);
+                    m.loading_play = start_playback(&ctx, &m.session, rating_key, from_start, None, video_mode(&self.settings, parent), &self.sessions);
                 }
             }
             Action::Toast(t) => self.toast = Some((t, Instant::now())),
@@ -659,6 +690,15 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
         rt::fire(async move { api.transcode_action(&base, &token, "ping", &sid).await });
     }
     if closing {
+        // Watched at the end: past 90 %, or played out.
+        if st.ended || (st.dur_ms > 0 && st.pos_ms * 10 >= st.dur_ms * 9) {
+            #[cfg(debug_assertions)]
+            eprintln!("klex: marking {} watched", p.rating_key);
+            let (api, base, token, key) = (s.api.clone(), p.base.clone(), p.token.clone(), p.rating_key.clone());
+            rt::fire(async move {
+                let _ = api.set_watched(&base, &token, &key, true).await;
+            });
+        }
         sessions.remove(&p.rating_key);
         if p.transcode {
             let (api, base, token, sid) = (
@@ -672,110 +712,198 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
     }
 }
 
-/// Fetches the item and builds what mpv opens: the file (direct play, default) or Plex's HLS
-/// conversion when Settings › Allow direct play is off.
-fn start_playback(
-    ctx: &egui::Context,
-    s: &Session,
-    rating_key: String,
-    from_start: bool,
-    sessions: &Arc<StableSessionIds>,
-) -> Pending<PlayStart> {
+/// Fetches the item, decides direct play or the server's conversion (quality, HDR, Dolby
+/// Vision; `klex_core::playback::direct_play`) and builds what mpv opens.
+fn start_playback(ctx: &egui::Context, s: &Session, rating_key: String, from_start: bool, at_ms: Option<i64>, mode: VideoMode, sessions: &Arc<StableSessionIds>) -> Pending<PlayStart> {
+    use klex_core::playback::{direct_play as dp, quality};
     let (api, base, token, settings) = (s.api.clone(), s.base(), s.token(), s.settings.clone());
     let session_id = sessions.get_or_create(&rating_key);
+    let prefs = player_prefs(&settings);
     rt::task(ctx, async move {
-        let meta = api
-            .fetch_playback_meta(&base, &token, &rating_key)
-            .await
-            .map_err(|e| format!("Can't load this title: {}", describe(&e)))?;
-        let start_ms = if from_start {
-            0
-        } else {
-            meta.view_offset_ms.unwrap_or(0)
+        let meta = api.fetch_playback_meta(&base, &token, &rating_key).await.map_err(|e| format!("Can't load this title: {}", describe(&e)))?;
+        let start_ms = at_ms.unwrap_or(if from_start { 0 } else { meta.view_offset_ms.unwrap_or(0) });
+        let q = quality::by_id(Some(&prefs.quality_id));
+        let path = dp::decide(&meta, q, prefs.hdr_enabled, settings.allow_direct_play);
+        let direct_url = |note: &str| (pb::direct_play_url(&base, meta.part_key.as_deref().unwrap_or_default()), note.to_string());
+        let (url, note, transcode) = match path {
+            dp::PlayPath::Direct { note } => {
+                let (u, n) = direct_url(note.unwrap_or("Direct play"));
+                (u, n, false)
+            }
+            dp::PlayPath::Convert { reason, to_sdr } => {
+                let pass: Vec<&str> = if prefs.audio_passthrough { vec!["ac3", "eac3", "dca", "truehd"] } else { vec![] };
+                let req = pb::TranscodeRequest {
+                    rating_key: rating_key.clone(),
+                    session_id: session_id.clone(),
+                    client_id: api.client_id().to_string(),
+                    video_resolution: q.video_resolution.map(str::to_string),
+                    max_video_bitrate_kbps: q.max_video_bitrate_kbps,
+                    audio_stream_id: None,
+                    subtitle_stream_id: "0".into(),
+                    subtitles: "none".into(),
+                    subtitle_size: 100,
+                    profile_extra: Some(dp::profile_extra(&pass, to_sdr)),
+                    platform_version: "10.0".into(),
+                };
+                let start = pb::hls_transcode_url(&base, None, &req);
+                // ✅ Plex answers start.m3u8 with 400 unless the session's decision was asked first;
+                // the decision's codes say whether it can convert at all (DecisionCheck).
+                let reply = api.get_text(&pb::decision_url(&start), Some(&token)).await;
+                let (http, body) = match &reply {
+                    Ok(b) => (200, b.as_str()),
+                    Err(e) => (e.http_status().map(i32::from).unwrap_or(-1), ""),
+                };
+                let (g, t, why) = dp::parse_decision(body);
+                let direct_ok = settings.allow_direct_play && meta.part_key.is_some() && reason == "HDR off";
+                match dp::decision_outcome(http, g, t, why.as_deref(), direct_ok) {
+                    dp::DecisionOutcome::Transcode => (start, format!("Converted by Plex ({reason})"), true),
+                    dp::DecisionOutcome::DirectPlayInstead => {
+                        let (u, n) = direct_url("Playing original – conversion unavailable");
+                        (u, n, false)
+                    }
+                    dp::DecisionOutcome::Fail(msg) => return Err(msg),
+                }
+            }
         };
-        let direct = settings.allow_direct_play && meta.part_key.is_some();
-        let url = if direct {
-            pb::direct_play_url(&base, meta.part_key.as_deref().unwrap_or_default())
-        } else {
-            let req = pb::TranscodeRequest {
-                rating_key: rating_key.clone(),
-                session_id: session_id.clone(),
-                client_id: api.client_id().to_string(),
-                video_resolution: None,
-                max_video_bitrate_kbps: None,
-                audio_stream_id: None,
-                subtitle_stream_id: "0".into(),
-                subtitles: "none".into(),
-                subtitle_size: 100,
-                profile_extra: None,
-                platform_version: "10.0".into(),
-            };
-            let start = pb::hls_transcode_url(&base, None, &req);
-            // ✅ Plex answers start.m3u8 with 400 unless the session's decision was asked first.
-            let _ = api.get_text(&pb::decision_url(&start), Some(&token)).await;
-            start
-        };
-        let subtitle = match (
-            meta.grandparent_title.as_ref(),
-            meta.parent_index,
-            meta.index,
-        ) {
+        let subtitle = match (meta.grandparent_title.as_ref(), meta.parent_index, meta.index) {
             (Some(show), Some(se), Some(ep)) => format!("{show} · S{se} E{ep}"),
             _ => meta.year.map(|y| y.to_string()).unwrap_or_default(),
         };
-        // Text subtitles the server serves as files: added to mpv as sidecars (the token goes in
-        // the header like the video's). The remembered language is picked when subtitles are on.
+        // Text subtitles the server serves as files: sidecars (the token in the header, like the
+        // video's). The remembered language is picked when subtitles are on.
         let sidecars = meta
             .streams
             .iter()
             .filter(|st| st.stream_type == klex_core::model::STREAM_SUBTITLE && st.key.is_some())
-            .filter(|st| {
-                matches!(
-                    st.codec.as_deref(),
-                    Some("srt" | "subrip" | "vtt" | "webvtt" | "ass" | "ssa")
-                )
-            })
+            .filter(|st| matches!(st.codec.as_deref(), Some("srt" | "subrip" | "vtt" | "webvtt" | "ass" | "ssa")))
             .map(|st| {
-                let lang = st.language_key().unwrap_or("").to_string();
-                let on = settings.subtitles_on
-                    && settings
-                        .subtitle_language
-                        .as_deref()
-                        .is_none_or(|l| st.matches_language(l));
-                (
-                    format!(
-                        "{}{}",
-                        base.trim_end_matches('/'),
-                        st.key.clone().unwrap_or_default()
-                    ),
-                    st.label(),
-                    lang,
-                    on,
-                )
+                let on = settings.subtitles_on && settings.subtitle_language.as_deref().is_none_or(|l| st.matches_language(l));
+                (format!("{}{}", base.trim_end_matches('/'), st.key.clone().unwrap_or_default()), st.label(), st.language_key().unwrap_or("").to_string(), on)
             })
-            .collect::<Vec<_>>();
-        let headers = api
-            .headers(&token)
-            .into_iter()
-            .filter(|(k, _)| *k != "Accept")
-            .map(|(k, v)| (k.to_string(), v))
             .collect();
-        Ok((
-            LoadRequest {
+        let headers = api.headers(&token).into_iter().filter(|(k, _)| *k != "Accept").map(|(k, v)| (k.to_string(), v)).collect();
+        let mode = if prefs.compatibility_video { VideoMode::Software } else { mode };
+        Ok(Started {
+            req: LoadRequest {
                 url,
                 headers,
                 start_ms,
                 title: meta.title.clone(),
                 subtitle,
-                skip_back_sec: settings.skip_back_sec,
-                skip_fwd_sec: settings.skip_forward_sec,
                 sidecars,
+                markers: meta.markers.clone(),
+                chapters: meta.chapters.clone(),
+                prefs,
+                mode,
+                stream_note: note,
+                hdr_format: meta.hdr_format().map(str::to_string),
+                source_tier: quality::source_tier(meta.source_width, meta.source_height),
             },
             rating_key,
-            !direct,
-            meta.duration_ms,
-        ))
+            transcode,
+            dur: meta.duration_ms,
+            meta,
+        })
     })
+}
+
+/// The next episode for Up Next (NextEpisodeResolver's rule over prefetched lists).
+fn find_next(ctx: &egui::Context, s: &Session, meta: &klex_core::model::PlexPlaybackMeta) -> Pending<Option<(String, String)>> {
+    if meta.kind != "episode" {
+        return None;
+    }
+    let (api, base, token, meta) = (s.api.clone(), s.base(), s.token(), meta.clone());
+    rt::task(ctx, async move {
+        let mut eps = std::collections::HashMap::new();
+        let season = meta.parent_rating_key.clone()?;
+        eps.insert(season.clone(), api.fetch_episodes(&base, &token, &season).await.ok()?);
+        let seasons = match &meta.grandparent_rating_key {
+            Some(show) => api.fetch_seasons(&base, &token, show).await.unwrap_or_default(),
+            None => vec![],
+        };
+        for se in seasons.iter().filter(|x| x.index.unwrap_or(0) > meta.parent_index.unwrap_or(0)) {
+            if let Ok(list) = api.fetch_episodes(&base, &token, &se.rating_key).await {
+                let found = !list.is_empty();
+                eps.insert(se.rating_key.clone(), list);
+                if found {
+                    break;
+                }
+            }
+        }
+        let key = klex_core::playback::markers::next_episode_key(&meta, |k| eps.get(k).cloned().unwrap_or_default(), |_| seasons.clone())?;
+        let ep = eps.values().flatten().find(|e| e.rating_key == key)?;
+        let se = ep.season_index.or_else(|| seasons.iter().find(|x| eps.get(&x.rating_key).is_some_and(|l| l.iter().any(|e| e.rating_key == key))).and_then(|x| x.index));
+        let label = match (se, ep.episode_index) {
+            (Some(a), Some(b)) => format!("S{a} E{b} · {}", ep.title),
+            _ => ep.title.clone(),
+        };
+        Some((key, label))
+    })
+}
+
+/// Plex preview thumbnails (BIF) for the part, when the server made them.
+fn fetch_bif(ctx: &egui::Context, s: &Session, meta: &klex_core::model::PlexPlaybackMeta) -> Pending<Option<Vec<u8>>> {
+    let part = meta.part_id.clone().filter(|_| meta.has_preview_thumbs)?;
+    let (http, base, token) = (s.api.clone(), s.base(), s.token());
+    rt::task(ctx, async move {
+        let url = format!("{base}/library/parts/{part}/indexes/sd");
+        http.get_bytes(&url, &token).await.ok()
+    })
+}
+
+fn player_prefs(s: &Settings) -> PlayerPrefs {
+    PlayerPrefs {
+        subtitle_size: s.subtitle_size,
+        subtitle_style: s.subtitle_style,
+        subtitle_color: s.subtitle_color,
+        subtitle_delay_ms: 0,
+        audio_delay_ms: s.default_audio_delay_ms,
+        volume: 100 + s.volume_boost_db.clamp(0, 100),
+        vocal_boost: s.vocal_boost,
+        stereo_downmix: s.stereo_downmix,
+        night_dim_percent: s.night_dim_percent,
+        audio_passthrough: s.audio_passthrough,
+        hdr_enabled: s.hdr_enabled,
+        quality_id: s.quality_id.clone(),
+        auto_skip_intro: s.auto_skip_intro,
+        auto_skip_credits: s.auto_skip_credits,
+        auto_play_next: s.auto_play_next,
+        skip_back_sec: s.skip_back_sec,
+        skip_forward_sec: s.skip_forward_sec,
+        compatibility_video: s.picture_fit == 99,
+    }
+}
+
+fn store_prefs(s: &mut Settings, p: &PlayerPrefs) {
+    s.subtitle_size = p.subtitle_size;
+    s.subtitle_style = p.subtitle_style;
+    s.subtitle_color = p.subtitle_color;
+    s.default_audio_delay_ms = p.audio_delay_ms;
+    s.volume_boost_db = (p.volume - 100).max(0);
+    s.vocal_boost = p.vocal_boost;
+    s.stereo_downmix = p.stereo_downmix;
+    s.night_dim_percent = p.night_dim_percent;
+    s.audio_passthrough = p.audio_passthrough;
+    s.hdr_enabled = p.hdr_enabled;
+    s.quality_id = p.quality_id.clone();
+    s.picture_fit = if p.compatibility_video { 99 } else { 0 };
+}
+
+/// Window (HDR-capable) on Windows when the main window's handle is known; else software.
+fn video_mode(_s: &Settings, parent: Option<isize>) -> VideoMode {
+    match parent {
+        Some(h) if cfg!(windows) => VideoMode::Window(h),
+        _ => VideoMode::Software,
+    }
+}
+
+/// The main window's HWND (Windows).
+fn main_hwnd(frame: &eframe::Frame) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get()),
+        _ => None,
+    }
 }
 
 fn now_ms() -> i64 {
@@ -792,7 +920,13 @@ fn device_name() -> String {
 }
 
 impl eframe::App for KlexApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    /// Transparent: every main-window screen paints its own background, and the player's
+    /// overlay viewport must let the video window show through.
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.images.pump(&ctx);
         match &mut self.stage {
@@ -864,7 +998,7 @@ impl eframe::App for KlexApp {
                     self.sign_out();
                 }
             }
-            Stage::Main(_) => self.main_ui(ui),
+            Stage::Main(_) => self.main_ui(ui, main_hwnd(frame)),
         }
         if let Some((t, at)) = &self.toast {
             if at.elapsed() > Duration::from_secs(6) {

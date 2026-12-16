@@ -15,6 +15,10 @@ egui = { version = "0.38.1", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 klex-core = { path = "../klex-core" }
 libloading = "0.9.1"
+raw-window-handle = "0.6"
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "sync", "time", "macros"] }
 webbrowser = "1.2.8"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi"] }

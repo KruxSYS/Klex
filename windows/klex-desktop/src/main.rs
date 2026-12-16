@@ -38,13 +38,34 @@ fn main() -> eframe::Result {
 }
 
 fn native_options(renderer: eframe::Renderer) -> eframe::NativeOptions {
+    let mut wgpu_new = eframe::egui_wgpu::WgpuSetupCreateNew::default();
+    // ✅ DirectComposition swapchains on D3D12: the only kind that can be transparent, which the
+    // player's overlay window (controls over mpv's HDR video window) needs.
+    wgpu_new.instance_descriptor.backend_options.dx12.presentation_system = eframe::wgpu::Dx12SwapchainKind::DxgiFromVisual;
     eframe::NativeOptions {
         renderer,
         viewport: egui::ViewportBuilder::default()
             .with_title("Klex")
+            .with_icon(icon())
             .with_inner_size([1280.0, 720.0])
             .with_min_inner_size([960.0, 540.0]),
+        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
+            wgpu_setup: eframe::egui_wgpu::WgpuSetup::CreateNew(wgpu_new),
+            ..Default::default()
+        },
         ..Default::default()
+    }
+}
+
+/// The K (assets/brand/klex-icon.svg, rendered by assets/make-icon.sh).
+fn icon() -> egui::IconData {
+    let png = include_bytes!("../assets/klex-256.png");
+    match image::load_from_memory(png) {
+        Ok(img) => {
+            let rgba = img.to_rgba8();
+            egui::IconData { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() }
+        }
+        Err(_) => egui::IconData::default(),
     }
 }
 
