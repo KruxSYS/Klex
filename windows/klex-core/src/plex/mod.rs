@@ -5,4 +5,5 @@ pub mod connections;
 pub mod details;
 pub mod parse;
 pub mod pin;
+pub mod playback;
 pub mod playback_parser;

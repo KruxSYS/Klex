@@ -743,6 +743,49 @@ impl PlexApi {
         .await
     }
 
+    /// One timeline report (the caller throttles; `stopped` saves the resume point).
+    pub async fn send_timeline(
+        &self,
+        base: &str,
+        token: &str,
+        rating_key: &str,
+        state: crate::plex::playback::TimelineState,
+        time_ms: i64,
+        duration_ms: Option<i64>,
+        session_id: &str,
+    ) -> Result<()> {
+        let url = crate::plex::playback::timeline_url(
+            base,
+            rating_key,
+            state,
+            time_ms,
+            duration_ms,
+            &self.client_id,
+            session_id,
+        );
+        let resp = self
+            .request(reqwest::Method::GET, &url, Some(token))
+            .header("X-Plex-Session-Identifier", session_id)
+            .timeout(Duration::from_millis(2500))
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Err(KlexError::status(resp.status().as_u16(), &url));
+        }
+        Ok(())
+    }
+
+    /// Ping (keepalive while paused) or stop a transcode session. Best effort.
+    pub async fn transcode_action(&self, base: &str, token: &str, action: &str, session_id: &str) {
+        let url =
+            crate::plex::playback::transcode_action_url(base, action, session_id, &self.client_id);
+        let _ = self
+            .request(reqwest::Method::GET, &url, Some(token))
+            .timeout(Duration::from_millis(2500))
+            .send()
+            .await;
+    }
+
     /// An actor's titles in one section (a Role's `id`).
     pub async fn fetch_actor_items(
         &self,
