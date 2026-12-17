@@ -225,6 +225,7 @@ enum Stage {
     SignIn(SignIn),
     Connecting(Pending<Result<Connected, String>>, String),
     AddSource(Box<crate::screens::add_source::AddSource>),
+    Who(Box<crate::screens::who::Who>),
     Main(Box<Main>),
 }
 
@@ -375,7 +376,11 @@ impl KlexApp {
     fn connect(&mut self, ctx: &egui::Context) {
         // New sign-ins: the next room connection sends a new `auth`.
         self.room = None;
-        let plex_token = self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN);
+        // The Home user watching (after a switch), else the account.
+        let plex_token = self
+            .secrets
+            .get(secrets::PLEX_ACTIVE_TOKEN)
+            .or_else(|| self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN));
         let api = PlexApi::new(
             self.http.clone(),
             plex_token.as_deref().unwrap_or(""),
@@ -529,6 +534,22 @@ impl KlexApp {
 
     fn flush_progress(&self, s: &Session) {
         flush_progress(s, &self.downloads);
+    }
+
+    fn plain_plex_api(&self) -> PlexApi {
+        PlexApi::new(self.http.clone(), "", &self.settings.client_identifier)
+    }
+
+    /// "Who's watching?" when the account has Home users (asked at every start, as on Android).
+    fn who_or_connect(&mut self, ctx: &egui::Context, from_settings: bool) {
+        match self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN) {
+            Some(tok) => {
+                let w =
+                    crate::screens::who::Who::new(ctx, self.plain_plex_api(), tok, from_settings);
+                self.stage = Stage::Who(Box::new(w));
+            }
+            None => self.connect(ctx),
+        }
     }
 
     fn save_settings(&self) {
@@ -1215,6 +1236,25 @@ impl KlexApp {
         }
         match settings_action {
             SettingsAction::None => {}
+            SettingsAction::SwitchUser => {
+                self.who_or_connect(&ctx, true);
+                return;
+            }
+            SettingsAction::SecureOnly(on) => {
+                self.settings.secure_connections_only = on;
+                self.save_settings();
+                self.connect(&ctx);
+                return;
+            }
+            SettingsAction::Endpoint(id, uri) => {
+                match uri {
+                    Some(u) => self.settings.server_endpoints.insert(id, u),
+                    None => self.settings.server_endpoints.remove(&id),
+                };
+                self.save_settings();
+                self.connect(&ctx);
+                return;
+            }
             SettingsAction::DlLimit(gb) => {
                 self.settings.download_limit_gb = gb as i32;
                 self.save_settings();
@@ -2045,6 +2085,10 @@ pub enum SettingsAction {
     DlLimit(i64),
     DlParallel(i32),
     DlFolder(String),
+    SwitchUser,
+    SecureOnly(bool),
+    /// Server id, pinned address (None = Automatic).
+    Endpoint(String, Option<String>),
 }
 
 /// TEST ONLY (debug builds, `KLEX_TEST_SECRETS=<file>`): a JSON file of secrets for rig runs.
@@ -2192,6 +2236,61 @@ fn settings_ui(
                         }
                     }
                 });
+            }
+            if s.settings.sources.iter().any(|x| x.is_plex()) {
+                widgets::row_title(ui, "Plex user");
+                ui.horizontal(|ui| {
+                    ui.label(
+                        s.settings
+                            .home_user_title
+                            .clone()
+                            .unwrap_or_else(|| "Account owner".into()),
+                    );
+                    if widgets::button(ui, "Switch user").clicked() {
+                        action = SettingsAction::SwitchUser;
+                    }
+                });
+            }
+            if s.servers.iter().any(|(x, _)| x.is_plex()) {
+                widgets::row_title(ui, "Server connection");
+                let secure = s.settings.secure_connections_only;
+                if widgets::chip(
+                    ui,
+                    if secure {
+                        "Secure connections only: on"
+                    } else {
+                        "Secure connections only: off"
+                    },
+                    secure,
+                )
+                .clicked()
+                {
+                    action = SettingsAction::SecureOnly(!secure);
+                }
+                for (srv, _) in s.servers.iter().filter(|(x, _)| x.is_plex()) {
+                    let pinned = s.settings.server_endpoints.get(&srv.client_identifier);
+                    ui.label(
+                        RichText::new(format!("{} · now {}", srv.name, srv.base_url))
+                            .color(theme::MUTED),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        if widgets::chip(ui, "Automatic", pinned.is_none()).clicked() {
+                            action = SettingsAction::Endpoint(srv.client_identifier.clone(), None);
+                        }
+                        for c in klex_core::plex::connections::allowed(&srv.connections, secure) {
+                            let chosen = pinned == Some(&c.uri);
+                            if widgets::chip(ui, &klex_core::plex::connections::label(&c), chosen)
+                                .on_hover_text(klex_core::plex::connections::detail(&c))
+                                .clicked()
+                            {
+                                action = SettingsAction::Endpoint(
+                                    srv.client_identifier.clone(),
+                                    Some(c.uri.clone()),
+                                );
+                            }
+                        }
+                    });
+                }
             }
             widgets::row_title(ui, "Downloads");
             ui.horizontal_wrapped(|ui| {
@@ -2504,11 +2603,33 @@ impl eframe::App for KlexApp {
                         self.secrets.delete(secrets::PLEX_ACCOUNT_TOKEN);
                         self.sign_in_screen();
                     } else {
-                        self.connect(&ctx);
+                        self.who_or_connect(&ctx, false);
                     }
                 }
                 egui::CentralPanel::default()
                     .show(ui, |ui| widgets::status(ui, "Checking sign-in…", false));
+            }
+            Stage::Who(w) => {
+                let api = PlexApi::new(self.http.clone(), "", &self.settings.client_identifier);
+                let tok = self
+                    .secrets
+                    .get(secrets::PLEX_ACCOUNT_TOKEN)
+                    .unwrap_or_default();
+                let r = egui::CentralPanel::default()
+                    .show(ui, |ui| w.ui(ui, &api, &tok))
+                    .inner;
+                match r {
+                    crate::screens::who::WhoResult::None => {}
+                    crate::screens::who::WhoResult::Skip => self.connect(&ctx),
+                    crate::screens::who::WhoResult::Picked(token, user) => {
+                        let _ = self.secrets.set(secrets::PLEX_ACTIVE_TOKEN, &token);
+                        self.settings.home_user_id = Some(user.id.clone());
+                        self.settings.home_user_title = Some(user.title.clone());
+                        self.save_settings();
+                        self.toast = Some((format!("Watching as {}", user.title), Instant::now()));
+                        self.connect(&ctx);
+                    }
+                }
             }
             Stage::AddSource(a) => {
                 let (http, dev, id) = (

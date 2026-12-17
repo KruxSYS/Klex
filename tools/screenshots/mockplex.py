@@ -515,8 +515,16 @@ def plex_tv(path, q):
                f'<Connection {a(protocol="http", address="192.0.2.10", port=32400, uri="http://192.0.2.10:32400", local=1)}/></Device>')
         return http.Response.make(200, f'<?xml version="1.0" encoding="UTF-8"?>\n<MediaContainer size="1">{dev}</MediaContainer>',
                                   {"Content-Type": "text/xml;charset=utf-8"})
+    if path.startswith("/api/home/users") and path.endswith("/switch"):
+        # TEST ONLY: the kid's PIN is 1234; a switch answers with the same mock token (one library).
+        pin = q.get("pin")
+        if "/1099/" in path and pin != "1234":
+            return http.Response.make(401, b"", {})
+        return http.Response.make(201, f'<?xml version="1.0" encoding="UTF-8"?>\n<user {a(id=1099 if "/1099/" in path else C.USER["id"], authenticationToken=C.TOKEN)}/>',
+                                  {"Content-Type": "text/xml;charset=utf-8"})
     if path.startswith("/api/home/users"):
-        return http.Response.make(200, f'<?xml version="1.0" encoding="UTF-8"?>\n<MediaContainer size="1"><User {a(id=C.USER["id"], title="Alice", admin=1, protected=0, restricted=0, home=1)}/></MediaContainer>',
+        return http.Response.make(200, f'<?xml version="1.0" encoding="UTF-8"?>\n<MediaContainer size="2"><User {a(id=C.USER["id"], title="Alice", admin=1, protected=0, restricted=0, home=1)}/>'
+                                  f'<User {a(id=1099, title="Robin", admin=0, protected=1, restricted=1, home=1)}/></MediaContainer>',
                                   {"Content-Type": "text/xml;charset=utf-8"})
     return http.Response.make(404, b"", {})
 

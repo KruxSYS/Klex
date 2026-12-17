@@ -110,6 +110,24 @@ impl PlexApi {
         Ok(resp.text().await?)
     }
 
+    /// plex.tv's base (overridable for tests).
+    pub fn plex_tv_base(&self) -> &str {
+        &self.plex_tv
+    }
+
+    /// POST with an empty body, returning the reply text; a non-2xx status is an error.
+    pub async fn post_text(&self, url: &str, token: &str) -> Result<String> {
+        let resp = self
+            .request(reqwest::Method::POST, url, Some(token))
+            .send()
+            .await?;
+        let status = resp.status();
+        if !status.is_success() {
+            return Err(KlexError::status(status.as_u16(), url));
+        }
+        Ok(resp.text().await?)
+    }
+
     /// GET returning bytes with the Plex headers (preview thumbnails).
     pub async fn get_bytes(&self, url: &str, token: &str) -> Result<Vec<u8>> {
         let resp = self

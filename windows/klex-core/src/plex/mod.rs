@@ -3,6 +3,7 @@
 pub mod api;
 pub mod connections;
 pub mod details;
+pub mod home;
 pub mod parse;
 pub mod pin;
 pub mod playback;
