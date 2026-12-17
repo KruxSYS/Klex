@@ -186,3 +186,77 @@ pub fn io_reason(e: &str) -> String {
         "Network or storage error".into()
     }
 }
+
+// ------------------------------------------------------------------ starting a download
+
+use crate::model::PlexPlaybackMeta;
+
+/// The record for the original file of `meta` (a movie or an episode) on `server_id`.
+pub fn record_from_meta(server_id: &str, server_name: Option<&str>, meta: &PlexPlaybackMeta, now_ms: i64) -> Option<DownloadRecord> {
+    let part_key = meta.part_key.clone()?;
+    let kind = if meta.kind == "episode" { "episode" } else { "movie" };
+    Some(DownloadRecord {
+        id: id_for(server_id, &meta.rating_key),
+        server_id: server_id.into(),
+        server_name: server_name.map(Into::into),
+        rating_key: meta.rating_key.clone(),
+        kind: kind.into(),
+        title: meta.title.clone(),
+        show_title: meta.grandparent_title.clone().filter(|_| kind == "episode"),
+        show_rating_key: meta.grandparent_rating_key.clone().filter(|_| kind == "episode"),
+        season_rating_key: meta.parent_rating_key.clone().filter(|_| kind == "episode"),
+        season_number: meta.parent_index.filter(|_| kind == "episode"),
+        episode_number: meta.index.filter(|_| kind == "episode"),
+        year: meta.year,
+        duration_ms: meta.duration_ms,
+        part_id: meta.part_id.clone().unwrap_or_default(),
+        part_key,
+        size_bytes: meta.part_size.unwrap_or(0),
+        quality: quality_summary(
+            meta.video_resolution.as_deref(),
+            meta.video_codec.as_deref(),
+            meta.audio_codec.as_deref(),
+            meta.audio_channels,
+            meta.hdr_format(),
+        ),
+        added_at: now_ms,
+        ..Default::default()
+    })
+}
+
+/// Why the original file may not play offline on this PC (None = it will). mpv decodes nearly
+/// everything, so only a missing file or a title that needs the server's conversion counts.
+pub fn offline_warning(meta: &PlexPlaybackMeta) -> Option<String> {
+    if meta.part_key.is_none() {
+        return Some("This title has no file to download.".into());
+    }
+    let q = crate::playback::quality::by_id(Some(crate::playback::quality::ORIGINAL));
+    match crate::playback::direct_play::decide(meta, q, true, true) {
+        crate::playback::direct_play::PlayPath::Direct { .. } => None,
+        crate::playback::direct_play::PlayPath::Convert { reason, .. } => {
+            Some(format!("This file may not play offline on this PC ({reason})."))
+        }
+    }
+}
+
+/// Text subtitles kept beside a download: (stream id, server path, file extension).
+pub fn sidecars(meta: &PlexPlaybackMeta) -> Vec<(crate::model::PlexStream, String, &'static str)> {
+    meta.streams
+        .iter()
+        .filter(|s| s.stream_type == 3)
+        .filter_map(|s| {
+            let key = s.key.clone()?;
+            let ext = match s.codec.as_deref().map(str::to_lowercase).as_deref() {
+                Some("srt" | "subrip") => "srt",
+                Some("vtt" | "webvtt") => "vtt",
+                _ => return None,
+            };
+            Some((s.clone(), key, ext))
+        })
+        .collect()
+}
+
+/// Downloads with progress still to tell their server (`ProgressSync`).
+pub fn pending(entries: &[DownloadEntry]) -> Vec<DownloadRecord> {
+    entries.iter().filter(|e| e.record.pending_report.is_some()).map(|e| e.record.clone()).collect()
+}

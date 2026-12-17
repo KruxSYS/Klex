@@ -73,3 +73,14 @@ impl Http {
         Ok(resp.bytes().await?.to_vec())
     }
 }
+
+/// Downloads: 15 s to connect and no total timeout (a large file takes as long as it takes).
+pub fn download_client() -> Client {
+    install_crypto();
+    Client::builder()
+        .user_agent(user_agent())
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .unwrap_or_default()
+}

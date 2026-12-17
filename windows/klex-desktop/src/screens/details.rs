@@ -386,6 +386,21 @@ impl Details {
                             {
                                 self.show_copies = !self.show_copies;
                             }
+                            // Downloads are Plex-only (as on Android): a movie, or the season shown.
+                            if s.plex_api().is_some() && s.server.is_plex() {
+                                let keys: Vec<String> = if d.is_show() {
+                                    self.episodes.iter().map(|e| e.rating_key.clone()).collect()
+                                } else {
+                                    vec![d.rating_key.clone()]
+                                };
+                                let label = if d.is_show() { "Download season" } else { "Download" };
+                                if !keys.is_empty() && widgets::button(ui, label).clicked() {
+                                    action = Action::Download {
+                                        keys,
+                                        server: Some(s.server.client_identifier.clone()),
+                                    };
+                                }
+                            }
                             let label = if d.is_watched() {
                                 "Mark unwatched"
                             } else {
