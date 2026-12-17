@@ -22,9 +22,15 @@ pub const DOWNLOAD_PAGE: &str = "https://klex.kruxsys.com/download";
 
 pub enum Phase {
     Idle,
-    Checking { manual: bool },
+    Checking {
+        manual: bool,
+    },
     Offer(UpdateInfo),
-    Downloading { info: UpdateInfo, done: Arc<AtomicU64>, cancel: Arc<AtomicBool> },
+    Downloading {
+        info: UpdateInfo,
+        done: Arc<AtomicU64>,
+        cancel: Arc<AtomicBool>,
+    },
     Failed(String),
 }
 
@@ -41,22 +47,38 @@ pub struct Updater {
 
 /// Installed by the NSIS installer (its uninstaller sits beside the exe), not a portable zip.
 pub fn installed_copy() -> bool {
-    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists())).unwrap_or(false)
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("uninstall.exe").exists()))
+        .unwrap_or(false)
 }
 
 fn windows_build() -> Option<u32> {
     if cfg!(windows) {
         // "Microsoft Windows [Version 10.0.22631.4602]"
-        let out = std::process::Command::new("cmd").args(["/C", "ver"]).output().ok()?;
+        let out = std::process::Command::new("cmd")
+            .args(["/C", "ver"])
+            .output()
+            .ok()?;
         let t = String::from_utf8_lossy(&out.stdout).to_string();
-        t.split("Version ").nth(1)?.split('.').nth(2)?.trim_end_matches(']').trim().parse().ok()
+        t.split("Version ")
+            .nth(1)?
+            .split('.')
+            .nth(2)?
+            .trim_end_matches(']')
+            .trim()
+            .parse()
+            .ok()
     } else {
         None
     }
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 impl Default for Updater {
@@ -83,9 +105,17 @@ impl Updater {
         self.phase = Phase::Checking { manual };
         self.check = rt::task(ctx, async move {
             let http = klex_core::http::download_client();
-            let resp = http.get(&feed).timeout(std::time::Duration::from_secs(20)).send().await.map_err(|e| format!("Can't reach the update feed: {e}"))?;
+            let resp = http
+                .get(&feed)
+                .timeout(std::time::Duration::from_secs(20))
+                .send()
+                .await
+                .map_err(|e| format!("Can't reach the update feed: {e}"))?;
             if !resp.status().is_success() {
-                return Err(format!("The update feed answered HTTP {}", resp.status().as_u16()));
+                return Err(format!(
+                    "The update feed answered HTTP {}",
+                    resp.status().as_u16()
+                ));
             }
             let text = resp.text().await.map_err(|e| e.to_string())?;
             if text.len() > 64 * 1024 {
@@ -95,21 +125,33 @@ impl Updater {
             Ok(match up::availability(&info, VERSION, windows_build()) {
                 Availability::Available => Some(info),
                 Availability::UpToDate => None,
-                Availability::Unsupported => return Err(format!("Klex {} needs a newer Windows.", info.version)),
+                Availability::Unsupported => {
+                    return Err(format!("Klex {} needs a newer Windows.", info.version));
+                }
             })
         });
     }
 
     /// Call every frame. `busy` = something plays or a room is on (an offer waits for it).
     /// Returns settings changes to save: (last successful check, skipped version, updating-from).
-    pub fn ui(&mut self, ctx: &egui::Context, settings: &mut klex_core::settings::Settings, busy: bool) -> bool {
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        settings: &mut klex_core::settings::Settings,
+        busy: bool,
+    ) -> bool {
         let mut changed = false;
         // The automatic check, 8 s after start, when due.
         if matches!(self.phase, Phase::Idle)
             && self.check.is_none()
             && self.started.elapsed().as_secs() >= 8
             && !busy
-            && up::should_auto_check(settings.auto_update_check, now_ms(), settings.last_update_check_ms, self.last_attempt)
+            && up::should_auto_check(
+                settings.auto_update_check,
+                now_ms(),
+                settings.last_update_check_ms,
+                self.last_attempt,
+            )
         {
             self.check_now(ctx, false);
         }
@@ -121,7 +163,13 @@ impl Updater {
                     settings.last_update_check_ms = now_ms();
                     changed = true;
                     match found {
-                        Some(info) if up::should_offer(&info.version, settings.skipped_update_version.as_deref(), manual) => {
+                        Some(info)
+                            if up::should_offer(
+                                &info.version,
+                                settings.skipped_update_version.as_deref(),
+                                manual,
+                            ) =>
+                        {
                             self.last_status = format!("Klex {} is available.", info.version);
                             self.pending_offer = Some(info);
                         }
@@ -154,9 +202,14 @@ impl Updater {
                     settings.update_from_version = Some(VERSION.into());
                     changed = true;
                     let _ = klex_core::settings::save(&klex_core::settings::config_dir(), settings);
-                    match std::process::Command::new(&path).args(["/S", "/UPDATE"]).spawn() {
+                    match std::process::Command::new(&path)
+                        .args(["/S", "/UPDATE"])
+                        .spawn()
+                    {
                         Ok(_) => std::process::exit(0),
-                        Err(e) => self.phase = Phase::Failed(format!("Can't start the installer: {e}")),
+                        Err(e) => {
+                            self.phase = Phase::Failed(format!("Can't start the installer: {e}"))
+                        }
                     }
                     let _ = info;
                 }
@@ -173,7 +226,10 @@ impl Updater {
                     if let Some(n) = &info.notes {
                         ui.add(egui::Label::new(RichText::new(n).size(14.0)).wrap());
                     }
-                    ui.label(RichText::new(klex_core::downloads::size(info.size_bytes as i64)).size(13.0));
+                    ui.label(
+                        RichText::new(klex_core::downloads::size(info.size_bytes as i64))
+                            .size(13.0),
+                    );
                     ui.horizontal(|ui| {
                         if installed_copy() {
                             if widgets::button(ui, "Update").clicked() {
@@ -193,7 +249,12 @@ impl Updater {
                         }
                     });
                     if !installed_copy() {
-                        ui.label(RichText::new("This copy was unzipped by hand: download the new version.").size(13.0));
+                        ui.label(
+                            RichText::new(
+                                "This copy was unzipped by hand: download the new version.",
+                            )
+                            .size(13.0),
+                        );
                     }
                 });
             }
@@ -201,8 +262,12 @@ impl Updater {
                 let (got, total) = (done.load(Ordering::Relaxed), info.size_bytes);
                 let cancel = cancel.clone();
                 dialog(ctx, &format!("Downloading Klex {}", info.version), |ui| {
-                    ui.add(egui::ProgressBar::new(got as f32 / total.max(1) as f32).show_percentage());
-                    if widgets::button(ui, "Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    ui.add(
+                        egui::ProgressBar::new(got as f32 / total.max(1) as f32).show_percentage(),
+                    );
+                    if widgets::button(ui, "Cancel").clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    {
                         cancel.store(true, Ordering::SeqCst);
                     }
                 });
@@ -226,14 +291,27 @@ impl Updater {
     }
 
     fn start_download(&mut self, ctx: &egui::Context, info: UpdateInfo) -> Phase {
-        let (done, cancel) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
+        let (done, cancel) = (
+            Arc::new(AtomicU64::new(0)),
+            Arc::new(AtomicBool::new(false)),
+        );
         let (d2, c2, i2) = (done.clone(), cancel.clone(), info.clone());
         self.download = rt::task(ctx, async move {
             let dir = klex_core::settings::data_dir().join("updates");
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-            let name = i2.url.rsplit('/').next().filter(|n| n.ends_with(".exe")).unwrap_or("Klex-setup.exe").to_string();
-            let resp = klex_core::http::download_client().get(&i2.url).send().await.map_err(|e| format!("Download failed: {e}"))?;
+            let name = i2
+                .url
+                .rsplit('/')
+                .next()
+                .filter(|n| n.ends_with(".exe"))
+                .unwrap_or("Klex-setup.exe")
+                .to_string();
+            let resp = klex_core::http::download_client()
+                .get(&i2.url)
+                .send()
+                .await
+                .map_err(|e| format!("Download failed: {e}"))?;
             if !resp.status().is_success() {
                 return Err(format!("Download failed (HTTP {})", resp.status().as_u16()));
             }

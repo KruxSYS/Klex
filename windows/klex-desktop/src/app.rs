@@ -1227,8 +1227,13 @@ impl KlexApp {
                         }
                     }
                     Some(Screen::Settings) => {
-                        settings_action =
-                            settings_ui(ui, s, &mut self.sync_form, &mut self.dl_folder, &self.updater.last_status);
+                        settings_action = settings_ui(
+                            ui,
+                            s,
+                            &mut self.sync_form,
+                            &mut self.dl_folder,
+                            &self.updater.last_status,
+                        );
                     }
                     None => {}
                 }
@@ -2631,7 +2636,8 @@ fn settings_ui(
             widgets::row_title(ui, "Updates");
             ui.horizontal(|ui| {
                 ui.label(format!("Klex for Windows {}", crate::update::VERSION));
-                if widgets::chip(ui, "Check automatically", s.settings.auto_update_check).clicked() {
+                if widgets::chip(ui, "Check automatically", s.settings.auto_update_check).clicked()
+                {
                     let mut n = s.settings.clone();
                     n.auto_update_check = !n.auto_update_check;
                     action = SettingsAction::Apply(Box::new(n));
@@ -3071,7 +3077,10 @@ impl eframe::App for KlexApp {
                 self.main_ui(ui, main_hwnd(frame));
                 // The updater: never offers over playback or in a room.
                 let busy = matches!(&self.stage, Stage::Main(m) if m.playback.is_some() || m.loading_play.is_some())
-                    || self.room.as_ref().is_some_and(|r| r.mode() != SyncMode::None);
+                    || self
+                        .room
+                        .as_ref()
+                        .is_some_and(|r| r.mode() != SyncMode::None);
                 if self.updater.ui(&ctx, &mut self.settings, busy) {
                     self.save_settings();
                 }
