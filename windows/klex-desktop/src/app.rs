@@ -18,9 +18,14 @@ use klex_core::sources::Lib;
 
 use crate::images::Images;
 use crate::mpv::MpvLib;
-use crate::player::{LoadRequest, Player, PlayerAction, PlayerPrefs, VideoMode};
+use crate::player::{
+    LoadRequest, Player, PlayerAction, PlayerPrefs, RoomAct, RoomView, UserEvent, VideoMode,
+};
 use crate::rt::{self, Pending, ready};
+use crate::screens::sync::{SyncAct, SyncScreen};
 use crate::screens::{details::Details, home::Home, library::Library, search::Search};
+use klex_core::sync::room::{HostItem, PlayerPhase, Room, RoomOut, RoomPlayer};
+use klex_core::sync::{self as ks, SyncMode};
 use crate::{theme, widgets};
 
 /// Every loaded source: `api`/`server` are the one a screen works on (`on(server_id)` gives
@@ -125,6 +130,7 @@ enum Screen {
     Library(Box<Library>),
     Details(Box<Details>),
     Search(Box<Search>),
+    Sync(Box<SyncScreen>),
     Settings,
 }
 
@@ -135,6 +141,7 @@ enum Root {
     Library(usize),
     /// The merged Movies (0) / TV Shows (1).
     Merged(usize),
+    Sync,
     Settings,
 }
 
@@ -183,6 +190,8 @@ struct PlaybackSession {
     bif: Pending<Option<Vec<u8>>>,
     lib: Lib,
     mb: Option<MbPlay>,
+    /// What plays, for a room host's `state` frames.
+    meta: klex_core::model::PlexPlaybackMeta,
 }
 
 struct Main {
@@ -214,6 +223,12 @@ pub struct KlexApp {
     toast: Option<(String, Instant)>,
     poll_gen: Arc<AtomicU64>,
     sessions: Arc<StableSessionIds>,
+    /// The watch-party connection (made on first use; dropped when the sources change).
+    room: Option<Room>,
+    /// A room client presses Esc twice to leave (a single stop would be undone by the next sync).
+    last_client_back: Option<Instant>,
+    /// Settings › Watch party fields: sync server, room name.
+    sync_form: (String, String),
 }
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -268,7 +283,14 @@ impl KlexApp {
             sessions: Arc::new(StableSessionIds::new(256, |k| {
                 format!("klexwin_{k}_{}", now_ms())
             })),
+            room: None,
+            last_client_back: None,
+            sync_form: (String::new(), String::new()),
         };
+        app.sync_form = (
+            app.settings.sync_server_url(),
+            app.settings.room_name.clone().unwrap_or_default(),
+        );
         let args: Vec<String> = std::env::args().collect();
         match args
             .iter()
@@ -314,6 +336,8 @@ impl KlexApp {
     }
 
     fn connect(&mut self, ctx: &egui::Context) {
+        // New sign-ins: the next room connection sends a new `auth`.
+        self.room = None;
         let plex_token = self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN);
         let api = PlexApi::new(
             self.http.clone(),
@@ -616,11 +640,12 @@ impl KlexApp {
                 s,
                 if k == 0 { "movie" } else { "show" },
             ))),
+            Root::Sync => Screen::Sync(Box::default()),
             Root::Settings => Screen::Settings,
         }];
     }
 
-    fn rail(ui: &mut egui::Ui, m: &mut Main) -> Option<Root> {
+    fn rail(ui: &mut egui::Ui, m: &mut Main, sync_badge: &str) -> Option<Root> {
         let mut pick = None;
         egui::Panel::left("rail")
             .exact_size(220.0)
@@ -676,6 +701,7 @@ impl KlexApp {
                         Root::Library(i),
                     );
                 }
+                item(ui, &format!("Sync{sync_badge}"), Root::Sync);
                 item(ui, "Settings", Root::Settings);
             });
         pick
@@ -686,6 +712,56 @@ impl KlexApp {
         let Stage::Main(m) = &mut self.stage else {
             return;
         };
+        if self.room.is_none() {
+            self.room = Some(new_room(&ctx, &self.settings, self.secrets.clone()));
+        }
+        // The room: socket events, the 1 s host/client loops, and what they ask of us.
+        if let Some(room) = self.room.as_mut() {
+            let item = m.playback.as_ref().map(|p| host_item(&m.session, p));
+            let outs = room.tick(&mut RoomAdapter(m.playback.as_mut()), item.as_ref());
+            for o in outs {
+                match o {
+                    RoomOut::Load {
+                        server_id,
+                        rating_key,
+                        start_ms,
+                        ..
+                    } => {
+                        let known = server_id.as_deref().is_none_or(|id| {
+                            m.session.servers.iter().any(|(x, _)| x.client_identifier == id)
+                        });
+                        if !known {
+                            self.toast = Some((
+                                "Sync: You don't have access to the host's server".into(),
+                                Instant::now(),
+                            ));
+                            continue;
+                        }
+                        if let Some(mut pbk) = m.playback.take() {
+                            report(&m.session, &mut pbk, &self.sessions, true);
+                        }
+                        let on = m.session.on(server_id.as_deref());
+                        m.loading_play = start_playback(
+                            &ctx,
+                            &on,
+                            rating_key,
+                            false,
+                            Some(start_ms),
+                            video_mode(&self.settings, parent),
+                            &self.sessions,
+                        );
+                    }
+                    RoomOut::StopPlayer => {
+                        if let Some(mut pbk) = m.playback.take() {
+                            report(&m.session, &mut pbk, &self.sessions, true);
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                        }
+                    }
+                    RoomOut::Toast(t) => self.toast = Some((t, Instant::now())),
+                    RoomOut::Changed => ctx.request_repaint(),
+                }
+            }
+        }
 
         // Playback: loading, then the player over everything.
         if let Some(r) = ready(&mut m.loading_play) {
@@ -720,7 +796,14 @@ impl KlexApp {
                             bif,
                             lib: st.lib.clone(),
                             mb: st.mb.clone(),
+                            meta: st.meta.clone(),
                         });
+                        if let (Some(room), Some(pbk)) = (self.room.as_mut(), m.playback.as_mut()) {
+                            pbk.player.follower = room.mode() == SyncMode::Client;
+                            if room.mode() == SyncMode::Client {
+                                room.prepare_for_synced_item();
+                            }
+                        }
                     }
                     Err(e) => {
                         self.toast = Some((format!("Can't start the player: {e}"), Instant::now()))
@@ -739,10 +822,60 @@ impl KlexApp {
             if let Some(Some(data)) = ready(&mut pbk.bif) {
                 pbk.player.set_bif(data);
             }
-            let action = egui::CentralPanel::default()
+            pbk.player.room = self.room.as_ref().and_then(room_view);
+            let mut action = egui::CentralPanel::default()
                 .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
                 .show(ui, |ui| pbk.player.ui(ui))
                 .inner;
+            // The user's play / pause / seek and the room panel go to the room.
+            if let Some(room) = self.room.as_mut() {
+                let events = pbk.player.take_user_events();
+                for e in events {
+                    match (room.mode(), e) {
+                        (SyncMode::Client, UserEvent::Play(p)) => room.local_play_intent(p, true),
+                        (SyncMode::Client, UserEvent::Seek(ms)) => {
+                            room.local_seek(ms);
+                        }
+                        (SyncMode::Host, _) => {
+                            let item = host_item(&m.session, pbk);
+                            room.host_state_now(&RoomAdapter(Some(pbk)), Some(&item));
+                        }
+                        _ => {}
+                    }
+                }
+                for a in pbk.player.take_room_acts() {
+                    match a {
+                        RoomAct::Chat(t) => room.chat(&t),
+                        RoomAct::Channel(c) => room.channel_control(c),
+                    }
+                }
+                if action == PlayerAction::Close {
+                    match room.mode() {
+                        SyncMode::Client => {
+                            if self
+                                .last_client_back
+                                .is_some_and(|t| t.elapsed() < Duration::from_secs(3))
+                            {
+                                self.last_client_back = None;
+                                room.leave();
+                                self.toast = Some(("Left the room".into(), Instant::now()));
+                            } else {
+                                self.last_client_back = Some(Instant::now());
+                                self.toast = Some((
+                                    "Press Esc again to leave the room".into(),
+                                    Instant::now(),
+                                ));
+                                action = PlayerAction::None;
+                            }
+                        }
+                        SyncMode::Host => {
+                            let item = host_item(&m.session, pbk);
+                            room.host_stopped(Some(&item.source));
+                        }
+                        SyncMode::None => {}
+                    }
+                }
+            }
             report(&m.session, pbk, &self.sessions, false);
             let mut start_next: Option<(String, bool, Option<i64>)> = None;
             let mut next_server: Option<String> = None;
@@ -802,12 +935,18 @@ impl KlexApp {
             return;
         }
 
-        if let Some(root) = Self::rail(ui, m) {
+        let badge = match self.room.as_ref().map(|r| r.mode()) {
+            Some(SyncMode::Host) => format!("  ● {}", self.room.as_ref().map(|r| r.session.client_count).unwrap_or(0)),
+            Some(SyncMode::Client) => "  ●".to_string(),
+            _ => String::new(),
+        };
+        if let Some(root) = Self::rail(ui, m, &badge) {
             Self::open_root(m, root, &ctx);
         }
         let mut action = Action::None;
         let sign_out = false;
         let mut settings_action = SettingsAction::None;
+        let mut sync_act = SyncAct::None;
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -835,8 +974,13 @@ impl KlexApp {
                         action = d.ui(ui, &mut self.images, &on)
                     }
                     Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
+                    Some(Screen::Sync(sy)) => {
+                        if let Some(room) = self.room.as_mut() {
+                            sync_act = sy.ui(ui, room, s);
+                        }
+                    }
                     Some(Screen::Settings) => {
-                        settings_action = settings_ui(ui, s);
+                        settings_action = settings_ui(ui, s, &mut self.sync_form);
                     }
                     None => {}
                 }
@@ -845,8 +989,59 @@ impl KlexApp {
             self.sign_out();
             return;
         }
+        if let (Some(room), Stage::Main(m)) = (self.room.as_mut(), &mut self.stage) {
+            match sync_act {
+                SyncAct::None => {}
+                SyncAct::Host { server_id } => {
+                    room.host(&server_id, ks::is_media_browser_scope(Some(&server_id)));
+                }
+                SyncAct::Join {
+                    key,
+                    channel,
+                    server_id,
+                } => room.join(&key, channel, ks::is_media_browser_scope(server_id.as_deref())),
+                SyncAct::Leave => {
+                    if room.mode() == SyncMode::Host
+                        && let Some(pbk) = &m.playback
+                    {
+                        let item = host_item(&m.session, pbk);
+                        room.host_stopped(Some(&item.source));
+                    }
+                    room.leave();
+                }
+                SyncAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
+            }
+        }
         match settings_action {
             SettingsAction::None => {}
+            SettingsAction::SyncServer(raw) => {
+                match ks::errors::normalise_url(Some(&raw)) {
+                    Some(u) => {
+                        self.settings.sync_server_url = Some(u.clone());
+                        self.sync_form.0 = u.clone();
+                        self.save_settings();
+                        if let Some(room) = self.room.as_mut() {
+                            room.set_url(u);
+                        }
+                        self.toast = Some(("Sync server saved".into(), Instant::now()));
+                    }
+                    None => {
+                        self.toast = Some((
+                            "That isn't a sync server address (wss://… or ws://…)".into(),
+                            Instant::now(),
+                        ))
+                    }
+                }
+            }
+            SettingsAction::RoomName(n) => {
+                let n = n.trim().to_string();
+                self.settings.room_name = (!n.is_empty()).then_some(n.clone());
+                self.save_settings();
+                if let Some(room) = self.room.as_mut() {
+                    room.name = if n.is_empty() { device_name() } else { n };
+                }
+                self.toast = Some(("Room name saved".into(), Instant::now()));
+            }
             SettingsAction::Add(d) => {
                 self.stage = Stage::AddSource(Box::new(
                     crate::screens::add_source::AddSource::new(d, None),
@@ -902,7 +1097,23 @@ impl KlexApp {
                 from_start,
                 server,
             } => {
-                if m.loading_play.is_none() {
+                let hosting_on = self
+                    .room
+                    .as_ref()
+                    .filter(|r| r.mode() == SyncMode::Host)
+                    .and_then(|r| r.room_server.clone());
+                let target = server
+                    .clone()
+                    .unwrap_or_else(|| m.session.server.client_identifier.clone());
+                if let Some(h) = hosting_on.filter(|h| *h != target) {
+                    self.toast = Some((
+                        format!(
+                            "You're hosting on {}: only its titles play in the room",
+                            m.session.server_name(Some(&h))
+                        ),
+                        Instant::now(),
+                    ));
+                } else if m.loading_play.is_none() {
                     let on = m.session.on(server.as_deref());
                     m.loading_play = start_playback(
                         &ctx,
@@ -1556,6 +1767,8 @@ pub enum SettingsAction {
     Merge(bool),
     Prefer(Vec<String>),
     SignOutAll,
+    SyncServer(String),
+    RoomName(String),
 }
 
 /// TEST ONLY (debug builds, `KLEX_TEST_SECRETS=<file>`): a JSON file of secrets for rig runs.
@@ -1606,7 +1819,7 @@ fn plex_source() -> klex_core::sources::Source {
 }
 
 /// "PLEX" / "JF" / "EMBY" for a server id.
-fn source_tag(server_id: Option<&str>) -> &'static str {
+pub(crate) fn source_tag(server_id: Option<&str>) -> &'static str {
     match server_id {
         Some(s) if s.starts_with("jf:") => "JF",
         Some(s) if s.starts_with("emby:") => "EMBY",
@@ -1615,7 +1828,7 @@ fn source_tag(server_id: Option<&str>) -> &'static str {
 }
 
 /// Settings › Sources, Merge libraries, Preferred source, account.
-fn settings_ui(ui: &mut egui::Ui, s: &Session) -> SettingsAction {
+fn settings_ui(ui: &mut egui::Ui, s: &Session, form: &mut (String, String)) -> SettingsAction {
     let mut action = SettingsAction::None;
     egui::ScrollArea::vertical()
         .id_salt("settings")
@@ -1699,6 +1912,31 @@ fn settings_ui(ui: &mut egui::Ui, s: &Session) -> SettingsAction {
                     }
                 });
             }
+            widgets::row_title(ui, "Watch party");
+            ui.horizontal(|ui| {
+                ui.label("Sync server");
+                ui.add(egui::TextEdit::singleline(&mut form.0).desired_width(320.0));
+                if widgets::button(ui, "Save").clicked() {
+                    action = SettingsAction::SyncServer(form.0.clone());
+                }
+                if widgets::button(ui, "Default").clicked() {
+                    action = SettingsAction::SyncServer(ks::errors::DEFAULT_SYNC_URL.into());
+                }
+            });
+            ui.label(
+                RichText::new("Leave it empty to turn watch parties off.").color(theme::MUTED),
+            );
+            ui.horizontal(|ui| {
+                ui.label("Your name in rooms");
+                ui.add(
+                    egui::TextEdit::singleline(&mut form.1)
+                        .hint_text(device_name())
+                        .desired_width(240.0),
+                );
+                if widgets::button(ui, "Save").clicked() {
+                    action = SettingsAction::RoomName(form.1.clone());
+                }
+            });
             widgets::row_title(ui, "Account");
             ui.label(
                 RichText::new(format!("Klex for Windows {}", env!("CARGO_PKG_VERSION")))
@@ -1709,6 +1947,167 @@ fn settings_ui(ui: &mut egui::Ui, s: &Session) -> SettingsAction {
             }
         });
     action
+}
+
+/// The room connection: the server from Settings, and an `auth` for every signed-in source,
+/// read at each connect (tokens never leave the credential store otherwise).
+fn new_room(ctx: &egui::Context, settings: &Settings, secrets: Arc<dyn SecretStore>) -> Room {
+    let sources = settings.sources.clone();
+    let device_id = settings.client_identifier.clone();
+    let opening: ks::socket::Opening = Arc::new(move || {
+        let creds: Vec<ks::Cred> = sources
+            .iter()
+            .filter_map(|src| {
+                if src.is_plex() {
+                    let t = secrets
+                        .get(secrets::PLEX_ACTIVE_TOKEN)
+                        .or_else(|| secrets.get(secrets::PLEX_ACCOUNT_TOKEN))?;
+                    return Some(ks::Cred::plex(&t));
+                }
+                let t = secrets.get(&secrets::source_token_key(&src.id))?;
+                Some(match src.dialect()? {
+                    klex_core::mb::MbDialect::Jellyfin => ks::Cred::jellyfin(&t, &src.url),
+                    klex_core::mb::MbDialect::Emby => {
+                        ks::Cred::emby(&t, &src.url, &src.user_id, &device_id)
+                    }
+                })
+            })
+            .collect();
+        ks::auth_for(&creds)
+    });
+    let c = ctx.clone();
+    Room::new(
+        rt::rt().handle(),
+        settings.sync_server_url(),
+        opening,
+        Arc::new(move || c.request_repaint()),
+        settings
+            .room_name
+            .clone()
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(device_name),
+    )
+}
+
+/// What a host is playing, as its `state` frames name it.
+fn host_item(s: &Session, p: &PlaybackSession) -> HostItem {
+    let sid = p.lib.server_id.clone();
+    let backend = if sid.starts_with("jf:") {
+        ks::MediaBackend::Jellyfin
+    } else if sid.starts_with("emby:") {
+        ks::MediaBackend::Emby
+    } else {
+        ks::MediaBackend::Plex
+    };
+    let m = &p.meta;
+    let info = ks::MediaInfo {
+        rating_key: p.rating_key.clone(),
+        kind: Some(m.kind.clone()),
+        grandparent_title: m.grandparent_title.clone(),
+        parent_title: m.parent_title.clone(),
+        parent_index: m.parent_index.map(i64::from),
+        index: m.index.map(i64::from),
+        year: m.year.map(i64::from),
+        guid: m.guid.clone(),
+        duration_ms: m.duration_ms,
+    };
+    HostItem {
+        media: ks::host_media(
+            Some(&p.rating_key),
+            Some(&m.kind),
+            Some(&m.title),
+            Some(&info),
+            backend,
+        ),
+        rating_key: p.rating_key.clone(),
+        source: ks::SourceRef {
+            server_name: s.server_name(Some(&sid)),
+            server_id: sid,
+        },
+    }
+}
+
+/// The room as the player shows it.
+fn room_view(room: &Room) -> Option<RoomView> {
+    if room.mode() == SyncMode::None {
+        return None;
+    }
+    let me = room.session.self_id.clone();
+    Some(RoomView {
+        key: room.session.room_key.clone(),
+        hosting: room.mode() == SyncMode::Host,
+        live: room.is_open(),
+        peers: room
+            .session
+            .peers
+            .iter()
+            .filter(|p| Some(&p.id) != me.as_ref())
+            .map(|p| (p.name.clone(), p.pos_ms, p.role == "host"))
+            .collect(),
+        chat: room.session.chat.iter().cloned().collect(),
+        channel: room
+            .session
+            .channel
+            .as_ref()
+            .map(|c| (c.name.clone(), c.can_control)),
+    })
+}
+
+/// The mpv player as the room sees it.
+struct RoomAdapter<'a>(Option<&'a mut PlaybackSession>);
+
+impl RoomPlayer for RoomAdapter<'_> {
+    fn loaded_key(&self) -> Option<String> {
+        self.0.as_ref().map(|p| p.rating_key.clone())
+    }
+    fn position_ms(&self) -> i64 {
+        self.0.as_ref().map(|p| p.player.state().pos_ms).unwrap_or(0)
+    }
+    fn buffered_ms(&self) -> i64 {
+        self.0
+            .as_ref()
+            .map(|p| {
+                let st = p.player.state();
+                st.pos_ms + if st.buffering { 0 } else { 10_000 }
+            })
+            .unwrap_or(0)
+    }
+    fn duration_ms(&self) -> i64 {
+        self.0.as_ref().map(|p| p.player.state().dur_ms).unwrap_or(0)
+    }
+    fn play_intent(&self) -> bool {
+        self.0.as_ref().is_some_and(|p| !p.player.state().paused)
+    }
+    fn phase(&self) -> PlayerPhase {
+        match &self.0 {
+            None => PlayerPhase::Idle,
+            Some(p) => {
+                let st = p.player.state();
+                if st.ended {
+                    PlayerPhase::Ended
+                } else if !st.loaded || st.buffering {
+                    PlayerPhase::Buffering
+                } else {
+                    PlayerPhase::Ready
+                }
+            }
+        }
+    }
+    fn set_play(&mut self, play: bool) {
+        if let Some(p) = &self.0 {
+            p.player.remote_pause(!play);
+        }
+    }
+    fn seek(&mut self, ms: i64) {
+        if let Some(p) = &self.0 {
+            p.player.remote_seek(ms);
+        }
+    }
+    fn set_speed(&mut self, speed: f32) {
+        if let Some(p) = &self.0 {
+            p.player.set_speed(speed);
+        }
+    }
 }
 
 impl eframe::App for KlexApp {

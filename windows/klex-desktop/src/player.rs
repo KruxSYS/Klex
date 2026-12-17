@@ -108,6 +108,35 @@ pub struct PlayState {
     pub muted: bool,
 }
 
+/// A watch-party room as the player shows it (other devices on the time bar, the room panel).
+#[derive(Debug, Clone, Default)]
+pub struct RoomView {
+    pub key: Option<String>,
+    pub hosting: bool,
+    /// Connected (else reconnecting).
+    pub live: bool,
+    /// Every other device: name, position, host?
+    pub peers: Vec<(String, i64, bool)>,
+    pub chat: Vec<String>,
+    /// A live channel: its name and whether we may pause / play / skip it.
+    pub channel: Option<(String, bool)>,
+}
+
+/// What the user did in the player that a room must hear about.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum UserEvent {
+    Play(bool),
+    Seek(i64),
+}
+
+/// Room panel requests.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RoomAct {
+    Chat(String),
+    /// pause / play / skip a live channel.
+    Channel(&'static str),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum PlayerAction {
     None,
@@ -166,6 +195,14 @@ pub struct Player {
     dismissed_skip: Option<i64>,
     up_next_dismissed: bool,
     subs_lifted: Option<i64>,
+    /// In a room: set by the app each frame.
+    pub room: Option<RoomView>,
+    /// A room client: the host decides what plays (no auto-skip, no Up Next, no auto-advance).
+    pub follower: bool,
+    room_panel: bool,
+    chat_input: String,
+    user: Vec<UserEvent>,
+    room_acts: Vec<RoomAct>,
 }
 
 const OVERLAY_TITLE: &str = "Klex controls";
@@ -308,6 +345,12 @@ impl Player {
             dismissed_skip: None,
             up_next_dismissed: false,
             subs_lifted: None,
+            room: None,
+            follower: false,
+            room_panel: false,
+            chat_input: String::new(),
+            user: Vec::new(),
+            room_acts: Vec::new(),
         })
     }
 
@@ -327,11 +370,31 @@ impl Player {
         }
     }
 
-    pub fn toggle_pause(&self) {
-        let _ = self.mpv.set_flag("pause", !self.state().paused);
+    /// The user's play / pause (a room hears about it).
+    pub fn toggle_pause(&mut self) {
+        let paused = !self.state().paused;
+        let _ = self.mpv.set_flag("pause", paused);
+        self.user.push(UserEvent::Play(!paused));
     }
 
-    pub fn seek_to(&self, ms: i64) {
+    /// The user's seek (a room hears about it).
+    pub fn seek_to(&mut self, ms: i64) {
+        self.remote_seek(ms);
+        self.user.push(UserEvent::Seek(ms.max(0)));
+    }
+
+    pub fn seek_by(&mut self, ms: i64) {
+        let st = self.state();
+        let to = (st.pos_ms + ms).clamp(0, st.dur_ms.max(0));
+        self.seek_to(to);
+    }
+
+    /// Changes made because of the room: not reported back as the user's.
+    pub fn remote_pause(&self, paused: bool) {
+        let _ = self.mpv.set_flag("pause", paused);
+    }
+
+    pub fn remote_seek(&self, ms: i64) {
         let _ = self.mpv.command(&[
             "seek",
             &format!("{:.3}", ms.max(0) as f64 / 1000.0),
@@ -339,10 +402,17 @@ impl Player {
         ]);
     }
 
-    pub fn seek_by(&self, ms: i64) {
-        let _ = self
-            .mpv
-            .command(&["seek", &format!("{:.3}", ms as f64 / 1000.0), "relative"]);
+    /// Drift correction's rate nudge.
+    pub fn set_speed(&self, speed: f32) {
+        let _ = self.mpv.set_f64("speed", speed as f64);
+    }
+
+    pub fn take_user_events(&mut self) -> Vec<UserEvent> {
+        std::mem::take(&mut self.user)
+    }
+
+    pub fn take_room_acts(&mut self) -> Vec<RoomAct> {
+        std::mem::take(&mut self.room_acts)
     }
 
     fn poke(&mut self) {
@@ -352,7 +422,9 @@ impl Player {
     /// Draws the player in the available rect and handles its input.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> PlayerAction {
         let ctx = ui.ctx().clone();
-        if let Some(id) = ctx.memory(|m| m.focused()) {
+        if !self.room_panel
+            && let Some(id) = ctx.memory(|m| m.focused())
+        {
             ctx.memory_mut(|m| m.surrender_focus(id));
         }
         let rect = ui.available_rect_before_wrap();
@@ -461,6 +533,9 @@ impl Player {
                 }
             }
         }
+        if st.ended && self.follower {
+            return action;
+        }
         if st.ended {
             let next = self
                 .next
@@ -479,6 +554,16 @@ impl Player {
         let pressed = |k: Key| ctx.input(|i| i.key_pressed(k));
         let mut action = PlayerAction::None;
         let st = self.state();
+        if self.room_panel && ctx.text_edit_focused() {
+            if pressed(Key::Escape) {
+                ctx.memory_mut(|m| m.request_focus(egui::Id::NULL));
+                self.room_panel = false;
+            }
+            return action;
+        }
+        if pressed(Key::R) && self.room.is_some() {
+            self.room_panel = !self.room_panel;
+        }
         let any = ctx.input(|i| {
             i.events
                 .iter()
@@ -548,7 +633,9 @@ impl Player {
             toggle_fullscreen(ctx);
         }
         if pressed(Key::Escape) || pressed(Key::Backspace) {
-            if self.panel {
+            if self.room_panel {
+                self.room_panel = false;
+            } else if self.panel {
                 self.panel = false;
             } else if fullscreen {
                 ctx.send_viewport_cmd_to(
@@ -617,6 +704,7 @@ impl Player {
         let show = st.paused
             || !st.loaded
             || self.panel
+            || self.room_panel
             || self.scrub.is_some()
             || st.error.is_some()
             || self.last_move.elapsed() < Duration::from_secs(5);
@@ -673,6 +761,7 @@ impl Player {
             && st.dur_ms > 0
             && st.pos_ms >= markers::up_next_start(st.dur_ms, &self.markers)
             && !self.up_next_dismissed
+            && !self.follower
         {
             let card = Rect::from_min_size(
                 pos2(bar.max.x - 400.0, bar.min.y - 120.0),
@@ -733,6 +822,9 @@ impl Player {
                     consumed = true;
                 }
             }
+            if let Some(room) = self.room.clone() {
+                consumed |= self.room_overlay(ui, rect, bar, st, &room, pos);
+            }
             let (a, used) = self.controls(ui, rect, bar, st, pos, down, pressed, released, clicked);
             if a != PlayerAction::None {
                 action = a;
@@ -769,7 +861,7 @@ impl Player {
             self.prefs.auto_skip_intro
         };
         let mut label = sp.label.to_string();
-        if auto {
+        if auto && !self.follower {
             let started = *self.auto_skip.get_or_insert((sp.target_ms, Instant::now()));
             let left = markers::AUTO_SKIP_DELAY_MS - started.1.elapsed().as_millis() as i64;
             if left <= 0 {
@@ -881,6 +973,18 @@ impl Player {
             );
             p.rect_filled(r, 0.0, theme::AMBER);
         }
+        // Every other device in the room (Android: played = host white, clients lavender).
+        if let Some(room) = &self.room {
+            for (_, at, host) in &room.peers {
+                let x = track.min.x + track.width() * (*at as f32 / dur).clamp(0.0, 1.0);
+                let c = if *host { theme::TEXT } else { theme::ROOM_PEER };
+                p.rect_filled(
+                    Rect::from_center_size(pos2(x, track.center().y), vec2(4.0, 18.0)),
+                    theme::RADIUS,
+                    c,
+                );
+            }
+        }
         p.circle_filled(
             pos2(track.min.x + track.width() * frac, track.center().y),
             9.0,
@@ -946,11 +1050,12 @@ impl Player {
             theme::TEXT,
         );
         let mut action = PlayerAction::None;
-        let labels: [(&str, u8); 7] = [
+        let labels: [(&str, u8); 8] = [
             ("-10s", 0),
             (if st.paused { "Play" } else { "Pause" }, 1),
             ("+30s", 2),
             ("Next", 5),
+            ("Room", 7),
             ("Settings", 6),
             ("Full", 3),
             ("Stop", 4),
@@ -960,7 +1065,7 @@ impl Player {
         for (label, k) in labels {
             let r = Rect::from_min_size(pos2(x, bar.min.y + 64.0), vec2(80.0, 44.0));
             x += 92.0;
-            if k == 5 && self.next.is_none() {
+            if (k == 5 && (self.next.is_none() || self.follower)) || (k == 7 && self.room.is_none()) {
                 continue;
             }
             let hot = pos.is_some_and(|q| r.contains(q));
@@ -999,6 +1104,7 @@ impl Player {
                             .unwrap_or(PlayerAction::None)
                     }
                     6 => self.panel = !self.panel,
+                    7 => self.room_panel = !self.room_panel,
                     _ => action = PlayerAction::Close,
                 }
                 self.poke();
@@ -1008,6 +1114,121 @@ impl Player {
             used = true;
         }
         (action, used)
+    }
+
+    /// The room: status and other devices above the bar (Android `player_room_peers`), and with
+    /// R / Room the panel with the roster, channel controls and chat. True when the click was taken.
+    fn room_overlay(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: Rect,
+        bar: Rect,
+        st: &PlayState,
+        room: &RoomView,
+        pos: Option<egui::Pos2>,
+    ) -> bool {
+        let p = ui.painter_at(rect);
+        let drift = |at: i64| {
+            let d = at - st.pos_ms;
+            if d.abs() < 500 {
+                "in step".to_string()
+            } else {
+                format!("{:+.1}s", d as f64 / 1000.0)
+            }
+        };
+        let mut lines: Vec<(String, Color32)> = Vec::new();
+        if room.hosting {
+            let key = room.key.clone().unwrap_or_default();
+            lines.push(if room.live {
+                (format!("● Live · Hosting {key} · You {}", widgets::clock(st.pos_ms)), theme::GREEN)
+            } else {
+                ("○ Reconnecting…".into(), theme::CORAL)
+            });
+        } else if let Some((name, _)) = &room.channel {
+            lines.push((format!("● {name}"), theme::GREEN));
+        } else if !room.live {
+            lines.push(("○ Reconnecting…".into(), theme::CORAL));
+        }
+        for (name, at, host) in &room.peers {
+            let who = if *host { format!("{name} (host)") } else { name.clone() };
+            lines.push((
+                format!("{who} · {} · {}", widgets::clock(*at), drift(*at)),
+                if *host { theme::TEXT } else { theme::ROOM_PEER },
+            ));
+        }
+        if !self.room_panel {
+            for (i, (l, c)) in lines.iter().rev().enumerate() {
+                p.text(
+                    pos2(bar.min.x + 32.0, bar.min.y - 12.0 - i as f32 * 22.0),
+                    Align2::LEFT_BOTTOM,
+                    l,
+                    FontId::proportional(15.0),
+                    *c,
+                );
+            }
+            return false;
+        }
+        let panel = Rect::from_min_max(
+            pos2(rect.min.x, rect.min.y + 96.0),
+            pos2(rect.min.x + 380.0, bar.min.y),
+        );
+        p.rect_filled(panel, 0.0, Color32::from_black_alpha(215));
+        let mut taken = false;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(panel.shrink(16.0)), |ui| {
+            let title = match (&room.channel, room.hosting) {
+                (Some((name, _)), _) => name.clone(),
+                (None, true) => "Your room".into(),
+                (None, false) => "Room".into(),
+            };
+            ui.label(egui::RichText::new(title).size(20.0).strong());
+            if let Some(k) = &room.key {
+                ui.label(egui::RichText::new(format!("Room code {k}")).color(theme::MUTED));
+            }
+            ui.add_space(6.0);
+            for (l, c) in &lines {
+                ui.label(egui::RichText::new(l).color(*c));
+            }
+            if room.peers.is_empty() && room.hosting {
+                ui.label(egui::RichText::new("Nobody else is watching yet.").color(theme::MUTED));
+            }
+            if let Some((_, true)) = &room.channel {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    for (label, act) in [("Pause", "pause"), ("Play", "play"), ("Skip", "skip")] {
+                        if ui.button(label).clicked() {
+                            self.room_acts.push(RoomAct::Channel(act));
+                        }
+                    }
+                });
+                ui.label(egui::RichText::new("You can pause, play and skip this channel for everyone.").size(13.0).color(theme::MUTED));
+            }
+            ui.add_space(10.0);
+            ui.label(egui::RichText::new("Chat").strong());
+            egui::ScrollArea::vertical()
+                .max_height((ui.available_height() - 44.0).max(40.0))
+                .stick_to_bottom(true)
+                .show(ui, |ui| {
+                    for c in &room.chat {
+                        ui.label(c);
+                    }
+                });
+            ui.horizontal(|ui| {
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.chat_input)
+                        .hint_text("Say something")
+                        .desired_width(250.0),
+                );
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                if (ui.button("Send").clicked() || enter) && !self.chat_input.trim().is_empty() {
+                    self.room_acts.push(RoomAct::Chat(std::mem::take(&mut self.chat_input)));
+                    r.request_focus();
+                }
+            });
+        });
+        if pos.is_some_and(|q| panel.contains(q)) {
+            taken = true;
+        }
+        taken
     }
 
     fn refresh_tracks(&mut self) {

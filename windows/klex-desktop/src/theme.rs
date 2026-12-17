@@ -17,6 +17,8 @@ pub const FOCUS: Color32 = Color32::WHITE;
 pub const GREEN: Color32 = Color32::from_rgb(0x6F, 0xDC, 0x95);
 pub const AMBER: Color32 = Color32::from_rgb(0xFF, 0xB5, 0x47);
 pub const CORAL: Color32 = Color32::from_rgb(0xFF, 0x8A, 0x80);
+/// Other devices on the time bar (Android `room_peer`).
+pub const ROOM_PEER: Color32 = Color32::from_rgb(0xC4, 0xB5, 0xFD);
 pub const RADIUS: CornerRadius = CornerRadius::same(2);
 
 pub fn apply(ctx: &egui::Context) {
