@@ -20,4 +20,5 @@ pub mod settings;
 pub mod sources;
 pub mod sync;
 pub mod tautulli;
+pub mod update;
 pub mod xml;
