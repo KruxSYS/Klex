@@ -200,9 +200,7 @@ impl Settings {
     }
 
     pub fn sync_server_url(&self) -> String {
-        self.sync_server_url
-            .clone()
-            .unwrap_or_else(build_sync_url)
+        self.sync_server_url.clone().unwrap_or_else(build_sync_url)
     }
 
     pub fn controls_hide_sec(&self) -> i32 {

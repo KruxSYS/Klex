@@ -294,4 +294,31 @@ mod tests {
         bad[0] = 0;
         assert!(Bif::parse(&bad).is_none());
     }
+
+    /// The M4 screenshot question: "Skip Credits" at 0:10 of a long title only shows when the
+    /// server's credits marker really starts there (the screenshot mock gave a 2-min title a
+    /// marker from dur - 4 min = -2:00; fixed in the mock). Real end credits never prompt early.
+    #[test]
+    fn credits_prompt_only_inside_the_marker() {
+        let dur = 7_200_000;
+        let ms = [
+            mk("intro", 15_000, 95_000, false),
+            mk("credits", dur - 240_000, dur, true),
+        ];
+        assert_eq!(skip_prompt(10_000, dur, &ms, false), None);
+        assert_eq!(
+            skip_prompt(20_000, dur, &ms, false).map(|p| p.label),
+            Some("Skip Intro")
+        );
+        assert_eq!(
+            skip_prompt(dur - 100_000, dur, &ms, false).map(|p| p.label),
+            Some("Skip Credits")
+        );
+        // The degenerate mock marker (negative start) did cover 0:10: the data, not the window logic.
+        let bad = [mk("credits", 120_000 - 240_000, 120_000, true)];
+        assert_eq!(
+            skip_prompt(10_000, 120_000, &bad, false).map(|p| p.label),
+            Some("Skip Credits")
+        );
+    }
 }

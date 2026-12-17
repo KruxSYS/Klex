@@ -1065,7 +1065,8 @@ impl Player {
         for (label, k) in labels {
             let r = Rect::from_min_size(pos2(x, bar.min.y + 64.0), vec2(80.0, 44.0));
             x += 92.0;
-            if (k == 5 && (self.next.is_none() || self.follower)) || (k == 7 && self.room.is_none()) {
+            if (k == 5 && (self.next.is_none() || self.follower)) || (k == 7 && self.room.is_none())
+            {
                 continue;
             }
             let hot = pos.is_some_and(|q| r.contains(q));
@@ -1135,14 +1136,21 @@ impl Player {
             } else if d.abs() < 60_000 {
                 format!("{:+.1}s", d as f64 / 1000.0)
             } else {
-                format!("{}{}", if d > 0 { "+" } else { "-" }, widgets::clock(d.abs()))
+                format!(
+                    "{}{}",
+                    if d > 0 { "+" } else { "-" },
+                    widgets::clock(d.abs())
+                )
             }
         };
         let mut lines: Vec<(String, Color32)> = Vec::new();
         if room.hosting {
             let key = room.key.clone().unwrap_or_default();
             lines.push(if room.live {
-                (format!("Live · Hosting {key} · You {}", widgets::clock(st.pos_ms)), theme::GREEN)
+                (
+                    format!("Live · Hosting {key} · You {}", widgets::clock(st.pos_ms)),
+                    theme::GREEN,
+                )
             } else {
                 ("Reconnecting…".into(), theme::CORAL)
             });
@@ -1152,7 +1160,11 @@ impl Player {
             lines.push(("Reconnecting…".into(), theme::CORAL));
         }
         for (name, at, host) in &room.peers {
-            let who = if *host { format!("{name} (host)") } else { name.clone() };
+            let who = if *host {
+                format!("{name} (host)")
+            } else {
+                name.clone()
+            };
             lines.push((
                 format!("{who} · {} · {}", widgets::clock(*at), drift(*at)),
                 if *host { theme::TEXT } else { theme::ROOM_PEER },
@@ -1202,7 +1214,11 @@ impl Player {
                         }
                     }
                 });
-                ui.label(egui::RichText::new("You can pause, play and skip this channel for everyone.").size(13.0).color(theme::MUTED));
+                ui.label(
+                    egui::RichText::new("You can pause, play and skip this channel for everyone.")
+                        .size(13.0)
+                        .color(theme::MUTED),
+                );
             }
             ui.add_space(10.0);
             ui.label(egui::RichText::new("Chat").strong());
@@ -1222,7 +1238,8 @@ impl Player {
                 );
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 if (ui.button("Send").clicked() || enter) && !self.chat_input.trim().is_empty() {
-                    self.room_acts.push(RoomAct::Chat(std::mem::take(&mut self.chat_input)));
+                    self.room_acts
+                        .push(RoomAct::Chat(std::mem::take(&mut self.chat_input)));
                     r.request_focus();
                 }
             });

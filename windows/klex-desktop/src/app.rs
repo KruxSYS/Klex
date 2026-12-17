@@ -24,9 +24,9 @@ use crate::player::{
 use crate::rt::{self, Pending, ready};
 use crate::screens::sync::{SyncAct, SyncScreen};
 use crate::screens::{details::Details, home::Home, library::Library, search::Search};
+use crate::{theme, widgets};
 use klex_core::sync::room::{HostItem, PlayerPhase, Room, RoomOut, RoomPlayer};
 use klex_core::sync::{self as ks, SyncMode};
-use crate::{theme, widgets};
 
 /// Every loaded source: `api`/`server` are the one a screen works on (`on(server_id)` gives
 /// the session for an item's or library's own server); `sections` are every library.
@@ -728,7 +728,10 @@ impl KlexApp {
                         ..
                     } => {
                         let known = server_id.as_deref().is_none_or(|id| {
-                            m.session.servers.iter().any(|(x, _)| x.client_identifier == id)
+                            m.session
+                                .servers
+                                .iter()
+                                .any(|(x, _)| x.client_identifier == id)
                         });
                         if !known {
                             self.toast = Some((
@@ -938,7 +941,10 @@ impl KlexApp {
         let badge = match self.room.as_ref().map(|r| r.mode()) {
             Some(SyncMode::Host) => format!(
                 "  ·  HOST {}",
-                self.room.as_ref().map(|r| r.session.client_count).unwrap_or(0)
+                self.room
+                    .as_ref()
+                    .map(|r| r.session.client_count)
+                    .unwrap_or(0)
             ),
             Some(SyncMode::Client) => "  ·  IN ROOM".to_string(),
             _ => String::new(),
@@ -1002,7 +1008,11 @@ impl KlexApp {
                     key,
                     channel,
                     server_id,
-                } => room.join(&key, channel, ks::is_media_browser_scope(server_id.as_deref())),
+                } => room.join(
+                    &key,
+                    channel,
+                    ks::is_media_browser_scope(server_id.as_deref()),
+                ),
                 SyncAct::Leave => {
                     if room.mode() == SyncMode::Host
                         && let Some(pbk) = &m.playback
@@ -1017,25 +1027,23 @@ impl KlexApp {
         }
         match settings_action {
             SettingsAction::None => {}
-            SettingsAction::SyncServer(raw) => {
-                match ks::errors::normalise_url(Some(&raw)) {
-                    Some(u) => {
-                        self.settings.sync_server_url = Some(u.clone());
-                        self.sync_form.0 = u.clone();
-                        self.save_settings();
-                        if let Some(room) = self.room.as_mut() {
-                            room.set_url(u);
-                        }
-                        self.toast = Some(("Sync server saved".into(), Instant::now()));
+            SettingsAction::SyncServer(raw) => match ks::errors::normalise_url(Some(&raw)) {
+                Some(u) => {
+                    self.settings.sync_server_url = Some(u.clone());
+                    self.sync_form.0 = u.clone();
+                    self.save_settings();
+                    if let Some(room) = self.room.as_mut() {
+                        room.set_url(u);
                     }
-                    None => {
-                        self.toast = Some((
-                            "That isn't a sync server address (wss://… or ws://…)".into(),
-                            Instant::now(),
-                        ))
-                    }
+                    self.toast = Some(("Sync server saved".into(), Instant::now()));
                 }
-            }
+                None => {
+                    self.toast = Some((
+                        "That isn't a sync server address (wss://… or ws://…)".into(),
+                        Instant::now(),
+                    ))
+                }
+            },
             SettingsAction::RoomName(n) => {
                 let n = n.trim().to_string();
                 self.settings.room_name = (!n.is_empty()).then_some(n.clone());
@@ -2045,7 +2053,7 @@ fn room_view(room: &Room) -> Option<RoomView> {
             .peers
             .iter()
             .filter(|p| Some(&p.id) != me.as_ref())
-            .map(|p| (p.name.clone(), p.pos_ms, p.role == "host"))
+            .map(|p| (widgets::plain(&p.name), p.pos_ms, p.role == "host"))
             .collect(),
         chat: room.session.chat.iter().cloned().collect(),
         channel: room
@@ -2064,7 +2072,10 @@ impl RoomPlayer for RoomAdapter<'_> {
         self.0.as_ref().map(|p| p.rating_key.clone())
     }
     fn position_ms(&self) -> i64 {
-        self.0.as_ref().map(|p| p.player.state().pos_ms).unwrap_or(0)
+        self.0
+            .as_ref()
+            .map(|p| p.player.state().pos_ms)
+            .unwrap_or(0)
     }
     fn buffered_ms(&self) -> i64 {
         self.0
@@ -2076,7 +2087,10 @@ impl RoomPlayer for RoomAdapter<'_> {
             .unwrap_or(0)
     }
     fn duration_ms(&self) -> i64 {
-        self.0.as_ref().map(|p| p.player.state().dur_ms).unwrap_or(0)
+        self.0
+            .as_ref()
+            .map(|p| p.player.state().dur_ms)
+            .unwrap_or(0)
     }
     fn play_intent(&self) -> bool {
         self.0.as_ref().is_some_and(|p| !p.player.state().paused)

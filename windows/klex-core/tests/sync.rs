@@ -985,22 +985,42 @@ fn error_wording_is_androids_verbatim() {
     ))
     .expect("Android SyncErrors.kt");
     let codes = [
-        "AUTH_REQUIRED", "AUTH_FAILED", "AUTH_UNAVAILABLE", "NO_ACCESS", "SERVER_MISMATCH", "NO_ROOM",
-        "ROOM_FULL", "ROOM_CLOSED", "ROOM_GONE", "HOST_DISCONNECTED", "TOO_MANY_ROOMS",
-        "TOO_MANY_CONNECTIONS", "RATE_LIMITED", "UNREACHABLE",
+        "AUTH_REQUIRED",
+        "AUTH_FAILED",
+        "AUTH_UNAVAILABLE",
+        "NO_ACCESS",
+        "SERVER_MISMATCH",
+        "NO_ROOM",
+        "ROOM_FULL",
+        "ROOM_CLOSED",
+        "ROOM_GONE",
+        "HOST_DISCONNECTED",
+        "TOO_MANY_ROOMS",
+        "TOO_MANY_CONNECTIONS",
+        "RATE_LIMITED",
+        "UNREACHABLE",
     ];
     let mut checked = 0;
     for jf in [false, true] {
         for code in codes {
             let m = errors::message(code, None, jf);
-            assert!(kt.contains(&format!("\"{m}\"")), "{code} (jellyfin={jf}): {m:?} is not in SyncErrors.kt");
+            assert!(
+                kt.contains(&format!("\"{m}\"")),
+                "{code} (jellyfin={jf}): {m:?} is not in SyncErrors.kt"
+            );
             checked += 1;
         }
     }
     assert!(kt.contains(&format!("\"{}\"", errors::JELLYFIN_UNREACHABLE)));
     // The templates around the network failures.
-    for t in ["(DNS lookup failed)", "refused or unreachable", "Timed out reaching", "(the server behind the proxy is down)",
-              "(not a sync server at this address)", "Check Settings › Watch party › Sync server, then try again."] {
+    for t in [
+        "(DNS lookup failed)",
+        "refused or unreachable",
+        "Timed out reaching",
+        "(the server behind the proxy is down)",
+        "(not a sync server at this address)",
+        "Check Settings › Watch party › Sync server, then try again.",
+    ] {
         assert!(kt.contains(t), "{t}");
     }
     assert_eq!(checked, 28);
