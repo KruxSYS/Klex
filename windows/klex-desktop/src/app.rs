@@ -24,9 +24,9 @@ use crate::player::{
 use crate::rt::{self, Pending, ready};
 use crate::screens::downloads::{DownloadsAct, DownloadsScreen};
 use crate::screens::sync::{SyncAct, SyncScreen};
-use klex_core::downloads::{self as dl, engine::Engine};
 use crate::screens::{details::Details, home::Home, library::Library, search::Search};
 use crate::{theme, widgets};
+use klex_core::downloads::{self as dl, engine::Engine};
 use klex_core::sync::room::{HostItem, PlayerPhase, Room, RoomOut, RoomPlayer};
 use klex_core::sync::{self as ks, SyncMode};
 
@@ -256,7 +256,9 @@ pub struct KlexApp {
 }
 
 /// Titles ready to queue: (record, metadata reply, subtitle files), and the warnings.
-type Prepared = (Vec<(dl::DownloadRecord, String, Vec<(String, Vec<u8>)>)>, Vec<String>);
+/// A title to queue: record, metadata reply, subtitle files (relative path, bytes).
+type PreparedItem = (dl::DownloadRecord, String, Vec<(String, Vec<u8>)>);
+type Prepared = (Vec<PreparedItem>, Vec<String>);
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -515,9 +517,14 @@ impl KlexApp {
         let mut map = self.dl_servers.lock().unwrap();
         for (srv, _) in &s.servers {
             if srv.is_plex() {
-                map.insert(srv.client_identifier.clone(), (srv.base_url.clone(), srv.access_token.clone()));
+                map.insert(
+                    srv.client_identifier.clone(),
+                    (srv.base_url.clone(), srv.access_token.clone()),
+                );
             }
         }
+        drop(map);
+        self.downloads.set_waiting(None);
     }
 
     fn flush_progress(&self, s: &Session) {
@@ -822,21 +829,38 @@ impl KlexApp {
             match r {
                 Err(e) => self.toast = Some((e, Instant::now())),
                 Ok((items, warnings)) if items.is_empty() => {
-                    self.toast = Some((warnings.first().cloned().unwrap_or_else(|| "Already in Downloads".into()), Instant::now()))
+                    self.toast = Some((
+                        warnings
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "Already in Downloads".into()),
+                        Instant::now(),
+                    ))
                 }
                 Ok((items, warnings)) => {
                     let entries = self.downloads.entries();
                     let committed: i64 = entries.iter().map(|e| e.record.size_bytes).sum();
                     let remaining: i64 = entries.iter().map(|e| e.remaining_bytes()).sum();
                     let new_bytes: i64 = items.iter().map(|i| i.0.size_bytes).sum();
-                    let free = fs4::available_space(self.downloads.root()).map(|b| b as i64).unwrap_or(i64::MAX / 4);
-                    let check = dl::check_limit(new_bytes, committed, remaining, self.settings.download_limit_gb as i64, free);
+                    let free = fs4::available_space(self.downloads.root())
+                        .map(|b| b as i64)
+                        .unwrap_or(i64::MAX / 4);
+                    let check = dl::check_limit(
+                        new_bytes,
+                        committed,
+                        remaining,
+                        self.settings.download_limit_gb as i64,
+                        free,
+                    );
                     if let Some(msg) = dl::limit_message(check) {
                         self.toast = Some((msg, Instant::now()));
                     } else if !warnings.is_empty() || items.len() > 1 {
                         let q = format!(
                             "{}Download {} ({})?",
-                            warnings.first().map(|w| format!("{w} ")).unwrap_or_default(),
+                            warnings
+                                .first()
+                                .map(|w| format!("{w} "))
+                                .unwrap_or_default(),
                             dl::count(items.len(), "title", None),
                             dl::size(new_bytes)
                         );
@@ -878,7 +902,10 @@ impl KlexApp {
         for e in self.downloads.entries() {
             if e.status == dl::DownloadStatus::Done && !e.record.counted {
                 self.settings.downloaded_bytes_total += e.record.size_bytes.max(e.bytes_downloaded);
-                self.downloads.update_record(dl::DownloadRecord { counted: true, ..e.record });
+                self.downloads.update_record(dl::DownloadRecord {
+                    counted: true,
+                    ..e.record
+                });
                 let _ = settings::save(&settings::config_dir(), &self.settings);
             }
         }
@@ -1070,8 +1097,17 @@ impl KlexApp {
             Some(SyncMode::Client) => "  ·  IN ROOM".to_string(),
             _ => String::new(),
         };
-        let active = self.downloads.entries().iter().filter(|e| e.status.is_active()).count();
-        let dl_badge = if active > 0 { format!("  ·  {active}") } else { String::new() };
+        let active = self
+            .downloads
+            .entries()
+            .iter()
+            .filter(|e| e.status.is_active())
+            .count();
+        let dl_badge = if active > 0 {
+            format!("  ·  {active}")
+        } else {
+            String::new()
+        };
         if let Some(root) = Self::rail(ui, m, &badge, &dl_badge) {
             Self::open_root(m, root, &ctx);
         }
@@ -1122,7 +1158,8 @@ impl KlexApp {
                         }
                     }
                     Some(Screen::Settings) => {
-                        settings_action = settings_ui(ui, s, &mut self.sync_form, &mut self.dl_folder);
+                        settings_action =
+                            settings_ui(ui, s, &mut self.sync_form, &mut self.dl_folder);
                     }
                     None => {}
                 }
@@ -1164,7 +1201,14 @@ impl KlexApp {
                 DownloadsAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
                 DownloadsAct::Play { id, from_start } => {
                     if m.loading_play.is_none() {
-                        m.loading_play = start_local(&ctx, &m.session, &self.downloads, &id, from_start, video_mode(&self.settings, parent));
+                        m.loading_play = start_local(
+                            &ctx,
+                            &m.session,
+                            &self.downloads,
+                            &id,
+                            from_start,
+                            video_mode(&self.settings, parent),
+                        );
                     }
                 }
             }
@@ -1184,8 +1228,15 @@ impl KlexApp {
                 let f = f.trim().to_string();
                 let path = std::path::PathBuf::from(&f);
                 let caches = [settings::data_dir().join("cache")];
-                if f.is_empty() || dl::choose_root(Some(&path), &settings::data_dir(), &caches).as_deref() != Some(path.as_path()) {
-                    self.toast = Some(("That folder can't hold downloads (it is empty or inside a cache folder)".into(), Instant::now()));
+                if f.is_empty()
+                    || dl::choose_root(Some(&path), &settings::data_dir(), &caches).as_deref()
+                        != Some(path.as_path())
+                {
+                    self.toast = Some((
+                        "That folder can't hold downloads (it is empty or inside a cache folder)"
+                            .into(),
+                        Instant::now(),
+                    ));
                 } else if std::fs::create_dir_all(&path).is_err() {
                     self.toast = Some(("Can't create that folder".into(), Instant::now()));
                 } else {
@@ -1292,8 +1343,14 @@ impl KlexApp {
                         Instant::now(),
                     ));
                 } else if m.loading_play.is_none()
-                    && self.room.as_ref().is_none_or(|r| r.mode() == SyncMode::None)
-                    && self.downloads.media_path(&dl::id_for(&target, &rating_key)).is_some()
+                    && self
+                        .room
+                        .as_ref()
+                        .is_none_or(|r| r.mode() == SyncMode::None)
+                    && self
+                        .downloads
+                        .media_path(&dl::id_for(&target, &rating_key))
+                        .is_some()
                 {
                     // A finished download of this title: play it from disk (never in a room).
                     m.loading_play = start_local(
@@ -1366,7 +1423,9 @@ fn report(s: &Session, p: &mut PlaybackSession, sessions: &StableSessionIds, clo
     // A downloaded copy: progress goes to its record every 10 s and at the end, with a report
     // queued for its server (sent by flush_progress, at once when online).
     if let Some((engine, id)) = &p.local {
-        if !(closing || p.last_report.elapsed() >= Duration::from_secs(10)) || !st.loaded && !closing {
+        if !(closing || p.last_report.elapsed() >= Duration::from_secs(10))
+            || !st.loaded && !closing
+        {
             return;
         }
         p.last_report = Instant::now();
@@ -2138,7 +2197,13 @@ fn settings_ui(
             ui.horizontal_wrapped(|ui| {
                 ui.label("Storage limit");
                 for gb in dl::LIMIT_OPTIONS_GB {
-                    if widgets::chip(ui, &dl::limit_label(gb), s.settings.download_limit_gb as i64 == gb).clicked() {
+                    if widgets::chip(
+                        ui,
+                        &dl::limit_label(gb),
+                        s.settings.download_limit_gb as i64 == gb,
+                    )
+                    .clicked()
+                    {
                         action = SettingsAction::DlLimit(gb);
                     }
                 }
@@ -2146,7 +2211,9 @@ fn settings_ui(
             ui.horizontal(|ui| {
                 ui.label("Downloads at once");
                 for n in 1..=3 {
-                    if widgets::chip(ui, &n.to_string(), s.settings.download_parallel == n).clicked() {
+                    if widgets::chip(ui, &n.to_string(), s.settings.download_parallel == n)
+                        .clicked()
+                    {
                         action = SettingsAction::DlParallel(n);
                     }
                 }
@@ -2551,7 +2618,10 @@ impl eframe::App for KlexApp {
                                 };
                                 Self::open_root(&mut m, Root::Downloads, &ctx);
                                 self.stage = Stage::Main(Box::new(m));
-                                self.toast = Some((format!("Offline – only downloads are available ({e})"), Instant::now()));
+                                self.toast = Some((
+                                    format!("Offline – only downloads are available ({e})"),
+                                    Instant::now(),
+                                ));
                                 return;
                             }
                             *msg = e
@@ -2617,18 +2687,25 @@ fn open_downloads(
     servers: Arc<std::sync::Mutex<std::collections::HashMap<String, (String, String)>>>,
 ) -> Engine {
     let data = settings::data_dir();
-    let chosen = settings.download_root.as_ref().map(std::path::PathBuf::from);
+    let chosen = settings
+        .download_root
+        .as_ref()
+        .map(std::path::PathBuf::from);
     let root = dl::choose_root(chosen.as_deref(), &data, &[data.join("cache")])
         .unwrap_or_else(|| data.join(dl::DIR_NAME));
     let c = ctx.clone();
-    Engine::open(
+    let engine = Engine::open(
         rt::rt().handle(),
         root,
         klex_core::http::download_client(),
         Arc::new(move |sid: &str| servers.lock().ok()?.get(sid).cloned()),
         settings.download_parallel.max(1) as usize,
         Arc::new(move || c.request_repaint()),
-    )
+    );
+    // ✅ Nothing starts before the servers are known (their address and token come with the
+    // connect): a download resumed at start-up used to fail with "Sign in again".
+    engine.set_waiting(Some("Waiting for the server".into()));
+    engine
 }
 
 /// No server reached: a session that only holds the settings (Downloads works without one).
@@ -2655,10 +2732,23 @@ fn offline_session(http: &Http, settings: &Settings) -> Session {
 }
 
 /// Metadata, subtitles and the offline check for each title, skipping ones already downloaded.
-fn prepare_downloads(ctx: &egui::Context, s: &Session, keys: Vec<String>, engine: &Engine) -> Pending<Result<Prepared, String>> {
+fn prepare_downloads(
+    ctx: &egui::Context,
+    s: &Session,
+    keys: Vec<String>,
+    engine: &Engine,
+) -> Pending<Result<Prepared, String>> {
     let api = s.plex_api().cloned()?;
-    let (base, token, sid, name) = (s.base(), s.token(), s.server.client_identifier.clone(), s.server.name.clone());
-    let keys: Vec<String> = keys.into_iter().filter(|k| !engine.has(&dl::id_for(&sid, k))).collect();
+    let (base, token, sid, name) = (
+        s.base(),
+        s.token(),
+        s.server.client_identifier.clone(),
+        s.server.name.clone(),
+    );
+    let keys: Vec<String> = keys
+        .into_iter()
+        .filter(|k| !engine.has(&dl::id_for(&sid, k)))
+        .collect();
     rt::task(ctx, async move {
         if keys.is_empty() {
             return Ok((vec![], vec!["Already in Downloads".into()]));
@@ -2666,12 +2756,18 @@ fn prepare_downloads(ctx: &egui::Context, s: &Session, keys: Vec<String>, engine
         let mut items = vec![];
         let mut warnings = vec![];
         for key in keys {
-            let xml = api.fetch_playback_meta_xml(&base, &token, &key).await.map_err(|e| describe(&e))?;
-            let meta = klex_core::plex::playback_parser::parse_xml(&xml, &key).map_err(|e| e.to_string())?;
+            let xml = api
+                .fetch_playback_meta_xml(&base, &token, &key)
+                .await
+                .map_err(|e| describe(&e))?;
+            let meta = klex_core::plex::playback_parser::parse_xml(&xml, &key)
+                .map_err(|e| e.to_string())?;
             if let Some(w) = dl::offline_warning(&meta) {
                 warnings.push(w);
             }
-            let Some(mut rec) = dl::record_from_meta(&sid, Some(&name), &meta, now_ms()) else { continue };
+            let Some(mut rec) = dl::record_from_meta(&sid, Some(&name), &meta, now_ms()) else {
+                continue;
+            };
             let mut files = vec![];
             for (st, path, ext) in dl::sidecars(&meta) {
                 let url = format!("{}{}", base.trim_end_matches('/'), path);
@@ -2694,7 +2790,7 @@ fn prepare_downloads(ctx: &egui::Context, s: &Session, keys: Vec<String>, engine
     })
 }
 
-fn queue_downloads(engine: &Engine, items: Vec<(dl::DownloadRecord, String, Vec<(String, Vec<u8>)>)>) {
+fn queue_downloads(engine: &Engine, items: Vec<PreparedItem>) {
     for (rec, xml, files) in items {
         let dir = dl::item_dir(engine.root(), &rec.id);
         for (rel, bytes) in files {
@@ -2709,7 +2805,14 @@ fn queue_downloads(engine: &Engine, items: Vec<(dl::DownloadRecord, String, Vec<
 }
 
 /// Play a finished download from disk with its stored metadata (markers, chapters) and subtitles.
-fn start_local(ctx: &egui::Context, s: &Session, engine: &Engine, id: &str, from_start: bool, mode: VideoMode) -> Pending<PlayStart> {
+fn start_local(
+    ctx: &egui::Context,
+    s: &Session,
+    engine: &Engine,
+    id: &str,
+    from_start: bool,
+    mode: VideoMode,
+) -> Pending<PlayStart> {
     let entry = engine.entries().into_iter().find(|e| e.record.id == id)?;
     let path = engine.media_path(id)?;
     let dir = dl::item_dir(engine.root(), id);
@@ -2718,13 +2821,16 @@ fn start_local(ctx: &egui::Context, s: &Session, engine: &Engine, id: &str, from
     rt::task(ctx, async move {
         let r = entry.record;
         let xml = std::fs::read_to_string(dir.join(dl::META_FILE)).unwrap_or_default();
-        let meta = klex_core::plex::playback_parser::parse_xml(&xml, &r.rating_key).unwrap_or_else(|_| klex_core::model::PlexPlaybackMeta {
-            rating_key: r.rating_key.clone(),
-            title: r.title.clone(),
-            kind: r.kind.clone(),
-            duration_ms: r.duration_ms,
-            ..Default::default()
-        });
+        let meta =
+            klex_core::plex::playback_parser::parse_xml(&xml, &r.rating_key).unwrap_or_else(|_| {
+                klex_core::model::PlexPlaybackMeta {
+                    rating_key: r.rating_key.clone(),
+                    title: r.title.clone(),
+                    kind: r.kind.clone(),
+                    duration_ms: r.duration_ms,
+                    ..Default::default()
+                }
+            });
         let sidecars = r
             .subtitles
             .iter()
@@ -2735,18 +2841,32 @@ fn start_local(ctx: &egui::Context, s: &Session, engine: &Engine, id: &str, from
                     });
                 (
                     dir.join(dl::SUBS_DIR).join(&sf.file).display().to_string(),
-                    sf.title.clone().or(sf.language.clone()).unwrap_or_else(|| sf.file.clone()),
+                    sf.title
+                        .clone()
+                        .or(sf.language.clone())
+                        .unwrap_or_else(|| sf.file.clone()),
                     sf.language_code.clone().unwrap_or_default(),
                     on,
                 )
             })
             .collect();
         let subtitle = if r.is_episode() {
-            [r.show_title.clone(), dl::episode_code(r.season_number, r.episode_number)].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+            [
+                r.show_title.clone(),
+                dl::episode_code(r.season_number, r.episode_number),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ")
         } else {
             r.year.map(|y| y.to_string()).unwrap_or_default()
         };
-        let mode = if prefs.compatibility_video { VideoMode::Software } else { mode };
+        let mode = if prefs.compatibility_video {
+            VideoMode::Software
+        } else {
+            mode
+        };
         Ok(Started {
             req: LoadRequest {
                 url: path.display().to_string(),
@@ -2761,7 +2881,10 @@ fn start_local(ctx: &egui::Context, s: &Session, engine: &Engine, id: &str, from
                 mode,
                 stream_note: "Downloaded".into(),
                 hdr_format: meta.hdr_format().map(str::to_string),
-                source_tier: klex_core::playback::quality::source_tier(meta.source_width, meta.source_height),
+                source_tier: klex_core::playback::quality::source_tier(
+                    meta.source_width,
+                    meta.source_height,
+                ),
             },
             rating_key: r.rating_key.clone(),
             transcode: false,
@@ -2780,22 +2903,47 @@ fn start_local(ctx: &egui::Context, s: &Session, engine: &Engine, id: &str, from
 /// timeline at the position; cleared only on success (Android `ProgressSync`).
 fn flush_progress(s: &Session, engine: &Engine) {
     for rec in dl::pending(&engine.entries()) {
-        let Some((srv, lib)) = s.servers.iter().find(|(x, _)| x.client_identifier == rec.server_id) else { continue };
-        let Some(api) = lib.as_plex().cloned() else { continue };
-        let (base, token, engine) = (srv.base_url.clone(), srv.access_token.clone(), engine.clone());
+        let Some((srv, lib)) = s
+            .servers
+            .iter()
+            .find(|(x, _)| x.client_identifier == rec.server_id)
+        else {
+            continue;
+        };
+        let Some(api) = lib.as_plex().cloned() else {
+            continue;
+        };
+        let (base, token, engine) = (
+            srv.base_url.clone(),
+            srv.access_token.clone(),
+            engine.clone(),
+        );
         rt::fire(async move {
             let Some(p) = rec.pending_report else { return };
             let ok = if p.scrobble {
-                api.set_watched(&base, &token, &rec.rating_key, true).await.is_ok()
-            } else {
-                api.send_timeline(&base, &token, &rec.rating_key, TimelineState::Stopped, p.pos_ms, p.dur_ms, &format!("klexdl_{}", rec.id))
+                api.set_watched(&base, &token, &rec.rating_key, true)
                     .await
                     .is_ok()
+            } else {
+                api.send_timeline(
+                    &base,
+                    &token,
+                    &rec.rating_key,
+                    TimelineState::Stopped,
+                    p.pos_ms,
+                    p.dur_ms,
+                    &format!("klexdl_{}", rec.id),
+                )
+                .await
+                .is_ok()
             };
             if ok && let Some(cur) = engine.entries().into_iter().find(|e| e.record.id == rec.id) {
                 // Keep a report queued while this one was on its way.
                 if cur.record.pending_report == Some(p) {
-                    engine.update_record(dl::DownloadRecord { pending_report: None, ..cur.record });
+                    engine.update_record(dl::DownloadRecord {
+                        pending_report: None,
+                        ..cur.record
+                    });
                 }
             }
         });

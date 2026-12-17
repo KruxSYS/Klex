@@ -339,6 +339,8 @@ enum Outcome {
     Cancelled,
     /// Worth another try with Range (a dropped connection).
     Retry(String),
+    /// The server sent one range of the file (206): ask for the next one at once.
+    More,
     Failed(String),
 }
 
@@ -346,6 +348,7 @@ async fn run(inner: Arc<Inner>, id: String, cancel: Arc<AtomicBool>) {
     let mut tries = 0;
     let outcome = loop {
         match fetch(&inner, &id, &cancel).await {
+            Outcome::More => tries = 0,
             Outcome::Retry(why) if tries < MAX_RETRIES && !cancel.load(Ordering::SeqCst) => {
                 tries += 1;
                 tokio::time::sleep(Duration::from_millis(500 * tries as u64)).await;
@@ -369,7 +372,7 @@ async fn run(inner: Arc<Inner>, id: String, cancel: Arc<AtomicBool>) {
                 it.state = EngineState::Failed;
                 it.record.failure = Some(why);
             }
-            Outcome::Cancelled | Outcome::Retry(_) => {}
+            Outcome::Cancelled | Outcome::Retry(_) | Outcome::More => {}
         }
         if it.cancel.as_ref().is_some_and(|c| Arc::ptr_eq(c, &cancel)) {
             it.cancel = None;
@@ -425,10 +428,19 @@ async fn fetch(inner: &Arc<Inner>, id: &str, cancel: &AtomicBool) -> Outcome {
         };
     }
     let resumed = status == 206 && have > 0;
-    let total = resp
-        .content_length()
-        .map(|l| l as i64 + if resumed { have as i64 } else { 0 })
-        .unwrap_or(record.size_bytes);
+    // ✅ "bytes a-b/total": a server may answer in pieces (the screenshot mock caps each reply at
+    // 8 MiB); the file is done only at `total`, never at the end of one reply.
+    let range_total = resp
+        .headers()
+        .get("content-range")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.rsplit('/').next())
+        .and_then(|t| t.trim().parse::<i64>().ok());
+    let total = range_total.unwrap_or_else(|| {
+        resp.content_length()
+            .map(|l| l as i64 + if resumed { have as i64 } else { 0 })
+            .unwrap_or(record.size_bytes)
+    });
     let mut file = match if resumed {
         tokio::fs::OpenOptions::new().append(true).open(&part).await
     } else {
@@ -477,7 +489,12 @@ async fn fetch(inner: &Arc<Inner>, id: &str, cancel: &AtomicBool) -> Outcome {
     }
     drop(file);
     if total > 0 && written < total {
-        return Outcome::Retry("Network or storage error".into());
+        let piece_ended = status == 206 && range_total.is_some();
+        return if piece_ended {
+            Outcome::More
+        } else {
+            Outcome::Retry("Network or storage error".into())
+        };
     }
     finish(inner, id, &dir, &part, &record).await
 }

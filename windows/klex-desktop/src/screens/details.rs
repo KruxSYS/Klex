@@ -393,7 +393,11 @@ impl Details {
                                 } else {
                                     vec![d.rating_key.clone()]
                                 };
-                                let label = if d.is_show() { "Download season" } else { "Download" };
+                                let label = if d.is_show() {
+                                    "Download season"
+                                } else {
+                                    "Download"
+                                };
                                 if !keys.is_empty() && widgets::button(ui, label).clicked() {
                                     action = Action::Download {
                                         keys,

@@ -737,6 +737,17 @@ struct TestServer {
 }
 
 async fn serve(body: Vec<u8>, drop_after: Option<usize>, status: u16, slow: bool) -> TestServer {
+    serve_capped(body, drop_after, status, slow, None).await
+}
+
+/// `cap`: each reply carries at most that many bytes, as a 206 with Content-Range (as the mock PMS).
+async fn serve_capped(
+    body: Vec<u8>,
+    drop_after: Option<usize>,
+    status: u16,
+    slow: bool,
+    cap: Option<usize>,
+) -> TestServer {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = format!("http://{}", l.local_addr().unwrap());
@@ -783,12 +794,15 @@ async fn serve(body: Vec<u8>, drop_after: Option<usize>, status: u16, slow: bool
                             .and_then(|r| r.trim_end_matches('-').parse::<usize>().ok())
                     })
                     .unwrap_or(0);
-                let part = &body[from..];
-                let head = if from > 0 {
+                let end = cap
+                    .map(|c| (from + c).min(body.len()))
+                    .unwrap_or(body.len());
+                let part = &body[from..end];
+                let head = if from > 0 || end < body.len() {
                     format!(
                         "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{}\r\nConnection: close\r\n\r\n",
                         part.len(),
-                        body.len() - 1,
+                        end - 1,
                         body.len()
                     )
                 } else {
@@ -1019,5 +1033,37 @@ async fn a_refused_token_fails_in_words_and_an_unknown_server_too() {
     assert_eq!(e2.status(&id), Some(DownloadStatus::Failed(SIGN_IN.into())));
     e2.delete(&id);
     assert!(!item_dir(&root, &id).exists());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_that_answers_in_pieces_is_followed_to_the_end() {
+    let body = test_body(1_000_000);
+    let srv = serve_capped(body.clone(), None, 200, false, Some(300_000)).await;
+    let root = temp_root("pieces");
+    let e = engine(&tokio::runtime::Handle::current(), &root, &srv.addr);
+    e.add(rec(body.len() as i64), None, None).unwrap();
+    let id = id_for(S, "1001");
+    assert_eq!(
+        until(&e, &id, |s| *s == DownloadStatus::Done, 15).await,
+        DownloadStatus::Done
+    );
+    assert_eq!(std::fs::read(e.media_path(&id).unwrap()).unwrap(), body);
+    let ranges: Vec<Option<String>> = srv
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|l| l.1.clone())
+        .collect();
+    assert_eq!(
+        ranges,
+        [
+            None,
+            Some("bytes=300000-".into()),
+            Some("bytes=600000-".into()),
+            Some("bytes=900000-".into())
+        ]
+    );
     let _ = std::fs::remove_dir_all(root);
 }

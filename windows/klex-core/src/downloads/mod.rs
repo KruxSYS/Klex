@@ -192,9 +192,18 @@ pub fn io_reason(e: &str) -> String {
 use crate::model::PlexPlaybackMeta;
 
 /// The record for the original file of `meta` (a movie or an episode) on `server_id`.
-pub fn record_from_meta(server_id: &str, server_name: Option<&str>, meta: &PlexPlaybackMeta, now_ms: i64) -> Option<DownloadRecord> {
+pub fn record_from_meta(
+    server_id: &str,
+    server_name: Option<&str>,
+    meta: &PlexPlaybackMeta,
+    now_ms: i64,
+) -> Option<DownloadRecord> {
     let part_key = meta.part_key.clone()?;
-    let kind = if meta.kind == "episode" { "episode" } else { "movie" };
+    let kind = if meta.kind == "episode" {
+        "episode"
+    } else {
+        "movie"
+    };
     Some(DownloadRecord {
         id: id_for(server_id, &meta.rating_key),
         server_id: server_id.into(),
@@ -203,7 +212,10 @@ pub fn record_from_meta(server_id: &str, server_name: Option<&str>, meta: &PlexP
         kind: kind.into(),
         title: meta.title.clone(),
         show_title: meta.grandparent_title.clone().filter(|_| kind == "episode"),
-        show_rating_key: meta.grandparent_rating_key.clone().filter(|_| kind == "episode"),
+        show_rating_key: meta
+            .grandparent_rating_key
+            .clone()
+            .filter(|_| kind == "episode"),
         season_rating_key: meta.parent_rating_key.clone().filter(|_| kind == "episode"),
         season_number: meta.parent_index.filter(|_| kind == "episode"),
         episode_number: meta.index.filter(|_| kind == "episode"),
@@ -233,9 +245,9 @@ pub fn offline_warning(meta: &PlexPlaybackMeta) -> Option<String> {
     let q = crate::playback::quality::by_id(Some(crate::playback::quality::ORIGINAL));
     match crate::playback::direct_play::decide(meta, q, true, true) {
         crate::playback::direct_play::PlayPath::Direct { .. } => None,
-        crate::playback::direct_play::PlayPath::Convert { reason, .. } => {
-            Some(format!("This file may not play offline on this PC ({reason})."))
-        }
+        crate::playback::direct_play::PlayPath::Convert { reason, .. } => Some(format!(
+            "This file may not play offline on this PC ({reason})."
+        )),
     }
 }
 
@@ -258,5 +270,9 @@ pub fn sidecars(meta: &PlexPlaybackMeta) -> Vec<(crate::model::PlexStream, Strin
 
 /// Downloads with progress still to tell their server (`ProgressSync`).
 pub fn pending(entries: &[DownloadEntry]) -> Vec<DownloadRecord> {
-    entries.iter().filter(|e| e.record.pending_report.is_some()).map(|e| e.record.clone()).collect()
+    entries
+        .iter()
+        .filter(|e| e.record.pending_report.is_some())
+        .map(|e| e.record.clone())
+        .collect()
 }
