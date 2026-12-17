@@ -5,6 +5,8 @@ useDefault = true
 [allowlist]
 description = "Public Plex catalogue ids in test fixtures; the sync server room-key alphabet"
 paths = [
+  # The Windows update feed: its ed25519 signature is public by design (verified with the app's built-in public key).
+  '''service/web/release/latest-windows\.json''',
   '''app/src/test/resources/details/.*\.xml''',
   # Jellyfin replies from the generated test rig (service/test/jellyfin): UserData "Key" values are
   # series id + season/episode number, not credentials.

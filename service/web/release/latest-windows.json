@@ -1,0 +1,13 @@
+{
+  "name": "Klex for Windows",
+  "version": "1.0.0",
+  "file": "Klex-1.0.0-setup.exe",
+  "url": "/downloads/windows/Klex-1.0.0-setup.exe",
+  "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
+  "sizeBytes": 44087134,
+  "sha256": "ba1d916b5f458d044536c560dc106a4db2100f298e51ff88ea75496ca2997b45",
+  "signature": "maZJM/n2B/xodOHxFEO1mjIyBTUCs6lJKV1+3Jx3xjxBHul1LRrhLSUzOHZBg6Vz8wlnDJzkgdaZlsLMc9I/Bg==",
+  "minWindows": "10.0.17763",
+  "publishedAt": "2026-12-17T05:50:44Z",
+  "notes": "First release of Klex for Windows (beta): Plex, Jellyfin and Emby, watch parties, downloads."
+}
