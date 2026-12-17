@@ -31,12 +31,39 @@
         <section id="download" class="dlcard" aria-label="Download for Android TV">
 <!--# include virtual="/downloads/_meta.html" -->
         </section>
+        <section id="windows" class="dlcard" aria-label="Download for Windows (beta)">
+          <p class="eyebrow"><span class="tag">BETA</span>Windows 10 and 11, 64-bit</p>
+<!--# include virtual="/downloads/windows/_meta.html" -->
+        </section>
         <section class="dlcard" aria-label="Web player">
           <a class="btn big" href="/player/"><svg class="dl-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13"/><path d="m10 8 5 2.5-5 2.5Z"/><path d="M8 21h8"/></svg><span><span class="dl-main">Open the web player</span><span class="sub">In your browser · no install</span></span></a>
           <p class="hint">Sign in with Plex to join rooms and channels on servers you have access to, or to host your own.
             Server owners manage live channels there.</p>
         </section>
       </div>
+    </div>
+  </section>
+  <section class="block">
+    <div class="wrap grid-2">
+      <article class="feature">
+        <h3>Klex for Windows (beta)</h3>
+        <ol class="steps">
+          <li><strong>Installer:</strong> run <code>Klex-…-setup.exe</code>. It installs for your user only
+            (<code>%LOCALAPPDATA%\Programs\Klex</code>, no administrator rights) with a Start-menu entry; uninstall it
+            from Settings › Apps.</li>
+          <li><strong>SmartScreen:</strong> the installer isn't code-signed yet, so Windows may say
+            &ldquo;Windows protected your PC&rdquo; and show the publisher as <em>unknown</em>. Check the SHA-256 above
+            (<code>Get-FileHash Klex-…-setup.exe</code> in PowerShell), then choose <em>More info › Run anyway</em>.</li>
+          <li><strong>Portable:</strong> or unzip the zip anywhere and run <code>klex.exe</code> (it doesn't update itself).</li>
+        </ol>
+      </article>
+      <article class="feature">
+        <h3>Updates on Windows</h3>
+        <p>The installed app checks once a day (never while something plays or you're in a watch party) and offers
+          <em>Update / Later / Skip this version</em>. An update is only installed after its size, SHA-256 and KruxSYS
+          signature (ed25519) all check out. The same Plex, Jellyfin and Emby sign-ins, watch parties with Android TV and
+          the web player, and downloads for offline viewing. Details are in <a href="/downloads/latest-windows.json">latest-windows.json</a>.</p>
+      </article>
     </div>
   </section>
   <section class="block alt">
