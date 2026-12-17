@@ -270,7 +270,100 @@ async function partB() {
   host.close();
 }
 
-await partA();
-await partB();
+/** A web host whose position the script controls. */
+async function webHost() {
+  const host = await webClient(TOK.alice);
+  host.send({ t: "hello", role: "host", name: "Web host (alice)", serverId: SERVER_X });
+  const w = await host.wait((m) => m.t === "welcome" && m.role === "host");
+  const h = { playing: true, base: 30000, since: Date.now() };
+  h.pos = (wall = Date.now()) => h.base + (h.playing ? wall - h.since : 0);
+  h.jump = (ms) => { h.base = h.pos() + ms; h.since = Date.now(); h.send(); };
+  h.send = () =>
+    host.send({
+      t: "state", source: { serverId: SERVER_X, serverName: "Alice's Plex" },
+      media: { id: Number(RK), ratingKey: RK, key: RK, type: "movie", title: "Test Pattern One", durationMs: 3600000 },
+      playing: h.playing, posMs: Math.round(h.pos()), rate: 1, durMs: 3600000,
+    });
+  h.send();
+  h.loop = setInterval(h.send, 1000);
+  return { host, h, key: w?.key };
+}
+
+async function partC() {
+  console.log("C. viewer drift correction (desktop client): rate nudge, then a seek at >= 1.2 s");
+  const { host, h, key } = await webHost();
+  const peer = startPeer(["client", URL_WS, TOK.carol, key]);
+  await peer.until((t) => t.mode === "client" && t.phase === "Ready", 8000);
+  await sleep(5000);
+  // 0.7 s: between the 0.3 s nudge and the 1.2 s seek threshold -> the desktop speeds up.
+  h.jump(700);
+  const nudged = await peer.until((t) => t.speed > 1.0001, 3000);
+  ok(!!nudged, "a 0.7 s gap is closed by a rate nudge, not a seek", `speed ${nudged?.speed?.toFixed(3)} (max 1.08)`);
+  ok(nudged && nudged.speed <= 1.08 + 1e-6, "the nudge stays within +8 %");
+  await sleep(4000);
+  // 3 s: past the seek threshold -> the desktop seeks to the host.
+  const before = peer.tick.pos;
+  h.jump(3000);
+  const seeked = await peer.until((t) => t.pos - before > 2500 && Math.abs(peer.posAt(Date.now()) - h.pos()) < 1000, 4000);
+  ok(!!seeked, "a 3 s gap is closed by a seek", `pos ${before} -> ${seeked?.pos}, host ${Math.round(h.pos())}`);
+  await sleep(3000);
+  const d = Math.abs(peer.posAt(Date.now()) - h.pos());
+  ok(d < DRIFT_LIMIT && Math.abs((peer.tick.speed || 1) - 1) < 0.05, "in step afterwards", `${Math.round(d)} ms, speed ${peer.tick.speed}`);
+  clearInterval(h.loop);
+  peer.stop();
+  host.close();
+}
+
+async function partD() {
+  console.log("D. host pacing (desktop host): pause for a viewer > 8 s behind and buffering, resume under 3 s");
+  const peer = startPeer(["host", URL_WS, TOK.alice, SERVER_X, RK]);
+  const t = await peer.until((t) => t.mode === "host" && t.key && t.phase === "Ready");
+  const web = await webClient(TOK.carol);
+  web.send({ t: "hello", role: "client", key: t.key, name: "Slow viewer" });
+  await web.wait((m) => m.t === "welcome" && m.role === "client");
+  const hostNow = () => peer.posAt(Date.now());
+  // A healthy viewer first: the host keeps playing until it is far enough in.
+  const healthy = setInterval(() => web.send({ t: "clientState", posMs: Math.max(0, Math.round(hostNow() - 300)), bufferedMs: Math.round(hostNow() + 20000), playing: true, playbackState: "playing" }), 500);
+  const along = await peer.until((t) => t.pos > 15000 && t.playing, 25000);
+  ok(!!along, "with a healthy viewer the host plays on", `pos ${peer.tick?.pos}`);
+  clearInterval(healthy);
+  // Fall 10 s behind while buffering.
+  const behind = setInterval(() => web.send({ t: "clientState", posMs: Math.max(0, Math.round(hostNow() - 10000)), bufferedMs: Math.round(hostNow() - 9500), playing: false, playbackState: "buffering" }), 500);
+  const paused = await peer.until((t) => !t.playing, 5000);
+  ok(!!paused, "the desktop host pauses for the struggling viewer", `host at ${paused?.pos ?? peer.tick?.pos}, roster ${JSON.stringify(peer.tick?.roster)}`);
+  clearInterval(behind);
+  // Catch up to within 2 s, playing.
+  const frozen = peer.tick.pos;
+  const caught = setInterval(() => web.send({ t: "clientState", posMs: frozen - 2000, bufferedMs: frozen + 20000, playing: true, playbackState: "playing" }), 500);
+  const resumed = await peer.until((t) => t.playing, 5000);
+  ok(!!resumed, "the desktop host resumes once the viewer is within 3 s");
+  clearInterval(caught);
+  peer.stop();
+  web.close();
+}
+
+async function partE() {
+  const kill = process.env.SYNC_KILL, start = process.env.SYNC_START;
+  if (!kill || !start) return console.log("E. reconnect: skipped (set SYNC_KILL and SYNC_START)");
+  console.log("E. reconnect: the sync server is killed and restarted; the desktop host gets a new room");
+  const peer = startPeer(["host", URL_WS, TOK.alice, SERVER_X, RK]);
+  const t = await peer.until((t) => t.mode === "host" && t.key);
+  const oldKey = t?.key;
+  spawn("sh", ["-c", kill], { stdio: "ignore" });
+  const lost = await peer.until((t) => !t.open, 5000);
+  ok(!!lost, "the desktop sees the connection drop; playback carries on", `pos ${lost?.pos}, playing ${lost?.playing}`);
+  await sleep(4000);
+  const t0 = Date.now();
+  spawn("sh", ["-c", start], { stdio: "ignore", detached: true }).unref();
+  const back = await peer.until((t) => t.open && t.mode === "host" && t.key && t.key !== oldKey, 35000);
+  ok(!!back, "it reconnects by itself and hosts a new room (backoff 1, 2, 4 … 30 s)", `${oldKey} -> ${back?.key} after ${Date.now() - t0} ms`);
+  ok(back?.playing, "playback never stopped");
+  peer.stop();
+}
+
+const PARTS = (process.env.PARTS || "ABCDE").toUpperCase();
+for (const [k, f] of Object.entries({ A: partA, B: partB, C: partC, D: partD, E: partE })) {
+  if (PARTS.includes(k)) await f();
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nall checks passed");
 process.exit(fails ? 1 : 0);

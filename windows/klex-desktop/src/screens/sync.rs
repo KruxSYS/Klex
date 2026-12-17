@@ -20,6 +20,7 @@ pub enum SyncAct {
 #[derive(Default)]
 pub struct SyncScreen {
     picking_server: bool,
+    code: String,
     last_refresh: Option<std::time::Instant>,
 }
 
@@ -100,6 +101,22 @@ impl SyncScreen {
                 RichText::new(if room.is_open() { "Connected" } else { "Not connected" })
                     .color(if room.is_open() { theme::GREEN } else { theme::MUTED }),
             );
+        });
+        // A friend's room code (as the web player shows it).
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label("Room code");
+            let r = ui.add(egui::TextEdit::singleline(&mut self.code).hint_text("ABCD-EFGH").desired_width(140.0));
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button("Join").clicked() || enter) && !self.code.trim().is_empty() {
+                let key = self.code.trim().to_uppercase();
+                let row = room.hosts.iter().find(|h| h.key == key);
+                act = SyncAct::Join {
+                    channel: row.filter(|h| h.is_channel).map(|h| widgets::plain(&h.host_name)),
+                    server_id: row.and_then(|h| h.server_id.clone()),
+                    key,
+                };
+            }
         });
         if self.picking_server {
             ui.add_space(6.0);

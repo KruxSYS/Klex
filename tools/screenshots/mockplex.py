@@ -183,7 +183,7 @@ def ratings_xml(r):
 
 def markers_xml(dur):
     return (f'<Marker type="intro" startTimeOffset="15000" endTimeOffset="95000"/>'
-            f'<Marker type="credits" startTimeOffset="{dur - 240000}" endTimeOffset="{dur}" final="1"/>'
+            f'<Marker type="credits" startTimeOffset="{max(dur - 240000, dur * 9 // 10)}" endTimeOffset="{dur}" final="1"/>'
             + "".join(f'<Chapter {a(id=i + 1, tag=t, index=i + 1, startTimeOffset=int(dur * f), endTimeOffset=int(dur * g))}/>'
                       for i, (t, f, g) in enumerate([("Opening", 0, .12), ("The Signal", .12, .38), ("Crossing", .38, .63),
                                                      ("The Storm", .63, .86), ("Home", .86, 1)])))

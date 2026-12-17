@@ -12,6 +12,16 @@ use crate::plex::connections::ConnectionPolicy;
 
 pub const DEFAULT_SYNC_SERVER_URL: &str = "wss://klex.kruxsys.com";
 
+/// The sync server a build starts with: `KRUXSYS_SYNC_URL` at build time overrides the default
+/// (as Android's Gradle property; `none` = no default), else klex.kruxsys.com.
+pub fn build_sync_url() -> String {
+    match option_env!("KRUXSYS_SYNC_URL") {
+        Some(v) if v.trim().eq_ignore_ascii_case("none") => String::new(),
+        Some(v) if !v.trim().is_empty() => v.trim().to_string(),
+        _ => DEFAULT_SYNC_SERVER_URL.into(),
+    }
+}
+
 /// Settings › Partly watched.
 pub mod resume_mode {
     /// Continue Watching resumes; a partly watched episode asks.
@@ -192,7 +202,7 @@ impl Settings {
     pub fn sync_server_url(&self) -> String {
         self.sync_server_url
             .clone()
-            .unwrap_or_else(|| DEFAULT_SYNC_SERVER_URL.into())
+            .unwrap_or_else(build_sync_url)
     }
 
     pub fn controls_hide_sec(&self) -> i32 {

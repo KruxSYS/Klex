@@ -220,7 +220,8 @@ fn main() {
                 "t": "tick", "wall": now_ms(), "mode": mode, "key": room.session.room_key,
                 "loaded": player.loaded, "pos": player.position_ms(), "playing": player.intent,
                 "phase": format!("{:?}", player.phase()), "speed": player.speed, "open": room.is_open(),
-                "peers": room.session.peers.len(), "chat": room.session.chat.back(),
+                "peers": room.session.peers.len(),
+                "roster": room.session.peers.iter().map(|p| json!([p.name, p.role, p.pos_ms, p.playback_state])).collect::<Vec<_>>(), "chat": room.session.chat.back(),
                 "hostNow": room.host_position_now(), "authError": room.auth_error,
             }));
         }
