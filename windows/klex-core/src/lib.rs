@@ -15,6 +15,7 @@ pub mod playback;
 pub mod plex;
 pub mod redact;
 pub mod secrets;
+pub mod seerr;
 pub mod settings;
 pub mod sources;
 pub mod sync;

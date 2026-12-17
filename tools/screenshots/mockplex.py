@@ -642,6 +642,12 @@ def seerr(flow, path, q):
     if p == "/settings/public":
         return jresp(dict(hideAvailable=False, partialRequestsEnabled=True, enableSpecialEpisodes=False, applicationTitle="Seerr"))
     authed = flow.request.headers.get("X-Api-Key") == API_KEY or "connect.sid=mock" in flow.request.headers.get("Cookie", "")
+    if p == "/auth/plex" and flow.request.method == "POST":
+        # TEST ONLY: the mock's Plex token is a Seerr user; any other token is refused (403).
+        body = flow.request.get_text() or ""
+        if C.TOKEN in body:
+            return jresp(dict(id=1, displayName="Alice", permissions=2), headers={"Set-Cookie": "connect.sid=mock; Path=/"})
+        return jresp({"message": "Access denied."}, 403)
     if p == "/auth/local" and flow.request.method == "POST":
         return jresp(dict(id=1, displayName="Alice", permissions=2), headers={"Set-Cookie": "connect.sid=mock; Path=/"})
     if not authed:

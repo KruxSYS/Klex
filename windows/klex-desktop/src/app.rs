@@ -139,6 +139,8 @@ enum Screen {
     Search(Box<Search>),
     Sync(Box<SyncScreen>),
     Downloads(Box<DownloadsScreen>),
+    /// Made on first draw (it needs the Seerr client).
+    Discover(Option<Box<crate::screens::discover::Discover>>),
     Settings,
 }
 
@@ -151,6 +153,7 @@ enum Root {
     Merged(usize),
     Sync,
     Downloads,
+    Discover,
     Settings,
 }
 
@@ -254,6 +257,8 @@ pub struct KlexApp {
     dl_confirm: Option<(String, Prepared)>,
     /// Settings › Downloads › Folder field.
     dl_folder: String,
+    /// The linked Seerr server (Discover), if any.
+    seerr: Option<klex_core::seerr::SeerrClient>,
 }
 
 /// Titles ready to queue: (record, metadata reply, subtitle files), and the warnings.
@@ -323,7 +328,9 @@ impl KlexApp {
             dl_preparing: None,
             dl_confirm: None,
             dl_folder: String::new(),
+            seerr: None,
         };
+        app.seerr = seerr_client(&app.settings, app.secrets.as_ref());
         app.dl_folder = app.downloads.root().display().to_string();
         app.sync_form = (
             app.settings.sync_server_url(),
@@ -719,6 +726,7 @@ impl KlexApp {
             ))),
             Root::Sync => Screen::Sync(Box::default()),
             Root::Downloads => Screen::Downloads(Box::default()),
+            Root::Discover => Screen::Discover(None),
             Root::Settings => Screen::Settings,
         }];
     }
@@ -762,6 +770,7 @@ impl KlexApp {
                 };
                 item(ui, "Search", Root::Search);
                 item(ui, "Home", Root::Home);
+                item(ui, "Discover", Root::Discover);
                 let several = m.session.servers.len() > 1;
                 if m.session.merging() {
                     item(ui, "Movies", Root::Merged(0));
@@ -1137,6 +1146,12 @@ impl KlexApp {
         let mut settings_action = SettingsAction::None;
         let mut sync_act = SyncAct::None;
         let mut dl_act = DownloadsAct::None;
+        let mut disc_act = crate::screens::discover::DiscoverAct::None;
+        let plex_token = self
+            .secrets
+            .get(secrets::PLEX_ACTIVE_TOKEN)
+            .or_else(|| self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN))
+            .unwrap_or_default();
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -1164,6 +1179,16 @@ impl KlexApp {
                         action = d.ui(ui, &mut self.images, &on)
                     }
                     Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
+                    Some(Screen::Discover(d)) => {
+                        let d = d.get_or_insert_with(|| {
+                            Box::new(crate::screens::discover::Discover::new(
+                                ui.ctx(),
+                                self.seerr.as_ref(),
+                                self.settings.seerr_url.clone(),
+                            ))
+                        });
+                        disc_act = d.ui(ui, &mut self.images, self.seerr.as_ref(), &plex_token);
+                    }
                     Some(Screen::Downloads(d)) => {
                         dl_act = d.ui(
                             ui,
@@ -1214,6 +1239,53 @@ impl KlexApp {
                     room.leave();
                 }
                 SyncAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
+            }
+        }
+        match disc_act {
+            crate::screens::discover::DiscoverAct::None => {}
+            crate::screens::discover::DiscoverAct::Toast(t) => {
+                self.toast = Some((t, Instant::now()))
+            }
+            crate::screens::discover::DiscoverAct::Linked(l) => {
+                use klex_core::seerr as sr;
+                let key = if l.auth == sr::SeerrAuth::ApiKey {
+                    sr::SECRET_API_KEY
+                } else {
+                    sr::SECRET_SESSION
+                };
+                self.secrets.delete(sr::SECRET_API_KEY);
+                self.secrets.delete(sr::SECRET_SESSION);
+                let _ = self.secrets.set(key, &l.secret);
+                self.settings.seerr_url = Some(l.url.clone());
+                self.settings.seerr_auth = Some(l.auth.id().into());
+                self.settings.seerr_linked_as = Some(l.user.display_name.clone());
+                self.save_settings();
+                self.seerr = seerr_client(&self.settings, self.secrets.as_ref());
+                self.toast = Some((
+                    format!("Seerr linked as {}", l.user.display_name),
+                    Instant::now(),
+                ));
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                    Self::open_root(m, Root::Discover, &ctx);
+                }
+            }
+            crate::screens::discover::DiscoverAct::Play(rk) => {
+                if let Stage::Main(m) = &mut self.stage
+                    && m.loading_play.is_none()
+                    && let Some((srv, _)) = m.session.servers.iter().find(|(x, _)| x.is_plex())
+                {
+                    let on = m.session.on(Some(&srv.client_identifier.clone()));
+                    m.loading_play = start_playback(
+                        &ctx,
+                        &on,
+                        rk,
+                        false,
+                        None,
+                        video_mode(&self.settings, parent),
+                        &self.sessions,
+                    );
+                }
             }
         }
         if let Stage::Main(m) = &mut self.stage {
@@ -3069,4 +3141,25 @@ fn flush_progress(s: &Session, engine: &Engine) {
             }
         });
     }
+}
+
+/// The Seerr client from Settings' URL and mode and the secret in the credential store.
+fn seerr_client(
+    settings: &Settings,
+    secrets: &dyn SecretStore,
+) -> Option<klex_core::seerr::SeerrClient> {
+    use klex_core::seerr as sr;
+    let url = settings.seerr_url.clone()?;
+    let auth = sr::SeerrAuth::from_id(settings.seerr_auth.as_deref()?)?;
+    let secret = secrets.get(if auth == sr::SeerrAuth::ApiKey {
+        sr::SECRET_API_KEY
+    } else {
+        sr::SECRET_SESSION
+    })?;
+    Some(sr::SeerrClient::new(
+        klex_core::http::download_client(),
+        &url,
+        auth,
+        &secret,
+    ))
 }
