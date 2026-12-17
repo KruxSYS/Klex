@@ -1387,6 +1387,57 @@ impl KlexApp {
         }
         match settings_action {
             SettingsAction::None => {}
+            SettingsAction::Apply(new) => {
+                self.settings = *new;
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+            }
+            SettingsAction::Unlink(what) => {
+                if what == "seerr" {
+                    self.secrets.delete(klex_core::seerr::SECRET_API_KEY);
+                    self.secrets.delete(klex_core::seerr::SECRET_SESSION);
+                    (self.settings.seerr_url, self.settings.seerr_auth, self.settings.seerr_linked_as) = (None, None, None);
+                    self.seerr = None;
+                } else {
+                    self.secrets.delete(klex_core::tautulli::SECRET_API_KEY);
+                    (self.settings.tautulli_url, self.settings.tautulli_mode, self.settings.tautulli_linked_as) = (None, None, None);
+                    self.tautulli = None;
+                }
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+                self.toast = Some(("Unlinked".into(), Instant::now()));
+            }
+            SettingsAction::Relink(what) => {
+                if let Stage::Main(m) = &mut self.stage {
+                    if what == "seerr" {
+                        let mut d = crate::screens::discover::Discover::new(&ctx, None, self.settings.seerr_url.clone());
+                        d.form = Some(crate::screens::link::LinkForm::new(crate::screens::link::Service::Seerr, self.settings.seerr_url.clone()));
+                        m.root = Root::Discover;
+                        m.stack = vec![Screen::Discover(Some(Box::new(d)))];
+                    } else {
+                        m.root = Root::Activity;
+                        m.stack = vec![Screen::Activity(Box::new(crate::screens::activity::Activity::new(false, self.settings.tautulli_url.clone())))];
+                    }
+                }
+            }
+            SettingsAction::ResetViewer => {
+                self.settings.reset_viewer_settings();
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+                self.toast = Some(("Viewer settings reset (sign-in, servers and connections kept)".into(), Instant::now()));
+            }
+            SettingsAction::ClearCache => {
+                let cache = settings::data_dir().join("cache");
+                let _ = std::fs::remove_dir_all(&cache);
+                self.images = Images::new(self.http.clone());
+                self.toast = Some(("Cache cleared (downloads kept)".into(), Instant::now()));
+            }
             SettingsAction::SwitchUser => {
                 self.who_or_connect(&ctx, true);
                 return;
@@ -2237,6 +2288,12 @@ pub enum SettingsAction {
     DlParallel(i32),
     DlFolder(String),
     SwitchUser,
+    /// Playback defaults and the like: the edited settings.
+    Apply(Box<Settings>),
+    Unlink(&'static str),
+    Relink(&'static str),
+    ResetViewer,
+    ClearCache,
     SecureOnly(bool),
     /// Server id, pinned address (None = Automatic).
     Endpoint(String, Option<String>),
@@ -2475,6 +2532,33 @@ fn settings_ui(
                     action = SettingsAction::DlFolder(dl_folder.clone());
                 }
             });
+            playback_rows(ui, &s.settings, &mut action);
+            widgets::row_title(ui, "Connected services");
+            for (id, name, linked, url) in [
+                ("seerr", "Seerr (Discover)", s.settings.seerr_linked_as.clone(), s.settings.seerr_url.clone()),
+                ("tautulli", "Tautulli (Activity)", s.settings.tautulli_linked_as.clone(), s.settings.tautulli_url.clone()),
+            ] {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(name).size(16.0));
+                    match (&linked, &url) {
+                        (Some(who), Some(u)) => {
+                            ui.label(RichText::new(format!("linked as {who} · {u}")).color(theme::MUTED));
+                            if widgets::button(ui, "Relink").clicked() {
+                                action = SettingsAction::Relink(id);
+                            }
+                            if widgets::button(ui, "Unlink").clicked() {
+                                action = SettingsAction::Unlink(id);
+                            }
+                        }
+                        _ => {
+                            ui.label(RichText::new("not linked").color(theme::MUTED));
+                            if widgets::button(ui, "Link").clicked() {
+                                action = SettingsAction::Relink(id);
+                            }
+                        }
+                    }
+                });
+            }
             widgets::row_title(ui, "Watch party");
             ui.horizontal(|ui| {
                 ui.label("Sync server");
@@ -2505,6 +2589,14 @@ fn settings_ui(
                 RichText::new(format!("Klex for Windows {}", env!("CARGO_PKG_VERSION")))
                     .color(theme::MUTED),
             );
+            ui.horizontal(|ui| {
+                if widgets::button(ui, "Reset viewer settings").clicked() {
+                    action = SettingsAction::ResetViewer;
+                }
+                if widgets::button(ui, "Clear cache").clicked() {
+                    action = SettingsAction::ClearCache;
+                }
+            });
             if widgets::button(ui, "Sign out of everything").clicked() {
                 action = SettingsAction::SignOutAll;
             }
@@ -3262,4 +3354,86 @@ fn tautulli_client(
         proxy,
         &key,
     ))
+}
+
+/// Settings › Playback: the defaults every title starts from (Android's Playback section).
+fn playback_rows(ui: &mut egui::Ui, st: &Settings, action: &mut SettingsAction) {
+    use klex_core::playback::quality;
+    widgets::row_title(ui, "Playback");
+    let mut edit = |f: &dyn Fn(&mut Settings)| {
+        let mut n = st.clone();
+        f(&mut n);
+        *action = SettingsAction::Apply(Box::new(n));
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Quality");
+        for q in quality::TIERS.iter() {
+            if widgets::chip(ui, q.label, st.quality_id == q.id).clicked() {
+                let id = q.id.to_string();
+                edit(&move |n| n.quality_id = id.clone());
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Partly watched");
+        for (id, label) in [(settings::resume_mode::DEFAULT, "Default"), (settings::resume_mode::ASK, "Ask"), (settings::resume_mode::RESUME, "Resume"), (settings::resume_mode::START, "From the start")] {
+            if widgets::chip(ui, label, st.resume_mode == id).clicked() {
+                edit(&move |n| n.resume_mode = id.into());
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let toggles: [(&str, bool, fn(&mut Settings)); 8] = [
+            ("Subtitles on", st.subtitles_on, |n| n.subtitles_on = !n.subtitles_on),
+            ("Skip intros", st.auto_skip_intro, |n| n.auto_skip_intro = !n.auto_skip_intro),
+            ("Skip credits", st.auto_skip_credits, |n| n.auto_skip_credits = !n.auto_skip_credits),
+            ("Play next episode", st.auto_play_next, |n| n.auto_play_next = !n.auto_play_next),
+            ("HDR", st.hdr_enabled, |n| n.hdr_enabled = !n.hdr_enabled),
+            ("Audio passthrough", st.audio_passthrough, |n| n.audio_passthrough = !n.audio_passthrough),
+            ("Allow direct play", st.allow_direct_play, |n| n.allow_direct_play = !n.allow_direct_play),
+            ("Large buffer", st.large_playback_buffer, |n| n.large_playback_buffer = !n.large_playback_buffer),
+        ];
+        for (label, on, f) in toggles {
+            if widgets::chip(ui, label, on).clicked() {
+                edit(&f);
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Skip back");
+        for v in [5, 10, 15, 30] {
+            if widgets::chip(ui, &format!("{v}s"), st.skip_back_sec == v).clicked() {
+                edit(&move |n| n.skip_back_sec = v);
+            }
+        }
+        ui.label("  forward");
+        for v in [10, 15, 30, 60] {
+            if widgets::chip(ui, &format!("{v}s"), st.skip_forward_sec == v).clicked() {
+                edit(&move |n| n.skip_forward_sec = v);
+            }
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Video output");
+        if widgets::chip(ui, "Compatibility", !st.hdr_video_output).clicked() {
+            edit(&|n| n.hdr_video_output = false);
+        }
+        if widgets::chip(ui, "HDR-capable (experimental, Windows)", st.hdr_video_output).clicked() {
+            edit(&|n| n.hdr_video_output = true);
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label("Subtitle language");
+        let mut lang = st.subtitle_language.clone().unwrap_or_default();
+        if ui.add(egui::TextEdit::singleline(&mut lang).hint_text("e.g. en").desired_width(60.0)).lost_focus() {
+            let l = lang.trim().to_string();
+            edit(&move |n| n.subtitle_language = (!l.is_empty()).then(|| l.clone()));
+        }
+        ui.label("Audio language");
+        let mut alang = st.audio_language.clone().unwrap_or_default();
+        if ui.add(egui::TextEdit::singleline(&mut alang).hint_text("e.g. en").desired_width(60.0)).lost_focus() {
+            let l = alang.trim().to_string();
+            edit(&move |n| n.audio_language = (!l.is_empty()).then(|| l.clone()));
+        }
+    });
 }
