@@ -71,7 +71,7 @@ impl SyncScreen {
             }
             SyncMode::Client => {
                 let key = room.session.room_key.clone().unwrap_or_default();
-                let what = room.session.channel.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| format!("room {key}"));
+                let what = room.session.channel.as_ref().map(|c| widgets::plain(&c.name)).unwrap_or_else(|| format!("room {key}"));
                 ui.label(RichText::new(format!("Watching {what}")).size(20.0).color(theme::GREEN));
                 if ui.button("Leave room").clicked() {
                     act = SyncAct::Leave;
@@ -161,11 +161,12 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
             ui.set_width(ui.available_width().min(760.0));
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    let title = if r.is_channel { r.host_name.clone() } else { format!("{}'s room", r.host_name) };
+                    let name = widgets::plain(&r.host_name);
+                    let title = if r.is_channel { name } else { format!("{name}'s room") };
                     ui.label(RichText::new(title).size(17.0).strong());
                     let mut bits = Vec::new();
                     if let Some(t) = &r.media_title {
-                        bits.push(format!("{} {t}", if r.playing { "▶" } else { "❚❚" }));
+                        bits.push(format!("{}: {}", if r.playing { "Playing" } else { "Paused" }, widgets::plain(t)));
                     } else {
                         bits.push("Nothing playing".into());
                     }
@@ -182,7 +183,7 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
                     if ui.add(egui::Button::new(if r.is_channel { "Watch" } else { "Join" }).min_size(vec2(90.0, 34.0))).clicked() {
                         *act = SyncAct::Join {
                             key: r.key.clone(),
-                            channel: r.is_channel.then(|| r.host_name.clone()),
+                            channel: r.is_channel.then(|| widgets::plain(&r.host_name)),
                             server_id: r.server_id.clone(),
                         };
                     }

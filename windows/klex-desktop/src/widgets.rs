@@ -311,3 +311,18 @@ pub fn clock(ms: i64) -> String {
         format!("{m}:{sec:02}")
     }
 }
+
+/// `s` without the emoji egui's fonts can't draw (the sync server prefixes channel names with 📺).
+pub fn plain(s: &str) -> String {
+    s.chars()
+        .filter(|c| {
+            let u = *c as u32;
+            !((0x1F000..=0x1FAFF).contains(&u)
+                || (0x2600..=0x27BF).contains(&u)
+                || (0xFE00..=0xFE0F).contains(&u)
+                || u == 0x200D)
+        })
+        .collect::<String>()
+        .trim()
+        .to_string()
+}

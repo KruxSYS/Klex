@@ -1132,22 +1132,24 @@ impl Player {
             let d = at - st.pos_ms;
             if d.abs() < 500 {
                 "in step".to_string()
-            } else {
+            } else if d.abs() < 60_000 {
                 format!("{:+.1}s", d as f64 / 1000.0)
+            } else {
+                format!("{}{}", if d > 0 { "+" } else { "-" }, widgets::clock(d.abs()))
             }
         };
         let mut lines: Vec<(String, Color32)> = Vec::new();
         if room.hosting {
             let key = room.key.clone().unwrap_or_default();
             lines.push(if room.live {
-                (format!("● Live · Hosting {key} · You {}", widgets::clock(st.pos_ms)), theme::GREEN)
+                (format!("Live · Hosting {key} · You {}", widgets::clock(st.pos_ms)), theme::GREEN)
             } else {
-                ("○ Reconnecting…".into(), theme::CORAL)
+                ("Reconnecting…".into(), theme::CORAL)
             });
         } else if let Some((name, _)) = &room.channel {
-            lines.push((format!("● {name}"), theme::GREEN));
+            lines.push((format!("Live · {}", widgets::plain(name)), theme::GREEN));
         } else if !room.live {
-            lines.push(("○ Reconnecting…".into(), theme::CORAL));
+            lines.push(("Reconnecting…".into(), theme::CORAL));
         }
         for (name, at, host) in &room.peers {
             let who = if *host { format!("{name} (host)") } else { name.clone() };
@@ -1176,7 +1178,7 @@ impl Player {
         let mut taken = false;
         ui.scope_builder(egui::UiBuilder::new().max_rect(panel.shrink(16.0)), |ui| {
             let title = match (&room.channel, room.hosting) {
-                (Some((name, _)), _) => name.clone(),
+                (Some((name, _)), _) => widgets::plain(name),
                 (None, true) => "Your room".into(),
                 (None, false) => "Room".into(),
             };

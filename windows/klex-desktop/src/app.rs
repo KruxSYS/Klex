@@ -936,8 +936,11 @@ impl KlexApp {
         }
 
         let badge = match self.room.as_ref().map(|r| r.mode()) {
-            Some(SyncMode::Host) => format!("  ● {}", self.room.as_ref().map(|r| r.session.client_count).unwrap_or(0)),
-            Some(SyncMode::Client) => "  ●".to_string(),
+            Some(SyncMode::Host) => format!(
+                "  ·  HOST {}",
+                self.room.as_ref().map(|r| r.session.client_count).unwrap_or(0)
+            ),
+            Some(SyncMode::Client) => "  ·  IN ROOM".to_string(),
             _ => String::new(),
         };
         if let Some(root) = Self::rail(ui, m, &badge) {
@@ -2316,7 +2319,19 @@ impl eframe::App for KlexApp {
                             .inner_margin(14.0)
                             .corner_radius(theme::RADIUS)
                             .show(ui, |ui| {
-                                ui.label(RichText::new(t).size(16.0));
+                                // ✅ An anchored Area shrinks a wrapping label to one word per line:
+                                // short messages stay on one line, long ones wrap at 640 px.
+                                let long = t.chars().count() > 70;
+                                if long {
+                                    ui.set_min_width(640.0);
+                                }
+                                ui.add(egui::Label::new(RichText::new(t).size(16.0)).wrap_mode(
+                                    if long {
+                                        egui::TextWrapMode::Wrap
+                                    } else {
+                                        egui::TextWrapMode::Extend
+                                    },
+                                ));
                             });
                     });
                 ctx.request_repaint_after(Duration::from_millis(500));
