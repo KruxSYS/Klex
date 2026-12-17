@@ -141,6 +141,7 @@ enum Screen {
     Downloads(Box<DownloadsScreen>),
     /// Made on first draw (it needs the Seerr client).
     Discover(Option<Box<crate::screens::discover::Discover>>),
+    Activity(Box<crate::screens::activity::Activity>),
     Settings,
 }
 
@@ -154,6 +155,7 @@ enum Root {
     Sync,
     Downloads,
     Discover,
+    Activity,
     Settings,
 }
 
@@ -259,6 +261,8 @@ pub struct KlexApp {
     dl_folder: String,
     /// The linked Seerr server (Discover), if any.
     seerr: Option<klex_core::seerr::SeerrClient>,
+    /// The linked Tautulli (Activity), if any.
+    tautulli: Option<klex_core::tautulli::TautulliClient>,
 }
 
 /// Titles ready to queue: (record, metadata reply, subtitle files), and the warnings.
@@ -329,7 +333,9 @@ impl KlexApp {
             dl_confirm: None,
             dl_folder: String::new(),
             seerr: None,
+            tautulli: None,
         };
+        app.tautulli = tautulli_client(&app.settings, app.secrets.as_ref());
         app.seerr = seerr_client(&app.settings, app.secrets.as_ref());
         app.dl_folder = app.downloads.root().display().to_string();
         app.sync_form = (
@@ -727,6 +733,10 @@ impl KlexApp {
             Root::Sync => Screen::Sync(Box::default()),
             Root::Downloads => Screen::Downloads(Box::default()),
             Root::Discover => Screen::Discover(None),
+            Root::Activity => Screen::Activity(Box::new(crate::screens::activity::Activity::new(
+                s.settings.tautulli_url.is_some(),
+                s.settings.tautulli_url.clone(),
+            ))),
             Root::Settings => Screen::Settings,
         }];
     }
@@ -790,6 +800,9 @@ impl KlexApp {
                 }
                 item(ui, &format!("Downloads{dl_badge}"), Root::Downloads);
                 item(ui, &format!("Sync{sync_badge}"), Root::Sync);
+                if m.session.servers.iter().any(|(x, _)| x.is_plex()) {
+                    item(ui, "Activity", Root::Activity);
+                }
                 item(ui, "Settings", Root::Settings);
             });
         pick
@@ -1147,6 +1160,7 @@ impl KlexApp {
         let mut sync_act = SyncAct::None;
         let mut dl_act = DownloadsAct::None;
         let mut disc_act = crate::screens::discover::DiscoverAct::None;
+        let mut act_act = crate::screens::activity::ActivityAct::None;
         let plex_token = self
             .secrets
             .get(secrets::PLEX_ACTIVE_TOKEN)
@@ -1188,6 +1202,9 @@ impl KlexApp {
                             ))
                         });
                         disc_act = d.ui(ui, &mut self.images, self.seerr.as_ref(), &plex_token);
+                    }
+                    Some(Screen::Activity(a)) => {
+                        act_act = a.ui(ui, self.tautulli.as_ref(), &plex_token);
                     }
                     Some(Screen::Downloads(d)) => {
                         dl_act = d.ui(
@@ -1239,6 +1256,68 @@ impl KlexApp {
                     room.leave();
                 }
                 SyncAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
+            }
+        }
+        match act_act {
+            crate::screens::activity::ActivityAct::None => {}
+            crate::screens::activity::ActivityAct::Linked(url, proxy, key, name) => {
+                use klex_core::tautulli as tt;
+                self.secrets.delete(tt::SECRET_API_KEY);
+                if !proxy {
+                    let _ = self.secrets.set(tt::SECRET_API_KEY, &key);
+                }
+                self.settings.tautulli_url = Some(url);
+                self.settings.tautulli_mode = Some(
+                    if proxy {
+                        tt::MODE_PROXY
+                    } else {
+                        tt::MODE_API_KEY
+                    }
+                    .into(),
+                );
+                self.settings.tautulli_linked_as = Some(name.clone());
+                self.save_settings();
+                self.tautulli = tautulli_client(&self.settings, self.secrets.as_ref());
+                self.toast = Some((format!("Tautulli linked: {name}"), Instant::now()));
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                    Self::open_root(m, Root::Activity, &ctx);
+                }
+            }
+            crate::screens::activity::ActivityAct::Play {
+                rating_key,
+                server_id,
+                at_ms,
+            } => {
+                if let Stage::Main(m) = &mut self.stage
+                    && m.loading_play.is_none()
+                {
+                    // The Plex server Tautulli watches (by machine id), else the first Plex one.
+                    let sid = server_id
+                        .filter(|id| {
+                            m.session
+                                .servers
+                                .iter()
+                                .any(|(x, _)| &x.client_identifier == id)
+                        })
+                        .or_else(|| {
+                            m.session
+                                .servers
+                                .iter()
+                                .find(|(x, _)| x.is_plex())
+                                .map(|(x, _)| x.client_identifier.clone())
+                        });
+                    let on = m.session.on(sid.as_deref());
+                    m.loading_play = start_playback(
+                        &ctx,
+                        &on,
+                        rating_key,
+                        false,
+                        Some(at_ms),
+                        video_mode(&self.settings, parent),
+                        &self.sessions,
+                    );
+                }
             }
         }
         match disc_act {
@@ -3161,5 +3240,26 @@ fn seerr_client(
         &url,
         auth,
         &secret,
+    ))
+}
+
+/// The Tautulli client from Settings (proxy mode needs no key; direct mode's is in the store).
+fn tautulli_client(
+    settings: &Settings,
+    secrets: &dyn SecretStore,
+) -> Option<klex_core::tautulli::TautulliClient> {
+    use klex_core::tautulli as tt;
+    let url = settings.tautulli_url.clone()?;
+    let proxy = settings.tautulli_mode.as_deref() == Some(tt::MODE_PROXY);
+    let key = if proxy {
+        String::new()
+    } else {
+        secrets.get(tt::SECRET_API_KEY)?
+    };
+    Some(tt::TautulliClient::new(
+        klex_core::http::download_client(),
+        &url,
+        proxy,
+        &key,
     ))
 }

@@ -27,10 +27,12 @@ const ROWS: [(&str, &str); 5] = [
 ];
 
 type Details = (Value, Option<sr::SeerrRatings>);
+/// Rows of titles: (heading, titles).
+type Rows = Vec<(String, Vec<SeerrTitle>)>;
 
 pub struct Discover {
-    rows: Vec<(String, Vec<SeerrTitle>)>,
-    loading: Pending<Result<Vec<(String, Vec<SeerrTitle>)>, String>>,
+    rows: Rows,
+    loading: Pending<Result<Rows, String>>,
     picked: Option<SeerrTitle>,
     details: Option<Details>,
     details_loading: Pending<Option<Details>>,

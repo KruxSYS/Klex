@@ -19,4 +19,5 @@ pub mod seerr;
 pub mod settings;
 pub mod sources;
 pub mod sync;
+pub mod tautulli;
 pub mod xml;
