@@ -7,6 +7,7 @@ pub mod player;
 pub mod rt;
 pub mod screens;
 pub mod theme;
+pub mod update;
 pub mod wid;
 pub mod widgets;
 

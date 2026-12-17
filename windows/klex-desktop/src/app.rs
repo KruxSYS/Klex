@@ -263,6 +263,7 @@ pub struct KlexApp {
     seerr: Option<klex_core::seerr::SeerrClient>,
     /// The linked Tautulli (Activity), if any.
     tautulli: Option<klex_core::tautulli::TautulliClient>,
+    updater: crate::update::Updater,
 }
 
 /// Titles ready to queue: (record, metadata reply, subtitle files), and the warnings.
@@ -334,7 +335,12 @@ impl KlexApp {
             dl_folder: String::new(),
             seerr: None,
             tautulli: None,
+            updater: crate::update::Updater::default(),
         };
+        if let Some(t) = crate::update::after_update(&mut app.settings) {
+            app.save_settings();
+            app.toast = Some((t, Instant::now()));
+        }
         app.tautulli = tautulli_client(&app.settings, app.secrets.as_ref());
         app.seerr = seerr_client(&app.settings, app.secrets.as_ref());
         app.dl_folder = app.downloads.root().display().to_string();
@@ -1222,7 +1228,7 @@ impl KlexApp {
                     }
                     Some(Screen::Settings) => {
                         settings_action =
-                            settings_ui(ui, s, &mut self.sync_form, &mut self.dl_folder);
+                            settings_ui(ui, s, &mut self.sync_form, &mut self.dl_folder, &self.updater.last_status);
                     }
                     None => {}
                 }
@@ -1444,6 +1450,7 @@ impl KlexApp {
                     }
                 }
             }
+            SettingsAction::CheckUpdates => self.updater.check_now(&ctx, true),
             SettingsAction::ResetViewer => {
                 self.settings.reset_viewer_settings();
                 self.save_settings();
@@ -2316,6 +2323,7 @@ pub enum SettingsAction {
     Unlink(&'static str),
     Relink(&'static str),
     ResetViewer,
+    CheckUpdates,
     ClearCache,
     SecureOnly(bool),
     /// Server id, pinned address (None = Automatic).
@@ -2384,6 +2392,7 @@ fn settings_ui(
     s: &Session,
     form: &mut (String, String),
     dl_folder: &mut String,
+    update_status: &str,
 ) -> SettingsAction {
     let mut action = SettingsAction::None;
     egui::ScrollArea::vertical()
@@ -2619,6 +2628,21 @@ fn settings_ui(
                     action = SettingsAction::RoomName(form.1.clone());
                 }
             });
+            widgets::row_title(ui, "Updates");
+            ui.horizontal(|ui| {
+                ui.label(format!("Klex for Windows {}", crate::update::VERSION));
+                if widgets::chip(ui, "Check automatically", s.settings.auto_update_check).clicked() {
+                    let mut n = s.settings.clone();
+                    n.auto_update_check = !n.auto_update_check;
+                    action = SettingsAction::Apply(Box::new(n));
+                }
+                if widgets::button(ui, "Check for updates").clicked() {
+                    action = SettingsAction::CheckUpdates;
+                }
+            });
+            if !update_status.is_empty() {
+                ui.label(RichText::new(update_status).color(theme::MUTED));
+            }
             widgets::row_title(ui, "Account");
             ui.label(
                 RichText::new(format!("Klex for Windows {}", env!("CARGO_PKG_VERSION")))
@@ -3043,7 +3067,15 @@ impl eframe::App for KlexApp {
                     self.sign_out();
                 }
             }
-            Stage::Main(_) => self.main_ui(ui, main_hwnd(frame)),
+            Stage::Main(_) => {
+                self.main_ui(ui, main_hwnd(frame));
+                // The updater: never offers over playback or in a room.
+                let busy = matches!(&self.stage, Stage::Main(m) if m.playback.is_some() || m.loading_play.is_some())
+                    || self.room.as_ref().is_some_and(|r| r.mode() != SyncMode::None);
+                if self.updater.ui(&ctx, &mut self.settings, busy) {
+                    self.save_settings();
+                }
+            }
         }
         if let Some((t, at)) = &self.toast {
             if at.elapsed() > Duration::from_secs(6) {
