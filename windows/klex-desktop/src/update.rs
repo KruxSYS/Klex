@@ -56,10 +56,15 @@ pub fn installed_copy() -> bool {
 fn windows_build() -> Option<u32> {
     if cfg!(windows) {
         // "Microsoft Windows [Version 10.0.22631.4602]"
-        let out = std::process::Command::new("cmd")
-            .args(["/C", "ver"])
-            .output()
-            .ok()?;
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/C", "ver"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            // CREATE_NO_WINDOW: no console flash from a GUI app.
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().ok()?;
         let t = String::from_utf8_lossy(&out.stdout).to_string();
         t.split("Version ")
             .nth(1)?
@@ -154,6 +159,16 @@ impl Updater {
             )
         {
             self.check_now(ctx, false);
+        }
+        // ✅ An idle screen isn't repainted: wake up when the start delay ends, or the automatic
+        // check would wait for the next mouse move.
+        if matches!(self.phase, Phase::Idle)
+            && self.check.is_none()
+            && self.started.elapsed().as_secs() < 8
+        {
+            ctx.request_repaint_after(
+                std::time::Duration::from_secs(8).saturating_sub(self.started.elapsed()),
+            );
         }
         if let Some(r) = ready(&mut self.check) {
             let manual = matches!(self.phase, Phase::Checking { manual: true });
@@ -332,7 +347,7 @@ impl Updater {
                     break;
                 }
             }
-            up::verify(&bytes, &i2, up::PUBLIC_KEY)?;
+            up::verify(&bytes, &i2, &up::public_key())?;
             let path = dir.join(name);
             std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
             Ok(path)

@@ -3073,17 +3073,18 @@ impl eframe::App for KlexApp {
                     self.sign_out();
                 }
             }
-            Stage::Main(_) => {
-                self.main_ui(ui, main_hwnd(frame));
-                // The updater: never offers over playback or in a room.
-                let busy = matches!(&self.stage, Stage::Main(m) if m.playback.is_some() || m.loading_play.is_some())
-                    || self
-                        .room
-                        .as_ref()
-                        .is_some_and(|r| r.mode() != SyncMode::None);
-                if self.updater.ui(&ctx, &mut self.settings, busy) {
-                    self.save_settings();
-                }
+            Stage::Main(_) => self.main_ui(ui, main_hwnd(frame)),
+        }
+        // The updater, on every screen (a desktop that hasn't signed in still gets updates); it
+        // never offers over playback or in a room, and not while a local file plays.
+        if !matches!(self.stage, Stage::Local(..)) {
+            let busy = matches!(&self.stage, Stage::Main(m) if m.playback.is_some() || m.loading_play.is_some())
+                || self
+                    .room
+                    .as_ref()
+                    .is_some_and(|r| r.mode() != SyncMode::None);
+            if self.updater.ui(&ctx, &mut self.settings, busy) {
+                self.save_settings();
             }
         }
         if let Some((t, at)) = &self.toast {

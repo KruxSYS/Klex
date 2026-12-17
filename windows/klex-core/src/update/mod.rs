@@ -12,6 +12,22 @@ use sha2::{Digest, Sha256};
 /// The public half of the update signing key (raw 32 bytes, made by `windows/keys.sh`).
 pub const PUBLIC_KEY: &[u8; 32] = include_bytes!("pubkey.bin");
 
+/// The key installers are checked with. TEST ONLY: a build with `KLEX_TEST_UPDATE_PUBKEY_HEX`
+/// (64 hex chars) trusts that key instead, for updater checks with a throwaway key; published
+/// builds never set it.
+pub fn public_key() -> [u8; 32] {
+    if let Some(h) = option_env!("KLEX_TEST_UPDATE_PUBKEY_HEX")
+        && h.len() == 64
+    {
+        let mut k = [0u8; 32];
+        for (i, b) in k.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&h[i * 2..i * 2 + 2], 16).unwrap_or(0);
+        }
+        return k;
+    }
+    *PUBLIC_KEY
+}
+
 pub const DEFAULT_FEED_URL: &str = "https://klex.kruxsys.com/downloads/windows/latest-windows.json";
 pub const NOTES_MAX: usize = 500;
 pub const CHECK_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
