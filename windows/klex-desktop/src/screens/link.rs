@@ -3,7 +3,8 @@
 
 use egui::RichText;
 
-use crate::{theme, widgets};
+use crate::theme;
+use crate::ui::{buttons, feedback, icons, inputs, layout, text};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Service {
@@ -62,63 +63,78 @@ impl LinkForm {
                 &[("apikey", "API key"), ("proxy", "Klex status proxy")],
             ),
         };
-        ui.label(RichText::new(format!("Link {name}")).size(24.0).strong());
-        ui.label(
-            RichText::new("Your own server: nothing is shared with KruxSYS.").color(theme::MUTED),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            for (id, label) in methods {
-                if widgets::chip(ui, label, self.method == *id).clicked() {
-                    self.method = id;
+        layout::card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width().min(640.0));
+            ui.add_space(theme::SP_3);
+            ui.spacing_mut().item_spacing.y = theme::SP_2;
+            ui.label(text::label("Connected service"));
+            ui.label(text::section(&format!("Link {name}")));
+            ui.label(text::meta(
+                "Your own server: nothing is shared with KruxSYS.",
+            ));
+            ui.add_space(theme::SP_2);
+            let mut m = self.method;
+            let opts: Vec<(&'static str, &str)> = methods.iter().map(|(id, l)| (*id, *l)).collect();
+            inputs::segmented(ui, &mut m, &opts);
+            self.method = m;
+            ui.add_space(theme::SP_2);
+            let w = ui.available_width().min(560.0);
+            let field =
+                |ui: &mut egui::Ui, label: &str, v: &mut String, secret: bool, hint: &str| {
+                    ui.label(text::label_colored(label, theme::MUTED));
+                    if secret {
+                        inputs::password_field(ui, v, hint, w);
+                    } else {
+                        inputs::text_field(ui, v, hint, w);
+                    }
+                };
+            let url_hint = if self.service == Service::Seerr {
+                "https://seerr.example.com"
+            } else {
+                "https://tautulli.example.com"
+            };
+            let url_label = if self.method == "proxy" {
+                "Status script URL"
+            } else {
+                "Address"
+            };
+            field(ui, url_label, &mut self.url, false, url_hint);
+            match self.method {
+                "local" => {
+                    field(ui, "Email", &mut self.email, false, "you@example.com");
+                    field(ui, "Password", &mut self.password, true, "");
                 }
+                "apikey" => field(ui, "API key", &mut self.api_key, true, ""),
+                _ => {}
             }
-        });
-        let row = |ui: &mut egui::Ui, label: &str, v: &mut String, secret: bool, hint: &str| {
+            if self.method == "plex" {
+                ui.label(text::meta("Uses the Plex account you're signed in with."));
+            }
+            ui.add_space(theme::SP_2);
             ui.horizontal(|ui| {
-                ui.add_sized([140.0, 20.0], egui::Label::new(label));
-                ui.add(
-                    egui::TextEdit::singleline(v)
-                        .password(secret)
-                        .hint_text(hint)
-                        .desired_width(360.0),
-                );
+                if !self.busy && buttons::primary(ui, Some(icons::LINK), "Link").clicked() {
+                    act = LinkAct::Submit;
+                }
+                if self.busy {
+                    feedback::spinner(ui, 16.0);
+                    ui.label(text::meta("Checking…"));
+                }
             });
-        };
-        let url_hint = if self.service == Service::Seerr {
-            "https://seerr.example.com"
-        } else {
-            "https://tautulli.example.com"
-        };
-        let url_label = if self.method == "proxy" {
-            "Status script URL"
-        } else {
-            "Address"
-        };
-        row(ui, url_label, &mut self.url, false, url_hint);
-        match self.method {
-            "local" => {
-                row(ui, "Email", &mut self.email, false, "you@example.com");
-                row(ui, "Password", &mut self.password, true, "");
+            if !self.status.is_empty() {
+                ui.horizontal(|ui| {
+                    ui.label(text::icon(icons::ALERT, 15.0).color(theme::CORAL));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&self.status)
+                                .font(theme::meta())
+                                .color(theme::CORAL),
+                        )
+                        .wrap(),
+                    );
+                });
             }
-            "apikey" => row(ui, "API key", &mut self.api_key, true, ""),
-            _ => {}
-        }
-        if self.method == "plex" {
-            ui.label(
-                RichText::new("Uses the Plex account you're signed in with.").color(theme::MUTED),
-            );
-        }
-        ui.add_space(6.0);
-        if !self.busy && widgets::button(ui, "Link").clicked() {
-            act = LinkAct::Submit;
-        }
-        if self.busy {
-            ui.label(RichText::new("Checking…").color(theme::MUTED));
-        }
-        if !self.status.is_empty() {
-            ui.label(RichText::new(&self.status).color(theme::CORAL));
-        }
+            ui.add_space(theme::SP_3);
+        });
         act
     }
 }

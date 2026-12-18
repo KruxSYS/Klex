@@ -7,6 +7,9 @@ use klex_core::tautulli::{self as tt, TautulliClient, TautulliReply};
 
 use crate::rt::{self, Pending, ready};
 use crate::screens::link::{LinkAct, LinkForm, Service};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::{buttons, icons, layout, text};
 use crate::{theme, widgets};
 
 pub enum ActivityAct {
@@ -56,7 +59,8 @@ impl Activity {
         plex_token: &str,
     ) -> ActivityAct {
         let ctx = ui.ctx().clone();
-        ui.label(RichText::new("Activity").size(28.0).strong());
+        text::page_title(ui, "Tautulli", "Activity");
+        ui.add_space(theme::SP_3);
         if let Some(r) = ready(&mut self.linking) {
             if let Some(f) = &mut self.form {
                 f.busy = false;
@@ -71,11 +75,10 @@ impl Activity {
             }
         }
         if let Some(f) = &mut self.form {
-            ui.label(
-                RichText::new("Link Tautulli to see who is watching on your Plex server.")
-                    .color(theme::MUTED),
-            );
-            ui.add_space(10.0);
+            ui.label(text::body(
+                "Link Tautulli to see who is watching on your Plex server.",
+            ));
+            ui.add_space(theme::SP_3);
             if let LinkAct::Submit = f.ui(ui) {
                 f.busy = true;
                 f.status.clear();
@@ -123,11 +126,29 @@ impl Activity {
                 Err(e) => self.error = Some(e),
             }
         }
+        if self.reply.is_none() {
+            if let Some(e) = self.error.clone() {
+                if feedback::state_view(
+                    ui,
+                    StateKind::Error,
+                    "Can't reach Tautulli",
+                    &e,
+                    Some("Retry"),
+                ) {
+                    self.last = None;
+                }
+            } else {
+                feedback::state_view(ui, StateKind::Loading, "", "Loading activity…", None);
+            }
+            return ActivityAct::None;
+        }
         if let Some(e) = &self.error {
-            ui.label(RichText::new(e).color(theme::CORAL));
+            ui.horizontal(|ui| {
+                ui.label(text::icon(icons::ALERT, 15.0).color(theme::CORAL));
+                ui.label(RichText::new(e).font(theme::meta()).color(theme::CORAL));
+            });
         }
         let Some(r) = &self.reply else {
-            widgets::status(ui, "Loading…", false);
             return ActivityAct::None;
         };
         let mut act = ActivityAct::None;
@@ -136,38 +157,61 @@ impl Activity {
             .id_salt("activity")
             .show(ui, |ui| {
                 if let Some(a) = &r.activity {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} on {} · {} direct play · {} converted · {}",
-                            klex_core::downloads::count(
-                                a.stream_count.max(0) as usize,
-                                "stream",
-                                None
-                            ),
-                            r.server_name
+                    layout::card_frame().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add_space(theme::SP_2);
+                        ui.label(text::label_colored(
+                            &r.server_name
                                 .clone()
-                                .unwrap_or_else(|| "your server".into()),
-                            a.direct_play + a.direct_stream,
-                            a.transcode,
-                            tt::bandwidth(a.total_bandwidth_kbps)
-                        ))
-                        .color(theme::TEXT_SECONDARY),
-                    );
-                    widgets::row_title(ui, "Now playing");
+                                .unwrap_or_else(|| "Your server".into()),
+                            theme::MUTED,
+                        ));
+                        ui.add_space(theme::SP_1);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = theme::SP_6;
+                            let cell = |ui: &mut egui::Ui, n: String, what: &str| {
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 2.0;
+                                    ui.label(
+                                        RichText::new(n)
+                                            .font(egui::FontId::new(
+                                                22.0,
+                                                theme::family(theme::F_MONO_BOLD),
+                                            ))
+                                            .color(theme::TEXT),
+                                    );
+                                    ui.label(text::label_colored(what, theme::MUTED));
+                                });
+                            };
+                            cell(ui, a.stream_count.max(0).to_string(), "streams");
+                            cell(
+                                ui,
+                                (a.direct_play + a.direct_stream).to_string(),
+                                "direct play",
+                            );
+                            cell(ui, a.transcode.to_string(), "converted");
+                            cell(ui, tt::bandwidth(a.total_bandwidth_kbps), "bandwidth");
+                        });
+                        ui.add_space(theme::SP_2);
+                    });
+                    ui.add_space(theme::SP_4);
+                    layout::section_header(ui, Some("01"), "Now playing");
                     if a.sessions.is_empty() {
-                        ui.label(
-                            RichText::new("Nobody is watching right now.").color(theme::MUTED),
-                        );
+                        ui.label(text::meta("Nobody is watching right now."));
                     }
                     for s in &a.sessions {
-                        egui::Frame::NONE
-                            .fill(theme::SURFACE_RAISED)
+                        egui::Frame::new()
+                            .fill(theme::SURFACE)
+                            .stroke(theme::HAIRLINE)
                             .corner_radius(theme::RADIUS)
-                            .inner_margin(10.0)
+                            .inner_margin(egui::Margin::symmetric(16, 12))
                             .show(ui, |ui| {
-                                ui.set_width(ui.available_width().min(900.0));
+                                ui.set_width(ui.available_width().min(960.0));
                                 ui.horizontal(|ui| {
+                                    layout::avatar(ui, &s.user, 40.0);
+                                    ui.add_space(theme::SP_2);
                                     ui.vertical(|ui| {
+                                        ui.spacing_mut().item_spacing.y = 3.0;
                                         let title =
                                             match (&s.grandparent_title, s.season, s.episode) {
                                                 (Some(g), Some(se), Some(ep)) => format!(
@@ -179,7 +223,18 @@ impl Activity {
                                                     .clone()
                                                     .unwrap_or_else(|| "Something".into()),
                                             };
-                                        ui.label(RichText::new(title).size(16.0).strong());
+                                        ui.horizontal(|ui| {
+                                            ui.label(text::strong(&title));
+                                            if let Some(d) = &s.transcode_decision {
+                                                let tone = if d.to_lowercase().contains("transcode")
+                                                {
+                                                    Tone::Amber
+                                                } else {
+                                                    Tone::Outline
+                                                };
+                                                inputs::badge(ui, d, tone);
+                                            }
+                                        });
                                         let state = if s.is_playing() {
                                             "Playing"
                                         } else {
@@ -189,55 +244,53 @@ impl Activity {
                                         if let Some(p) = &s.player {
                                             bits.push(p.clone());
                                         }
-                                        if let Some(d) = &s.transcode_decision {
-                                            bits.push(d.clone());
-                                        }
                                         if let Some(q) = &s.resolution {
                                             bits.push(q.clone());
                                         }
                                         if let Some(b) = s.bandwidth_kbps {
                                             bits.push(tt::bandwidth(b));
                                         }
-                                        ui.label(
-                                            RichText::new(bits.join(" · "))
-                                                .color(theme::TEXT_SECONDARY),
-                                        );
+                                        ui.label(text::meta(&bits.join("  ·  ")));
                                         if let Some(d) = s.duration_ms.filter(|d| *d > 0) {
                                             let pos = s.position_at(now);
-                                            let (rect, _) = ui.allocate_exact_size(
-                                                vec2(360.0, 4.0),
-                                                egui::Sense::hover(),
-                                            );
-                                            ui.painter().rect_filled(rect, 0.0, theme::STROKE);
-                                            ui.painter().rect_filled(
-                                                egui::Rect::from_min_size(
-                                                    rect.min,
-                                                    vec2(
-                                                        360.0
-                                                            * (pos as f32 / d as f32)
-                                                                .clamp(0.0, 1.0),
-                                                        4.0,
-                                                    ),
-                                                ),
-                                                0.0,
-                                                theme::ACCENT,
-                                            );
-                                            ui.label(
-                                                RichText::new(format!(
-                                                    "{} / {}",
-                                                    widgets::clock(pos),
-                                                    widgets::clock(d)
-                                                ))
-                                                .size(12.0)
-                                                .color(theme::MUTED),
-                                            );
+                                            ui.horizontal(|ui| {
+                                                let (rect, _) = ui.allocate_exact_size(
+                                                    vec2(320.0, 4.0),
+                                                    egui::Sense::hover(),
+                                                );
+                                                feedback::progress_bar(
+                                                    ui.painter(),
+                                                    rect,
+                                                    pos as f32 / d as f32,
+                                                    theme::ACCENT,
+                                                );
+                                                ui.label(
+                                                    RichText::new(format!(
+                                                        "{} / {}",
+                                                        widgets::clock(pos),
+                                                        widgets::clock(d)
+                                                    ))
+                                                    .font(egui::FontId::new(
+                                                        12.0,
+                                                        egui::FontFamily::Monospace,
+                                                    ))
+                                                    .color(theme::MUTED),
+                                                );
+                                            });
                                         }
                                     });
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
                                             if let Some(rk) = &s.rating_key
-                                                && widgets::button(ui, "Watch from here").clicked()
+                                                && buttons::Btn::new(
+                                                    buttons::Kind::Primary,
+                                                    Some(icons::PLAY),
+                                                    "Watch from here",
+                                                )
+                                                .small()
+                                                .show(ui)
+                                                .clicked()
                                             {
                                                 act = ActivityAct::Play {
                                                     rating_key: rk.clone(),
@@ -249,32 +302,67 @@ impl Activity {
                                     );
                                 });
                             });
-                        ui.add_space(4.0);
+                        ui.add_space(theme::SP_2);
                     }
                 }
                 if let Some(stats) = r.stats.as_ref().filter(|s| !s.is_empty()) {
-                    widgets::row_title(ui, "Most watched (30 days)");
+                    ui.add_space(theme::SP_4);
+                    layout::section_header(ui, Some("02"), "Most watched · 30 days");
                     ui.horizontal_wrapped(|ui| {
-                        for st in stats {
-                            let label = format!("{} · {} plays", st.title, st.plays.unwrap_or(0));
-                            ui.label(RichText::new(label).color(theme::TEXT_SECONDARY));
-                            ui.add_space(14.0);
+                        ui.spacing_mut().item_spacing = vec2(theme::SP_2, theme::SP_2);
+                        for (i, st) in stats.iter().enumerate() {
+                            egui::Frame::new()
+                                .fill(theme::SURFACE)
+                                .stroke(theme::HAIRLINE)
+                                .corner_radius(theme::RADIUS)
+                                .inner_margin(egui::Margin::symmetric(12, 8))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(text::label(&format!("{:02}", i + 1)));
+                                        ui.label(text::strong(&st.title));
+                                        ui.label(text::meta(&format!(
+                                            "{} plays",
+                                            st.plays.unwrap_or(0)
+                                        )));
+                                    });
+                                });
                         }
                     });
                 }
                 if let Some(h) = r.history.as_ref().filter(|h| !h.is_empty()) {
-                    widgets::row_title(ui, "Recently watched");
+                    ui.add_space(theme::SP_4);
+                    layout::section_header(ui, Some("03"), "Recently watched");
                     for p in h.iter().take(12) {
                         let title = match (&p.grandparent_title, p.season, p.episode) {
                             (Some(g), Some(se), Some(ep)) => format!("{g} · S{se} E{ep}"),
                             _ => p.title.clone().unwrap_or_default(),
                         };
-                        let done = if p.watched {
-                            "watched".to_string()
-                        } else {
-                            format!("{}%", p.percent_complete.unwrap_or(0))
-                        };
-                        ui.label(format!("{} · {title} · {done}", p.user));
+                        ui.horizontal(|ui| {
+                            layout::avatar(ui, &p.user, 24.0);
+                            ui.label(text::strong(&p.user));
+                            ui.label(text::body(&title));
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if p.watched {
+                                        inputs::badge(ui, "Watched", Tone::Green);
+                                    } else {
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "{}%",
+                                                p.percent_complete.unwrap_or(0)
+                                            ))
+                                            .font(egui::FontId::new(
+                                                12.0,
+                                                egui::FontFamily::Monospace,
+                                            ))
+                                            .color(theme::MUTED),
+                                        );
+                                    }
+                                },
+                            );
+                        });
+                        layout::hairline(ui);
                     }
                 }
             });
