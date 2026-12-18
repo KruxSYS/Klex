@@ -284,12 +284,16 @@ impl Discover {
                 if let Some(line) = sr::ratings_line(r.as_ref()) {
                     child.label(text::meta(&line));
                 }
+                // A short hero (small windows) keeps the facts and drops the credits.
                 for l in sr::credit_lines(
                     &genres,
                     &sr::directors(d, t.is_movie()),
                     t.is_movie(),
                     &sr::cast(d, sr::CAST_MAX),
-                ) {
+                )
+                .into_iter()
+                .filter(|_| h >= 320.0)
+                {
                     child.label(text::meta(&l));
                 }
             }
@@ -297,7 +301,7 @@ impl Discover {
                 child.add(
                     egui::Label::new(text::body(&widgets::elide(
                         o,
-                        (w * 0.62).max(420.0) * 2.8,
+                        (w * 0.62).max(420.0) * if h >= 320.0 { 2.8 } else { 1.8 },
                         15.0,
                     )))
                     .wrap(),
