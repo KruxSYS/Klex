@@ -1952,10 +1952,11 @@ impl KlexApp {
         }
         // Global search: Ctrl+K, or / outside a text field.
         if top_search || (!modal_open && crate::shell::nav::search_requested(&ctx)) {
-            if let (Root::Search, Some(Screen::Search(se))) = (m.root, m.stack.last_mut()) {
+            // ✅ From Details opened out of Search, navigate() returns to the Search screen
+            // underneath: its field still needs the focus, or the typing goes nowhere.
+            Self::navigate(m, Root::Search, &ctx);
+            if let Some(Screen::Search(se)) = m.stack.last_mut() {
                 se.focus();
-            } else {
-                Self::navigate(m, Root::Search, &ctx);
             }
         }
     }
