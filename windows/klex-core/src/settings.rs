@@ -253,6 +253,13 @@ pub fn config_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("KLEX_CONFIG_DIR") {
         return PathBuf::from(d);
     }
+    // ✅ Windows: %APPDATA%\\Klex itself (ProjectDirs adds a "config" folder there); Linux:
+    // ~/.config/klex.
+    if cfg!(windows) {
+        return directories::BaseDirs::new()
+            .map(|b| b.config_dir().join("Klex"))
+            .unwrap_or_else(|| PathBuf::from("klex-config"));
+    }
     directories::ProjectDirs::from("", "", "Klex")
         .map(|p| p.config_dir().to_path_buf())
         .unwrap_or_else(|| PathBuf::from("klex-config"))
@@ -263,6 +270,14 @@ pub fn config_dir() -> PathBuf {
 pub fn data_dir() -> PathBuf {
     if let Some(d) = std::env::var_os("KLEX_DATA_DIR") {
         return PathBuf::from(d);
+    }
+    // ✅ Windows: %LOCALAPPDATA%\\Klex itself (ProjectDirs adds a "data" folder there), so
+    // downloads and updates are %LOCALAPPDATA%\\Klex\\downloads and …\\updates; Linux:
+    // ~/.local/share/klex.
+    if cfg!(windows) {
+        return directories::BaseDirs::new()
+            .map(|b| b.data_local_dir().join("Klex"))
+            .unwrap_or_else(|| PathBuf::from("klex-data"));
     }
     directories::ProjectDirs::from("", "", "Klex")
         .map(|p| p.data_local_dir().to_path_buf())
