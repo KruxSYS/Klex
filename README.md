@@ -162,6 +162,20 @@ From **2.6.0** Klex updates itself. **2.5.0 and older have no updater**, so inst
 - **Android always asks you to confirm** ("Do you want to update this app?"). After the install, Android closes Klex; open it again from the app row and it says "Klex updated to …".
 - **Privacy:** the check is a plain request for `https://klex.kruxsys.com/downloads/latest.json` with Klex's User-Agent: no account, token or device id. Builds from source can point it elsewhere with `KRUXSYS_UPDATE_URL=<url>` (`none` builds without the updater).
 
+## Klex for Windows (beta)
+
+A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin, Emby, several at once, merged libraries), playback (direct play or Plex conversion, quality, HDR on/off, passthrough, subtitles and audio tools, chapters, Skip Intro/Credits, Up Next), watch parties with Android TV and the web player, live channels, downloads for offline viewing, Plex Home users, Seerr Discover and Tautulli Activity. Windows 10 (1809) or 11, 64-bit. Source and build notes: [`windows/README.md`](windows/README.md).
+
+**Install** from [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows):
+
+- **Installer** (`Klex-<version>-setup.exe`): installs for your user only, in `%LOCALAPPDATA%\Programs\Klex` (no administrator rights), with a Start-menu entry; uninstall it from *Settings › Apps*. `Klex-<version>-setup.exe /S` installs silently.
+- **Portable zip** (`Klex-<version>-windows-x64.zip`): unzip anywhere and run `klex.exe` (keep `libmpv-2.dll` beside it). A portable copy doesn't update itself.
+- **SmartScreen:** the installer isn't code-signed yet, so Windows may say *"Windows protected your PC"* with an **unknown publisher**. Compare the file's SHA-256 with the one on the download page (`Get-FileHash .\Klex-<version>-setup.exe` in PowerShell), then choose *More info › Run anyway*.
+
+**Updates** (installed copies): once a day, a few seconds after Klex opens — never while something plays or during a watch party — and from *Settings › Updates › Check for updates*. The offer has **Update / Later / Skip this version**. Update downloads the installer to `%LOCALAPPDATA%\Klex\updates` and installs it only if its **size, SHA-256 and KruxSYS signature (ed25519)** all match `https://klex.kruxsys.com/downloads/latest-windows.json`; then it installs silently, restarts Klex and says "Klex updated to …". A file that fails a check is refused with the reason. The check is a plain GET with Klex's User-Agent (no account, token or device id).
+
+**Where things are:** settings in `%APPDATA%\Klex\settings.json` (no tokens or passwords in it); sign-ins (tokens) in Windows Credential Manager (service `Klex`); cache, downloads and updates in `%LOCALAPPDATA%\Klex`. Passwords are never stored.
+
 ## Web player
 
 The web player is **Plex-only**: Jellyfin and Emby rooms (and merged libraries) are in the Android app.

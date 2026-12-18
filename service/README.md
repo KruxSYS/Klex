@@ -165,6 +165,36 @@ Keep these names and meanings: installed apps read them. New fields may be added
 
 `service/web/release/` is tracked in git because a deploy is a git export: an APK that isn't committed never reaches the site (that is why 2.1.0 showed "No Android build has been published yet" on the live site). `service/web/Dockerfile` copies the folder to `/srv/downloads` and links `klex-latest.apk` to the file named in `latest.json`. Nothing is mounted and nothing needs to persist between deploys. With an empty folder `/download` says no build has been published yet. Each release adds one APK (~21 MB) to the git history.
 
+### The Windows feed (`/downloads/latest-windows.json`)
+
+Klex for Windows (`windows/`) reads its own feed; **`latest.json` is unchanged** and stays the Android feed. Both are served by the same nginx rule (`Cache-Control: no-cache`, CORS `*`, `application/json`). The files are under `/downloads/windows/` (`.exe` as `application/vnd.microsoft.portable-executable`, `.zip` as `application/zip`, both `attachment` + `no-cache`). Fields (exactly these, plus optional `notes`):
+
+| Field | Meaning |
+|---|---|
+| `name` | "Klex for Windows" |
+| `version` | semver (`1.0.0`); the app offers an update only when it is newer than its own |
+| `file`, `url`, `latestUrl` | `Klex-<version>-setup.exe`, its path `/downloads/windows/Klex-<version>-setup.exe` (relative: resolved against the feed; https only), and the `Klex-latest-setup.exe` link |
+| `sizeBytes`, `sha256` | the installer's size and SHA-256 (hex) |
+| `signature` | base64 **ed25519** signature of the installer's bytes, made with the update key; the app verifies it with the public key built into it (`windows/klex-core/src/update/pubkey.bin`) |
+| `minWindows` | lowest Windows version, `10.0.<build>` (`10.0.17763` = Windows 10 1809) |
+| `publishedAt` | UTC time of publishing |
+| `notes` | optional `--notes` / `--notes-file` text (≤ 500 characters), shown in the offer |
+
+The app checks a downloaded installer in this order and refuses it at the first failure: size, SHA-256, signature, then version. Keep these names: installed apps read them.
+
+## Publishing Klex for Windows
+
+```bash
+windows/package.sh                  # out/Klex-<v>-setup.exe + out/Klex-<v>-windows-x64.zip (libmpv-2.dll checked against mpv.lock)
+service/web/publish-windows.sh --notes "What changed"
+git add service/web/release && git commit -m "Klex for Windows <version>"
+# then deploy (ai-pipe: propose the update)
+```
+
+`publish-windows.sh` refuses a key that isn't the one built into the app, signs the installer with **`~/keys/klex-windows-update.key`** (or `$KLEX_UPDATE_KEY`; `openssl pkeyutl -sign -rawin`, never printed), keeps only the current version in `service/web/release/windows/` (plus `Klex-latest-*` symlinks, which git and the image keep), writes `release/latest-windows.json` and `release/windows/_meta.html` (the `/download` page's Windows card; before a release exists it shows "not published yet"), copies both files to `dist/`, and then **checks its own output**: the field set, size, SHA-256 and the signature against the app's public key; any mismatch fails the script. The files are baked into the image with the rest of `release/` (no Dockerfile change, nothing mounted). Each Windows release adds ~104 MB (installer + zip) to the git history.
+
+**The update key** is an ed25519 key made once by `windows/keys.sh` (which writes only the public half into the source tree). Losing it means installed copies can't verify further updates until users install a build with a new key by hand; a leaked key lets someone sign installers Klex would accept. Keep an offline copy, and never commit or print it.
+
 ## Live channels
 
 In the web player, a Plex server owner (and, with `CHANNEL_MANAGERS=shared`, the default, anyone the server is shared with) opens **Live channels**, then:
