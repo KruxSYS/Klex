@@ -28,7 +28,7 @@ pub fn public_key() -> [u8; 32] {
     *PUBLIC_KEY
 }
 
-pub const DEFAULT_FEED_URL: &str = "https://klex.kruxsys.com/downloads/windows/latest-windows.json";
+pub const DEFAULT_FEED_URL: &str = "https://klex.kruxsys.com/downloads/latest-windows.json";
 pub const NOTES_MAX: usize = 500;
 pub const CHECK_INTERVAL_MS: i64 = 24 * 60 * 60 * 1000;
 pub const RETRY_AFTER_FAILURE_MS: i64 = 60 * 60 * 1000;

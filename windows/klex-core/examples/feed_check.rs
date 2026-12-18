@@ -8,11 +8,19 @@ fn main() {
         Some(u) => (u, false),
         None => klex_core::update::feed_url().expect("updater built in"),
     };
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
     rt.block_on(async {
         let http = klex_core::http::download_client();
         println!("GET {feed} (User-Agent {})", klex_core::http::user_agent());
-        let resp = match http.get(&feed).timeout(std::time::Duration::from_secs(20)).send().await {
+        let resp = match http
+            .get(&feed)
+            .timeout(std::time::Duration::from_secs(20))
+            .send()
+            .await
+        {
             Ok(r) => r,
             Err(e) => {
                 println!("request failed: {e:?}");
@@ -28,7 +36,10 @@ fn main() {
                 info.size_bytes,
                 klex_core::update::availability(&info, &installed, None)
             ),
-            Err(e) => println!("feed error: {e}; body starts: {}", text.chars().take(200).collect::<String>()),
+            Err(e) => println!(
+                "feed error: {e}; body starts: {}",
+                text.chars().take(200).collect::<String>()
+            ),
         }
     });
 }

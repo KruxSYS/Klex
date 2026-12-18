@@ -180,6 +180,8 @@ Klex for Windows (`windows/`) reads its own feed; **`latest.json` is unchanged**
 | `publishedAt` | UTC time of publishing |
 | `notes` | optional `--notes` / `--notes-file` text (≤ 500 characters), shown in the offer |
 
+**Klex 1.0.0 reads the feed at `/downloads/windows/latest-windows.json`** (a path mix-up in that build); `release/windows/latest-windows.json` is a symlink to the feed, made by `publish-windows.sh`, so both paths serve the same file. Keep it: installed 1.0.0 copies find their updates there. From 1.0.1 the app reads `/downloads/latest-windows.json`.
+
 The app checks a downloaded installer in this order and refuses it at the first failure: size, SHA-256, signature, then version. Keep these names: installed apps read them.
 
 ## Publishing Klex for Windows

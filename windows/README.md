@@ -1,5 +1,7 @@
 # Klex for Windows (beta)
 
+**Deployed:** 1.0.0 is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed.
+
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
 - **Sources:** Plex (PIN sign-in, Home users with PIN, connection choice), Jellyfin (Quick Connect or password) and Emby (password), several at once with merged libraries.
@@ -84,7 +86,7 @@ On Linux: `~/.config/klex`, the kernel keyring, `~/.local/share/klex`.
 
 ## The updater and its key
 
-- **Feed:** `https://klex.kruxsys.com/downloads/latest-windows.json`. Its format is documented in `service/README.md`; Android's `latest.json` is untouched.
+- **Feed:** `https://klex.kruxsys.com/downloads/latest-windows.json`. (1.0.0 reads the same file through the `/downloads/windows/latest-windows.json` alias the service keeps.) Its format is documented in `service/README.md`; Android's `latest.json` is untouched.
 - **Checks:** a downloaded installer must pass, in order, size → SHA-256 → **ed25519** signature over its bytes, using the public key compiled in from `klex-core/src/update/pubkey.bin`. Then it runs `setup.exe /S /UPDATE`, which installs silently and restarts Klex.
 - **The private key** is `~/keys/klex-windows-update.key` (ed25519 PEM, mode 600), made once by `keys.sh`, which writes only the public half into the tree. A second copy is kept, mode 600, in the build workspace's pipeline folder, outside git.
   - **Keep a third copy offline.**

@@ -83,6 +83,9 @@ mv -f "$wdir/.$zip.$$" "$wdir/$zip"
 find "$wdir" -maxdepth 1 -type f \( -name 'Klex-*-setup.exe' -o -name 'Klex-*-windows-x64.zip' \) ! -name "$setup" ! -name "$zip" -delete
 ln -sfn "$setup" "$wdir/Klex-latest-setup.exe"
 ln -sfn "$zip" "$wdir/Klex-latest-windows-x64.zip"
+# Klex 1.0.0 reads its feed at /downloads/windows/latest-windows.json (1.0.1+ at /downloads/latest-windows.json):
+# the same file under both names, for good.
+ln -sfn ../latest-windows.json "$wdir/latest-windows.json"
 
 size="$(stat -c %s "$wdir/$setup")"
 sha="$(sha256sum "$wdir/$setup" | cut -d' ' -f1)"
@@ -149,6 +152,7 @@ printf '%s' "$fsig" | base64 -d >"$work/fsig" 2>/dev/null || fail "signature isn
 openssl pkeyutl -verify -pubin -inkey "$pubder" -keyform DER -rawin -in "$wdir/$ffile" -sigfile "$work/fsig" >/dev/null 2>&1 \
   || fail "the signature doesn't verify with the app's public key"
 [ "$(readlink "$wdir/Klex-latest-setup.exe")" = "$ffile" ] || fail "Klex-latest-setup.exe link"
+[ "$(readlink "$wdir/latest-windows.json")" = "../latest-windows.json" ] || fail "windows/latest-windows.json (the feed path Klex 1.0.0 reads)"
 
 cp -f "$wdir/$setup" "$wdir/$zip" "$repo/dist/"
 echo "published Klex $version for Windows: $setup ($size bytes, sha256 $sha) and $zip ($zsize bytes)"

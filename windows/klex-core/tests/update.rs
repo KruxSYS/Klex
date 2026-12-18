@@ -204,3 +204,13 @@ fn an_openssl_signature_verifies_with_the_built_in_key() {
     };
     assert_eq!(verify(&bytes, &info, PUBLIC_KEY), Ok(()));
 }
+
+/// Regression: 1.0.0 shipped reading /downloads/windows/latest-windows.json while the feed is
+/// published at /downloads/latest-windows.json (404 on the live site; the service now serves both).
+#[test]
+fn the_default_feed_is_the_published_path() {
+    assert_eq!(
+        DEFAULT_FEED_URL,
+        "https://klex.kruxsys.com/downloads/latest-windows.json"
+    );
+}
