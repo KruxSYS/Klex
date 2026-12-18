@@ -10,12 +10,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
-use egui::RichText;
 use futures_util::StreamExt;
 use klex_core::update::{self as up, Availability, UpdateInfo};
 
 use crate::rt::{self, Pending, ready};
-use crate::widgets;
+use crate::theme;
+use crate::ui::inputs::{self, Tone};
+use crate::ui::{buttons, feedback, icons, text};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DOWNLOAD_PAGE: &str = "https://klex.kruxsys.com/download";
@@ -237,50 +238,69 @@ impl Updater {
             Phase::Offer(info) => {
                 let info = info.clone();
                 dialog(ctx, &format!("Klex {} is available", info.version), |ui| {
-                    ui.label(format!("You have {VERSION}."));
+                    ui.horizontal(|ui| {
+                        inputs::badge(ui, &format!("You have {VERSION}"), Tone::Outline);
+                        inputs::badge(ui, &format!("New {}", info.version), Tone::Accent);
+                        ui.label(text::meta(&klex_core::downloads::size(
+                            info.size_bytes as i64,
+                        )));
+                    });
                     if let Some(n) = &info.notes {
-                        ui.add(egui::Label::new(RichText::new(n).size(14.0)).wrap());
+                        ui.add_space(theme::SP_2);
+                        ui.label(text::label_colored("What's new", theme::MUTED));
+                        ui.add(egui::Label::new(text::body(n)).wrap());
                     }
-                    ui.label(
-                        RichText::new(klex_core::downloads::size(info.size_bytes as i64))
-                            .size(13.0),
-                    );
+                    if !installed_copy() {
+                        ui.add_space(theme::SP_2);
+                        ui.label(text::meta(
+                            "This copy was unzipped by hand: download the new version.",
+                        ));
+                    }
+                    ui.add_space(theme::SP_4);
                     ui.horizontal(|ui| {
                         if installed_copy() {
-                            if widgets::button(ui, "Update").clicked() {
+                            let b = buttons::primary(ui, Some(icons::DOWNLOAD), "Install");
+                            if !ui.ctx().memory(|m| m.focused().is_some()) {
+                                b.request_focus();
+                            }
+                            if b.clicked() {
                                 next = Some(self.start_download(ctx, info.clone()));
                             }
-                        } else if widgets::button(ui, "Open download page").clicked() {
+                        } else if buttons::primary(ui, Some(icons::EXTERNAL), "Open download page")
+                            .clicked()
+                        {
                             ctx.open_url(egui::OpenUrl::new_tab(DOWNLOAD_PAGE));
                             next = Some(Phase::Idle);
                         }
-                        if widgets::button(ui, "Later").clicked() {
+                        if buttons::secondary(ui, None, "Later").clicked() {
                             next = Some(Phase::Idle);
                         }
-                        if widgets::button(ui, "Skip this version").clicked() {
+                        if buttons::ghost(ui, None, "Skip this version").clicked() {
                             settings.skipped_update_version = Some(info.version.clone());
                             changed = true;
                             next = Some(Phase::Idle);
                         }
                     });
-                    if !installed_copy() {
-                        ui.label(
-                            RichText::new(
-                                "This copy was unzipped by hand: download the new version.",
-                            )
-                            .size(13.0),
-                        );
-                    }
                 });
             }
             Phase::Downloading { info, done, cancel } => {
                 let (got, total) = (done.load(Ordering::Relaxed), info.size_bytes);
                 let cancel = cancel.clone();
                 dialog(ctx, &format!("Downloading Klex {}", info.version), |ui| {
-                    ui.add(
-                        egui::ProgressBar::new(got as f32 / total.max(1) as f32).show_percentage(),
+                    let f = got as f32 / total.max(1) as f32;
+                    let (r, _) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 6.0),
+                        egui::Sense::hover(),
                     );
-                    if widgets::button(ui, "Cancel").clicked()
+                    feedback::progress_bar(ui.painter(), r, f, theme::ACCENT);
+                    ui.label(text::meta(&format!(
+                        "{} of {} · {}%  ·  checked (size, SHA-256, signature) before it installs",
+                        klex_core::downloads::size(got as i64),
+                        klex_core::downloads::size(total as i64),
+                        (f * 100.0) as i32
+                    )));
+                    ui.add_space(theme::SP_3);
+                    if buttons::secondary(ui, None, "Cancel").clicked()
                         || ui.input(|i| i.key_pressed(egui::Key::Escape))
                     {
                         cancel.store(true, Ordering::SeqCst);
@@ -291,8 +311,12 @@ impl Updater {
             Phase::Failed(e) => {
                 let e = e.clone();
                 dialog(ctx, "Update", |ui| {
-                    ui.label(e);
-                    if widgets::button(ui, "OK").clicked() {
+                    ui.horizontal(|ui| {
+                        ui.label(text::icon(icons::ALERT, 16.0).color(theme::CORAL));
+                        ui.add(egui::Label::new(text::body(&e)).wrap());
+                    });
+                    ui.add_space(theme::SP_3);
+                    if buttons::primary(ui, None, "OK").clicked() {
                         next = Some(Phase::Idle);
                     }
                 });
@@ -356,13 +380,25 @@ impl Updater {
     }
 }
 
+/// A modal on a dimmed page: the Klex update label, a title, the body.
 fn dialog(ctx: &egui::Context, title: &str, body: impl FnOnce(&mut egui::Ui)) {
-    egui::Window::new(title)
-        .collapsible(false)
-        .resizable(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+    egui::Modal::new(egui::Id::unique("klex-update-dialog"))
+        .backdrop_color(theme::bg_alpha(0.72))
+        .frame(
+            egui::Frame::new()
+                .fill(theme::SURFACE_RAISED)
+                .stroke(theme::HAIRLINE)
+                .corner_radius(theme::RADIUS)
+                .inner_margin(egui::Margin::same(28))
+                .shadow(ctx.global_style().visuals.window_shadow),
+        )
         .show(ctx, |ui| {
-            ui.set_max_width(460.0);
+            ui.set_min_width(380.0);
+            ui.set_max_width(480.0);
+            ui.label(text::label("Klex for Windows · Update"));
+            ui.add_space(theme::SP_1);
+            ui.label(text::section(title));
+            ui.add_space(theme::SP_3);
             body(ui);
         });
 }
