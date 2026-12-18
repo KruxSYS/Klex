@@ -9,7 +9,21 @@ use serde_json::Value;
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
 use crate::screens::link::{LinkAct, LinkForm, Service};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::layout::{self, Dir};
+use crate::ui::{buttons, cards, focus, hrow, icons, motion, text};
 use crate::{theme, widgets};
+
+/// Request status badges: green available, blue processing, amber requested.
+fn status_tone(status: i64) -> Tone {
+    match status {
+        sr::media_status::AVAILABLE | sr::media_status::PARTIALLY_AVAILABLE => Tone::Green,
+        sr::media_status::PROCESSING => Tone::Blue,
+        sr::media_status::PENDING => Tone::Amber,
+        _ => Tone::Outline,
+    }
+}
 
 pub enum DiscoverAct {
     None,
@@ -110,12 +124,11 @@ impl Discover {
             }
         }
         if let Some(f) = &mut self.form {
-            ui.label(RichText::new("Discover").size(28.0).strong());
-            ui.label(
-                RichText::new("Link your Seerr server to browse and request titles.")
-                    .color(theme::MUTED),
-            );
-            ui.add_space(10.0);
+            text::page_title(ui, "Seerr", "Discover");
+            ui.label(text::body(
+                "Link your Seerr server to browse and request titles.",
+            ));
+            ui.add_space(theme::SP_3);
             if let LinkAct::Submit = f.ui(ui) {
                 f.busy = true;
                 f.status.clear();
@@ -170,44 +183,70 @@ impl Discover {
                 t.status = sr::media_status::PENDING;
             }
         }
-        if let Some(e) = &self.error {
-            if widgets::status(ui, e, true) {
+        if let Some(e) = self.error.clone() {
+            if feedback::state_view(ui, StateKind::Error, "Can't reach Seerr", &e, Some("Retry")) {
                 self.error = None;
                 self.load(&ctx, c.clone());
             }
             return act;
         }
         if self.loading.is_some() {
-            widgets::status(ui, "Loading…", false);
+            text::page_title(ui, "Seerr", "Discover");
+            ui.add_space(theme::SP_4);
+            let o = cards::CardOpts::poster(140.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(theme::SP_4, theme::SP_4);
+                for _ in 0..12 {
+                    cards::skeleton_card(ui, o);
+                }
+            });
             return act;
         }
         // Hero.
         if let Some(t) = self.picked.clone() {
             let w = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(vec2(w, 300.0), egui::Sense::hover());
+            let h = (ui.available_height() * 0.5).clamp(260.0, 360.0);
+            let (rect, _) = ui.allocate_exact_size(vec2(w, h), egui::Sense::hover());
             let p = ui.painter_at(rect);
+            p.rect_filled(rect, theme::RADIUS, theme::SURFACE);
             if let Some(url) = sr::backdrop_url(t.backdrop_path.as_deref())
-                && let Some(tex) = images.get(&ctx, &url, Some(url.clone()), vec![])
+                && let Some(a) = images.get_art(&ctx, &url, Some(url.clone()), vec![])
             {
-                let sz = tex.resolution_vec2();
-                let scale = (rect.width() / sz.x).max(rect.height() / sz.y);
-                let img = egui::Rect::from_min_size(rect.min, sz * scale);
-                p.image(
-                    tex.id(),
-                    img.intersect(rect),
-                    egui::Rect::from_min_max(
-                        egui::pos2(0.0, 0.0),
-                        egui::pos2(
-                            (rect.width() / img.width()).min(1.0),
-                            (rect.height() / img.height()).min(1.0),
-                        ),
-                    ),
-                    egui::Color32::WHITE,
-                );
+                layout::paint_cover(&p, rect, a.tex.id(), a.tex.resolution_vec2(), a.alpha, 0.3);
             }
-            p.rect_filled(rect, 0.0, egui::Color32::from_black_alpha(150));
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(18.0)));
-            child.label(RichText::new(&t.title).size(30.0).strong());
+            layout::scrim(
+                &p,
+                egui::Rect::from_min_max(rect.min, egui::pos2(rect.min.x + w * 0.75, rect.max.y)),
+                Dir::Right,
+                theme::bg_alpha(0.94),
+                theme::bg_alpha(0.1),
+            );
+            layout::scrim(
+                &p,
+                egui::Rect::from_min_max(egui::pos2(rect.min.x, rect.max.y - h * 0.4), rect.max),
+                Dir::Down,
+                theme::bg_alpha(0.0),
+                theme::bg_alpha(0.7),
+            );
+            p.rect_stroke(
+                rect,
+                theme::RADIUS,
+                theme::HAIRLINE,
+                egui::StrokeKind::Inside,
+            );
+            let mut child =
+                ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_max(
+                    rect.min + vec2(28.0, 24.0),
+                    egui::pos2(rect.min.x + (w * 0.62).max(420.0), rect.max.y - 20.0),
+                )));
+            child.spacing_mut().item_spacing.y = theme::SP_2;
+            child.horizontal(|ui| {
+                ui.label(text::label("Discover · Seerr"));
+                if let Some(b) = t.badge() {
+                    inputs::badge(ui, b, status_tone(t.status));
+                }
+            });
+            child.add(egui::Label::new(text::display(&t.title, w < theme::COMPACT_W)).truncate());
             let (runtime, seasons, cert, genres) = match &self.details {
                 Some((d, _)) => (
                     d.get("runtime").and_then(Value::as_i64).map(|v| v as i32),
@@ -228,7 +267,7 @@ impl Discover {
                 ),
                 None => (None, None, None, vec![]),
             };
-            let mut meta = sr::meta_line(
+            let meta = sr::meta_line(
                 t.year,
                 t.is_movie(),
                 runtime,
@@ -236,13 +275,14 @@ impl Discover {
                 t.vote_average,
                 cert.as_deref(),
             );
-            if let Some(b) = t.badge() {
-                meta.push_str(&format!(" · {b}"));
-            }
-            child.label(RichText::new(meta.replace('★', "Rating")).color(theme::TEXT_SECONDARY));
+            child.label(
+                RichText::new(meta.replace('★', "Rating"))
+                    .font(theme::body())
+                    .color(theme::TEXT),
+            );
             if let Some((d, r)) = &self.details {
                 if let Some(line) = sr::ratings_line(r.as_ref()) {
-                    child.label(line);
+                    child.label(text::meta(&line));
                 }
                 for l in sr::credit_lines(
                     &genres,
@@ -250,22 +290,29 @@ impl Discover {
                     t.is_movie(),
                     &sr::cast(d, sr::CAST_MAX),
                 ) {
-                    child.label(RichText::new(l).size(13.0).color(theme::MUTED));
+                    child.label(text::meta(&l));
                 }
             }
             if let Some(o) = &t.overview {
-                child.add(egui::Label::new(RichText::new(o).size(14.0)).wrap());
+                child.add(
+                    egui::Label::new(text::body(&widgets::elide(
+                        o,
+                        (w * 0.62).max(420.0) * 2.8,
+                        15.0,
+                    )))
+                    .wrap(),
+                );
             }
             child.horizontal(|ui| {
                 if let Some(rk) = &t.rating_key
                     && t.status >= sr::media_status::PARTIALLY_AVAILABLE
-                    && widgets::button(ui, "Play on Plex").clicked()
+                    && buttons::primary(ui, Some(icons::PLAY), "Play on Plex").clicked()
                 {
                     act = DiscoverAct::Play(rk.clone());
                 }
                 if t.status <= sr::media_status::UNKNOWN
                     && self.requesting.is_none()
-                    && widgets::button(ui, "Request").clicked()
+                    && buttons::primary(ui, Some(icons::PLUS), "Request").clicked()
                 {
                     let (c, t) = (c.clone(), t.clone());
                     self.requesting = rt::task(&ctx, async move {
@@ -276,7 +323,7 @@ impl Discover {
                 }
                 if let Some((d, _)) = &self.details
                     && let Some(u) = sr::trailer_url(d)
-                    && widgets::button(ui, "Trailer").clicked()
+                    && buttons::secondary(ui, Some(icons::CLAPPERBOARD), "Trailer").clicked()
                 {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(u));
                 }
@@ -286,90 +333,94 @@ impl Discover {
         egui::ScrollArea::vertical()
             .id_salt("discover")
             .show(ui, |ui| {
-                for (title, items) in &self.rows {
-                    widgets::row_title(ui, title);
-                    egui::ScrollArea::horizontal()
-                        .id_salt(title)
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                for t in items {
-                                    ui.vertical(|ui| {
-                                        let (r, resp) = ui.allocate_exact_size(
-                                            vec2(140.0, 210.0),
-                                            egui::Sense::click(),
-                                        );
-                                        ui.painter().rect_filled(
-                                            r,
-                                            theme::RADIUS,
-                                            theme::SURFACE_RAISED,
-                                        );
-                                        if let Some(url) = sr::poster_url(t.poster_path.as_deref())
-                                            && let Some(tex) =
-                                                images.get(&ctx, &url, Some(url.clone()), vec![])
-                                        {
-                                            ui.painter().image(
-                                                tex.id(),
-                                                r,
-                                                egui::Rect::from_min_max(
-                                                    egui::pos2(0.0, 0.0),
-                                                    egui::pos2(1.0, 1.0),
-                                                ),
-                                                egui::Color32::WHITE,
-                                            );
-                                        }
-                                        if let Some(b) = t.badge() {
-                                            let br = egui::Rect::from_min_size(
-                                                r.min + vec2(6.0, 6.0),
-                                                vec2(9.0 * b.len() as f32 + 8.0, 20.0),
-                                            );
-                                            let col = if t.status
-                                                >= sr::media_status::PARTIALLY_AVAILABLE
-                                            {
-                                                theme::GREEN
-                                            } else {
-                                                theme::AMBER
-                                            };
-                                            ui.painter().rect_filled(br, theme::RADIUS, col);
-                                            ui.painter().text(
-                                                br.center(),
-                                                egui::Align2::CENTER_CENTER,
-                                                b,
-                                                egui::FontId::proportional(12.0),
-                                                theme::TEXT_ON_ACCENT,
-                                            );
-                                        }
-                                        if resp.hovered()
-                                            || self
-                                                .picked
-                                                .as_ref()
-                                                .is_some_and(|p| p.tmdb_id == t.tmdb_id)
-                                        {
-                                            ui.painter().rect_stroke(
-                                                r,
-                                                theme::RADIUS,
-                                                egui::Stroke::new(2.0, theme::FOCUS),
-                                                egui::StrokeKind::Outside,
-                                            );
-                                        }
-                                        ui.add_sized(
-                                            [140.0, 18.0],
-                                            egui::Label::new(widgets::elide(&t.title, 140.0, 14.0)),
-                                        );
-                                        ui.label(
-                                            RichText::new(
-                                                sr::caption(t.year, t.is_movie(), t.vote_average)
-                                                    .replace('★', "Rating"),
-                                            )
-                                            .size(12.0)
-                                            .color(theme::MUTED),
-                                        );
-                                        if resp.clicked() {
-                                            pick = Some(t.clone());
-                                        }
-                                    });
-                                }
-                            });
-                        });
+                for (ri, (title, items)) in self.rows.iter().enumerate() {
+                    ui.add_space(theme::SP_4);
+                    layout::section_header(ui, Some(&format!("{:02}", ri + 1)), title);
+                    hrow::hrow(ui, ("discover-row", ri), 210.0, |ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SP_4;
+                        for t in items {
+                            let (r, resp) = ui.allocate_exact_size(
+                                vec2(140.0, 210.0 + 46.0),
+                                egui::Sense::click(),
+                            );
+                            let art = egui::Rect::from_min_size(r.min, vec2(140.0, 210.0));
+                            let st = focus::State::of(ui, &resp);
+                            let lit =
+                                motion::fade(ui.ctx(), resp.id.with("lit"), st.lit(), theme::FAST);
+                            let picked =
+                                self.picked.as_ref().is_some_and(|p| p.tmdb_id == t.tmdb_id);
+                            let p = ui.painter().clone();
+                            p.rect_filled(art, theme::RADIUS, theme::SURFACE_RAISED);
+                            if let Some(url) = sr::poster_url(t.poster_path.as_deref())
+                                && let Some(a) =
+                                    images.get_art(&ctx, &url, Some(url.clone()), vec![])
+                            {
+                                layout::paint_cover(
+                                    &p,
+                                    art,
+                                    a.tex.id(),
+                                    a.tex.resolution_vec2(),
+                                    a.alpha,
+                                    0.5,
+                                );
+                            } else {
+                                p.text(
+                                    art.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    widgets::elide(&t.title, 120.0, 13.0),
+                                    theme::meta(),
+                                    theme::MUTED,
+                                );
+                            }
+                            if let Some(b) = t.badge() {
+                                inputs::paint_badge(
+                                    ui,
+                                    &p,
+                                    art.min + vec2(6.0, 6.0),
+                                    egui::Align2::LEFT_TOP,
+                                    b,
+                                    status_tone(t.status),
+                                );
+                            }
+                            if lit > 0.01 || picked {
+                                p.rect_stroke(
+                                    art.expand(1.0),
+                                    theme::RADIUS,
+                                    egui::Stroke::new(
+                                        2.0,
+                                        if picked {
+                                            theme::ACCENT
+                                        } else {
+                                            theme::FOCUS.gamma_multiply(lit)
+                                        },
+                                    ),
+                                    egui::StrokeKind::Outside,
+                                );
+                            }
+                            p.text(
+                                egui::pos2(r.min.x, art.max.y + 8.0),
+                                egui::Align2::LEFT_TOP,
+                                widgets::elide(&t.title, 140.0, 14.0),
+                                theme::strong_sized(14.0),
+                                theme::TEXT,
+                            );
+                            p.text(
+                                egui::pos2(r.min.x, art.max.y + 28.0),
+                                egui::Align2::LEFT_TOP,
+                                sr::caption(t.year, t.is_movie(), t.vote_average)
+                                    .replace('★', "Rating"),
+                                theme::meta(),
+                                theme::MUTED,
+                            );
+                            focus::ring(ui, st, art);
+                            if resp
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                pick = Some(t.clone());
+                            }
+                        }
+                    });
                 }
             });
         if let Some(t) = pick {
