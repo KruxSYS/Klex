@@ -169,23 +169,31 @@ impl SyncScreen {
             }
         });
         if self.picking_server {
-            ui.add_space(6.0);
-            ui.label("Host a room on which server?");
-            for (srv, _) in &s.servers {
-                if ui
-                    .button(format!(
-                        "{} · {}",
-                        srv.name,
-                        crate::app::source_tag(Some(&srv.client_identifier))
-                    ))
-                    .clicked()
-                {
-                    self.picking_server = false;
-                    act = SyncAct::Host {
-                        server_id: srv.client_identifier.clone(),
+            ui.add_space(theme::SP_3);
+            ui.label(text::label("Host a room on which server?"));
+            ui.add_space(theme::SP_1);
+            ui.vertical(|ui| {
+                ui.set_max_width(480.0);
+                for (srv, _) in &s.servers {
+                    let tag = crate::app::source_tag(Some(&srv.client_identifier));
+                    let icon = if tag == "PLEX" {
+                        icons::PLAY
+                    } else {
+                        icons::SERVER
                     };
+                    let desc = match tag {
+                        "PLEX" => "Plex · titles, rooms and live channels",
+                        "JF" => "Jellyfin · titles and rooms",
+                        _ => "Emby · titles and rooms",
+                    };
+                    if crate::shell::brand::option_card(ui, icon, &srv.name, desc).clicked() {
+                        self.picking_server = false;
+                        act = SyncAct::Host {
+                            server_id: srv.client_identifier.clone(),
+                        };
+                    }
                 }
-            }
+            });
         }
         ui.add_space(14.0);
 
