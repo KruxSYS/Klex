@@ -122,12 +122,20 @@ impl AddSource {
         crate::shell::brand::split(ui, |ui| {
             ui.spacing_mut().item_spacing.y = theme::SP_2;
             let w = ui.available_width();
-            ui.label(text::label(&format!("Add a source · {}", self.dialect.product())));
-            ui.label(text::title(&format!("Sign in to {}", self.dialect.product())));
+            ui.label(text::label(&format!(
+                "Add a source · {}",
+                self.dialect.product()
+            )));
+            ui.label(text::title(&format!(
+                "Sign in to {}",
+                self.dialect.product()
+            )));
             let busy = self.checking.is_some() || self.signing.is_some();
             match &self.checked {
                 None => {
-                    ui.label(text::body("Your server's address: host:8096, or a full https:// address."));
+                    ui.label(text::body(
+                        "Your server's address: host:8096, or a full https:// address.",
+                    ));
                     ui.add_space(theme::SP_2);
                     let r = inputs::text_field(ui, &mut self.url, "jellyfin.example.com:8096", w);
                     if !self.focus {
@@ -136,7 +144,10 @@ impl AddSource {
                     }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.add_space(theme::SP_2);
-                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Continue").clicked() || enter) && !busy {
+                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Continue").clicked()
+                        || enter)
+                        && !busy
+                    {
                         let url = match self.dialect {
                             MbDialect::Jellyfin => normalise_url(&self.url),
                             MbDialect::Emby => normalise_emby_url(&self.url),
@@ -147,11 +158,21 @@ impl AddSource {
                                 self.status = "Checking the server…".into();
                                 let (c, d) = (client.clone(), self.dialect);
                                 self.checking = rt::task(&ctx, async move {
-                                    let info = auth::check_server(&c, &url).await.map_err(|e| match e {
-                                        klex_core::error::KlexError::Other(m) => m,
-                                        e => format!("Can't reach that server: {}", describe(&e)),
-                                    })?;
-                                    let qc = if d == MbDialect::Jellyfin { auth::quick_connect_initiate(&c, &url).await.ok().flatten() } else { None };
+                                    let info =
+                                        auth::check_server(&c, &url).await.map_err(
+                                            |e| match e {
+                                                klex_core::error::KlexError::Other(m) => m,
+                                                e => format!(
+                                                    "Can't reach that server: {}",
+                                                    describe(&e)
+                                                ),
+                                            },
+                                        )?;
+                                    let qc = if d == MbDialect::Jellyfin {
+                                        auth::quick_connect_initiate(&c, &url).await.ok().flatten()
+                                    } else {
+                                        None
+                                    };
                                     Ok((url, info, qc))
                                 });
                             }
@@ -161,10 +182,30 @@ impl AddSource {
                 Some((url, _)) => {
                     if let Some((_, code)) = &self.quick {
                         ui.label(text::body("Quick Connect: enter this code in Jellyfin (your profile › Quick Connect)."));
-                        let g = ui.painter().layout_no_wrap(code.clone(), egui::FontId::new(44.0, theme::family(theme::F_MONO_BOLD)), theme::ACCENT);
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(w, g.size().y + 28.0), egui::Sense::hover());
-                        ui.painter().rect(r, theme::RADIUS, theme::SURFACE, egui::Stroke::new(1.0, theme::STROKE), egui::StrokeKind::Inside);
-                        ui.painter().galley(egui::pos2(r.center().x - g.size().x / 2.0, r.center().y - g.size().y / 2.0), g, theme::ACCENT);
+                        let g = ui.painter().layout_no_wrap(
+                            code.clone(),
+                            egui::FontId::new(44.0, theme::family(theme::F_MONO_BOLD)),
+                            theme::ACCENT,
+                        );
+                        let (r, _) = ui.allocate_exact_size(
+                            egui::vec2(w, g.size().y + 28.0),
+                            egui::Sense::hover(),
+                        );
+                        ui.painter().rect(
+                            r,
+                            theme::RADIUS,
+                            theme::SURFACE,
+                            egui::Stroke::new(1.0, theme::STROKE),
+                            egui::StrokeKind::Inside,
+                        );
+                        ui.painter().galley(
+                            egui::pos2(
+                                r.center().x - g.size().x / 2.0,
+                                r.center().y - g.size().y / 2.0,
+                            ),
+                            g,
+                            theme::ACCENT,
+                        );
                         ui.label(text::meta(&quick_connect_page(url)));
                         ui.add_space(theme::SP_3);
                         layout::section_header(ui, None, "Or use your password");
@@ -173,13 +214,25 @@ impl AddSource {
                     let pw = inputs::password_field(ui, &mut self.password, "Password", w);
                     let enter = pw.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     ui.add_space(theme::SP_2);
-                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Sign in").clicked() || enter) && !busy {
+                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Sign in").clicked()
+                        || enter)
+                        && !busy
+                    {
                         if self.user.trim().is_empty() {
                             self.status = "Enter your user name.".into();
                         } else {
                             self.status = "Signing in…".into();
-                            let (c, u, user, pass) = (client.clone(), url.clone(), self.user.trim().to_string(), std::mem::take(&mut self.password));
-                            self.signing = rt::task(&ctx, async move { auth::by_name(&c, &u, &user, &pass).await.map_err(|e| describe(&e)) });
+                            let (c, u, user, pass) = (
+                                client.clone(),
+                                url.clone(),
+                                self.user.trim().to_string(),
+                                std::mem::take(&mut self.password),
+                            );
+                            self.signing = rt::task(&ctx, async move {
+                                auth::by_name(&c, &u, &user, &pass)
+                                    .await
+                                    .map_err(|e| describe(&e))
+                            });
                         }
                     }
                 }

@@ -55,7 +55,13 @@ impl SyncScreen {
         ui.add_space(theme::SP_4);
 
         if !room.has_server() {
-            if feedback::state_view(ui, StateKind::Empty, "No sync server", "Set a sync server in Settings to host or join rooms.", Some("Open Settings")) {
+            if feedback::state_view(
+                ui,
+                StateKind::Empty,
+                "No sync server",
+                "Set a sync server in Settings to host or join rooms.",
+                Some("Open Settings"),
+            ) {
                 act = SyncAct::OpenSettings;
             }
             return act;
@@ -148,7 +154,9 @@ impl SyncScreen {
             ui.label(text::label_colored("Room code", theme::MUTED));
             let r = inputs::text_field(ui, &mut self.code, "ABCD-EFGH", 180.0);
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (buttons::secondary(ui, Some(icons::ARROW_RIGHT), "Join").clicked() || enter) && !self.code.trim().is_empty() {
+            if (buttons::secondary(ui, Some(icons::ARROW_RIGHT), "Join").clicked() || enter)
+                && !self.code.trim().is_empty()
+            {
                 let key = self.code.trim().to_uppercase();
                 let row = room.hosts.iter().find(|h| h.key == key);
                 act = SyncAct::Join {
@@ -188,7 +196,13 @@ impl SyncScreen {
             .collect();
         let rows = hosts_for_servers(&room.hosts, &ids);
         if rows.is_empty() && room.auth_error.is_none() {
-            feedback::state_view(ui, StateKind::Empty, "No rooms right now", "Start hosting, or ask a friend for their room code.", None);
+            feedback::state_view(
+                ui,
+                StateKind::Empty,
+                "No rooms right now",
+                "Start hosting, or ask a friend for their room code.",
+                None,
+            );
             return act;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -273,10 +287,14 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
                     ui.label(text::meta(&bits.join("  ·  ")));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if buttons::Btn::new(buttons::Kind::Primary, Some(icons::PLAY), if r.is_channel { "Watch" } else { "Join" })
-                        .small()
-                        .show(ui)
-                        .clicked()
+                    if buttons::Btn::new(
+                        buttons::Kind::Primary,
+                        Some(icons::PLAY),
+                        if r.is_channel { "Watch" } else { "Join" },
+                    )
+                    .small()
+                    .show(ui)
+                    .clicked()
                     {
                         *act = SyncAct::Join {
                             key: r.key.clone(),

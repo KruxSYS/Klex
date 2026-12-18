@@ -95,7 +95,10 @@ impl Search {
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut self.query)
                             .frame(egui::Frame::NONE)
-                            .hint_text(RichText::new("Search movies, shows and people").color(theme::MUTED))
+                            .hint_text(
+                                RichText::new("Search movies, shows and people")
+                                    .color(theme::MUTED),
+                            )
                             .desired_width(w - 150.0)
                             .font(egui::FontId::new(24.0, theme::family(theme::F_SEMIBOLD))),
                     );
@@ -166,13 +169,25 @@ impl Search {
                 ui.label(text::meta(&status));
             });
         } else if matches!(self.results, Some(Err(_))) {
-            if feedback::state_view(ui, StateKind::Error, "Search failed", &status, Some("Retry")) {
+            if feedback::state_view(
+                ui,
+                StateKind::Error,
+                "Search failed",
+                &status,
+                Some("Retry"),
+            ) {
                 self.sent.clear();
                 self.edited = Some(Instant::now());
             }
             return Action::None;
         } else if !status.is_empty() {
-            feedback::state_view(ui, StateKind::Empty, &status, "Try another title, or a person's name.", None);
+            feedback::state_view(
+                ui,
+                StateKind::Empty,
+                &status,
+                "Try another title, or a person's name.",
+                None,
+            );
             return Action::None;
         }
         let Some(Ok(items)) = &self.results else {
@@ -186,8 +201,15 @@ impl Search {
             .show(ui, |ui| {
                 if !titles.is_empty() {
                     ui.add_space(theme::SP_3);
-                    layout::section_header(ui, Some("01"), &format!("Movies & shows · {}", titles.len()));
-                    let o = cards::CardOpts { playable: false, ..cards::CardOpts::poster(150.0) };
+                    layout::section_header(
+                        ui,
+                        Some("01"),
+                        &format!("Movies & shows · {}", titles.len()),
+                    );
+                    let o = cards::CardOpts {
+                        playable: false,
+                        ..cards::CardOpts::poster(150.0)
+                    };
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = egui::vec2(theme::SP_4, theme::SP_4);
                         for item in titles {
@@ -199,7 +221,11 @@ impl Search {
                 }
                 if !episodes.is_empty() {
                     ui.add_space(theme::SP_5);
-                    layout::section_header(ui, Some("02"), &format!("Episodes · {}", episodes.len()));
+                    layout::section_header(
+                        ui,
+                        Some("02"),
+                        &format!("Episodes · {}", episodes.len()),
+                    );
                     for item in episodes {
                         let meta = widgets::caption(item);
                         if cards::list_row(ui, images, s, item, &meta).resp.clicked() {
