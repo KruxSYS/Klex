@@ -125,6 +125,8 @@ pub enum Action {
     },
     /// Something was marked watched: other screens refresh.
     Changed,
+    /// Offline: go to Downloads.
+    OpenDownloads,
     /// Download these titles (a movie, or a season's episodes) from `server`.
     Download {
         keys: Vec<String>,
@@ -1925,6 +1927,7 @@ impl KlexApp {
                     }
                 }
             }
+            Action::OpenDownloads => Self::navigate(m, Root::Downloads, &ctx),
             Action::None => {}
         }
 

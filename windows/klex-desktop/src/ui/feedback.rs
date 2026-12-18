@@ -59,7 +59,8 @@ pub fn state_view(
         if let Some(a) = action {
             ui.add_space(theme::SP_4);
             let ic = match kind {
-                StateKind::Error | StateKind::Offline => Some(icons::REFRESH),
+                StateKind::Error => Some(icons::REFRESH),
+                StateKind::Offline => Some(icons::DOWNLOAD),
                 _ => None,
             };
             let r = buttons::primary(ui, ic, a);

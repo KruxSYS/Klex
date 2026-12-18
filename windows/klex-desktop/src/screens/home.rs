@@ -184,6 +184,24 @@ impl Home {
                     );
                 });
             }
+            // Started offline (no source reached): say so, and point at the downloads.
+            Some(Err(_)) if s.servers.is_empty() => {
+                let mut open = false;
+                self.padded(ui, |ui| {
+                    open = feedback::state_view(
+                        ui,
+                        StateKind::Offline,
+                        "You're offline",
+                        "Klex can't reach any of your servers. Your downloads still play.",
+                        Some("Open Downloads"),
+                    );
+                });
+                return if open {
+                    Action::OpenDownloads
+                } else {
+                    Action::None
+                };
+            }
             Some(Err(e)) => {
                 let e = e.clone();
                 let mut retry = false;

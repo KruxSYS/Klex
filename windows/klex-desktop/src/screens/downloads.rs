@@ -53,7 +53,13 @@ impl DownloadsScreen {
             ui.label(text::meta("Offline – only downloads are available"));
         }
         ui.add_space(theme::SP_3);
-        let free = fs4::available_space(engine.root()).ok().map(|b| b as i64);
+        // The folder may not exist yet (nothing downloaded): ask its nearest existing parent.
+        let free = engine
+            .root()
+            .ancestors()
+            .find(|p| p.exists())
+            .and_then(|p| fs4::available_space(p).ok())
+            .map(|b| b as i64);
         // Space: used vs the limit (or the disk), as a bar.
         let cap = if limit_gb > 0 {
             Some(limit_gb * 1_000_000_000)
