@@ -139,9 +139,21 @@ pub fn progress_bar(p: &Painter, rect: Rect, frac: f32, color: egui::Color32) {
 /// The toast at the bottom centre: slides up 12 pt and fades in, fades out at the end of its
 /// life (`life`). Returns false once it is over.
 pub fn toast(ctx: &Context, text: &str, at: Instant, life: Duration) -> bool {
+    toast_with_action(ctx, text, at, life, None).0
+}
+
+/// [`toast`] with an optional action button (e.g. Undo). Returns (still shown, action pressed).
+pub fn toast_with_action(
+    ctx: &Context,
+    text: &str,
+    at: Instant,
+    life: Duration,
+    action: Option<&str>,
+) -> (bool, bool) {
+    let mut pressed = false;
     let age = at.elapsed();
     if age > life {
-        return false;
+        return (false, false);
     }
     let t_in = motion::progress(ctx, at, theme::BASE);
     let left = (life - age).as_secs_f32();
@@ -155,7 +167,7 @@ pub fn toast(ctx: &Context, text: &str, at: Instant, life: Duration) -> bool {
     egui::Area::new(Id::unique("klex-toast"))
         .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -36.0 + dy))
         .order(egui::Order::Tooltip)
-        .interactable(false)
+        .interactable(action.is_some())
         .show(ctx, |ui| {
             ui.set_opacity(alpha);
             egui::Frame::new()
@@ -184,6 +196,20 @@ pub fn toast(ctx: &Context, text: &str, at: Instant, life: Duration) -> bool {
                                 egui::TextWrapMode::Extend
                             }),
                         );
+                        if let Some(a) = action {
+                            ui.add_space(theme::SP_3);
+                            if crate::ui::buttons::Btn::new(
+                                crate::ui::buttons::Kind::Secondary,
+                                None,
+                                a,
+                            )
+                            .small()
+                            .show(ui)
+                            .clicked()
+                            {
+                                pressed = true;
+                            }
+                        }
                     });
                 });
         });
@@ -196,7 +222,7 @@ pub fn toast(ctx: &Context, text: &str, at: Instant, life: Duration) -> bool {
             until_fade
         });
     }
-    true
+    (true, pressed)
 }
 
 pub enum ModalResult {

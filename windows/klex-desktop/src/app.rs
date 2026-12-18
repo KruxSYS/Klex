@@ -276,6 +276,8 @@ pub struct KlexApp {
     /// The linked Tautulli (Activity), if any.
     tautulli: Option<klex_core::tautulli::TautulliClient>,
     updater: crate::update::Updater,
+    /// The settings before the last change a toast offers to undo.
+    undo_settings: Option<(Instant, Box<Settings>)>,
     /// Settings screen: category, search, confirmations.
     settings_state: crate::screens::settings::SettingsState,
     /// TEST ONLY (debug builds): `KLEX_FRAME_STATS` frame log and the `KLEX_UI_GALLERY` screen.
@@ -356,6 +358,7 @@ impl KlexApp {
             tautulli: None,
             updater: crate::update::Updater::default(),
             settings_state: Default::default(),
+            undo_settings: None,
             #[cfg(debug_assertions)]
             frame_stats: crate::ui::motion::FrameStats::from_env(),
             #[cfg(debug_assertions)]
@@ -1622,7 +1625,9 @@ impl KlexApp {
         match settings_action {
             SettingsAction::None => {}
             SettingsAction::ApplyToast(new, t) => {
-                self.toast = Some((t, Instant::now()));
+                let at = Instant::now();
+                self.toast = Some((t, at));
+                self.undo_settings = Some((at, Box::new(self.settings.clone())));
                 self.settings = *new;
                 crate::ui::motion::set_reduce(self.settings.reduce_motion);
                 self.save_settings();
@@ -3207,10 +3212,25 @@ impl eframe::App for KlexApp {
                 self.save_settings();
             }
         }
-        if let Some((t, at)) = &self.toast
-            && !crate::ui::feedback::toast(&ctx, t, *at, Duration::from_secs(6))
-        {
-            self.toast = None;
+        if let Some((t, at)) = &self.toast {
+            // A settings change that shows later offers Undo for as long as its toast is up.
+            // Only the toast that came with the change (a later toast replaces it).
+            let undo = self.undo_settings.as_ref().is_some_and(|u| u.0 == *at);
+            let life = Duration::from_secs(if undo { 8 } else { 6 });
+            let (alive, pressed) =
+                crate::ui::feedback::toast_with_action(&ctx, t, *at, life, undo.then_some("Undo"));
+            if pressed && let Some((_, old)) = self.undo_settings.take() {
+                self.settings = *old;
+                crate::ui::motion::set_reduce(self.settings.reduce_motion);
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+                self.toast = Some(("Change undone".into(), Instant::now()));
+            } else if !alive {
+                self.toast = None;
+                self.undo_settings = None;
+            }
         }
     }
 }
