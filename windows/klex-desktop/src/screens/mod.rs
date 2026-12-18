@@ -9,5 +9,6 @@ pub mod home;
 pub mod library;
 pub mod link;
 pub mod search;
+pub mod settings;
 pub mod sync;
 pub mod who;

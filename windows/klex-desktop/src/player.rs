@@ -21,7 +21,7 @@ use egui::{Color32, Key, Rect, TextureHandle, TextureOptions, pos2};
 use klex_core::model::{PlexChapter, PlexMarker};
 use klex_core::playback::markers::{self, Bif};
 
-mod chrome;
+pub mod chrome;
 
 use crate::mpv::sw::SwVideo;
 use crate::mpv::{EndReason, Event, Format, Mpv, MpvLib, PropValue};

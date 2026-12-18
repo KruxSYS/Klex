@@ -276,6 +276,8 @@ pub struct KlexApp {
     /// The linked Tautulli (Activity), if any.
     tautulli: Option<klex_core::tautulli::TautulliClient>,
     updater: crate::update::Updater,
+    /// Settings screen: category, search, confirmations.
+    settings_state: crate::screens::settings::SettingsState,
     /// TEST ONLY (debug builds): `KLEX_FRAME_STATS` frame log and the `KLEX_UI_GALLERY` screen.
     #[cfg(debug_assertions)]
     frame_stats: Option<crate::ui::motion::FrameStats>,
@@ -353,6 +355,7 @@ impl KlexApp {
             seerr: None,
             tautulli: None,
             updater: crate::update::Updater::default(),
+            settings_state: Default::default(),
             #[cfg(debug_assertions)]
             frame_stats: crate::ui::motion::FrameStats::from_env(),
             #[cfg(debug_assertions)]
@@ -1340,12 +1343,13 @@ impl KlexApp {
                                 }
                             }
                             Some(Screen::Settings) => {
-                                settings_action = settings_ui(
+                                settings_action = crate::screens::settings::settings_ui(
                                     ui,
                                     s,
                                     &mut self.sync_form,
                                     &mut self.dl_folder,
                                     &self.updater.last_status,
+                                    &mut self.settings_state,
                                 );
                             }
                             None => {}
@@ -1553,8 +1557,18 @@ impl KlexApp {
         }
         match settings_action {
             SettingsAction::None => {}
+            SettingsAction::ApplyToast(new, t) => {
+                self.toast = Some((t, Instant::now()));
+                self.settings = *new;
+                crate::ui::motion::set_reduce(self.settings.reduce_motion);
+                self.save_settings();
+                if let Stage::Main(m) = &mut self.stage {
+                    m.session.settings = self.settings.clone();
+                }
+            }
             SettingsAction::Apply(new) => {
                 self.settings = *new;
+                crate::ui::motion::set_reduce(self.settings.reduce_motion);
                 self.save_settings();
                 if let Stage::Main(m) = &mut self.stage {
                     m.session.settings = self.settings.clone();
@@ -1621,6 +1635,21 @@ impl KlexApp {
                     "Viewer settings reset (sign-in, servers and connections kept)".into(),
                     Instant::now(),
                 ));
+            }
+            SettingsAction::OpenFolder(path) => {
+                let _ = std::fs::create_dir_all(&path);
+                let opener = if cfg!(windows) {
+                    "explorer"
+                } else {
+                    "xdg-open"
+                };
+                if std::process::Command::new(opener)
+                    .arg(&path)
+                    .spawn()
+                    .is_err()
+                {
+                    self.toast = Some((format!("Can't open {}", path.display()), Instant::now()));
+                }
             }
             SettingsAction::ClearCache => {
                 let cache = settings::data_dir().join("cache");
@@ -2546,7 +2575,7 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-fn device_name() -> String {
+pub(crate) fn device_name() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "Klex for Windows".into())
@@ -2568,6 +2597,10 @@ pub enum SettingsAction {
     SwitchUser,
     /// Playback defaults and the like: the edited settings.
     Apply(Box<Settings>),
+    /// As `Apply`, with a toast (the change shows later: "Applies to the next video").
+    ApplyToast(Box<Settings>, String),
+    /// Opens a folder in the file manager.
+    OpenFolder(std::path::PathBuf),
     Unlink(&'static str),
     Relink(&'static str),
     ResetViewer,
@@ -2632,284 +2665,6 @@ pub(crate) fn source_tag(server_id: Option<&str>) -> &'static str {
         Some(s) if s.starts_with("emby:") => "EMBY",
         _ => "PLEX",
     }
-}
-
-/// Settings › Sources, Merge libraries, Preferred source, account.
-fn settings_ui(
-    ui: &mut egui::Ui,
-    s: &Session,
-    form: &mut (String, String),
-    dl_folder: &mut String,
-    update_status: &str,
-) -> SettingsAction {
-    let mut action = SettingsAction::None;
-    egui::ScrollArea::vertical()
-        .id_salt("settings")
-        .show(ui, |ui| {
-            ui.heading("Settings");
-            ui.add_space(10.0);
-            widgets::row_title(ui, "Sources");
-            for src in &s.settings.sources {
-                ui.horizontal(|ui| {
-                    let loaded = s.servers.iter().any(|(x, _)| {
-                        x.client_identifier == src.id || (src.is_plex() && x.is_plex())
-                    });
-                    let name = if src.is_plex() {
-                        s.servers
-                            .iter()
-                            .find(|(x, _)| x.is_plex())
-                            .map(|(x, _)| x.name.clone())
-                            .unwrap_or_else(|| "Plex".into())
-                    } else {
-                        src.server_name.clone()
-                    };
-                    ui.label(RichText::new(format!("{}  ·  {}", name, src.tag())).size(17.0));
-                    if !src.user_name.is_empty() {
-                        ui.label(RichText::new(&src.user_name).color(theme::MUTED));
-                    }
-                    if !loaded {
-                        ui.label(RichText::new("not reachable").color(theme::CORAL));
-                    }
-                    if widgets::button(ui, "Sign out").clicked() {
-                        action = SettingsAction::Remove(src.id.clone());
-                    }
-                });
-            }
-            ui.horizontal(|ui| {
-                if !s.settings.sources.iter().any(|x| x.is_plex())
-                    && widgets::button(ui, "Add Plex").clicked()
-                {
-                    action = SettingsAction::AddPlex;
-                }
-                if widgets::button(ui, "Add Jellyfin").clicked() {
-                    action = SettingsAction::Add(klex_core::mb::MbDialect::Jellyfin);
-                }
-                if widgets::button(ui, "Add Emby").clicked() {
-                    action = SettingsAction::Add(klex_core::mb::MbDialect::Emby);
-                }
-            });
-            if s.servers.len() > 1 {
-                widgets::row_title(ui, "Merge libraries");
-                let on = s.settings.merge_libraries.unwrap_or(true);
-                if widgets::chip(
-                    ui,
-                    if on {
-                        "On: one Home, Movies and TV Shows"
-                    } else {
-                        "Off: each source on its own"
-                    },
-                    on,
-                )
-                .clicked()
-                {
-                    action = SettingsAction::Merge(!on);
-                }
-                widgets::row_title(ui, "Preferred source");
-                ui.horizontal_wrapped(|ui| {
-                    if widgets::chip(ui, "Best quality", s.settings.preferred_sources.is_empty())
-                        .clicked()
-                    {
-                        action = SettingsAction::Prefer(vec![]);
-                    }
-                    for (srv, _) in &s.servers {
-                        let id = klex_core::merge::source_id_of(Some(&srv.client_identifier));
-                        if widgets::chip(
-                            ui,
-                            &srv.name,
-                            s.settings.preferred_sources.first() == Some(&id),
-                        )
-                        .clicked()
-                        {
-                            action = SettingsAction::Prefer(vec![id]);
-                        }
-                    }
-                });
-            }
-            if s.settings.sources.iter().any(|x| x.is_plex()) {
-                widgets::row_title(ui, "Plex user");
-                ui.horizontal(|ui| {
-                    ui.label(
-                        s.settings
-                            .home_user_title
-                            .clone()
-                            .unwrap_or_else(|| "Account owner".into()),
-                    );
-                    if widgets::button(ui, "Switch user").clicked() {
-                        action = SettingsAction::SwitchUser;
-                    }
-                });
-            }
-            if s.servers.iter().any(|(x, _)| x.is_plex()) {
-                widgets::row_title(ui, "Server connection");
-                let secure = s.settings.secure_connections_only;
-                if widgets::chip(
-                    ui,
-                    if secure {
-                        "Secure connections only: on"
-                    } else {
-                        "Secure connections only: off"
-                    },
-                    secure,
-                )
-                .clicked()
-                {
-                    action = SettingsAction::SecureOnly(!secure);
-                }
-                for (srv, _) in s.servers.iter().filter(|(x, _)| x.is_plex()) {
-                    let pinned = s.settings.server_endpoints.get(&srv.client_identifier);
-                    ui.label(
-                        RichText::new(format!("{} · now {}", srv.name, srv.base_url))
-                            .color(theme::MUTED),
-                    );
-                    ui.horizontal_wrapped(|ui| {
-                        if widgets::chip(ui, "Automatic", pinned.is_none()).clicked() {
-                            action = SettingsAction::Endpoint(srv.client_identifier.clone(), None);
-                        }
-                        for c in klex_core::plex::connections::allowed(&srv.connections, secure) {
-                            let chosen = pinned == Some(&c.uri);
-                            if widgets::chip(ui, &klex_core::plex::connections::label(&c), chosen)
-                                .on_hover_text(klex_core::plex::connections::detail(&c))
-                                .clicked()
-                            {
-                                action = SettingsAction::Endpoint(
-                                    srv.client_identifier.clone(),
-                                    Some(c.uri.clone()),
-                                );
-                            }
-                        }
-                    });
-                }
-            }
-            widgets::row_title(ui, "Downloads");
-            ui.horizontal_wrapped(|ui| {
-                ui.label("Storage limit");
-                for gb in dl::LIMIT_OPTIONS_GB {
-                    if widgets::chip(
-                        ui,
-                        &dl::limit_label(gb),
-                        s.settings.download_limit_gb as i64 == gb,
-                    )
-                    .clicked()
-                    {
-                        action = SettingsAction::DlLimit(gb);
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Downloads at once");
-                for n in 1..=3 {
-                    if widgets::chip(ui, &n.to_string(), s.settings.download_parallel == n)
-                        .clicked()
-                    {
-                        action = SettingsAction::DlParallel(n);
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("Folder");
-                ui.add(egui::TextEdit::singleline(dl_folder).desired_width(420.0));
-                if widgets::button(ui, "Save").clicked() {
-                    action = SettingsAction::DlFolder(dl_folder.clone());
-                }
-            });
-            playback_rows(ui, &s.settings, &mut action);
-            widgets::row_title(ui, "Connected services");
-            for (id, name, linked, url) in [
-                (
-                    "seerr",
-                    "Seerr (Discover)",
-                    s.settings.seerr_linked_as.clone(),
-                    s.settings.seerr_url.clone(),
-                ),
-                (
-                    "tautulli",
-                    "Tautulli (Activity)",
-                    s.settings.tautulli_linked_as.clone(),
-                    s.settings.tautulli_url.clone(),
-                ),
-            ] {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(name).size(16.0));
-                    match (&linked, &url) {
-                        (Some(who), Some(u)) => {
-                            ui.label(
-                                RichText::new(format!("linked as {who} · {u}")).color(theme::MUTED),
-                            );
-                            if widgets::button(ui, "Relink").clicked() {
-                                action = SettingsAction::Relink(id);
-                            }
-                            if widgets::button(ui, "Unlink").clicked() {
-                                action = SettingsAction::Unlink(id);
-                            }
-                        }
-                        _ => {
-                            ui.label(RichText::new("not linked").color(theme::MUTED));
-                            if widgets::button(ui, "Link").clicked() {
-                                action = SettingsAction::Relink(id);
-                            }
-                        }
-                    }
-                });
-            }
-            widgets::row_title(ui, "Watch party");
-            ui.horizontal(|ui| {
-                ui.label("Sync server");
-                ui.add(egui::TextEdit::singleline(&mut form.0).desired_width(320.0));
-                if widgets::button(ui, "Save").clicked() {
-                    action = SettingsAction::SyncServer(form.0.clone());
-                }
-                if widgets::button(ui, "Default").clicked() {
-                    action = SettingsAction::SyncServer(ks::errors::DEFAULT_SYNC_URL.into());
-                }
-            });
-            ui.label(
-                RichText::new("Leave it empty to turn watch parties off.").color(theme::MUTED),
-            );
-            ui.horizontal(|ui| {
-                ui.label("Your name in rooms");
-                ui.add(
-                    egui::TextEdit::singleline(&mut form.1)
-                        .hint_text(device_name())
-                        .desired_width(240.0),
-                );
-                if widgets::button(ui, "Save").clicked() {
-                    action = SettingsAction::RoomName(form.1.clone());
-                }
-            });
-            widgets::row_title(ui, "Updates");
-            ui.horizontal(|ui| {
-                ui.label(format!("Klex for Windows {}", crate::update::VERSION));
-                if widgets::chip(ui, "Check automatically", s.settings.auto_update_check).clicked()
-                {
-                    let mut n = s.settings.clone();
-                    n.auto_update_check = !n.auto_update_check;
-                    action = SettingsAction::Apply(Box::new(n));
-                }
-                if widgets::button(ui, "Check for updates").clicked() {
-                    action = SettingsAction::CheckUpdates;
-                }
-            });
-            if !update_status.is_empty() {
-                ui.label(RichText::new(update_status).color(theme::MUTED));
-            }
-            widgets::row_title(ui, "Account");
-            ui.label(
-                RichText::new(format!("Klex for Windows {}", env!("CARGO_PKG_VERSION")))
-                    .color(theme::MUTED),
-            );
-            ui.horizontal(|ui| {
-                if widgets::button(ui, "Reset viewer settings").clicked() {
-                    action = SettingsAction::ResetViewer;
-                }
-                if widgets::button(ui, "Clear cache").clicked() {
-                    action = SettingsAction::ClearCache;
-                }
-            });
-            if widgets::button(ui, "Sign out of everything").clicked() {
-                action = SettingsAction::SignOutAll;
-            }
-        });
-    action
 }
 
 /// The room connection: the server from Settings, and an `auth` for every signed-in source,
@@ -3667,128 +3422,4 @@ fn tautulli_client(
         proxy,
         &key,
     ))
-}
-
-/// A Settings toggle chip: label, on, flip.
-type Toggle = (&'static str, bool, fn(&mut Settings));
-
-/// Settings › Playback: the defaults every title starts from (Android's Playback section).
-fn playback_rows(ui: &mut egui::Ui, st: &Settings, action: &mut SettingsAction) {
-    use klex_core::playback::quality;
-    widgets::row_title(ui, "Playback");
-    let mut edit = |f: &dyn Fn(&mut Settings)| {
-        let mut n = st.clone();
-        f(&mut n);
-        *action = SettingsAction::Apply(Box::new(n));
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Quality");
-        for q in quality::TIERS.iter() {
-            if widgets::chip(ui, q.label, st.quality_id == q.id).clicked() {
-                let id = q.id.to_string();
-                edit(&move |n| n.quality_id = id.clone());
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Partly watched");
-        for (id, label) in [
-            (settings::resume_mode::DEFAULT, "Default"),
-            (settings::resume_mode::ASK, "Ask"),
-            (settings::resume_mode::RESUME, "Resume"),
-            (settings::resume_mode::START, "From the start"),
-        ] {
-            if widgets::chip(ui, label, st.resume_mode == id).clicked() {
-                edit(&move |n| n.resume_mode = id.into());
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        let toggles: [Toggle; 8] = [
-            ("Subtitles on", st.subtitles_on, |n| {
-                n.subtitles_on = !n.subtitles_on
-            }),
-            ("Skip intros", st.auto_skip_intro, |n| {
-                n.auto_skip_intro = !n.auto_skip_intro
-            }),
-            ("Skip credits", st.auto_skip_credits, |n| {
-                n.auto_skip_credits = !n.auto_skip_credits
-            }),
-            ("Play next episode", st.auto_play_next, |n| {
-                n.auto_play_next = !n.auto_play_next
-            }),
-            ("HDR", st.hdr_enabled, |n| n.hdr_enabled = !n.hdr_enabled),
-            ("Audio passthrough", st.audio_passthrough, |n| {
-                n.audio_passthrough = !n.audio_passthrough
-            }),
-            ("Allow direct play", st.allow_direct_play, |n| {
-                n.allow_direct_play = !n.allow_direct_play
-            }),
-            ("Large buffer", st.large_playback_buffer, |n| {
-                n.large_playback_buffer = !n.large_playback_buffer
-            }),
-        ];
-        for (label, on, f) in toggles {
-            if widgets::chip(ui, label, on).clicked() {
-                edit(&f);
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Skip back");
-        for v in [5, 10, 15, 30] {
-            if widgets::chip(ui, &format!("{v}s"), st.skip_back_sec == v).clicked() {
-                edit(&move |n| n.skip_back_sec = v);
-            }
-        }
-        ui.label("  forward");
-        for v in [10, 15, 30, 60] {
-            if widgets::chip(ui, &format!("{v}s"), st.skip_forward_sec == v).clicked() {
-                edit(&move |n| n.skip_forward_sec = v);
-            }
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        ui.label("Video output");
-        if widgets::chip(ui, "Compatibility", !st.hdr_video_output).clicked() {
-            edit(&|n| n.hdr_video_output = false);
-        }
-        if widgets::chip(
-            ui,
-            "HDR-capable (experimental, Windows)",
-            st.hdr_video_output,
-        )
-        .clicked()
-        {
-            edit(&|n| n.hdr_video_output = true);
-        }
-    });
-    ui.horizontal(|ui| {
-        ui.label("Subtitle language");
-        let mut lang = st.subtitle_language.clone().unwrap_or_default();
-        if ui
-            .add(
-                egui::TextEdit::singleline(&mut lang)
-                    .hint_text("e.g. en")
-                    .desired_width(60.0),
-            )
-            .lost_focus()
-        {
-            let l = lang.trim().to_string();
-            edit(&move |n| n.subtitle_language = (!l.is_empty()).then(|| l.clone()));
-        }
-        ui.label("Audio language");
-        let mut alang = st.audio_language.clone().unwrap_or_default();
-        if ui
-            .add(
-                egui::TextEdit::singleline(&mut alang)
-                    .hint_text("e.g. en")
-                    .desired_width(60.0),
-            )
-            .lost_focus()
-        {
-            let l = alang.trim().to_string();
-            edit(&move |n| n.audio_language = (!l.is_empty()).then(|| l.clone()));
-        }
-    });
 }
