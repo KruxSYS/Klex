@@ -1,0 +1,108 @@
+{
+  "clientIdentifier": "00000000-0000-4000-8000-000000000001",
+  "homeUserId": "1001",
+  "homeUserTitle": "Alice",
+  "lastServerId": "0000000000000000000000000000000000000a01",
+  "autoPlayNext": false,
+  "autoSkipIntro": true,
+  "autoSkipCredits": true,
+  "subtitlesOn": true,
+  "subtitleLanguage": "eng",
+  "audioLanguage": "jpn",
+  "qualityId": "t_720",
+  "audioPassthrough": true,
+  "skipBackSec": 15,
+  "skipForwardSec": 60,
+  "cardSize": 1,
+  "libraryCardSizes": {
+    "plex:1": 4
+  },
+  "hdrEnabled": false,
+  "imageCacheMb": 500,
+  "largePlaybackBuffer": true,
+  "controlsHideSec": 10,
+  "allowScreensaver": true,
+  "allowDirectPlay": false,
+  "hdrVideoOutput": true,
+  "resumeMode": "ask",
+  "subtitleSize": 3,
+  "subtitleStyle": 1,
+  "subtitleColor": 2,
+  "pictureFit": 1,
+  "volumeBoostDb": 40,
+  "vocalBoost": 2,
+  "stereoDownmix": true,
+  "nightDimPercent": 50,
+  "defaultAudioDelayMs": -120,
+  "subtitleDelayMs": {
+    "101": 250
+  },
+  "audioDelayMs": {
+    "101": -80
+  },
+  "showTracks": {
+    "200": {
+      "audio_language": "jpn",
+      "subtitles_on": true,
+      "subtitle_language": "eng"
+    }
+  },
+  "roomName": "Living Room PC",
+  "showRoomTimeline": false,
+  "showRoomChat": false,
+  "showStreamInfo": true,
+  "syncServerUrl": "wss://sync.example.com",
+  "secureConnectionsOnly": false,
+  "serverEndpoints": {
+    "0000000000000000000000000000000000000a01": "https://192-0-2-10.0000000000000000000000000000000.plex.direct:32400"
+  },
+  "downloadLimitGb": 25,
+  "downloadMeteredPause": true,
+  "downloadParallel": 3,
+  "downloadRoot": "C:\\Users\\alice\\Videos\\Klex",
+  "downloadedBytesTotal": 617794696,
+  "autoUpdateCheck": false,
+  "lastUpdateCheckMs": 1797600000000,
+  "skippedUpdateVersion": "1.0.1",
+  "updateFromVersion": null,
+  "seerrUrl": "https://seerr.example.com",
+  "seerrAuth": "plex",
+  "seerrLinkedAs": "Alice",
+  "tautulliUrl": "https://tautulli.example.com",
+  "tautulliMode": "apikey",
+  "tautulliLinkedAs": "Alice's Plex",
+  "sources": [
+    {
+      "id": "plex",
+      "kind": "plex",
+      "url": "https://plex.tv",
+      "userId": "",
+      "userName": "",
+      "serverId": "",
+      "serverName": "Plex"
+    },
+    {
+      "id": "jf:00000000000000000000000000000001",
+      "kind": "jellyfin",
+      "url": "http://jellyfin.example.com:8096",
+      "userId": "00000000000000000000000000000011",
+      "userName": "klexadmin",
+      "serverId": "00000000000000000000000000000001",
+      "serverName": "Klex Test Jellyfin"
+    },
+    {
+      "id": "emby:00000000000000000000000000000002",
+      "kind": "emby",
+      "url": "http://emby.example.com:8096",
+      "userId": "00000000000000000000000000000022",
+      "userName": "viewer",
+      "serverId": "00000000000000000000000000000002",
+      "serverName": "Klex Test Emby"
+    }
+  ],
+  "mergeLibraries": false,
+  "preferredSources": [
+    "jf:00000000000000000000000000000001"
+  ],
+  "menuHintsLeft": 0
+}
