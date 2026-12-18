@@ -31,6 +31,12 @@ pub fn movement(ctx: &Context, id: Id, on: bool, secs: f32) -> f32 {
     ctx.animate_bool_with_time_and_easing(id, on, t, theme::ease_out)
 }
 
+/// How much a hover lift scales (`amount`, e.g. 0.04 = 4 %): none under Reduce motion, where a
+/// lit card keeps its size and only its ring and colours change.
+pub fn scale(amount: f32) -> f32 {
+    if reduced() { 0.0 } else { amount }
+}
+
 /// A value easing toward `target` (instant under Reduce motion).
 pub fn value(ctx: &Context, id: Id, target: f32, secs: f32) -> f32 {
     let t = if reduced() { 0.0 } else { secs };

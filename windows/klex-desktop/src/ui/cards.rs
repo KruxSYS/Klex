@@ -127,7 +127,10 @@ pub fn media_card(
         let st = State::of(ui, &resp);
         let lit = motion::fade(ui.ctx(), resp.id.with("lit"), st.lit(), theme::FAST);
         let lift = motion::movement(ui.ctx(), resp.id.with("lift"), st.lit(), theme::FAST * 1.5);
-        let img = Rect::from_center_size(art_rect.center(), art_size * (1.0 + 0.04 * lift));
+        let img = Rect::from_center_size(
+            art_rect.center(),
+            art_size * (1.0 + motion::scale(0.04) * lift),
+        );
         let art = art_for(ui, images, s, item, card_path(item, o.wide), art_size);
         // Paint on a layer above the row so the lifted card isn't covered by its neighbours.
         paint_art(ui, img, art.as_ref(), &item.title);

@@ -111,7 +111,7 @@ impl Who {
                     );
                     let sq = egui::Rect::from_center_size(
                         egui::pos2(r.center().x, r.min.y + tile / 2.0),
-                        vec2(tile, tile) * (1.0 + 0.04 * lift),
+                        vec2(tile, tile) * (1.0 + motion::scale(0.04) * lift),
                     );
                     let tone = theme::AVATAR_TONES[u
                         .title
