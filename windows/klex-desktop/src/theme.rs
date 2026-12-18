@@ -62,7 +62,7 @@ pub const SP_6: f32 = 32.0;
 pub const SP_7: f32 = 48.0;
 pub const SP_8: f32 = 64.0;
 /// Below this content width layouts go compact (gutters, display size, poster on Details).
-pub const COMPACT_W: f32 = 1100.0;
+pub const COMPACT_W: f32 = 1000.0;
 /// The page gutter for a content width.
 pub fn gutter(width: f32) -> f32 {
     if width < COMPACT_W { SP_5 } else { SP_6 }

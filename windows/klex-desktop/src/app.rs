@@ -148,7 +148,7 @@ enum Screen {
 impl Screen {
     /// Screens whose artwork runs to the edges, under the top bar.
     fn full_bleed(&self) -> bool {
-        false
+        matches!(self, Screen::Home(_) | Screen::Details(_))
     }
 }
 

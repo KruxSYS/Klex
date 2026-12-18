@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use egui::{RichText, vec2};
+use egui::vec2;
 use klex_core::error::describe;
 use klex_core::library_scroll::{self, LetterPick};
 use klex_core::model::{LibraryQuery, Page, PlexGenre, PlexItem, PlexSection};
@@ -11,6 +11,8 @@ use klex_core::model::{LibraryQuery, Page, PlexGenre, PlexItem, PlexSection};
 use crate::app::{Action, Session};
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::{cards, icons, inputs, layout, text};
 use crate::{theme, widgets};
 
 const PAGE: usize = 60;
@@ -41,6 +43,10 @@ pub struct Library {
     first_visible: usize,
     pending_jump: Option<usize>,
     anchor: Option<usize>,
+    /// Merged libraries: only titles available on this server.
+    source_filter: Option<String>,
+    /// List rows instead of the poster grid.
+    list_view: bool,
 }
 
 impl Library {
@@ -68,13 +74,17 @@ impl Library {
             error: None,
             pages: HashMap::new(),
             inflight: HashMap::new(),
-            scroll_to: None,
+            // A newly opened library starts at the top (egui remembers offsets by id, even
+            // across runs); one restored by Back keeps where it was.
+            scroll_to: Some(0.0),
             jump: None,
             jump_letter: None,
             current: None,
             first_visible: 0,
             pending_jump: None,
             anchor: None,
+            source_filter: None,
+            list_view: false,
         };
         l.reload(ctx, s);
         l
@@ -153,13 +163,17 @@ impl Library {
             error: None,
             pages: HashMap::new(),
             inflight: HashMap::new(),
-            scroll_to: None,
+            // A newly opened library starts at the top (egui remembers offsets by id, even
+            // across runs); one restored by Back keeps where it was.
+            scroll_to: Some(0.0),
             jump: None,
             jump_letter: None,
             current: None,
             first_visible: 0,
             pending_jump: None,
             anchor: None,
+            source_filter: None,
+            list_view: false,
         }
     }
 
@@ -181,6 +195,13 @@ impl Library {
             .iter()
             .filter(|i| !q.unwatched || !i.is_watched())
             .filter(|i| !q.in_progress || i.progress().is_some())
+            .filter(|i| match &self.source_filter {
+                None => true,
+                Some(f) => {
+                    i.server_id.as_ref() == Some(f)
+                        || i.copies.iter().any(|c| c.server_id.as_ref() == Some(f))
+                }
+            })
             .cloned()
             .collect();
         let key = |i: &PlexItem| {
@@ -292,89 +313,178 @@ impl Library {
             }
         }
 
-        // Header: title and chips.
+        // Header: kicker, title, count; then the toolbar.
         let mut reload = false;
+        let kicker = if self.merged.is_some() {
+            "Library · all sources".to_string()
+        } else if s.servers.len() > 1 {
+            format!("Library · {}", s.server.name)
+        } else {
+            "Library".to_string()
+        };
+        egui::Sides::new().show(
+            ui,
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = theme::SP_1;
+                    ui.label(text::label(&kicker));
+                    ui.label(text::title(&self.section.title));
+                });
+            },
+            |ui| {
+                if let Some(t) = self.total {
+                    ui.label(text::label_colored(
+                        &format!("{t} {}", if t == 1 { "title" } else { "titles" }),
+                        theme::MUTED,
+                    ));
+                }
+            },
+        );
+        ui.add_space(theme::SP_3);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(&self.section.title).size(28.0).strong());
-            ui.add_space(16.0);
-            for (label, sort) in [
+            ui.spacing_mut().item_spacing = vec2(theme::SP_2, theme::SP_2);
+            let sorts = [
                 ("Title", LibraryQuery::SORT_TITLE),
-                ("Recently added", LibraryQuery::SORT_ADDED),
+                ("Date added", LibraryQuery::SORT_ADDED),
                 ("Year", LibraryQuery::SORT_YEAR),
                 ("Rating", LibraryQuery::SORT_RATING),
-            ] {
-                if widgets::chip(ui, label, self.query.sort == sort).clicked()
-                    && self.query.sort != sort
-                {
-                    self.query.sort = sort.into();
-                    reload = true;
-                }
+            ];
+            let labels: Vec<String> = sorts.iter().map(|(l, _)| format!("Sort: {l}")).collect();
+            let cur = sorts.iter().position(|(_, k)| self.query.sort == *k);
+            if let Some(i) =
+                inputs::select(ui, ("sort", &self.section.key), &labels, cur, "Sort", 170.0)
+                && self.query.sort != sorts[i].1
+            {
+                self.query.sort = sorts[i].1.into();
+                reload = true;
             }
-            ui.add_space(8.0);
-            if widgets::chip(ui, "Unwatched", self.query.unwatched).clicked() {
+            if inputs::chip_icon(ui, Some(icons::EYE_OFF), "Unwatched", self.query.unwatched)
+                .clicked()
+            {
                 self.query.unwatched = !self.query.unwatched;
                 reload = true;
             }
-            if widgets::chip(ui, "In progress", self.query.in_progress).clicked() {
+            if inputs::chip_icon(
+                ui,
+                Some(icons::CLOCK),
+                "In progress",
+                self.query.in_progress,
+            )
+            .clicked()
+            {
                 self.query.in_progress = !self.query.in_progress;
                 reload = true;
             }
-            let genre_label = self
-                .query
-                .genre_id
-                .as_ref()
-                .and_then(|g| self.genres.iter().find(|x| &x.id == g))
-                .map(|g| format!("Genre: {}", g.title))
-                .unwrap_or_else(|| "All genres".into());
-            egui::ComboBox::from_id_salt("genre")
-                .selected_text(genre_label)
-                .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(self.query.genre_id.is_none(), "All genres")
-                        .clicked()
-                    {
-                        self.query.genre_id = None;
+            if !self.genres.is_empty() {
+                let mut opts = vec!["All genres".to_string()];
+                opts.extend(self.genres.iter().map(|g| g.title.clone()));
+                let cur = match &self.query.genre_id {
+                    None => Some(0),
+                    Some(id) => self.genres.iter().position(|g| &g.id == id).map(|i| i + 1),
+                };
+                if let Some(i) =
+                    inputs::select(ui, ("genre", &self.section.key), &opts, cur, "Genre", 170.0)
+                {
+                    let g = if i == 0 {
+                        None
+                    } else {
+                        Some(self.genres[i - 1].id.clone())
+                    };
+                    if g != self.query.genre_id {
+                        self.query.genre_id = g;
                         reload = true;
                     }
-                    for g in &self.genres {
-                        if ui
-                            .selectable_label(self.query.genre_id.as_ref() == Some(&g.id), &g.title)
-                            .clicked()
-                        {
-                            self.query.genre_id = Some(g.id.clone());
-                            reload = true;
-                        }
+                }
+            }
+            if self.merged.is_some() && s.servers.len() > 1 {
+                let mut opts = vec!["All sources".to_string()];
+                opts.extend(s.servers.iter().map(|(x, _)| x.name.clone()));
+                let cur = match &self.source_filter {
+                    None => Some(0),
+                    Some(id) => s
+                        .servers
+                        .iter()
+                        .position(|(x, _)| &x.client_identifier == id)
+                        .map(|i| i + 1),
+                };
+                if let Some(i) = inputs::select(
+                    ui,
+                    ("source", &self.section.key),
+                    &opts,
+                    cur,
+                    "Source",
+                    190.0,
+                ) {
+                    let f = (i > 0).then(|| s.servers[i - 1].0.client_identifier.clone());
+                    if f != self.source_filter {
+                        self.source_filter = f;
+                        reload = true;
                     }
-                });
-            egui::ComboBox::from_id_salt("size")
-                .selected_text(format!(
-                    "Size: {}",
-                    widgets::CARD_LABELS[self.card_size.clamp(0, 4) as usize]
-                ))
-                .show_ui(ui, |ui| {
-                    for (i, l) in widgets::CARD_LABELS.iter().enumerate() {
-                        ui.selectable_value(&mut self.card_size, i as i32, *l);
-                    }
-                });
-            if let Some(t) = self.total {
-                ui.label(RichText::new(format!("{t} titles")).color(theme::MUTED));
+                }
+            }
+            ui.add_space(theme::SP_2);
+            let mut list = self.list_view;
+            if inputs::segmented(ui, &mut list, &[(false, icons::GRID), (true, icons::LIST)])
+                .on_hover_text("Grid or list")
+                .changed()
+            {
+                self.list_view = list;
+            }
+            if !self.list_view {
+                let sizes: Vec<String> = widgets::CARD_LABELS
+                    .iter()
+                    .map(|l| format!("Size: {l}"))
+                    .collect();
+                if let Some(i) = inputs::select(
+                    ui,
+                    ("size", &self.section.key),
+                    &sizes,
+                    Some(self.card_size.clamp(0, 4) as usize),
+                    "Size",
+                    170.0,
+                ) {
+                    self.card_size = i as i32;
+                }
             }
         });
+        ui.add_space(theme::SP_3);
+        layout::hairline(ui);
         if reload {
             self.reload(&ctx, s);
         }
         if let Some(e) = self.error.clone() {
-            if widgets::status(ui, &format!("Can't load this library: {e}"), true) {
+            if feedback::state_view(
+                ui,
+                StateKind::Error,
+                "Can't load this library",
+                &e,
+                Some("Retry"),
+            ) {
                 self.reload(&ctx, s);
             }
             return Action::None;
         }
         let Some(total) = self.total else {
-            widgets::status(ui, "Loading…", false);
+            // Skeleton cards until the first page arrives.
+            ui.add_space(theme::SP_3);
+            let o =
+                cards::CardOpts::poster(widgets::POSTER.x * widgets::card_scale(self.card_size));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(theme::SP_4, theme::SP_4);
+                for _ in 0..12 {
+                    cards::skeleton_card(ui, o);
+                }
+            });
             return Action::None;
         };
         if total == 0 {
-            widgets::status(ui, "Nothing matches these filters.", false);
+            feedback::state_view(
+                ui,
+                StateKind::Empty,
+                "Nothing matches these filters",
+                "Turn a filter off to see more titles.",
+                None,
+            );
             return Action::None;
         }
 
@@ -386,33 +496,49 @@ impl Library {
         }
         let mut action = Action::None;
         let scale = widgets::card_scale(self.card_size);
-        let card = widgets::POSTER * scale;
-        let gap = ui.spacing().item_spacing;
+        let gap = vec2(theme::SP_4, theme::SP_4);
         let strip_w = if self.query.is_title_sort() {
-            34.0
+            32.0
         } else {
             0.0
         };
-        let grid_w = ui.available_width() - strip_w - 8.0;
-        let cols = ((grid_w + gap.x) / (card.x + gap.x)).floor().max(2.0) as usize;
-        let row_h = card.y + 44.0;
+        let grid_w = ui.available_width() - strip_w - theme::SP_3;
+        // Columns from the target card width; cards then stretch so rows end flush.
+        let target = widgets::POSTER.x * scale;
+        let cols = if self.list_view {
+            1
+        } else {
+            ((grid_w + gap.x) / (target + gap.x)).floor().max(2.0) as usize
+        };
+        let card_w = ((grid_w - gap.x * (cols as f32 - 1.0)) / cols as f32).floor();
+        let o = cards::CardOpts {
+            playable: false,
+            ..cards::CardOpts::poster(card_w)
+        };
+        let row_h = if self.list_view {
+            76.0
+        } else {
+            o.size().y + 8.0
+        };
         let rows = total.div_ceil(cols);
         if let Some(idx) = self.pending_jump.take() {
             self.scroll_to = Some((idx / cols) as f32 * (row_h + gap.y));
         }
-        ui.add_space(8.0);
+        ui.add_space(theme::SP_2);
         ui.horizontal_top(|ui| {
             let mut area = egui::ScrollArea::vertical()
                 .id_salt(("lib", &self.section.key))
-                .max_width(grid_w)
+                .max_width(grid_w + 8.0)
                 .auto_shrink([false, false]);
             if let Some(y) = self.scroll_to.take() {
                 area = area.vertical_scroll_offset(y);
             }
             let mut visible_rows = 0;
+            let list_view = self.list_view;
             area.show_rows(ui, row_h, rows, |ui, range| {
                 visible_rows = range.len();
                 ui.set_min_width(grid_w);
+                ui.spacing_mut().item_spacing = gap;
                 self.first_visible = range.start * cols;
                 // Load the pages on screen (and the next one).
                 let (from, to) = (
@@ -423,31 +549,40 @@ impl Library {
                     self.load_page(&ctx, s, page);
                 }
                 ui.vertical(|ui| {
+                    ui.add_space(6.0);
                     for row in range {
                         ui.horizontal(|ui| {
+                            ui.add_space(4.0);
                             for c in 0..cols {
                                 let idx = row * cols + c;
                                 if idx >= total {
                                     break;
                                 }
                                 match self.item(idx).cloned() {
-                                    Some(item) => {
-                                        if widgets::card(ui, images, s, &item, false, scale)
+                                    Some(item) if list_view => {
+                                        let meta = list_meta(&item);
+                                        if cards::list_row(ui, images, s, &item, &meta)
+                                            .resp
                                             .clicked()
                                         {
                                             action = Action::Open(Box::new(item));
                                         }
                                     }
-                                    None => {
+                                    Some(item) => {
+                                        if cards::media_card(ui, images, s, &item, o).resp.clicked()
+                                        {
+                                            action = Action::Open(Box::new(item));
+                                        }
+                                    }
+                                    None if list_view => {
                                         let (r, _) = ui.allocate_exact_size(
-                                            vec2(card.x, row_h),
+                                            vec2(grid_w, 76.0),
                                             egui::Sense::hover(),
                                         );
-                                        ui.painter().rect_filled(
-                                            egui::Rect::from_min_size(r.min, card),
-                                            theme::RADIUS,
-                                            theme::SURFACE,
-                                        );
+                                        feedback::skeleton(ui, r.shrink(8.0));
+                                    }
+                                    None => {
+                                        cards::skeleton_card(ui, o);
                                     }
                                 }
                             }
@@ -481,23 +616,47 @@ impl Library {
             }
             if strip_w > 0.0 {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let lh =
+                        ((ui.available_height() - 8.0) / LETTERS.len() as f32).clamp(14.0, 22.0);
                     for l in LETTERS.chars() {
                         let sel = self.current == Some(l);
-                        let b = egui::Button::new(RichText::new(l.to_string()).size(13.0).color(
+                        let (r, resp) =
+                            ui.allocate_exact_size(vec2(28.0, lh), egui::Sense::click());
+                        let st = crate::ui::focus::State::of(ui, &resp);
+                        let lit = crate::ui::motion::fade(
+                            ui.ctx(),
+                            resp.id.with("lit"),
+                            st.lit(),
+                            theme::FAST,
+                        );
+                        let p = ui.painter();
+                        if sel {
+                            p.rect_stroke(
+                                r.shrink(1.0),
+                                theme::RADIUS,
+                                egui::Stroke::new(1.0, theme::ACCENT),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+                        p.rect_filled(r.shrink(1.0), theme::RADIUS, theme::white_alpha(0.1 * lit));
+                        p.text(
+                            r.center(),
+                            egui::Align2::CENTER_CENTER,
+                            l.to_string(),
+                            egui::FontId::new(
+                                (lh * 0.62).min(12.0),
+                                theme::family(theme::F_MONO_BOLD),
+                            ),
                             if sel {
                                 theme::ACCENT
                             } else {
-                                theme::TEXT_SECONDARY
+                                theme::mix(theme::MUTED, theme::TEXT, lit)
                             },
-                        ))
-                        .min_size(vec2(28.0, 20.0))
-                        .fill(theme::BG)
-                        .stroke(egui::Stroke::new(
-                            if sel { 1.5 } else { 0.0 },
-                            theme::ACCENT,
-                        ));
-                        if ui.add(b).clicked() {
+                        );
+                        crate::ui::focus::ring(ui, st, r);
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if resp.clicked() {
                             self.jump_letter = Some(l);
                             if let Some(m) = &self.merged {
                                 let idx = m
@@ -543,4 +702,30 @@ impl Library {
         }
         action
     }
+}
+
+/// The list view's second line: year · runtime · rating · watched state.
+fn list_meta(i: &PlexItem) -> String {
+    let mut v = vec![];
+    if let Some(y) = i.year {
+        v.push(y.to_string());
+    }
+    if let Some(d) = i.duration_ms.filter(|_| i.kind == "movie") {
+        v.push(widgets::runtime(d));
+    }
+    if let Some(n) = i.leaf_count {
+        v.push(format!("{n} episodes"));
+    }
+    if let Some(c) = &i.content_rating {
+        v.push(c.clone());
+    }
+    if let Some(r) = i.rating {
+        v.push(format!("★ {r:.1}"));
+    }
+    if i.progress().is_some() {
+        v.push("In progress".into());
+    } else if i.is_watched() {
+        v.push("Watched".into());
+    }
+    v.join("  ·  ")
 }

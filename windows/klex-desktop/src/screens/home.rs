@@ -3,13 +3,17 @@
 
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Rect, RichText, pos2, vec2};
+use egui::{Rect, RichText, pos2, vec2};
 use klex_core::error::describe;
 use klex_core::model::{PlexHub, PlexItem};
 
 use crate::app::{Action, Session};
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::layout::{self, Dir};
+use crate::ui::{buttons, cards, hrow, icons, motion, text};
 use crate::{theme, widgets};
 
 /// Home's rows and the sources that didn't answer.
@@ -20,8 +24,13 @@ pub struct Home {
     loading: Pending<Loaded>,
     failed: Vec<String>,
     hero: Option<PlexItem>,
-    candidate: Option<(PlexItem, Instant)>,
+    /// The row the hero came from (its mono label).
+    hero_from: String,
+    /// The backdrop fading out under a new hero.
+    prev_hero: Option<(PlexItem, Instant)>,
+    candidate: Option<(PlexItem, String, Instant)>,
     focused_once: bool,
+    opened: bool,
 }
 
 /// Hubs Home shows from `/hubs` besides Continue Watching (which has its own call).
@@ -41,8 +50,11 @@ impl Home {
             rows: None,
             loading: None,
             hero: None,
+            hero_from: String::new(),
+            prev_hero: None,
             candidate: None,
             focused_once: false,
+            opened: false,
         };
         h.refresh(ctx, s);
         h
@@ -154,200 +166,368 @@ impl Home {
                 && self.hero.is_none()
             {
                 self.hero = rows.first().and_then(|h| h.items.first().cloned());
+                self.hero_from = rows.first().map(|h| h.title.clone()).unwrap_or_default();
             }
             self.rows = Some(r);
         }
-        // A source that didn't answer is named, with Retry.
-        if !self.failed.is_empty() && self.rows.is_some() {
-            let mut retry = false;
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(self.failed.join("  ·  ")).color(theme::CORAL));
-                retry = widgets::button(ui, "Retry").clicked();
-            });
-            if retry {
-                self.failed.clear();
-                self.refresh(ui.ctx(), s);
-            }
-        }
+        let full = ui.max_rect();
+        let g = theme::gutter(full.width());
         let rows = match &self.rows {
             None => {
-                widgets::status(ui, "Loading…", false);
-                return Action::None;
+                return self.padded(ui, |ui| {
+                    feedback::state_view(
+                        ui,
+                        StateKind::Loading,
+                        "",
+                        "Loading your libraries…",
+                        None,
+                    );
+                });
             }
             Some(Err(e)) => {
                 let e = e.clone();
-                if widgets::status(ui, &e, true) {
+                let mut retry = false;
+                self.padded(ui, |ui| {
+                    retry = feedback::state_view(
+                        ui,
+                        StateKind::Error,
+                        "Can't load Home",
+                        &e,
+                        Some("Retry"),
+                    );
+                });
+                if retry {
                     self.refresh(ui.ctx(), s);
                 }
                 return Action::None;
             }
             Some(Ok(r)) if r.is_empty() => {
-                widgets::status(
-                    ui,
-                    "Nothing here yet. Add titles to your Plex libraries.",
-                    false,
-                );
-                return Action::None;
+                return self.padded(ui, |ui| {
+                    feedback::state_view(
+                        ui,
+                        StateKind::Empty,
+                        "Nothing here yet",
+                        "Add titles to your libraries and they show up here.",
+                        None,
+                    );
+                });
             }
             Some(Ok(r)) => r.clone(),
         };
-        // Hero follows the focused card after 300 ms.
-        if let Some((item, at)) = &self.candidate {
+        // The hero follows the hovered / focused card after 300 ms, cross-fading.
+        if let Some((item, from, at)) = &self.candidate {
             if at.elapsed() >= Duration::from_millis(300) {
+                self.prev_hero = self.hero.take().map(|h| (h, Instant::now()));
                 self.hero = Some(item.clone());
+                self.hero_from = from.clone();
                 self.candidate = None;
             } else {
-                ui.ctx().request_repaint_after(Duration::from_millis(320));
+                ui.ctx()
+                    .request_repaint_after(Duration::from_millis(300) - at.elapsed());
             }
         }
         let mut action = Action::None;
-        if let Some(h) = self.hero.clone() {
-            action = hero(ui, images, s, &h);
+        let wide_w = ((full.width() - g) / 3.4).clamp(220.0, 320.0);
+        let mut area = egui::ScrollArea::vertical().id_salt("home");
+        if !self.opened {
+            // A new Home starts at the top; one restored by Back keeps its place.
+            self.opened = true;
+            area = area.vertical_scroll_offset(0.0);
         }
-        egui::ScrollArea::vertical().id_salt("home").show(ui, |ui| {
+        area.show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if let Some(h) = self.hero.clone() {
+                let a = self.hero_ui(ui, images, s, &h, full);
+                if !matches!(a, Action::None) {
+                    action = a;
+                }
+            }
             for (ri, hub) in rows.iter().enumerate() {
-                widgets::row_title(ui, &hub.title);
-                egui::ScrollArea::horizontal()
-                    .id_salt(("hub", ri))
-                    .show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            for (ci, item) in hub.items.iter().enumerate() {
-                                let r = widgets::card(ui, images, s, item, true, 1.0);
-                                // Home always starts on the first card of the first row.
-                                if ri == 0 && ci == 0 && !self.focused_once {
-                                    r.request_focus();
-                                    self.focused_once = true;
-                                }
-                                if (r.gained_focus() || r.hovered())
-                                    && self.hero.as_ref().map(|h| &h.rating_key)
-                                        != Some(&item.rating_key)
-                                {
-                                    let same = self.candidate.as_ref().map(|c| &c.0.rating_key)
-                                        == Some(&item.rating_key);
-                                    if !same {
-                                        self.candidate = Some((item.clone(), Instant::now()));
-                                    }
-                                }
-                                if r.clicked() {
-                                    // Continue Watching resumes; every other card opens Details.
-                                    action = if hub.identifier == "home.continue"
-                                        && item.progress().is_some()
-                                    {
-                                        Action::Play {
-                                            server: item.server_id.clone(),
-                                            rating_key: item.rating_key.clone(),
-                                            from_start: false,
-                                        }
-                                    } else {
-                                        Action::Open(Box::new(item.clone()))
-                                    };
+                ui.add_space(theme::SP_4);
+                ui.horizontal(|ui| {
+                    ui.add_space(g);
+                    ui.vertical(|ui| {
+                        ui.set_width(full.width() - g * 2.0);
+                        layout::section_header(ui, Some(&format!("{:02}", ri + 1)), &hub.title);
+                    });
+                });
+                let o = cards::CardOpts::wide(wide_w);
+                ui.horizontal(|ui| {
+                    ui.add_space(g - 4.0);
+                    hrow::hrow(ui, ("hub", ri), o.art_size().y, |ui| {
+                        ui.spacing_mut().item_spacing.x = theme::SP_4;
+                        for (ci, item) in hub.items.iter().enumerate() {
+                            let out = cards::media_card(ui, images, s, item, o);
+                            let r = &out.resp;
+                            // Home always starts on the first card of the first row.
+                            if ri == 0 && ci == 0 && !self.focused_once {
+                                r.request_focus();
+                                self.focused_once = true;
+                            }
+                            if (r.gained_focus() || r.hovered())
+                                && self.hero.as_ref().map(|h| &h.rating_key)
+                                    != Some(&item.rating_key)
+                            {
+                                let same = self.candidate.as_ref().map(|c| &c.0.rating_key)
+                                    == Some(&item.rating_key);
+                                if !same {
+                                    self.candidate =
+                                        Some((item.clone(), hub.title.clone(), Instant::now()));
                                 }
                             }
-                        });
+                            let playable = matches!(item.kind.as_str(), "movie" | "episode");
+                            if out.play && playable {
+                                action = Action::Play {
+                                    server: item.server_id.clone(),
+                                    rating_key: item.rating_key.clone(),
+                                    from_start: false,
+                                };
+                            } else if r.clicked() {
+                                // Continue Watching resumes; every other card opens Details.
+                                action = if hub.identifier == "home.continue"
+                                    && item.progress().is_some()
+                                {
+                                    Action::Play {
+                                        server: item.server_id.clone(),
+                                        rating_key: item.rating_key.clone(),
+                                        from_start: false,
+                                    }
+                                } else {
+                                    Action::Open(Box::new(item.clone()))
+                                };
+                            }
+                        }
                     });
+                });
             }
+            ui.add_space(theme::SP_6);
         });
         action
     }
-}
 
-fn hero(ui: &mut egui::Ui, images: &mut Images, s: &Session, item: &PlexItem) -> Action {
-    let w = ui.available_width();
-    let h = 280.0_f32.min(ui.available_height() * 0.42);
-    let (rect, _) = ui.allocate_exact_size(vec2(w, h), egui::Sense::hover());
-    let ppp = ui.ctx().pixels_per_point();
-    let art = item.art.as_deref().or(item.thumb.as_deref());
-    let on = s.on(item.server_id.as_deref());
-    if let Some(t) = widgets::artwork(
-        ui,
-        images,
-        &on,
-        art,
-        (w * ppp).min(1920.0) as u32,
-        (h * ppp).min(1080.0) as u32,
-    ) {
-        // Cover the area, cropped from the top.
-        let size = t.resolution_vec2();
-        let ratio = (rect.width() / size.x).max(rect.height() / size.y);
-        let (uw, uh) = (
-            rect.width() / (size.x * ratio),
-            rect.height() / (size.y * ratio),
+    /// A state view inside the page gutter, under the top bar.
+    fn padded(&self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> Action {
+        let full = ui.max_rect();
+        let g = theme::gutter(full.width());
+        let r = Rect::from_min_max(
+            pos2(full.min.x + g, full.min.y + 60.0),
+            pos2(full.max.x - g, full.max.y),
         );
-        ui.painter().image(
-            t.id(),
-            rect,
-            Rect::from_min_max(pos2(1.0 - uw, 0.0), pos2(1.0, uh)),
-            Color32::from_white_alpha(150),
-        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(r), add);
+        Action::None
     }
-    let p = ui.painter();
-    p.rect_filled(
-        Rect::from_min_max(rect.min, pos2(rect.min.x + w * 0.65, rect.max.y)),
-        0.0,
-        Color32::from_black_alpha(120),
-    );
-    let mut action = Action::None;
-    let inner = Rect::from_min_max(
-        rect.min + vec2(16.0, 16.0),
-        pos2(rect.min.x + w * 0.6, rect.max.y - 8.0),
-    );
-    ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
-        let title = if item.kind == "episode" {
-            item.grandparent_title
-                .clone()
-                .unwrap_or_else(|| item.title.clone())
-        } else {
-            item.title.clone()
+
+    /// The full-bleed hero: backdrop (cross-fading), scrims into the page, label, title, facts,
+    /// summary, Resume/Play + More info, and the sources that didn't answer.
+    fn hero_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        images: &mut Images,
+        s: &Session,
+        item: &PlexItem,
+        full: Rect,
+    ) -> Action {
+        let w = full.width();
+        let h = (full.height() * 0.6).clamp(300.0, 620.0);
+        let compact = w < theme::COMPACT_W;
+        let g = theme::gutter(w);
+        let (rect, _) = ui.allocate_exact_size(vec2(w, h), egui::Sense::hover());
+        let p = ui.painter_at(rect);
+        p.rect_filled(rect, 0.0, theme::SURFACE);
+        let size = vec2(w, h);
+        let art_of = |ui: &egui::Ui, images: &mut Images, it: &PlexItem| {
+            cards::art_for(
+                ui,
+                images,
+                s,
+                it,
+                it.art.as_deref().or(it.thumb.as_deref()),
+                size,
+            )
         };
-        ui.label(RichText::new(title).size(34.0).strong());
-        let mut meta = vec![];
-        if item.kind == "episode" {
-            if let (Some(se), Some(ep)) = (item.parent_index, item.index) {
-                meta.push(format!("S{se} E{ep} · {}", item.title));
-            }
-        } else if let Some(y) = item.year {
-            meta.push(y.to_string());
+        // Cross-fade: the previous backdrop stays under the new one until it has faded in.
+        let fade = match &self.prev_hero {
+            Some((_, at)) => motion::progress(ui.ctx(), *at, theme::SLOW),
+            None => 1.0,
+        };
+        if fade < 1.0
+            && let Some((old, _)) = self.prev_hero.clone()
+            && let Some(a) = art_of(ui, images, &old)
+        {
+            layout::paint_cover(&p, rect, a.tex.id(), a.tex.resolution_vec2(), 1.0, 0.25);
         }
-        if let Some(d) = item.duration_ms {
-            meta.push(widgets::runtime(d));
+        if fade >= 1.0 {
+            self.prev_hero = None;
         }
-        if let Some(c) = &item.content_rating {
-            meta.push(c.clone());
-        }
-        if let Some(r) = item.rating {
-            meta.push(format!("Rating {r:.1}"));
-        }
-        ui.label(
-            RichText::new(meta.join(" · "))
-                .size(16.0)
-                .color(theme::TEXT_SECONDARY),
-        );
-        if let Some(sum) = &item.summary {
-            ui.label(
-                RichText::new(widgets::elide(sum, inner.width() * 2.6, 15.0))
-                    .size(15.0)
-                    .color(theme::TEXT_SECONDARY),
+        if let Some(a) = art_of(ui, images, item) {
+            layout::paint_cover(
+                &p,
+                rect,
+                a.tex.id(),
+                a.tex.resolution_vec2(),
+                a.alpha.min(fade),
+                0.25,
             );
         }
-        ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            let play = if item.progress().is_some() {
-                "Resume"
-            } else {
-                "Play"
-            };
-            let playable = matches!(item.kind.as_str(), "movie" | "episode");
-            if playable && widgets::primary(ui, play).clicked() {
-                action = Action::Play {
-                    server: item.server_id.clone(),
-                    rating_key: item.rating_key.clone(),
-                    from_start: false,
+        // Scrims: left for the text, bottom into the page, top under the top bar.
+        layout::scrim(
+            &p,
+            Rect::from_min_max(rect.min, pos2(rect.min.x + w * 0.7, rect.max.y)),
+            Dir::Right,
+            theme::bg_alpha(0.92),
+            theme::bg_alpha(0.0),
+        );
+        layout::scrim(
+            &p,
+            Rect::from_min_max(pos2(rect.min.x, rect.max.y - h * 0.45), rect.max),
+            Dir::Down,
+            theme::bg_alpha(0.0),
+            theme::BG,
+        );
+        layout::scrim(
+            &p,
+            Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 90.0)),
+            Dir::Down,
+            theme::bg_alpha(0.65),
+            theme::bg_alpha(0.0),
+        );
+        let mut action = Action::None;
+        // Sources that didn't answer: top right, with Retry.
+        if !self.failed.is_empty() {
+            let r = Rect::from_min_max(
+                pos2(rect.min.x + g, rect.min.y + 60.0),
+                pos2(rect.max.x - g, rect.min.y + 100.0),
+            );
+            let mut retry = false;
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(r)
+                    .layout(egui::Layout::right_to_left(egui::Align::Center)),
+                |ui| {
+                    retry =
+                        buttons::Btn::new(buttons::Kind::Secondary, Some(icons::REFRESH), "Retry")
+                            .small()
+                            .show(ui)
+                            .clicked();
+                    ui.label(
+                        RichText::new(self.failed.join("  ·  "))
+                            .font(theme::meta())
+                            .color(theme::CORAL),
+                    );
+                    ui.label(text::icon(icons::ALERT, 15.0).color(theme::CORAL));
+                },
+            );
+            if retry {
+                self.failed.clear();
+                self.refresh(ui.ctx(), s);
+            }
+        }
+        let text_w = (w * 0.5).clamp(380.0, 680.0);
+        let inner = Rect::from_min_max(
+            pos2(rect.min.x + g, rect.min.y + 80.0),
+            pos2(rect.min.x + g + text_w, rect.max.y - theme::SP_5),
+        );
+        ui.scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(egui::Layout::bottom_up(egui::Align::Min)),
+            |ui| {
+                ui.spacing_mut().item_spacing.y = theme::SP_2;
+                // Bottom-up: buttons first, then summary, facts, title, label.
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::SP_3;
+                    let playable = matches!(item.kind.as_str(), "movie" | "episode");
+                    if playable {
+                        let label = match item.progress() {
+                            Some(_) => format!("Resume {}", widgets::clock(item.view_offset_ms)),
+                            None => "Play".to_string(),
+                        };
+                        if buttons::primary(ui, Some(icons::PLAY), &label).clicked() {
+                            action = Action::Play {
+                                server: item.server_id.clone(),
+                                rating_key: item.rating_key.clone(),
+                                from_start: false,
+                            };
+                        }
+                    }
+                    if buttons::secondary(ui, Some(icons::INFO), "More info").clicked() {
+                        action = Action::Open(Box::new(item.clone()));
+                    }
+                    if let (Some(pr), Some(d)) = (item.progress(), item.duration_ms) {
+                        ui.add_space(theme::SP_2);
+                        let (bar, _) =
+                            ui.allocate_exact_size(vec2(96.0, 4.0), egui::Sense::hover());
+                        feedback::progress_bar(ui.painter(), bar, pr, theme::ACCENT);
+                        ui.label(text::meta(&format!(
+                            "{} left",
+                            widgets::runtime(d - item.view_offset_ms)
+                        )));
+                    }
+                });
+                ui.add_space(theme::SP_2);
+                if let Some(sum) = item.summary.as_deref().filter(|x| !x.is_empty()) {
+                    let lines = if compact { 2.0 } else { 3.0 };
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(widgets::elide(sum, text_w * lines * 0.95, 15.0))
+                                .font(theme::body())
+                                .color(theme::TEXT_SECONDARY),
+                        )
+                        .wrap(),
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = theme::SP_2;
+                    let mut meta = vec![];
+                    if item.kind == "episode" {
+                        if let (Some(se), Some(ep)) = (item.parent_index, item.index) {
+                            meta.push(format!("S{se} E{ep} · {}", item.title));
+                        }
+                    } else if let Some(y) = item.year {
+                        meta.push(y.to_string());
+                    }
+                    if let Some(d) = item.duration_ms {
+                        meta.push(widgets::runtime(d));
+                    }
+                    if let Some(c) = &item.content_rating {
+                        meta.push(c.clone());
+                    }
+                    ui.label(
+                        RichText::new(meta.join("  ·  "))
+                            .font(theme::body())
+                            .color(theme::TEXT),
+                    );
+                    if let Some(r) = item.rating {
+                        ui.label(text::icon(icons::STAR, 14.0).color(theme::AMBER));
+                        ui.label(
+                            RichText::new(format!("{r:.1}"))
+                                .font(theme::body())
+                                .color(theme::TEXT),
+                        );
+                    }
+                    if s.servers.len() > 1 {
+                        inputs::badge(
+                            ui,
+                            crate::app::source_tag(item.server_id.as_deref()),
+                            Tone::Outline,
+                        );
+                    }
+                });
+                let title = if item.kind == "episode" {
+                    item.grandparent_title
+                        .clone()
+                        .unwrap_or_else(|| item.title.clone())
+                } else {
+                    item.title.clone()
                 };
-            }
-            if widgets::button(ui, "More Info").clicked() {
-                action = Action::Open(Box::new(item.clone()));
-            }
-        });
-    });
-    action
+                ui.add(egui::Label::new(text::display(&title, compact)).truncate());
+                ui.label(text::label(if self.hero_from.is_empty() {
+                    "Featured"
+                } else {
+                    &self.hero_from
+                }));
+            },
+        );
+        action
+    }
 }

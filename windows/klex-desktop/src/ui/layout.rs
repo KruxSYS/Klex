@@ -193,7 +193,7 @@ pub fn paint_avatar(p: &Painter, center: Pos2, radius: f32, name: &str) {
         center + vec2(0.0, 0.5),
         Align2::CENTER_CENTER,
         initial,
-        egui::FontId::new(radius * 0.95, theme::family(theme::F_BOLD)),
+        egui::FontId::new(radius * 0.8, theme::family(theme::F_BOLD)),
         theme::TEXT_ON_BADGE,
     );
 }

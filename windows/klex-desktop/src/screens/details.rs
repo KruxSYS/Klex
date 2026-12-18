@@ -2,7 +2,7 @@
 //! people, progress), Resume/Play · Play from start · Mark watched, season chips and episodes for
 //! a show, Cast & Crew, Extras and related rows.
 
-use egui::{Color32, Rect, RichText, Stroke, pos2, vec2};
+use egui::{Rect, RichText, pos2, vec2};
 use klex_core::details_format;
 use klex_core::error::describe;
 use klex_core::model::{PlexDetails, PlexEpisode, PlexExtra, PlexHub, PlexItem, PlexSeason};
@@ -11,6 +11,10 @@ use klex_core::plex::details::rating_source;
 use crate::app::{Action, Session};
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::layout::{self, Dir};
+use crate::ui::{buttons, cards, focus, hrow, icons, motion, text};
 use crate::{theme, widgets};
 
 type Loaded = Result<(PlexDetails, Vec<PlexSeason>), String>;
@@ -180,12 +184,24 @@ impl Details {
         }
         let (d, seasons) = match &self.details {
             None => {
-                widgets::status(ui, "Loading…", false);
+                pad(ui, |ui| {
+                    feedback::state_view(ui, StateKind::Loading, "", "Loading…", None);
+                });
                 return action;
             }
             Some(Err(e)) => {
-                let e = format!("Can't load this title: {e}");
-                if widgets::status(ui, &e, true) {
+                let e = e.clone();
+                let mut retry = false;
+                pad(ui, |ui| {
+                    retry = feedback::state_view(
+                        ui,
+                        StateKind::Error,
+                        "Can't load this title",
+                        &e,
+                        Some("Retry"),
+                    );
+                });
+                if retry {
                     self.refresh(&ctx, s);
                 }
                 return action;
@@ -193,332 +209,472 @@ impl Details {
             Some(Ok((d, se))) => (d.clone(), se.clone()),
         };
 
-        // Backdrop.
         let full = ui.max_rect();
-        let ppp = ctx.pixels_per_point();
-        if let Some(t) = widgets::artwork(
-            ui,
-            images,
-            s,
-            d.art.as_deref(),
-            (full.width() * ppp).min(1920.0) as u32,
-            (full.height() * ppp).min(1080.0) as u32,
-        ) {
-            ui.painter().image(
-                t.id(),
-                full,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::from_white_alpha(45),
+        let w = full.width();
+        let compact = w < theme::COMPACT_W;
+        let g = theme::gutter(w);
+        // The backdrop stays put under the page, fading into it.
+        let back = Rect::from_min_max(
+            full.min,
+            pos2(full.max.x, full.min.y + full.height().max(560.0) * 0.78),
+        );
+        {
+            let p = ui.painter_at(full);
+            if let Some(a) =
+                cards::art_for(ui, images, s, &self.item, d.art.as_deref(), back.size())
+            {
+                layout::paint_cover(
+                    &p,
+                    back,
+                    a.tex.id(),
+                    a.tex.resolution_vec2(),
+                    a.alpha * 0.85,
+                    0.25,
+                );
+            }
+            layout::scrim(
+                &p,
+                Rect::from_min_max(back.min, pos2(back.min.x + w * 0.75, back.max.y)),
+                Dir::Right,
+                theme::bg_alpha(0.95),
+                theme::bg_alpha(0.25),
+            );
+            layout::scrim(
+                &p,
+                Rect::from_min_max(pos2(back.min.x, back.max.y - back.height() * 0.5), back.max),
+                Dir::Down,
+                theme::bg_alpha(0.0),
+                theme::BG,
+            );
+            layout::scrim(
+                &p,
+                Rect::from_min_max(back.min, pos2(back.max.x, back.min.y + 90.0)),
+                Dir::Down,
+                theme::bg_alpha(0.6),
+                theme::bg_alpha(0.0),
             );
         }
-
+        let mut idx = 0usize;
+        let mut next_idx = || {
+            idx += 1;
+            format!("{idx:02}")
+        };
         egui::ScrollArea::vertical()
             .id_salt(("details", &d.rating_key))
             .show(ui, |ui| {
-                ui.horizontal_top(|ui| {
-                    let poster = vec2(220.0, 330.0);
-                    let tex = widgets::artwork(
-                        ui,
-                        images,
-                        s,
-                        d.thumb.as_deref(),
-                        (poster.x * ppp) as u32,
-                        (poster.y * ppp) as u32,
-                    );
-                    let (r, _) = ui.allocate_exact_size(poster, egui::Sense::hover());
-                    widgets::paint_image(ui, r, tex.as_ref(), "");
-                    ui.add_space(16.0);
+                ui.add_space(72.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(g);
                     ui.vertical(|ui| {
-                        ui.set_max_width(ui.available_width().min(900.0));
-                        ui.label(RichText::new(&d.title).size(36.0).strong());
-                        ui.label(
-                            RichText::new(meta_line(&d, seasons.len()))
-                                .size(16.0)
-                                .color(theme::TEXT_SECONDARY),
-                        );
-                        let ratings: Vec<String> = d
-                            .ratings
-                            .iter()
-                            .map(|r| {
-                                details_format::rating(
-                                    &rating_source(r.image.as_deref()),
-                                    &r.kind,
-                                    r.value,
-                                )
-                            })
-                            .collect();
-                        if !ratings.is_empty() {
-                            ui.label(RichText::new(ratings.join("    ")).size(16.0));
-                        }
-                        if let Some(t) = &d.tagline {
-                            ui.label(RichText::new(t).italics().color(theme::TEXT_SECONDARY));
-                        }
-                        if let Some(sum) = &d.summary {
-                            ui.label(RichText::new(sum).size(15.0));
-                        }
-                        let people = |label: &str, v: &[String]| {
-                            if v.is_empty() {
-                                None
-                            } else {
-                                Some(format!("{label}: {}", v.join(", ")))
+                        ui.set_width(w - g * 2.0);
+                        ui.spacing_mut().item_spacing.y = theme::SP_2;
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = theme::SP_6;
+                            if !compact {
+                                let poster = vec2(220.0, 330.0);
+                                let (r, _) = ui.allocate_exact_size(poster, egui::Sense::hover());
+                                let art = cards::art_for(
+                                    ui,
+                                    images,
+                                    s,
+                                    &self.item,
+                                    d.thumb.as_deref(),
+                                    poster,
+                                );
+                                cards::paint_art(ui, r, art.as_ref(), &d.title);
+                                ui.painter().rect_stroke(
+                                    r,
+                                    theme::RADIUS,
+                                    theme::HAIRLINE,
+                                    egui::StrokeKind::Outside,
+                                );
                             }
-                        };
-                        for line in [
-                            people("Genres", &d.genres),
-                            people(
-                                "Director",
-                                &d.directors
-                                    .iter()
-                                    .map(|p| p.name.clone())
-                                    .collect::<Vec<_>>(),
-                            ),
-                            people(
-                                "Starring",
-                                &d.roles
-                                    .iter()
-                                    .take(4)
-                                    .map(|p| p.name.clone())
-                                    .collect::<Vec<_>>(),
-                            ),
-                        ]
-                        .into_iter()
-                        .flatten()
-                        {
-                            ui.label(RichText::new(line).size(14.0).color(theme::MUTED));
-                        }
-                        if !d.is_show()
-                            && d.view_offset_ms > 0
-                            && let Some(dur) = d.duration_ms
-                        {
-                            let frac =
-                                (d.view_offset_ms as f32 / dur.max(1) as f32).clamp(0.0, 1.0);
-                            let (r, _) =
-                                ui.allocate_exact_size(vec2(320.0, 4.0), egui::Sense::hover());
-                            ui.painter().rect_filled(r, 0.0, theme::STROKE);
-                            ui.painter().rect_filled(
-                                Rect::from_min_size(r.min, vec2(r.width() * frac, 4.0)),
-                                0.0,
-                                theme::ACCENT,
-                            );
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} left",
-                                    widgets::runtime(dur - d.view_offset_ms)
-                                ))
-                                .size(14.0)
-                                .color(theme::MUTED),
-                            );
-                        }
-                        ui.add_space(8.0);
-                        ui.horizontal(|ui| {
-                            if !d.is_show() {
-                                let label = if d.view_offset_ms > 0 {
-                                    "Resume"
+                            ui.vertical(|ui| {
+                                ui.set_max_width(ui.available_width().min(860.0));
+                                ui.spacing_mut().item_spacing.y = theme::SP_2;
+                                let kind = if d.is_show() {
+                                    "Series"
+                                } else if d.kind == "episode" {
+                                    "Episode"
                                 } else {
-                                    "Play"
+                                    "Movie"
                                 };
-                                let b = widgets::primary(ui, label);
-                                if !self.focused {
-                                    b.request_focus();
-                                    self.focused = true;
+                                let kicker = if s.servers.len() > 1 {
+                                    format!("{kind} · {}", s.server.name)
+                                } else {
+                                    kind.to_string()
+                                };
+                                ui.label(text::label(&kicker));
+                                ui.add(egui::Label::new(text::display(&d.title, compact)).wrap());
+                                // Facts and badges.
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing.x = theme::SP_2;
+                                    ui.label(
+                                        RichText::new(meta_facts(&d, seasons.len()))
+                                            .font(theme::body())
+                                            .color(theme::TEXT),
+                                    );
+                                    for b in meta_badges(&d) {
+                                        inputs::badge(ui, &b, Tone::Outline);
+                                    }
+                                });
+                                let ratings: Vec<String> = d
+                                    .ratings
+                                    .iter()
+                                    .map(|r| {
+                                        details_format::rating(
+                                            &rating_source(r.image.as_deref()),
+                                            &r.kind,
+                                            r.value,
+                                        )
+                                    })
+                                    .collect();
+                                if !ratings.is_empty() {
+                                    ui.label(
+                                        RichText::new(ratings.join("   ·   "))
+                                            .font(theme::meta())
+                                            .color(theme::TEXT_SECONDARY),
+                                    );
                                 }
-                                if b.clicked() {
-                                    // Preferred source, else the best quality copy.
-                                    let (server, key) = if self.copies.len() > 1 {
-                                        let items: Vec<PlexItem> =
-                                            self.copies.iter().map(|c| c.0.clone()).collect();
-                                        let dets = self.copies.clone();
-                                        let q = move |i: &PlexItem| {
-                                            copy_quality(
-                                                dets.iter()
-                                                    .find(|c| {
-                                                        c.0.rating_key == i.rating_key
-                                                            && c.0.server_id == i.server_id
-                                                    })
-                                                    .and_then(|c| c.1.as_ref()),
-                                            )
+                                if let Some(t) = &d.tagline {
+                                    ui.label(
+                                        RichText::new(t)
+                                            .font(theme::strong())
+                                            .italics()
+                                            .color(theme::TEXT_SECONDARY),
+                                    );
+                                }
+                                if let Some(sum) = &d.summary {
+                                    ui.add(egui::Label::new(text::body(sum)).wrap());
+                                }
+                                if !d.is_show()
+                                    && d.view_offset_ms > 0
+                                    && let Some(dur) = d.duration_ms
+                                {
+                                    ui.horizontal(|ui| {
+                                        let frac = (d.view_offset_ms as f32 / dur.max(1) as f32)
+                                            .clamp(0.0, 1.0);
+                                        let (r, _) = ui.allocate_exact_size(
+                                            vec2(240.0, 4.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        feedback::progress_bar(
+                                            ui.painter(),
+                                            r,
+                                            frac,
+                                            theme::ACCENT,
+                                        );
+                                        ui.label(text::meta(&format!(
+                                            "{} left",
+                                            widgets::runtime(dur - d.view_offset_ms)
+                                        )));
+                                    });
+                                }
+                                ui.add_space(theme::SP_2);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.spacing_mut().item_spacing = vec2(theme::SP_3, theme::SP_3);
+                                    if !d.is_show() {
+                                        let label = if d.view_offset_ms > 0 {
+                                            format!("Resume {}", widgets::clock(d.view_offset_ms))
+                                        } else {
+                                            "Play".to_string()
                                         };
-                                        let c = klex_core::merge::choose_copy(
-                                            &items,
-                                            &s.settings.preferred_sources,
-                                            &s.source_order(),
-                                            &q,
+                                        let b = buttons::primary(ui, Some(icons::PLAY), &label);
+                                        if !self.focused {
+                                            b.request_focus();
+                                            self.focused = true;
+                                        }
+                                        if b.clicked() {
+                                            // Preferred source, else the best quality copy.
+                                            let (server, key) = if self.copies.len() > 1 {
+                                                let items: Vec<PlexItem> = self
+                                                    .copies
+                                                    .iter()
+                                                    .map(|c| c.0.clone())
+                                                    .collect();
+                                                let dets = self.copies.clone();
+                                                let q = move |i: &PlexItem| {
+                                                    copy_quality(
+                                                        dets.iter()
+                                                            .find(|c| {
+                                                                c.0.rating_key == i.rating_key
+                                                                    && c.0.server_id == i.server_id
+                                                            })
+                                                            .and_then(|c| c.1.as_ref()),
+                                                    )
+                                                };
+                                                let c = klex_core::merge::choose_copy(
+                                                    &items,
+                                                    &s.settings.preferred_sources,
+                                                    &s.source_order(),
+                                                    &q,
+                                                )
+                                                .clone();
+                                                (c.server_id.clone(), c.rating_key.clone())
+                                            } else {
+                                                (
+                                                    Some(s.server.client_identifier.clone()),
+                                                    d.rating_key.clone(),
+                                                )
+                                            };
+                                            action = Action::Play {
+                                                server,
+                                                rating_key: key,
+                                                from_start: false,
+                                            };
+                                        }
+                                        if d.view_offset_ms > 0
+                                            && buttons::Btn::new(
+                                                buttons::Kind::Secondary,
+                                                Some(icons::REWIND),
+                                                "",
+                                            )
+                                            .tooltip("Play from the start")
+                                            .show(ui)
+                                            .clicked()
+                                        {
+                                            action = Action::Play {
+                                                server: Some(s.server.client_identifier.clone()),
+                                                rating_key: d.rating_key.clone(),
+                                                from_start: true,
+                                            };
+                                        }
+                                    }
+                                    // Downloads are Plex-only (as on Android): a movie, or the season shown.
+                                    if s.plex_api().is_some() && s.server.is_plex() {
+                                        let keys: Vec<String> = if d.is_show() {
+                                            self.episodes
+                                                .iter()
+                                                .map(|e| e.rating_key.clone())
+                                                .collect()
+                                        } else {
+                                            vec![d.rating_key.clone()]
+                                        };
+                                        let label = if d.is_show() {
+                                            "Download season"
+                                        } else {
+                                            "Download"
+                                        };
+                                        if !keys.is_empty()
+                                            && buttons::secondary(ui, Some(icons::DOWNLOAD), label)
+                                                .clicked()
+                                        {
+                                            action = Action::Download {
+                                                keys,
+                                                server: Some(s.server.client_identifier.clone()),
+                                            };
+                                        }
+                                    }
+                                    if let Some(t) = self.extras.iter().find(|e| e.is_trailer())
+                                        && buttons::secondary(
+                                            ui,
+                                            Some(icons::CLAPPERBOARD),
+                                            "Trailer",
                                         )
-                                        .clone();
-                                        (c.server_id.clone(), c.rating_key.clone())
-                                    } else {
-                                        (
-                                            Some(s.server.client_identifier.clone()),
+                                        .clicked()
+                                    {
+                                        action = Action::Play {
+                                            server: Some(s.server.client_identifier.clone()),
+                                            rating_key: t.item.rating_key.clone(),
+                                            from_start: true,
+                                        };
+                                    }
+                                    let watched = d.is_watched();
+                                    if self.marking.is_none()
+                                        && buttons::Btn::new(
+                                            buttons::Kind::Ghost,
+                                            Some(icons::CHECK),
+                                            if watched { "Watched" } else { "Mark watched" },
+                                        )
+                                        .selected(watched)
+                                        .tooltip(if watched {
+                                            "Mark unwatched"
+                                        } else {
+                                            "Mark watched"
+                                        })
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        let (api, base, token, key, w) = (
+                                            s.api.clone(),
+                                            s.base(),
+                                            s.token(),
                                             d.rating_key.clone(),
+                                            !watched,
+                                        );
+                                        self.marking = rt::task(&ctx, async move {
+                                            api.set_watched(&base, &token, &key, w)
+                                                .await
+                                                .map_err(|e| describe(&e))
+                                        });
+                                    }
+                                    if self.copies.len() > 1
+                                        && buttons::Btn::new(
+                                            buttons::Kind::Ghost,
+                                            Some(icons::LAYERS),
+                                            &format!("On {} sources", self.copies.len()),
                                         )
-                                    };
+                                        .selected(self.show_copies)
+                                        .tooltip("Available on: pick a copy")
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        self.show_copies = !self.show_copies;
+                                    }
+                                });
+                                // Available on: a line per copy (server, resolution, HDR, audio), each playable.
+                                if self.show_copies {
+                                    layout::card_frame().show(ui, |ui| {
+                                        ui.label(text::label("Available on"));
+                                        for (ci, (c, cd)) in
+                                            self.copies.clone().into_iter().enumerate()
+                                        {
+                                            let line = cd.as_ref().and_then(|x| {
+                                                let video: Vec<String> = [
+                                                    klex_core::details_format::resolution(
+                                                        x.video_resolution.as_deref(),
+                                                    ),
+                                                    x.hdr_format.clone(),
+                                                ]
+                                                .into_iter()
+                                                .flatten()
+                                                .collect();
+                                                klex_core::merge::copy_line(
+                                                    x.is_show(),
+                                                    x.child_count,
+                                                    (!video.is_empty())
+                                                        .then(|| video.join(" "))
+                                                        .as_deref(),
+                                                    klex_core::details_format::audio_badge(
+                                                        x.audio_codec.as_deref(),
+                                                        x.audio_channels,
+                                                        x.audio_atmos,
+                                                    )
+                                                    .as_deref(),
+                                                )
+                                            });
+                                            let name = s.server_name(c.server_id.as_deref());
+                                            layout::setting_row(
+                                                ui,
+                                                ci == 0,
+                                                &name,
+                                                &line.unwrap_or_default(),
+                                                |ui| {
+                                                    if d.is_show() {
+                                                        if buttons::secondary(
+                                                            ui,
+                                                            Some(icons::ARROW_RIGHT),
+                                                            "Open",
+                                                        )
+                                                        .clicked()
+                                                        {
+                                                            action =
+                                                                Action::Open(Box::new(c.clone()));
+                                                        }
+                                                    } else if buttons::secondary(
+                                                        ui,
+                                                        Some(icons::PLAY),
+                                                        "Play this copy",
+                                                    )
+                                                    .clicked()
+                                                    {
+                                                        action = Action::Play {
+                                                            server: c.server_id.clone(),
+                                                            rating_key: c.rating_key.clone(),
+                                                            from_start: false,
+                                                        };
+                                                    }
+                                                },
+                                            );
+                                        }
+                                    });
+                                }
+                                let names = |v: &[klex_core::model::PlexPerson], n: usize| {
+                                    v.iter()
+                                        .take(n)
+                                        .map(|p| p.name.clone())
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                };
+                                ui.add_space(theme::SP_1);
+                                if !d.genres.is_empty() {
+                                    layout::fact(ui, "Genres", &d.genres.join(" · "));
+                                }
+                                if !d.directors.is_empty() {
+                                    layout::fact(ui, "Director", &names(&d.directors, 3));
+                                }
+                                if !d.roles.is_empty() {
+                                    layout::fact(ui, "Starring", &names(&d.roles, 4));
+                                }
+                            });
+                        });
+
+                        // Seasons and episodes.
+                        if d.is_show() && !seasons.is_empty() {
+                            ui.add_space(theme::SP_6);
+                            layout::section_header(ui, Some(&next_idx()), "Seasons");
+                            let mut pick = self.season;
+                            let opts: Vec<(usize, &str)> = seasons
+                                .iter()
+                                .enumerate()
+                                .map(|(i, se)| (i, se.title.as_str()))
+                                .collect();
+                            egui::ScrollArea::horizontal()
+                                .id_salt("seasons")
+                                .scroll_bar_visibility(
+                                    egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
+                                )
+                                .show(ui, |ui| {
+                                    let r = inputs::segmented(ui, &mut pick, &opts);
+                                    if !self.focused {
+                                        r.request_focus();
+                                        self.focused = true;
+                                    }
+                                });
+                            if pick != self.season {
+                                self.season = pick;
+                                self.episodes.clear();
+                                self.load_episodes(&ctx, s);
+                            }
+                            ui.add_space(theme::SP_3);
+                            if self.episodes.is_empty() && self.episodes_loading.is_some() {
+                                for _ in 0..3 {
+                                    let (r, _) = ui.allocate_exact_size(
+                                        vec2(ui.available_width().min(1100.0), 124.0),
+                                        egui::Sense::hover(),
+                                    );
+                                    feedback::skeleton(
+                                        ui,
+                                        Rect::from_min_size(
+                                            r.min + vec2(0.0, 6.0),
+                                            vec2(200.0, 112.0),
+                                        ),
+                                    );
+                                    feedback::skeleton(
+                                        ui,
+                                        Rect::from_min_size(
+                                            r.min + vec2(224.0, 16.0),
+                                            vec2(260.0, 14.0),
+                                        ),
+                                    );
+                                }
+                            }
+                            for e in self.episodes.clone() {
+                                if episode_row(ui, images, s, &e).clicked() {
                                     action = Action::Play {
-                                        server,
-                                        rating_key: key,
+                                        server: Some(s.server.client_identifier.clone()),
+                                        rating_key: e.rating_key.clone(),
                                         from_start: false,
                                     };
                                 }
-                                if d.view_offset_ms > 0
-                                    && widgets::button(ui, "Play from start").clicked()
-                                {
-                                    action = Action::Play {
-                                        server: Some(s.server.client_identifier.clone()),
-                                        rating_key: d.rating_key.clone(),
-                                        from_start: true,
-                                    };
-                                }
-                            }
-                            if let Some(t) = self.extras.iter().find(|e| e.is_trailer())
-                                && widgets::button(ui, "Trailer").clicked()
-                            {
-                                action = Action::Play {
-                                    server: Some(s.server.client_identifier.clone()),
-                                    rating_key: t.item.rating_key.clone(),
-                                    from_start: true,
-                                };
-                            }
-                            if self.copies.len() > 1
-                                && widgets::button(
-                                    ui,
-                                    &format!("Available on {}", self.copies.len()),
-                                )
-                                .clicked()
-                            {
-                                self.show_copies = !self.show_copies;
-                            }
-                            // Downloads are Plex-only (as on Android): a movie, or the season shown.
-                            if s.plex_api().is_some() && s.server.is_plex() {
-                                let keys: Vec<String> = if d.is_show() {
-                                    self.episodes.iter().map(|e| e.rating_key.clone()).collect()
-                                } else {
-                                    vec![d.rating_key.clone()]
-                                };
-                                let label = if d.is_show() {
-                                    "Download season"
-                                } else {
-                                    "Download"
-                                };
-                                if !keys.is_empty() && widgets::button(ui, label).clicked() {
-                                    action = Action::Download {
-                                        keys,
-                                        server: Some(s.server.client_identifier.clone()),
-                                    };
-                                }
-                            }
-                            let label = if d.is_watched() {
-                                "Mark unwatched"
-                            } else {
-                                "Mark watched"
-                            };
-                            if self.marking.is_none() && widgets::button(ui, label).clicked() {
-                                let (api, base, token, key, w) = (
-                                    s.api.clone(),
-                                    s.base(),
-                                    s.token(),
-                                    d.rating_key.clone(),
-                                    !d.is_watched(),
-                                );
-                                self.marking = rt::task(&ctx, async move {
-                                    api.set_watched(&base, &token, &key, w)
-                                        .await
-                                        .map_err(|e| describe(&e))
-                                });
-                            }
-                        });
-                    });
-                });
-
-                // Available on: a line per copy (server, resolution, HDR, audio), each playable.
-                if self.show_copies {
-                    ui.add_space(8.0);
-                    for (c, cd) in self.copies.clone() {
-                        ui.horizontal(|ui| {
-                            let line = cd.as_ref().and_then(|x| {
-                                let video: Vec<String> = [
-                                    klex_core::details_format::resolution(
-                                        x.video_resolution.as_deref(),
-                                    ),
-                                    x.hdr_format.clone(),
-                                ]
-                                .into_iter()
-                                .flatten()
-                                .collect();
-                                klex_core::merge::copy_line(
-                                    x.is_show(),
-                                    x.child_count,
-                                    (!video.is_empty()).then(|| video.join(" ")).as_deref(),
-                                    klex_core::details_format::audio_badge(
-                                        x.audio_codec.as_deref(),
-                                        x.audio_channels,
-                                        x.audio_atmos,
-                                    )
-                                    .as_deref(),
-                                )
-                            });
-                            ui.label(
-                                RichText::new(s.server_name(c.server_id.as_deref()))
-                                    .size(17.0)
-                                    .strong(),
-                            );
-                            ui.label(
-                                RichText::new(line.unwrap_or_default())
-                                    .color(theme::TEXT_SECONDARY),
-                            );
-                            if d.is_show() {
-                                if widgets::button(ui, "Open").clicked() {
-                                    action = Action::Open(Box::new(c.clone()));
-                                }
-                            } else if widgets::button(ui, "Play this copy").clicked() {
-                                action = Action::Play {
-                                    server: c.server_id.clone(),
-                                    rating_key: c.rating_key.clone(),
-                                    from_start: false,
-                                };
-                            }
-                        });
-                    }
-                }
-
-                // Seasons and episodes.
-                if d.is_show() && !seasons.is_empty() {
-                    ui.add_space(12.0);
-                    let mut pick = None;
-                    ui.horizontal_wrapped(|ui| {
-                        for (i, se) in seasons.iter().enumerate() {
-                            let r = widgets::chip(ui, &se.title, i == self.season);
-                            if !self.focused {
-                                r.request_focus();
-                                self.focused = true;
-                            }
-                            if r.clicked() {
-                                pick = Some(i);
                             }
                         }
-                    });
-                    if let Some(i) = pick
-                        && i != self.season
-                    {
-                        self.season = i;
-                        self.episodes.clear();
-                        self.load_episodes(&ctx, s);
-                    }
-                    for e in self.episodes.clone() {
-                        if episode_row(ui, images, s, &e).clicked() {
-                            action = Action::Play {
-                                server: Some(s.server.client_identifier.clone()),
-                                rating_key: e.rating_key.clone(),
-                                from_start: false,
-                            };
-                        }
-                    }
-                }
 
-                if !d.roles.is_empty() {
-                    widgets::row_title(ui, "Cast & Crew");
-                    egui::ScrollArea::horizontal()
-                        .id_salt("cast")
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
+                        if !d.roles.is_empty() || !d.directors.is_empty() {
+                            ui.add_space(theme::SP_5);
+                            layout::section_header(ui, Some(&next_idx()), "Cast & crew");
+                            hrow::hrow(ui, "cast", 120.0, |ui| {
+                                ui.spacing_mut().item_spacing.x = theme::SP_4;
                                 for p in d.directors.iter().chain(d.roles.iter()) {
                                     let mut card = PlexItem::new(
                                         p.id.as_deref().unwrap_or(""),
@@ -526,9 +682,18 @@ impl Details {
                                         "person",
                                     );
                                     card.thumb = p.thumb.clone();
-                                    card.caption =
-                                        Some(p.role.clone().unwrap_or_else(|| "Director".into()));
-                                    if widgets::card(ui, images, s, &card, false, 0.62).clicked() {
+                                    let art = cards::art_for(
+                                        ui,
+                                        images,
+                                        s,
+                                        &card,
+                                        p.thumb.as_deref(),
+                                        vec2(120.0, 120.0),
+                                    );
+                                    let role = p.role.clone().unwrap_or_else(|| "Director".into());
+                                    if cards::person_card(ui, art.as_ref(), &p.name, &role, 120.0)
+                                        .clicked()
+                                    {
                                         action = Action::Person {
                                             name: p.name.clone(),
                                             id: p.id.clone(),
@@ -536,16 +701,16 @@ impl Details {
                                     }
                                 }
                             });
-                        });
-                }
-                if !self.extras.is_empty() {
-                    widgets::row_title(ui, "Extras");
-                    egui::ScrollArea::horizontal()
-                        .id_salt("extras")
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
+                        }
+                        if !self.extras.is_empty() {
+                            ui.add_space(theme::SP_5);
+                            layout::section_header(ui, Some(&next_idx()), "Extras");
+                            let o = cards::CardOpts::wide(260.0);
+                            hrow::hrow(ui, "extras", o.art_size().y, |ui| {
+                                ui.spacing_mut().item_spacing.x = theme::SP_4;
                                 for e in &self.extras {
-                                    if widgets::card(ui, images, s, &e.item, true, 0.8).clicked() {
+                                    let out = cards::media_card(ui, images, s, &e.item, o);
+                                    if out.resp.clicked() {
                                         action = Action::Play {
                                             server: Some(s.server.client_identifier.clone()),
                                             rating_key: e.item.rating_key.clone(),
@@ -554,29 +719,33 @@ impl Details {
                                     }
                                 }
                             });
-                        });
-                }
-                for (i, hub) in self.related.iter().enumerate() {
-                    widgets::row_title(ui, &hub.title);
-                    egui::ScrollArea::horizontal()
-                        .id_salt(("related", i))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
+                        }
+                        for (i, hub) in self.related.iter().enumerate() {
+                            ui.add_space(theme::SP_5);
+                            layout::section_header(ui, Some(&next_idx()), &hub.title);
+                            let o = cards::CardOpts {
+                                playable: false,
+                                ..cards::CardOpts::poster(150.0)
+                            };
+                            hrow::hrow(ui, ("related", i), o.art_size().y, |ui| {
+                                ui.spacing_mut().item_spacing.x = theme::SP_4;
                                 for item in &hub.items {
-                                    if widgets::card(ui, images, s, item, false, 0.75).clicked() {
+                                    if cards::media_card(ui, images, s, item, o).resp.clicked() {
                                         action = Action::Open(Box::new(item.clone()));
                                     }
                                 }
                             });
-                        });
-                }
+                        }
+                        ui.add_space(theme::SP_6);
+                    });
+                });
             });
         action
     }
 }
 
-/// "2016 · 1h 32m · PG · 4K HDR10 · TrueHD Atmos 7.1" (a show: "N Seasons").
-fn meta_line(d: &PlexDetails, seasons: usize) -> String {
+/// "2016 · 1h 32m · PG" (a show: "N Seasons").
+fn meta_facts(d: &PlexDetails, seasons: usize) -> String {
     let mut parts: Vec<String> = vec![];
     if let Some(y) = d.year {
         parts.push(y.to_string());
@@ -592,22 +761,19 @@ fn meta_line(d: &PlexDetails, seasons: usize) -> String {
     if let Some(c) = &d.content_rating {
         parts.push(c.clone());
     }
-    let video: Vec<String> = [
+    parts.join("  ·  ")
+}
+
+/// Resolution, HDR and audio as badges ("4K", "HDR10", "TrueHD Atmos 7.1").
+fn meta_badges(d: &PlexDetails) -> Vec<String> {
+    [
         details_format::resolution(d.video_resolution.as_deref()),
         d.hdr_format.clone(),
+        details_format::audio_badge(d.audio_codec.as_deref(), d.audio_channels, d.audio_atmos),
     ]
     .into_iter()
     .flatten()
-    .collect();
-    if !video.is_empty() {
-        parts.push(video.join(" "));
-    }
-    if let Some(a) =
-        details_format::audio_badge(d.audio_codec.as_deref(), d.audio_channels, d.audio_atmos)
-    {
-        parts.push(a);
-    }
-    parts.join(" · ")
+    .collect()
 }
 
 fn episode_row(
@@ -617,71 +783,93 @@ fn episode_row(
     e: &PlexEpisode,
 ) -> egui::Response {
     let w = ui.available_width().min(1100.0);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 108.0), egui::Sense::click());
-    let thumb = Rect::from_min_size(rect.min + vec2(0.0, 6.0), vec2(170.0, 96.0));
-    let ppp = ui.ctx().pixels_per_point();
-    let tex = widgets::artwork(
-        ui,
-        images,
-        s,
-        e.thumb.as_deref(),
-        (170.0 * ppp) as u32,
-        (96.0 * ppp) as u32,
-    );
-    widgets::paint_image(ui, thumb, tex.as_ref(), "");
-    let p = ui.painter();
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 128.0), egui::Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let st = focus::State::of(ui, &resp);
+    let lit = motion::fade(ui.ctx(), resp.id.with("lit"), st.lit(), theme::FAST);
+    let p = ui.painter().clone();
+    p.rect_filled(rect, theme::RADIUS, theme::white_alpha(0.05 * lit));
+    let thumb = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2(200.0, 112.0));
+    let mut card = PlexItem::new(&e.rating_key, &e.title, "episode");
+    card.thumb = e.thumb.clone();
+    let art = cards::art_for(ui, images, s, &card, e.thumb.as_deref(), thumb.size());
+    cards::paint_art(ui, thumb, art.as_ref(), "");
     if let Some(pr) = e.progress() {
-        p.rect_filled(
+        feedback::progress_bar(
+            &p,
             Rect::from_min_size(
                 pos2(thumb.min.x, thumb.max.y - 4.0),
-                vec2(thumb.width() * pr, 4.0),
+                vec2(thumb.width(), 4.0),
             ),
-            0.0,
+            pr,
             theme::ACCENT,
         );
     }
-    let x = thumb.max.x + 14.0;
+    if lit > 0.01 {
+        let sq = Rect::from_center_size(thumb.center(), vec2(40.0, 40.0));
+        p.rect_filled(sq, theme::RADIUS, theme::ACCENT.gamma_multiply(lit));
+        p.text(
+            sq.center() + vec2(1.0, 0.0),
+            egui::Align2::CENTER_CENTER,
+            icons::PLAY,
+            theme::icon(18.0),
+            theme::TEXT_ON_ACCENT.gamma_multiply(lit),
+        );
+    }
+    let x = thumb.max.x + 20.0;
     let num = e
         .episode_index
-        .map(|i| format!("{i}. "))
+        .map(|i| format!("{i}  ·  "))
         .unwrap_or_default();
-    let watched = if e.is_watched { "  (watched)" } else { "" };
     p.text(
-        pos2(x, rect.min.y + 10.0),
+        pos2(x, rect.min.y + 18.0),
         egui::Align2::LEFT_TOP,
-        format!("{num}{}{watched}", e.title),
-        egui::FontId::proportional(17.0),
+        format!("{num}{}", e.title),
+        theme::strong_sized(16.0),
         theme::TEXT,
     );
-    let dur = e.duration_ms.map(widgets::runtime).unwrap_or_default();
-    p.text(
-        pos2(x, rect.min.y + 34.0),
-        egui::Align2::LEFT_TOP,
-        dur,
-        egui::FontId::proportional(13.0),
-        theme::MUTED,
-    );
-    if let Some(sum) = &e.summary {
+    let mut meta = e.duration_ms.map(widgets::runtime).unwrap_or_default();
+    if e.progress().is_some() {
+        if let Some(d) = e.duration_ms {
+            meta = format!("{meta}  ·  {} left", widgets::runtime(d - e.view_offset_ms));
+        }
+    }
+    let mg = p.layout_no_wrap(meta, theme::meta(), theme::MUTED);
+    let mw = mg.size().x;
+    p.galley(pos2(x, rect.min.y + 42.0), mg, theme::MUTED);
+    if e.is_watched {
         p.text(
-            pos2(x, rect.min.y + 56.0),
+            pos2(x + mw + 10.0, rect.min.y + 42.0),
             egui::Align2::LEFT_TOP,
-            widgets::elide(sum, (w - 200.0) * 1.0, 14.0),
-            egui::FontId::proportional(14.0),
-            theme::TEXT_SECONDARY,
+            icons::CHECK,
+            theme::icon(13.0),
+            theme::ACCENT,
         );
     }
-    if resp.has_focus() || resp.hovered() {
-        p.rect_stroke(
-            rect,
-            theme::RADIUS,
-            Stroke::new(2.0, theme::FOCUS),
-            egui::StrokeKind::Outside,
-        );
+    if let Some(sum) = &e.summary {
+        let job = egui::text::LayoutJob {
+            wrap: egui::text::TextWrapping {
+                max_width: rect.max.x - x - 16.0,
+                max_rows: 2,
+                break_anywhere: false,
+                overflow_character: Some('…'),
+            },
+            ..egui::text::LayoutJob::single_section(
+                sum.clone(),
+                egui::TextFormat::simple(theme::meta(), theme::TEXT_SECONDARY),
+            )
+        };
+        let gal = ui.fonts_mut(|f| f.layout_job(job));
+        p.galley(pos2(x, rect.min.y + 66.0), gal, theme::TEXT_SECONDARY);
     }
+    p.hline(rect.x_range(), rect.max.y, theme::HAIRLINE);
+    focus::ring(ui, st, rect);
     if resp.gained_focus() {
         resp.scroll_to_me(None);
     }
-    resp
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// The title's copies on every source: the merged card's, else found by searching the other
@@ -750,4 +938,15 @@ fn copy_quality(d: Option<&PlexDetails>) -> Option<klex_core::merge::CopyQuality
         atmos: d.audio_atmos,
         bitrate_kbps: None,
     })
+}
+
+/// Under the top bar, inside the page gutter (loading / error states).
+fn pad(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    let full = ui.max_rect();
+    let g = theme::gutter(full.width());
+    let r = Rect::from_min_max(
+        pos2(full.min.x + g, full.min.y + 60.0),
+        pos2(full.max.x - g, full.max.y),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(r), add);
 }
