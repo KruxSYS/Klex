@@ -243,6 +243,12 @@ pub fn select(
             picked = Some(hl);
             Popup::close_id(ui.ctx(), popup_id);
         }
+        if ui
+            .ctx()
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape))
+        {
+            Popup::close_id(ui.ctx(), popup_id);
+        }
         ui.ctx().data_mut(|d| d.insert_temp(hl_id, hl));
     }
     Popup::from_toggle_button_response(&resp)

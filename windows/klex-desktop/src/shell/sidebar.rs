@@ -3,9 +3,7 @@
 //! by itself below 1280 pt with Settings › Appearance › Sidebar on Automatic) and animates its
 //! width over `theme::BASE`.
 
-use egui::{
-    Align2, CursorIcon, Id, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2,
-};
+use egui::{Align2, CursorIcon, Id, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::theme;
 use crate::ui::focus::{self, State};
@@ -95,27 +93,33 @@ pub fn show<T: PartialEq + Copy>(
         .show(ui, |ui| {
             let full = ui.max_rect();
             // The hairline on the right edge.
-            ui.painter()
-                .vline(full.max.x - 0.5, full.y_range(), Stroke::new(1.0, theme::STROKE));
+            ui.painter().vline(
+                full.max.x - 0.5,
+                full.y_range(),
+                Stroke::new(1.0, theme::STROKE),
+            );
             let labels = t > 0.55;
             let label_a = ((t - 0.55) / 0.45).clamp(0.0, 1.0);
             // Header: the K mark + wordmark, and the collapse toggle.
             let head = Rect::from_min_size(full.min, vec2(full.width(), 72.0));
             {
                 let p = ui.painter();
-                let mark = Rect::from_min_size(pos2(full.min.x + 18.0, head.min.y + 20.0), vec2(28.0, 28.0));
+                let mark = Rect::from_min_size(
+                    pos2(full.min.x + 18.0, head.min.y + 20.0),
+                    vec2(28.0, 28.0),
+                );
                 paint_mark(p, mark);
                 if labels {
                     p.text(
-                        pos2(mark.max.x + 12.0, mark.min.y - 1.0),
-                        Align2::LEFT_TOP,
+                        pos2(mark.max.x + 12.0, mark.center().y - 6.0),
+                        Align2::LEFT_CENTER,
                         "Klex",
                         egui::FontId::new(20.0, theme::family(theme::F_BLACK)),
                         theme::TEXT.gamma_multiply(label_a),
                     );
                     p.text(
-                        pos2(mark.max.x + 12.0, mark.max.y + 1.0),
-                        Align2::LEFT_BOTTOM,
+                        pos2(mark.max.x + 12.0, mark.center().y + 12.0),
+                        Align2::LEFT_CENTER,
                         "BY KRUXSYS",
                         theme::label(),
                         theme::ACCENT.gamma_multiply(label_a),
@@ -131,23 +135,36 @@ pub fn show<T: PartialEq + Copy>(
                 ui,
                 tog,
                 Id::unique("klex-sidebar-toggle"),
-                if expanded { icons::SIDEBAR_CLOSE } else { icons::SIDEBAR_OPEN },
+                if expanded {
+                    icons::SIDEBAR_CLOSE
+                } else {
+                    icons::SIDEBAR_OPEN
+                },
             )
-            .on_hover_text(if expanded { "Collapse the sidebar" } else { "Expand the sidebar" });
+            .on_hover_text(if expanded {
+                "Collapse the sidebar"
+            } else {
+                "Expand the sidebar"
+            });
             if tr.clicked() {
                 toggle = true;
             }
             // Bottom block: Settings + profile.
             let bottom_h = 44.0 + 64.0 + 8.0;
             let body = Rect::from_min_max(
-                pos2(full.min.x, if labels { head.max.y } else { tog.max.y + 8.0 }),
+                pos2(
+                    full.min.x,
+                    if labels { head.max.y } else { tog.max.y + 8.0 },
+                ),
                 pos2(full.max.x, full.max.y - bottom_h),
             );
             let bottom = Rect::from_min_max(pos2(full.min.x, full.max.y - bottom_h), full.max);
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("klex-sidebar-scroll")
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
+                    .scroll_bar_visibility(
+                        egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded,
+                    )
                     .show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         for it in &model.primary {
@@ -191,7 +208,9 @@ pub fn show<T: PartialEq + Copy>(
                                 }
                             }
                             for it in &g.items {
-                                if row(ui, it, model.selected == it.target, labels, label_a).clicked() {
+                                if row(ui, it, model.selected == it.target, labels, label_a)
+                                    .clicked()
+                                {
                                     pick = Some(Pick::Go(it.target));
                                 }
                             }
@@ -222,7 +241,12 @@ pub fn show<T: PartialEq + Copy>(
 
 /// The KruxSYS K mark: a cyan-bordered square with a K, as on the site header.
 pub fn paint_mark(p: &egui::Painter, r: Rect) {
-    p.rect_stroke(r, theme::RADIUS, Stroke::new(2.0, theme::ACCENT), egui::StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        theme::RADIUS,
+        Stroke::new(2.0, theme::ACCENT),
+        egui::StrokeKind::Inside,
+    );
     p.text(
         r.center() + vec2(0.5, 0.5),
         Align2::CENTER_CENTER,
@@ -266,7 +290,11 @@ fn row<T>(ui: &mut Ui, it: &NavItem<T>, selected: bool, labels: bool, label_a: f
             theme::ACCENT.gamma_multiply(on),
         );
     }
-    let fg = theme::mix(theme::mix(theme::TEXT_SECONDARY, theme::TEXT, lit), theme::ACCENT, on);
+    let fg = theme::mix(
+        theme::mix(theme::TEXT_SECONDARY, theme::TEXT, lit),
+        theme::ACCENT,
+        on,
+    );
     let icon_x = rect.min.x + COLLAPSED_W / 2.0;
     p.text(
         pos2(icon_x, rect.center().y),
@@ -286,10 +314,21 @@ fn row<T>(ui: &mut Ui, it: &NavItem<T>, selected: bool, labels: bool, label_a: f
         );
         if let Some((b, tone)) = &it.badge {
             let pp = p.clone();
-            paint_badge(ui, &pp, pos2(inner.max.x - 8.0, rect.center().y), Align2::RIGHT_CENTER, b, *tone);
+            paint_badge(
+                ui,
+                &pp,
+                pos2(inner.max.x - 8.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                b,
+                *tone,
+            );
         }
     } else if it.badge.is_some() {
-        p.circle_filled(pos2(icon_x + 11.0, rect.center().y - 10.0), 4.0, theme::ACCENT);
+        p.circle_filled(
+            pos2(icon_x + 11.0, rect.center().y - 10.0),
+            4.0,
+            theme::ACCENT,
+        );
     }
     focus::ring(ui, st, inner);
     let resp = resp.on_hover_cursor(CursorIcon::PointingHand);

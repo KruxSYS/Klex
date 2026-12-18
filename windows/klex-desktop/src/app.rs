@@ -828,17 +828,13 @@ impl KlexApp {
         };
         let room_badge = match room.map(|r| r.mode()) {
             Some(SyncMode::Host) => Some((
-                format!(
-                    "HOST {}",
-                    room.map(|r| r.session.client_count).unwrap_or(0)
-                ),
+                format!("HOST {}", room.map(|r| r.session.client_count).unwrap_or(0)),
                 Tone::Green,
             )),
             Some(SyncMode::Client) => Some(("IN ROOM".to_string(), Tone::Green)),
             _ => None,
         };
-        let active = self
-            .downloads
+        let active = downloads
             .entries()
             .iter()
             .filter(|e| e.status.is_active())
@@ -908,8 +904,7 @@ impl KlexApp {
             });
         }
         let plex = settings.sources.iter().any(|x| x.is_plex());
-        let user = self
-            .settings
+        let user = settings
             .home_user_title
             .clone()
             .or_else(|| {
@@ -1045,22 +1040,21 @@ impl KlexApp {
         }
         if let Some((q, _)) = &self.dl_confirm {
             let q = q.clone();
-            let mut answer = None;
-            egui::Window::new("Download")
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
-                .show(&ctx, |ui| {
-                    ui.label(&q);
-                    ui.horizontal(|ui| {
-                        if widgets::button(ui, "Download").clicked() {
-                            answer = Some(true);
-                        }
-                        if widgets::button(ui, "Cancel").clicked() {
-                            answer = Some(false);
-                        }
-                    });
-                });
+            use crate::ui::feedback::{ModalResult, modal};
+            let answer = match modal(
+                &ctx,
+                "klex-dl-confirm",
+                "Downloads",
+                "Download for offline viewing?",
+                |ui| {
+                    ui.add(egui::Label::new(crate::ui::text::body(&q)).wrap());
+                },
+                &["Download", "Cancel"],
+            ) {
+                ModalResult::Button(0) => Some(true),
+                ModalResult::Button(_) | ModalResult::Dismissed => Some(false),
+                ModalResult::None => None,
+            };
             if let Some(yes) = answer
                 && let Some((_, (items, _))) = self.dl_confirm.take()
                 && yes
@@ -1299,56 +1293,57 @@ impl KlexApp {
                 ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
                     let r = tr.apply(ui, area);
                     ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
-                let s = &m.session;
-                match m.stack.last_mut() {
-                    Some(Screen::Home(h)) => action = h.ui(ui, &mut self.images, s),
-                    Some(Screen::Library(l)) => {
-                        let on = s.on(l.server());
-                        action = l.ui(ui, &mut self.images, &on)
-                    }
-                    Some(Screen::Details(d)) => {
-                        let on = s.on(d.server());
-                        action = d.ui(ui, &mut self.images, &on)
-                    }
-                    Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
-                    Some(Screen::Discover(d)) => {
-                        let d = d.get_or_insert_with(|| {
-                            Box::new(crate::screens::discover::Discover::new(
-                                ui.ctx(),
-                                self.seerr.as_ref(),
-                                self.settings.seerr_url.clone(),
-                            ))
-                        });
-                        disc_act = d.ui(ui, &mut self.images, self.seerr.as_ref(), &plex_token);
-                    }
-                    Some(Screen::Activity(a)) => {
-                        act_act = a.ui(ui, self.tautulli.as_ref(), &plex_token);
-                    }
-                    Some(Screen::Downloads(d)) => {
-                        dl_act = d.ui(
-                            ui,
-                            &self.downloads,
-                            self.settings.downloaded_bytes_total,
-                            self.settings.download_limit_gb as i64,
-                            m.offline,
-                        );
-                    }
-                    Some(Screen::Sync(sy)) => {
-                        if let Some(room) = self.room.as_mut() {
-                            sync_act = sy.ui(ui, room, s);
+                        let s = &m.session;
+                        match m.stack.last_mut() {
+                            Some(Screen::Home(h)) => action = h.ui(ui, &mut self.images, s),
+                            Some(Screen::Library(l)) => {
+                                let on = s.on(l.server());
+                                action = l.ui(ui, &mut self.images, &on)
+                            }
+                            Some(Screen::Details(d)) => {
+                                let on = s.on(d.server());
+                                action = d.ui(ui, &mut self.images, &on)
+                            }
+                            Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
+                            Some(Screen::Discover(d)) => {
+                                let d = d.get_or_insert_with(|| {
+                                    Box::new(crate::screens::discover::Discover::new(
+                                        ui.ctx(),
+                                        self.seerr.as_ref(),
+                                        self.settings.seerr_url.clone(),
+                                    ))
+                                });
+                                disc_act =
+                                    d.ui(ui, &mut self.images, self.seerr.as_ref(), &plex_token);
+                            }
+                            Some(Screen::Activity(a)) => {
+                                act_act = a.ui(ui, self.tautulli.as_ref(), &plex_token);
+                            }
+                            Some(Screen::Downloads(d)) => {
+                                dl_act = d.ui(
+                                    ui,
+                                    &self.downloads,
+                                    self.settings.downloaded_bytes_total,
+                                    self.settings.download_limit_gb as i64,
+                                    m.offline,
+                                );
+                            }
+                            Some(Screen::Sync(sy)) => {
+                                if let Some(room) = self.room.as_mut() {
+                                    sync_act = sy.ui(ui, room, s);
+                                }
+                            }
+                            Some(Screen::Settings) => {
+                                settings_action = settings_ui(
+                                    ui,
+                                    s,
+                                    &mut self.sync_form,
+                                    &mut self.dl_folder,
+                                    &self.updater.last_status,
+                                );
+                            }
+                            None => {}
                         }
-                    }
-                    Some(Screen::Settings) => {
-                        settings_action = settings_ui(
-                            ui,
-                            s,
-                            &mut self.sync_form,
-                            &mut self.dl_folder,
-                            &self.updater.last_status,
-                        );
-                    }
-                    None => {}
-                }
                     });
                 });
                 // The top bar: Back and Search, over the screen (heroes run under it).
@@ -1376,11 +1371,15 @@ impl KlexApp {
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if m.root != Root::Search
-                                && buttons::Btn::new(buttons::Kind::Ghost, Some(icons::SEARCH), "Search")
-                                    .small()
-                                    .tooltip("Search (Ctrl+K or /)")
-                                    .show(ui)
-                                    .clicked()
+                                && buttons::Btn::new(
+                                    buttons::Kind::Ghost,
+                                    Some(icons::SEARCH),
+                                    "Search",
+                                )
+                                .small()
+                                .tooltip("Search (Ctrl+K or /)")
+                                .show(ui)
+                                .clicked()
                             {
                                 top_search = true;
                             }
@@ -1828,8 +1827,13 @@ impl KlexApp {
         // BACK: the top bar's ←, the mouse back button, Alt+←, Backspace outside a text field,
         // Esc — never while a dropdown or dialog is open (Esc closes those first).
         let modal_open = egui::Popup::is_any_open(&ctx) || self.dl_confirm.is_some();
-        if !modal_open && (top_back || crate::shell::nav::back_requested(&ctx)) {
-            let consumed = !top_back
+        let back = if top_back {
+            Some(crate::shell::nav::BackKind::Navigate)
+        } else {
+            crate::shell::nav::back_request(&ctx)
+        };
+        if !modal_open && let Some(kind) = back {
+            let consumed = kind == crate::shell::nav::BackKind::Key
                 && match m.stack.last_mut() {
                     Some(Screen::Details(d)) => d.back(),
                     Some(Screen::Library(l)) => l.back(),
@@ -3214,9 +3218,9 @@ impl eframe::App for KlexApp {
                                     session,
                                     root: Root::Downloads,
                                     stack: vec![],
-                                history: Default::default(),
-                                transition: Default::default(),
-                                sidebar: Default::default(),
+                                    history: Default::default(),
+                                    transition: Default::default(),
+                                    sidebar: Default::default(),
                                     loading_play: None,
                                     playback: None,
                                     offline: true,

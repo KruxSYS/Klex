@@ -11,7 +11,9 @@ pub struct History<E> {
 
 impl<E> Default for History<E> {
     fn default() -> Self {
-        History { entries: Vec::new() }
+        History {
+            entries: Vec::new(),
+        }
     }
 }
 
@@ -45,14 +47,30 @@ impl<E> History<E> {
     }
 }
 
-/// Which key / button asked for Back this frame (none while typing, except the mouse button).
-pub fn back_requested(ctx: &egui::Context) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BackKind {
+    /// The top bar's ←, the mouse back button, Alt+←: straight to the previous screen.
+    Navigate,
+    /// Esc / Backspace (outside a text field): the screen may use it first (Android BACK order:
+    /// Details steps from episodes to Play, a scrolled library returns to its top).
+    Key,
+}
+
+/// Which key / button asked for Back this frame.
+pub fn back_request(ctx: &egui::Context) -> Option<BackKind> {
     let typing = ctx.text_edit_focused();
     ctx.input(|i| {
-        i.pointer.button_pressed(egui::PointerButton::Extra1)
+        if i.pointer.button_pressed(egui::PointerButton::Extra1)
             || (i.modifiers.alt && i.key_pressed(egui::Key::ArrowLeft))
-            || (!typing && i.key_pressed(egui::Key::Backspace))
+        {
+            Some(BackKind::Navigate)
+        } else if (!typing && i.key_pressed(egui::Key::Backspace))
             || i.key_pressed(egui::Key::Escape)
+        {
+            Some(BackKind::Key)
+        } else {
+            None
+        }
     })
 }
 
@@ -60,8 +78,14 @@ pub fn back_requested(ctx: &egui::Context) -> bool {
 pub fn search_requested(ctx: &egui::Context) -> bool {
     let typing = ctx.text_edit_focused();
     ctx.input(|i| {
-        (i.modifiers.command && i.key_pressed(egui::Key::K))
-            || (!typing && i.key_pressed(egui::Key::Slash) && !i.modifiers.shift)
+        // ✅ With Ctrl held, X11 reports the logical key as a control character: match the
+        // physical K too (found on the Linux rig: Ctrl+K did nothing).
+        let ctrl_k = i.events.iter().any(|e| {
+            matches!(e, egui::Event::Key { key, physical_key, pressed: true, modifiers, .. }
+                if modifiers.command
+                    && (*key == egui::Key::K || *physical_key == Some(egui::Key::K)))
+        });
+        ctrl_k || (!typing && i.key_pressed(egui::Key::Slash) && !i.modifiers.shift)
     })
 }
 

@@ -76,9 +76,21 @@ impl FrameStats {
         let why: Vec<String> = ctx
             .repaint_causes()
             .iter()
-            .map(|c| format!("{}:{} {}", c.file.rsplit('/').next().unwrap_or(c.file), c.line, c.reason))
+            .map(|c| {
+                format!(
+                    "{}:{} {}",
+                    c.file.rsplit('/').next().unwrap_or(c.file),
+                    c.line,
+                    c.reason
+                )
+            })
             .collect();
-        let _ = writeln!(self.out, "{} {}", self.start.elapsed().as_millis(), why.join(" | "));
+        let _ = writeln!(
+            self.out,
+            "{} {}",
+            self.start.elapsed().as_millis(),
+            why.join(" | ")
+        );
         let _ = self.out.flush();
     }
 }
