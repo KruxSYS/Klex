@@ -20,7 +20,12 @@ fn main() -> eframe::Result {
     // Vulkan or GL. A VM's display driver offers only OpenGL 1.1, which the glow renderer can't
     // use ("egui_glow requires opengl 2.0+"), so glow is the fallback, not the default.
     let mut last = None;
-    for renderer in [eframe::Renderer::Wgpu, eframe::Renderer::Glow] {
+    let mut order = vec![eframe::Renderer::Wgpu, eframe::Renderer::Glow];
+    // TEST ONLY (debug builds): `KLEX_RENDERER=glow` starts on the fallback renderer directly.
+    if cfg!(debug_assertions) && std::env::var("KLEX_RENDERER").as_deref() == Ok("glow") {
+        order.remove(0);
+    }
+    for renderer in order {
         let lib = mpv.clone();
         match eframe::run_native(
             "Klex",

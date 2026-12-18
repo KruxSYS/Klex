@@ -8,4 +8,5 @@ for t in x86_64-unknown-linux-gnu x86_64-pc-windows-gnu; do
   cargo clippy -q --workspace --all-targets --target "$t" -- -D warnings
 done
 cargo test -q -p klex-core
+cargo test -q -p klex-desktop --lib
 echo "check.sh: all clean"

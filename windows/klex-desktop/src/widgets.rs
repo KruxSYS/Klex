@@ -1,13 +1,12 @@
 //! Shared pieces: cards, rows, chips, buttons, status lines.
 
-use egui::{
-    Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
-};
+use egui::{Rect, Response, Ui, Vec2, vec2};
 use klex_core::model::PlexItem;
 
 use crate::app::Session;
-use crate::images::Images;
+use crate::images::{Art, Images};
 use crate::theme;
+use crate::ui::cards::CardOpts;
 
 /// Card sizes (Android CardSizes): Extra small … Large.
 pub const CARD_LABELS: [&str; 5] = ["Extra small", "Small", "Compact", "Medium", "Large"];
@@ -28,6 +27,18 @@ pub fn artwork(
     w: u32,
     h: u32,
 ) -> Option<egui::TextureHandle> {
+    artwork_fade(ui, images, s, path, w, h).map(|a| a.tex)
+}
+
+/// [`artwork`] with its fade-in opacity.
+pub fn artwork_fade(
+    ui: &Ui,
+    images: &mut Images,
+    s: &Session,
+    path: Option<&str>,
+    w: u32,
+    h: u32,
+) -> Option<Art> {
     let path = path?;
     let key = format!("{}|{}|{}x{}", s.server.client_identifier, path, w, h);
     // Jellyfin/Emby artwork (`jf:` paths) needs no auth: no token in the request at all.
@@ -38,10 +49,10 @@ pub fn artwork(
             klex_core::mb::MbDialect::Jellyfin
         };
         let url = klex_core::mb::core::image_url(dialect, &s.server.base_url, path, w, h);
-        return images.get(ui.ctx(), &key, url, vec![]);
+        return images.get_art(ui.ctx(), &key, url, vec![]);
     }
     let url = klex_core::plex::playback::image_url(&s.server.base_url, None, Some(path), w, h);
-    images.get(
+    images.get_art(
         ui.ctx(),
         &key,
         url,
@@ -49,28 +60,13 @@ pub fn artwork(
     )
 }
 
+/// Artwork (cover crop) or a titled placeholder.
 pub fn paint_image(ui: &Ui, rect: Rect, tex: Option<&egui::TextureHandle>, fallback: &str) {
-    let p = ui.painter_at(rect);
-    match tex {
-        Some(t) => {
-            p.image(
-                t.id(),
-                rect,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        }
-        None => {
-            p.rect_filled(rect, theme::RADIUS, theme::SURFACE_RAISED);
-            p.text(
-                rect.center(),
-                Align2::CENTER_CENTER,
-                fallback,
-                FontId::proportional(14.0),
-                theme::MUTED,
-            );
-        }
-    }
+    let art = tex.map(|t| Art {
+        tex: t.clone(),
+        alpha: 1.0,
+    });
+    crate::ui::cards::paint_art(ui, rect, art.as_ref(), fallback);
 }
 
 /// The second line under a card.
@@ -100,89 +96,14 @@ pub fn card(
     wide: bool,
     scale: f32,
 ) -> Response {
-    let size = if wide { WIDE } else { POSTER } * scale;
-    let (rect, resp) = ui.allocate_exact_size(vec2(size.x, size.y + 44.0), Sense::click());
-    let img = Rect::from_min_size(rect.min, size);
-    if ui.is_rect_visible(rect) {
-        let path = if wide {
-            item.art.as_deref().or(item.thumb.as_deref())
-        } else if item.kind == "episode" {
-            item.grandparent_thumb.as_deref().or(item.thumb.as_deref())
-        } else {
-            item.thumb.as_deref()
-        };
-        let ppp = ui.ctx().pixels_per_point();
-        let on = s.on(item.server_id.as_deref());
-        let tex = artwork(
-            ui,
-            images,
-            &on,
-            path,
-            (size.x * ppp) as u32,
-            (size.y * ppp) as u32,
-        );
-        paint_image(ui, img, tex.as_ref(), &item.title);
-        let p = ui.painter();
-        if let Some(pr) = item.progress() {
-            let bar = Rect::from_min_size(
-                pos2(img.min.x, img.max.y - 4.0),
-                vec2(img.width() * pr, 4.0),
-            );
-            p.rect_filled(
-                Rect::from_min_size(pos2(img.min.x, img.max.y - 4.0), vec2(img.width(), 4.0)),
-                0.0,
-                Color32::from_black_alpha(160),
-            );
-            p.rect_filled(bar, 0.0, theme::ACCENT);
-        } else if item.is_watched() {
-            let r = Rect::from_min_size(pos2(img.max.x - 26.0, img.min.y + 6.0), vec2(20.0, 20.0));
-            p.rect_filled(r, theme::RADIUS, theme::ACCENT);
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                "W",
-                FontId::proportional(13.0),
-                theme::TEXT_ON_ACCENT,
-            );
-        } else if let Some(n) = item.unwatched_count() {
-            let r = Rect::from_min_size(pos2(img.max.x - 34.0, img.min.y + 6.0), vec2(28.0, 20.0));
-            p.rect_filled(r, theme::RADIUS, theme::ACCENT);
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                n.to_string(),
-                FontId::proportional(13.0),
-                theme::TEXT_ON_ACCENT,
-            );
-        }
-        if resp.has_focus() || resp.hovered() {
-            p.rect_stroke(
-                img.expand(2.0),
-                theme::RADIUS,
-                Stroke::new(3.0, theme::FOCUS),
-                StrokeKind::Outside,
-            );
-        }
-        let t = Rect::from_min_size(pos2(rect.min.x, img.max.y + 4.0), vec2(size.x, 20.0));
-        p.text(
-            t.left_top(),
-            Align2::LEFT_TOP,
-            elide(&item.title, size.x, 15.0),
-            FontId::proportional(15.0),
-            theme::TEXT,
-        );
-        p.text(
-            pos2(t.min.x, t.min.y + 20.0),
-            Align2::LEFT_TOP,
-            elide(&caption(item), size.x, 13.0),
-            FontId::proportional(13.0),
-            theme::MUTED,
-        );
-    }
-    if resp.gained_focus() {
-        resp.scroll_to_me(None);
-    }
-    resp
+    let w = if wide { WIDE.x } else { POSTER.x } * scale;
+    let mut o = if wide {
+        CardOpts::wide(w)
+    } else {
+        CardOpts::poster(w)
+    };
+    o.playable = false;
+    crate::ui::cards::media_card(ui, images, s, item, o).resp
 }
 
 /// Cuts `s` to about the characters that fit `width` at `size` px.
@@ -195,100 +116,37 @@ pub fn elide(s: &str, width: f32, size: f32) -> String {
     }
 }
 
-/// A chip: outlined, white when focused, cyan outline when selected.
+/// A chip: outlined, cyan outline when selected.
 pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    let b = egui::Button::new(egui::RichText::new(label).size(15.0).color(if selected {
-        theme::ACCENT
-    } else {
-        theme::TEXT
-    }))
-    .fill(theme::SURFACE)
-    .stroke(Stroke::new(
-        if selected { 2.0 } else { 1.0 },
-        if selected {
-            theme::ACCENT
-        } else {
-            theme::STROKE
-        },
-    ))
-    .corner_radius(theme::RADIUS);
-    let r = ui.add(b);
-    if r.has_focus() {
-        ui.painter().rect_stroke(
-            r.rect,
-            theme::RADIUS,
-            Stroke::new(2.0, theme::FOCUS),
-            StrokeKind::Outside,
-        );
-    }
-    r
+    crate::ui::inputs::chip(ui, label, selected)
 }
 
-/// Filled primary button (light; cyan when focused or hovered).
+/// Filled primary button (cyan).
 pub fn primary(ui: &mut Ui, label: &str) -> Response {
-    let b = egui::Button::new(
-        egui::RichText::new(label)
-            .size(17.0)
-            .strong()
-            .color(theme::TEXT_ON_ACCENT),
-    )
-    .fill(theme::TEXT)
-    .corner_radius(theme::RADIUS)
-    .min_size(vec2(120.0, 40.0));
-    let r = ui.add(b);
-    if r.has_focus() || r.hovered() {
-        ui.painter()
-            .rect_filled(r.rect, theme::RADIUS, theme::ACCENT);
-        ui.painter().text(
-            r.rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            FontId::proportional(17.0),
-            theme::TEXT_ON_ACCENT,
-        );
-    }
-    r
+    crate::ui::buttons::primary(ui, None, label)
 }
 
-/// Translucent secondary button.
+/// Outlined secondary button.
 pub fn button(ui: &mut Ui, label: &str) -> Response {
-    let r = ui.add(
-        egui::Button::new(egui::RichText::new(label).size(16.0))
-            .fill(theme::STROKE)
-            .corner_radius(theme::RADIUS)
-            .min_size(vec2(100.0, 40.0)),
-    );
-    if r.has_focus() {
-        ui.painter()
-            .rect_filled(r.rect, theme::RADIUS, theme::ACCENT);
-        ui.painter().text(
-            r.rect.center(),
-            Align2::CENTER_CENTER,
-            label,
-            FontId::proportional(16.0),
-            theme::TEXT_ON_ACCENT,
-        );
-    }
-    r
+    crate::ui::buttons::secondary(ui, None, label)
 }
 
 pub fn row_title(ui: &mut Ui, title: &str) {
-    ui.add_space(6.0);
-    ui.label(egui::RichText::new(title).size(20.0).strong());
+    ui.add_space(theme::SP_3);
+    crate::ui::layout::section_header(ui, None, title);
 }
 
 /// Loading / error line; returns true when Retry was pressed.
 pub fn status(ui: &mut Ui, text: &str, retry: bool) -> bool {
-    ui.add_space(40.0);
-    ui.vertical_centered(|ui| {
-        ui.label(
-            egui::RichText::new(text)
-                .size(18.0)
-                .color(theme::TEXT_SECONDARY),
-        );
-        retry && button(ui, "Retry").clicked()
-    })
-    .inner
+    use crate::ui::feedback::{StateKind, state_view};
+    let kind = if retry {
+        StateKind::Error
+    } else if text.ends_with('…') {
+        StateKind::Loading
+    } else {
+        StateKind::Empty
+    };
+    state_view(ui, kind, "", text, retry.then_some("Retry"))
 }
 
 /// "1h 32m" / "47m".

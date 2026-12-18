@@ -120,6 +120,21 @@ pub struct Settings {
     pub merge_libraries: Option<bool>,
     pub preferred_sources: Vec<String>,
     pub menu_hints_left: i32,
+
+    /// 1.1.0, Settings › Appearance: slides and scales become instant, fades shorter.
+    pub reduce_motion: bool,
+    /// 1.1.0, Settings › Appearance › Sidebar: [`sidebar_mode`] `auto` / `expanded` / `collapsed`.
+    pub sidebar_mode: String,
+    /// 1.1.0, the player's time on the right: remaining (true, as 1.0.0 showed) or the duration.
+    pub show_remaining_time: bool,
+}
+
+/// Settings › Appearance › Sidebar.
+pub mod sidebar_mode {
+    /// Expanded in windows 1280 pt or wider, icons only below.
+    pub const AUTO: &str = "auto";
+    pub const EXPANDED: &str = "expanded";
+    pub const COLLAPSED: &str = "collapsed";
 }
 
 impl Default for Settings {
@@ -187,6 +202,9 @@ impl Default for Settings {
             merge_libraries: None,
             preferred_sources: Vec::new(),
             menu_hints_left: 3,
+            reduce_motion: false,
+            sidebar_mode: sidebar_mode::AUTO.into(),
+            show_remaining_time: true,
         }
     }
 }
@@ -203,8 +221,10 @@ impl Settings {
         self.sync_server_url.clone().unwrap_or_else(build_sync_url)
     }
 
+    /// Seconds without input before the player's controls fade (never set = 3 s, as Android's
+    /// touch default; 1.0.0 had no setting for it).
     pub fn controls_hide_sec(&self) -> i32 {
-        self.controls_hide_sec.unwrap_or(5)
+        self.controls_hide_sec.unwrap_or(3)
     }
 
     pub fn audio_delay_ms(&self, rating_key: &str) -> i32 {
@@ -243,6 +263,8 @@ impl Settings {
             preferred_sources: keep.preferred_sources,
             update_from_version: keep.update_from_version,
             menu_hints_left: keep.menu_hints_left,
+            reduce_motion: keep.reduce_motion,
+            sidebar_mode: keep.sidebar_mode,
             ..Settings::default()
         };
     }
@@ -325,7 +347,9 @@ mod tests {
         assert_eq!((s.skip_back_sec, s.skip_forward_sec), (10, 30));
         assert_eq!(s.quality_id, "auto");
         assert_eq!(s.card_size, 3);
-        assert_eq!(s.controls_hide_sec(), 5);
+        assert_eq!(s.controls_hide_sec(), 3);
+        assert!(!s.reduce_motion && s.show_remaining_time);
+        assert_eq!(s.sidebar_mode, sidebar_mode::AUTO);
         assert_eq!(s.sync_server_url(), "wss://klex.kruxsys.com");
         assert_eq!(s.download_parallel, 1);
         assert_eq!(s.client_identifier.len(), 36);

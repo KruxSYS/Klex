@@ -20,6 +20,8 @@ stage="out/stage"
 rm -rf "$stage"; mkdir -p "$stage/licenses"
 cp out/windows/klex.exe "$dll" assets/klex.ico "$stage/"
 cp ../LICENSE "$stage/licenses/Klex-LICENSE.txt"
+# Bundled fonts and icons (embedded in klex.exe): Inter, JetBrains Mono (SIL OFL 1.1), Lucide (ISC).
+cp licenses/*.txt "$stage/licenses/"
 cat > "$stage/licenses/mpv-and-ffmpeg.txt" <<TXT
 Klex for Windows plays video with libmpv ($MPV_VERSION, client API $MPV_CLIENT_API), the
 shinchiro/mpv-winbuild-cmake build $MPV_FILE (sha256 $MPV_SHA256), loaded at run time.

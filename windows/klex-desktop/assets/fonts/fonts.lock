@@ -1,0 +1,5 @@
+# Bundled fonts (fetch-fonts.sh checks these before extracting anything).
+# name                url                                                                                     sha256
+inter      https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip                                     9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
+jbmono     https://github.com/JetBrains/JetBrainsMono/releases/download/v2.304/JetBrainsMono-2.304.zip           6f6376c6ed2960ea8a963cd7387ec9d76e3f629125bc33d1fdcd7eb7012f7bbf
+lucide     https://registry.npmjs.org/lucide-static/-/lucide-static-1.94.0.tgz                                   87657154b89374c1d11842cfe2e86f128d5a0991ef28324e6442d8b1ec8fe124

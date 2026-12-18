@@ -13,7 +13,8 @@ use crate::rt;
 
 enum Slot {
     Loading,
-    Ready(TextureHandle, u64),
+    /// The texture, the frame it was last used, and when it arrived (for the fade-in).
+    Ready(TextureHandle, u64, std::time::Instant),
     Failed,
 }
 
@@ -27,6 +28,13 @@ pub struct Images {
 }
 
 const MAX_TEXTURES: usize = 600;
+
+/// A loaded image and its fade-in opacity.
+#[derive(Clone)]
+pub struct Art {
+    pub tex: TextureHandle,
+    pub alpha: f32,
+}
 
 impl Images {
     pub fn new(http: Http) -> Images {
@@ -49,6 +57,7 @@ impl Images {
                 Some(img) => Slot::Ready(
                     ctx.load_texture(&key, img, TextureOptions::LINEAR),
                     self.frame,
+                    std::time::Instant::now(),
                 ),
                 None => Slot::Failed,
             };
@@ -59,7 +68,7 @@ impl Images {
                 .slots
                 .iter()
                 .filter_map(|(k, s)| {
-                    if let Slot::Ready(_, f) = s {
+                    if let Slot::Ready(_, f, _) = s {
                         Some((k.clone(), *f))
                     } else {
                         None
@@ -81,10 +90,30 @@ impl Images {
         url: Option<String>,
         headers: Vec<(&'static str, String)>,
     ) -> Option<TextureHandle> {
+        self.get_art(ctx, key, url, headers).map(|a| a.tex)
+    }
+
+    /// Like [`Images::get`], with the fade-in opacity (0→1 over `theme::BASE` after it arrived;
+    /// asks for frames only during the fade, and is 1 at once under Reduce motion).
+    pub fn get_art(
+        &mut self,
+        ctx: &egui::Context,
+        key: &str,
+        url: Option<String>,
+        headers: Vec<(&'static str, String)>,
+    ) -> Option<Art> {
         match self.slots.get_mut(key) {
-            Some(Slot::Ready(t, used)) => {
+            Some(Slot::Ready(t, used, at)) => {
                 *used = self.frame;
-                return Some(t.clone());
+                let alpha = if crate::ui::motion::reduced() {
+                    1.0
+                } else {
+                    crate::ui::motion::progress(ctx, *at, crate::theme::BASE)
+                };
+                return Some(Art {
+                    tex: t.clone(),
+                    alpha,
+                });
             }
             Some(_) => return None,
             None => {}

@@ -60,10 +60,7 @@ fn settings_1_0_0_values_load() {
     assert_eq!(s.sync_server_url(), "wss://sync.example.com");
     assert!(!s.secure_connections_only);
     assert_eq!(s.server_endpoints.len(), 1);
-    assert_eq!(
-        (s.download_limit_gb, s.download_parallel),
-        (25, 3)
-    );
+    assert_eq!((s.download_limit_gb, s.download_parallel), (25, 3));
     assert!(s.download_metered_pause);
     assert_eq!(
         s.download_root.as_deref(),
@@ -95,5 +92,33 @@ fn settings_1_0_0_round_trip_keeps_every_key() {
     }
     // And loading the saved file gives the same settings again.
     assert_eq!(settings::load(&dir), s);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn settings_1_1_0_keys_default_for_a_1_0_0_file() {
+    let (s, dir) = load_fixture();
+    assert!(!s.reduce_motion);
+    assert_eq!(s.sidebar_mode, settings::sidebar_mode::AUTO);
+    assert!(s.show_remaining_time);
+    // 1.0.0's controlsHideSec (10) is kept; unset now means 3 s.
+    assert_eq!(s.controls_hide_sec(), 10);
+    assert_eq!(
+        Settings {
+            controls_hide_sec: None,
+            ..s.clone()
+        }
+        .controls_hide_sec(),
+        3
+    );
+    // Reset keeps the appearance choices, like sign-in and connections.
+    let mut r = Settings {
+        reduce_motion: true,
+        sidebar_mode: "collapsed".into(),
+        ..s
+    };
+    r.reset_viewer_settings();
+    assert!(r.reduce_motion);
+    assert_eq!(r.sidebar_mode, "collapsed");
     let _ = std::fs::remove_dir_all(dir);
 }

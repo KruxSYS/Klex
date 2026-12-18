@@ -264,6 +264,11 @@ pub struct KlexApp {
     /// The linked Tautulli (Activity), if any.
     tautulli: Option<klex_core::tautulli::TautulliClient>,
     updater: crate::update::Updater,
+    /// TEST ONLY (debug builds): `KLEX_FRAME_STATS` frame log and the `KLEX_UI_GALLERY` screen.
+    #[cfg(debug_assertions)]
+    frame_stats: Option<crate::ui::motion::FrameStats>,
+    #[cfg(debug_assertions)]
+    gallery: Option<crate::ui::gallery::Gallery>,
 }
 
 /// Titles ready to queue: (record, metadata reply, subtitle files), and the warnings.
@@ -336,7 +341,20 @@ impl KlexApp {
             seerr: None,
             tautulli: None,
             updater: crate::update::Updater::default(),
+            #[cfg(debug_assertions)]
+            frame_stats: crate::ui::motion::FrameStats::from_env(),
+            #[cfg(debug_assertions)]
+            gallery: std::env::var_os("KLEX_UI_GALLERY").map(|_| Default::default()),
         };
+        crate::ui::motion::set_reduce(app.settings.reduce_motion);
+        #[cfg(debug_assertions)]
+        if let Some(z) = std::env::var("KLEX_ZOOM")
+            .ok()
+            .and_then(|z| z.parse::<f32>().ok())
+        {
+            // TEST ONLY: lay out as at 125–200 % display scaling on a 100 % screen.
+            cc.egui_ctx.set_zoom_factor(z);
+        }
         if let Some(t) = crate::update::after_update(&mut app.settings) {
             app.save_settings();
             app.toast = Some((t, Instant::now()));
@@ -2845,6 +2863,19 @@ impl eframe::App for KlexApp {
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        crate::ui::focus::track(&ctx);
+        #[cfg(debug_assertions)]
+        {
+            if let Some(f) = self.frame_stats.as_mut() {
+                f.tick(&ctx);
+            }
+            if let Some(g) = self.gallery.as_mut() {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme::BG).inner_margin(32))
+                    .show(ui, |ui| g.ui(ui));
+                return;
+            }
+        }
         self.images.pump(&ctx);
         match &mut self.stage {
             Stage::Local(path, player) => {
@@ -3087,36 +3118,10 @@ impl eframe::App for KlexApp {
                 self.save_settings();
             }
         }
-        if let Some((t, at)) = &self.toast {
-            if at.elapsed() > Duration::from_secs(6) {
-                self.toast = None;
-            } else {
-                egui::Area::new(egui::Id::unique("toast"))
-                    .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0, -40.0))
-                    .show(&ctx, |ui| {
-                        egui::Frame::NONE
-                            .fill(theme::SURFACE_RAISED)
-                            .stroke(egui::Stroke::new(1.0, theme::STROKE))
-                            .inner_margin(14.0)
-                            .corner_radius(theme::RADIUS)
-                            .show(ui, |ui| {
-                                // ✅ An anchored Area shrinks a wrapping label to one word per line:
-                                // short messages stay on one line, long ones wrap at 640 px.
-                                let long = t.chars().count() > 70;
-                                if long {
-                                    ui.set_min_width(640.0);
-                                }
-                                ui.add(egui::Label::new(RichText::new(t).size(16.0)).wrap_mode(
-                                    if long {
-                                        egui::TextWrapMode::Wrap
-                                    } else {
-                                        egui::TextWrapMode::Extend
-                                    },
-                                ));
-                            });
-                    });
-                ctx.request_repaint_after(Duration::from_millis(500));
-            }
+        if let Some((t, at)) = &self.toast
+            && !crate::ui::feedback::toast(&ctx, t, *at, Duration::from_secs(6))
+        {
+            self.toast = None;
         }
     }
 }
