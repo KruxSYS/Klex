@@ -664,6 +664,7 @@ impl KlexApp {
         let mut start = false;
         let mut add: Option<klex_core::mb::MbDialect> = None;
         let mut open: Option<String> = None;
+        let mut cancel = false;
         crate::shell::brand::split(ui, |ui| {
             use crate::ui::{buttons, icons, text};
             ui.spacing_mut().item_spacing.y = theme::SP_2;
@@ -759,11 +760,16 @@ impl KlexApp {
             }
             ui.add_space(theme::SP_4);
             if !si.status.is_empty() {
+                let busy = si.token.is_some() || si.pins.is_some();
+                let failed = !busy && si.status != "Waiting for authorization…";
+                crate::screens::add_source::status_line(ui, &si.status, busy, failed);
+            }
+            if si.shown.is_some() || si.pins.is_some() {
+                ui.add_space(theme::SP_2);
                 ui.horizontal(|ui| {
-                    if si.token.is_some() || si.pins.is_some() {
-                        crate::ui::feedback::spinner(ui, 16.0);
+                    if buttons::ghost(ui, Some(icons::BACK), "Cancel").clicked() {
+                        cancel = true;
                     }
-                    ui.label(text::meta(&si.status));
                 });
             }
         });
@@ -791,6 +797,14 @@ impl KlexApp {
         }
         // ✅ Jellyfin / Emby on the first-run screen (1.0.0 set the choice but never opened the
         // step, so only Settings › Add a source worked).
+        // Cancel: stop polling plex.tv and go back to the choice of server.
+        if cancel {
+            self.poll_gen.fetch_add(1, Ordering::SeqCst);
+            si.pins = None;
+            si.token = None;
+            si.shown = None;
+            si.status.clear();
+        }
         if let Some(d) = add {
             self.stage = Stage::AddSource(Box::new(crate::screens::add_source::AddSource::new(
                 d, None,

@@ -519,6 +519,11 @@ def plex_tv(path, q):
                f'<Connection {a(protocol="http", address="192.0.2.10", port=32400, uri="http://192.0.2.10:32400", local=1)}/></Device>')
         return http.Response.make(200, f'<?xml version="1.0" encoding="UTF-8"?>\n<MediaContainer size="1">{dev}</MediaContainer>',
                                   {"Content-Type": "text/xml;charset=utf-8"})
+    if path.startswith("/api/v2/pins"):
+        # TEST ONLY: PIN sign-in that never gets approved (screenshots of the waiting step).
+        strong = q.get("strong") == "true"
+        pin = {"id": 4242 if strong else 4243, "code": "x7k2m9q4w8e1r5t3y6u0" if strong else "K7Q4", "authToken": None}
+        return http.Response.make(201 if path == "/api/v2/pins" else 200, json.dumps(pin), {"Content-Type": "application/json"})
     if path.startswith("/api/home/users") and path.endswith("/switch"):
         # TEST ONLY: the kid's PIN is 1234; a switch answers with the same mock token (one library).
         pin = q.get("pin")

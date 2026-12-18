@@ -24,6 +24,8 @@ pub struct AddSource {
     user: String,
     password: String,
     status: String,
+    /// The status line is an error (coral, with an alert icon).
+    failed: bool,
     checked: Option<(String, ServerInfo)>,
     checking: Pending<Checked>,
     signing: Pending<Result<SignIn, String>>,
@@ -53,6 +55,7 @@ impl AddSource {
             user: String::new(),
             password: String::new(),
             status: String::new(),
+            failed: false,
             checked: None,
             checking: None,
             signing: None,
@@ -74,6 +77,7 @@ impl AddSource {
         if let Some(r) = ready(&mut self.checking) {
             match r {
                 Ok((url, info, qc)) => {
+                    self.failed = false;
                     self.status = format!(
                         "{} {} · {}",
                         self.dialect.product(),
@@ -98,7 +102,10 @@ impl AddSource {
                     }
                     self.checked = Some((url, info));
                 }
-                Err(e) => self.status = e,
+                Err(e) => {
+                    self.status = e;
+                    self.failed = true;
+                }
             }
         }
         for slot in [&mut self.signing, &mut self.qc_poll] {
@@ -114,7 +121,10 @@ impl AddSource {
                             };
                         }
                     }
-                    Err(e) => self.status = e,
+                    Err(e) => {
+                        self.status = e;
+                        self.failed = true;
+                    }
                 }
             }
         }
@@ -153,9 +163,13 @@ impl AddSource {
                             MbDialect::Emby => normalise_emby_url(&self.url),
                         };
                         match url {
-                            None => self.status = "That isn't a server address.".into(),
+                            None => {
+                                self.status = "That isn't a server address.".into();
+                                self.failed = true;
+                            }
                             Some(url) => {
                                 self.status = "Checking the server…".into();
+                                self.failed = false;
                                 let (c, d) = (client.clone(), self.dialect);
                                 self.checking = rt::task(&ctx, async move {
                                     let info =
@@ -220,8 +234,10 @@ impl AddSource {
                     {
                         if self.user.trim().is_empty() {
                             self.status = "Enter your user name.".into();
+                            self.failed = true;
                         } else {
                             self.status = "Signing in…".into();
+                            self.failed = false;
                             let (c, u, user, pass) = (
                                 client.clone(),
                                 url.clone(),
@@ -239,12 +255,12 @@ impl AddSource {
             }
             ui.add_space(theme::SP_3);
             if !self.status.is_empty() {
-                ui.horizontal(|ui| {
-                    if busy || self.qc_poll.is_some() {
-                        crate::ui::feedback::spinner(ui, 16.0);
-                    }
-                    ui.add(egui::Label::new(text::meta(&self.status)).wrap());
-                });
+                status_line(
+                    ui,
+                    &self.status,
+                    busy || self.qc_poll.is_some(),
+                    self.failed,
+                );
             }
             ui.add_space(theme::SP_3);
             if buttons::ghost(ui, Some(icons::BACK), "Cancel").clicked() {
@@ -255,5 +271,36 @@ impl AddSource {
             ctx.request_repaint_after(Duration::from_secs(1));
         }
         result
+    }
+}
+
+/// A step's status: a spinner while busy, an alert in coral when it failed, else plain.
+pub fn status_line(ui: &mut egui::Ui, msg: &str, busy: bool, failed: bool) {
+    if failed {
+        egui::Frame::new()
+            .fill(theme::CORAL.gamma_multiply(0.10))
+            .stroke(egui::Stroke::new(1.0, theme::CORAL.gamma_multiply(0.6)))
+            .corner_radius(theme::RADIUS)
+            .inner_margin(egui::Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(text::icon(icons::ALERT, 15.0).color(theme::CORAL));
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(msg)
+                                .font(theme::body())
+                                .color(theme::TEXT),
+                        )
+                        .wrap(),
+                    );
+                });
+            });
+    } else {
+        ui.horizontal(|ui| {
+            if busy {
+                crate::ui::feedback::spinner(ui, 16.0);
+            }
+            ui.add(egui::Label::new(text::meta(msg)).wrap());
+        });
     }
 }
