@@ -1,36 +1,21 @@
-//! Shared pieces: cards, rows, chips, buttons, status lines.
+//! Small shared helpers: artwork lookup, card captions, time and size text (the components are in `ui/`).
 
-use egui::{Rect, Response, Ui, Vec2, vec2};
+use egui::{Ui, Vec2, vec2};
 use klex_core::model::PlexItem;
 
 use crate::app::Session;
 use crate::images::{Art, Images};
-use crate::theme;
-use crate::ui::cards::CardOpts;
 
 /// Card sizes (Android CardSizes): Extra small … Large.
 pub const CARD_LABELS: [&str; 5] = ["Extra small", "Small", "Compact", "Medium", "Large"];
 const CARD_SCALES: [f32; 5] = [0.62, 0.75, 0.87, 1.0, 1.2];
 pub const POSTER: Vec2 = vec2(160.0, 240.0);
-pub const WIDE: Vec2 = vec2(288.0, 162.0);
 
 pub fn card_scale(index: i32) -> f32 {
     CARD_SCALES[index.clamp(0, 4) as usize]
 }
 
-/// Server-resized artwork through the item's server.
-pub fn artwork(
-    ui: &Ui,
-    images: &mut Images,
-    s: &Session,
-    path: Option<&str>,
-    w: u32,
-    h: u32,
-) -> Option<egui::TextureHandle> {
-    artwork_fade(ui, images, s, path, w, h).map(|a| a.tex)
-}
-
-/// [`artwork`] with its fade-in opacity.
+/// Server-resized artwork through the item's server, with its fade-in opacity.
 pub fn artwork_fade(
     ui: &Ui,
     images: &mut Images,
@@ -60,15 +45,6 @@ pub fn artwork_fade(
     )
 }
 
-/// Artwork (cover crop) or a titled placeholder.
-pub fn paint_image(ui: &Ui, rect: Rect, tex: Option<&egui::TextureHandle>, fallback: &str) {
-    let art = tex.map(|t| Art {
-        tex: t.clone(),
-        alpha: 1.0,
-    });
-    crate::ui::cards::paint_art(ui, rect, art.as_ref(), fallback);
-}
-
 /// The second line under a card.
 pub fn caption(item: &PlexItem) -> String {
     if let Some(c) = &item.caption {
@@ -87,25 +63,6 @@ pub fn caption(item: &PlexItem) -> String {
     }
 }
 
-/// A focusable card (poster 2:3, or wide 16:9 backdrop). Enter/Space/click activate it.
-pub fn card(
-    ui: &mut Ui,
-    images: &mut Images,
-    s: &Session,
-    item: &PlexItem,
-    wide: bool,
-    scale: f32,
-) -> Response {
-    let w = if wide { WIDE.x } else { POSTER.x } * scale;
-    let mut o = if wide {
-        CardOpts::wide(w)
-    } else {
-        CardOpts::poster(w)
-    };
-    o.playable = false;
-    crate::ui::cards::media_card(ui, images, s, item, o).resp
-}
-
 /// Cuts `s` to about the characters that fit `width` at `size` px.
 pub fn elide(s: &str, width: f32, size: f32) -> String {
     let max = ((width / (size * 0.52)) as usize).max(4);
@@ -114,39 +71,6 @@ pub fn elide(s: &str, width: f32, size: f32) -> String {
     } else {
         format!("{}…", s.chars().take(max - 1).collect::<String>())
     }
-}
-
-/// A chip: outlined, cyan outline when selected.
-pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
-    crate::ui::inputs::chip(ui, label, selected)
-}
-
-/// Filled primary button (cyan).
-pub fn primary(ui: &mut Ui, label: &str) -> Response {
-    crate::ui::buttons::primary(ui, None, label)
-}
-
-/// Outlined secondary button.
-pub fn button(ui: &mut Ui, label: &str) -> Response {
-    crate::ui::buttons::secondary(ui, None, label)
-}
-
-pub fn row_title(ui: &mut Ui, title: &str) {
-    ui.add_space(theme::SP_3);
-    crate::ui::layout::section_header(ui, None, title);
-}
-
-/// Loading / error line; returns true when Retry was pressed.
-pub fn status(ui: &mut Ui, text: &str, retry: bool) -> bool {
-    use crate::ui::feedback::{StateKind, state_view};
-    let kind = if retry {
-        StateKind::Error
-    } else if text.ends_with('…') {
-        StateKind::Loading
-    } else {
-        StateKind::Empty
-    };
-    state_view(ui, kind, "", text, retry.then_some("Retry"))
 }
 
 /// "1h 32m" / "47m".

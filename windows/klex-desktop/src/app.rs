@@ -2913,13 +2913,17 @@ impl eframe::App for KlexApp {
                     let lib = match &self.mpv {
                         Ok(l) => l.clone(),
                         Err(e) => {
-                            egui::CentralPanel::default().show(ui, |ui| {
-                                widgets::status(
-                                    ui,
-                                    &format!("The player is unavailable: {e}"),
-                                    false,
-                                )
-                            });
+                            egui::CentralPanel::default()
+                                .frame(egui::Frame::NONE.fill(theme::BG))
+                                .show(ui, |ui| {
+                                    crate::ui::feedback::state_view(
+                                        ui,
+                                        crate::ui::feedback::StateKind::Error,
+                                        "The player is unavailable",
+                                        &format!("{e}. Reinstall Klex to restore libmpv-2.dll."),
+                                        None,
+                                    )
+                                });
                             return;
                         }
                     };
