@@ -210,6 +210,7 @@ struct PlaybackSession {
     last_ping: Instant,
     dur_ms: Option<i64>,
     next: Pending<Option<(String, String)>>,
+    prev: Pending<Option<(String, String)>>,
     bif: Pending<Option<Vec<u8>>>,
     lib: Lib,
     mb: Option<MbPlay>,
@@ -1091,6 +1092,7 @@ impl KlexApp {
                             ..m.session.clone()
                         };
                         let next = find_next(&ctx, &on, &st.meta);
+                        let prev = find_prev(&ctx, &on, &st.meta);
                         let bif = fetch_bif(&ctx, &on, &st.meta);
                         m.playback = Some(PlaybackSession {
                             player,
@@ -1105,6 +1107,7 @@ impl KlexApp {
                             last_ping: Instant::now(),
                             dur_ms: st.dur,
                             next,
+                            prev,
                             bif,
                             lib: st.lib.clone(),
                             mb: st.mb.clone(),
@@ -1131,6 +1134,9 @@ impl KlexApp {
         if let Some(pbk) = &mut m.playback {
             if let Some(n) = ready(&mut pbk.next) {
                 pbk.player.set_next(n);
+            }
+            if let Some(n) = ready(&mut pbk.prev) {
+                pbk.player.set_prev(n);
             }
             if let Some(Some(data)) = ready(&mut pbk.bif) {
                 pbk.player.set_bif(data);
@@ -1210,7 +1216,7 @@ impl KlexApp {
                         Some(pbk.player.state().pos_ms),
                     ));
                 }
-                PlayerAction::PlayNext(key) => {
+                PlayerAction::PlayNext(key) | PlayerAction::PlayPrev(key) => {
                     start_next = Some((key, false, None));
                     next_server = Some(pbk.lib.server_id.clone());
                 }
@@ -2387,6 +2393,78 @@ fn find_next(
     })
 }
 
+/// The previous episode (the player's ⏮): this season's episodes, then earlier seasons until one
+/// has episodes.
+fn find_prev(
+    ctx: &egui::Context,
+    s: &Session,
+    meta: &klex_core::model::PlexPlaybackMeta,
+) -> Pending<Option<(String, String)>> {
+    if meta.kind != "episode" {
+        return None;
+    }
+    let (api, base, token, meta) = (s.api.clone(), s.base(), s.token(), meta.clone());
+    rt::task(ctx, async move {
+        let mut eps = std::collections::HashMap::new();
+        let season = meta.parent_rating_key.clone()?;
+        eps.insert(
+            season.clone(),
+            api.fetch_episodes(&base, &token, &season).await.ok()?,
+        );
+        let first_here = eps
+            .get(&season)
+            .and_then(|l| l.first())
+            .is_none_or(|e| e.rating_key == meta.rating_key);
+        let seasons = match (&meta.grandparent_rating_key, first_here) {
+            (Some(show), true) => api
+                .fetch_seasons(&base, &token, show)
+                .await
+                .unwrap_or_default(),
+            _ => vec![],
+        };
+        let mut earlier: Vec<_> = seasons
+            .iter()
+            .filter(|x| {
+                x.index.unwrap_or(0) > 0 && x.index.unwrap_or(0) < meta.parent_index.unwrap_or(0)
+            })
+            .collect();
+        earlier.sort_by_key(|x| std::cmp::Reverse(x.index));
+        for se in earlier {
+            if let Ok(list) = api.fetch_episodes(&base, &token, &se.rating_key).await {
+                let found = !list.is_empty();
+                eps.insert(se.rating_key.clone(), list);
+                if found {
+                    break;
+                }
+            }
+        }
+        let key = klex_core::playback::markers::prev_episode_key(
+            &meta,
+            |k| eps.get(k).cloned().unwrap_or_default(),
+            |_| seasons.clone(),
+        )?;
+        let (sk, ep) = eps.iter().find_map(|(sk, l)| {
+            l.iter()
+                .find(|e| e.rating_key == key)
+                .map(|e| (sk.clone(), e.clone()))
+        })?;
+        let se = ep
+            .season_index
+            .or_else(|| {
+                seasons
+                    .iter()
+                    .find(|x| x.rating_key == sk)
+                    .and_then(|x| x.index)
+            })
+            .or(meta.parent_index);
+        let label = match (se, ep.episode_index) {
+            (Some(a), Some(b)) => format!("S{a} E{b} · {}", ep.title),
+            _ => ep.title.clone(),
+        };
+        Some((key, label))
+    })
+}
+
 /// Plex preview thumbnails (BIF) for the part, when the server made them.
 fn fetch_bif(
     ctx: &egui::Context,
@@ -2422,6 +2500,9 @@ fn player_prefs(s: &Settings) -> PlayerPrefs {
         skip_back_sec: s.skip_back_sec,
         skip_forward_sec: s.skip_forward_sec,
         compatibility_video: !s.hdr_video_output,
+        controls_hide_sec: s.controls_hide_sec(),
+        show_remaining: s.show_remaining_time,
+        show_room_timeline: s.show_room_timeline,
     }
 }
 
@@ -2438,6 +2519,7 @@ fn store_prefs(s: &mut Settings, p: &PlayerPrefs) {
     s.hdr_enabled = p.hdr_enabled;
     s.quality_id = p.quality_id.clone();
     s.hdr_video_output = !p.compatibility_video;
+    s.show_remaining_time = p.show_remaining;
 }
 
 /// Window (HDR-capable) on Windows when the main window's handle is known; else software.

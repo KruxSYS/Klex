@@ -92,6 +92,46 @@ pub fn next_episode_key(
     })
 }
 
+/// The previous episode's ratingKey (the player's ⏮): the one before in the season, else the
+/// last episode of the nearest earlier season (never season 0; empty seasons skipped).
+pub fn prev_episode_key(
+    meta: &PlexPlaybackMeta,
+    episodes_of: impl Fn(&str) -> Vec<PlexEpisode>,
+    seasons_of: impl Fn(&str) -> Vec<PlexSeason>,
+) -> Option<String> {
+    if meta.kind.to_lowercase() != "episode" {
+        return None;
+    }
+    let season_key = meta.parent_rating_key.as_deref()?;
+    let eps = episodes_of(season_key);
+    match eps.iter().position(|e| e.rating_key == meta.rating_key) {
+        Some(i) if i > 0 => return Some(eps[i - 1].rating_key.clone()),
+        Some(_) => {}
+        None => {
+            if let Some(cur) = meta.index
+                && let Some(e) = eps
+                    .iter()
+                    .rev()
+                    .find(|e| e.episode_index.is_some_and(|x| x < cur))
+            {
+                return Some(e.rating_key.clone());
+            }
+        }
+    }
+    let show = meta.grandparent_rating_key.as_deref()?;
+    let cur_season = meta.parent_index.unwrap_or(0);
+    let mut earlier: Vec<PlexSeason> = seasons_of(show)
+        .into_iter()
+        .filter(|s| s.index.unwrap_or(0) > 0 && s.index.unwrap_or(0) < cur_season)
+        .collect();
+    earlier.sort_by_key(|s| std::cmp::Reverse(s.index));
+    earlier.iter().find_map(|s| {
+        episodes_of(&s.rating_key)
+            .last()
+            .map(|e| e.rating_key.clone())
+    })
+}
+
 /// A Plex BIF (preview thumbnails): times and JPEG byte ranges.
 #[derive(Debug, Clone)]
 pub struct Bif {
@@ -263,6 +303,53 @@ mod tests {
         let mut movie = meta("m", 1);
         movie.kind = "movie".into();
         assert_eq!(next_episode_key(&movie, eps, seasons), None);
+    }
+
+    #[test]
+    fn prev_episode_rules() {
+        let eps = |s: &str| match s {
+            "s0" => vec![ep("x0", 1)],
+            "s1" => vec![ep("e11", 1), ep("e12", 2)],
+            "s2" => vec![],
+            "s3" => vec![ep("e31", 1), ep("e32", 2)],
+            _ => vec![],
+        };
+        let seasons = |_: &str| {
+            vec![
+                season("s0", 0),
+                season("s1", 1),
+                season("s2", 2),
+                season("s3", 3),
+            ]
+        };
+        let meta = |k: &str, season: &str, si: i32, idx: i32| PlexPlaybackMeta {
+            rating_key: k.into(),
+            kind: "episode".into(),
+            parent_rating_key: Some(season.into()),
+            grandparent_rating_key: Some("show".into()),
+            parent_index: Some(si),
+            index: Some(idx),
+            ..Default::default()
+        };
+        assert_eq!(
+            prev_episode_key(&meta("e32", "s3", 3, 2), eps, seasons).as_deref(),
+            Some("e31")
+        );
+        // First of a season: the last of the nearest earlier non-empty season.
+        assert_eq!(
+            prev_episode_key(&meta("e31", "s3", 3, 1), eps, seasons).as_deref(),
+            Some("e12")
+        );
+        // First of season 1: never into season 0.
+        assert_eq!(
+            prev_episode_key(&meta("e11", "s1", 1, 1), eps, seasons),
+            None
+        );
+        // Not in the list any more: the previous by number.
+        assert_eq!(
+            prev_episode_key(&meta("gone", "s3", 3, 2), eps, seasons).as_deref(),
+            Some("e31")
+        );
     }
 
     #[test]

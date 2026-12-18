@@ -145,7 +145,7 @@ def media_xml(rk, dur, uhd=False, part_file="clip.mp4"):
     subs = (f'<Stream {a(id="3" + rk, streamType=3, codec="srt", key="/library/streams/3" + rk, language="English", languageTag="en", languageCode="eng", displayTitle="English (SRT External)", extendedDisplayTitle="English (SRT External)")}/>'
             f'<Stream {a(id="5" + rk, streamType=3, codec="srt", key="/library/streams/5" + rk, language="Español", languageTag="es", languageCode="spa", displayTitle="Español (SRT External)", extendedDisplayTitle="Español (SRT External)")}/>')
     return (f'<Media {a(id=rk, duration=dur, bitrate=24000 if uhd else 9000, width=w, height=h, aspectRatio="1.78", audioChannels=6, audioCodec="aac", videoCodec="hevc" if uhd else "h264", videoResolution="4k" if uhd else "1080", container="mp4", videoFrameRate="24p", videoProfile="main 10" if uhd else "high")}>'
-            f'<Part {a(id=rk, key=f"/library/parts/{rk}/{part_file}", duration=dur, container="mp4", size=size, file=f"/media/{rk}.mp4")}>'
+            f'<Part {a(id=rk, key=f"/library/parts/{rk}/{part_file}", duration=dur, container="mp4", size=size, file=f"/media/{rk}.mp4", indexes="sd" if os.path.exists(os.path.join(MEDIA_DIR, "preview.bif")) else None)}>'
             + vid + aud + subs + "</Part></Media>")
 
 
@@ -491,6 +491,10 @@ def pms(flow, path, q):
             return container("")
     if len(parts) >= 4 and parts[1:3] == ["library", "parts"]:
         if path.endswith("/indexes/sd"):
+            bif = os.path.join(MEDIA_DIR, "preview.bif")  # make-bif.sh
+            if os.path.exists(bif):
+                with open(bif, "rb") as f:
+                    return http.Response.make(200, f.read(), {"Content-Type": "application/octet-stream"})
             return http.Response.make(404, b"", {})
         served = ("clip.mp4", "big.mp4") + tuple(v[1] for v in C.AV_TESTS.values())
         return ranged(flow, parts[-1] if parts[-1] in served else "clip.mp4")
