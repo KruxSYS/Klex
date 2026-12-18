@@ -7,7 +7,10 @@ use klex_core::downloads::{
     self as dl, DownloadEntry, DownloadRow, DownloadStatus, engine::Engine,
 };
 
-use crate::{theme, widgets};
+use crate::theme;
+use crate::ui::feedback::{self, ModalResult, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::{buttons, icons, layout, text};
 
 pub enum DownloadsAct {
     None,
@@ -37,11 +40,26 @@ impl DownloadsScreen {
                 .request_repaint_after(std::time::Duration::from_secs(1));
         }
         let stats = dl::DownloadStats::of(&entries, lifetime);
-        ui.label(RichText::new("Downloads").size(28.0).strong());
+        egui::Sides::new().show(
+            ui,
+            |ui| ui.vertical(|ui| text::page_title(ui, "Offline viewing", "Downloads")),
+            |ui| {
+                if offline {
+                    inputs::badge(ui, "Offline", Tone::Amber);
+                }
+            },
+        );
         if offline {
-            ui.label(RichText::new("Offline – only downloads are available").color(theme::AMBER));
+            ui.label(text::meta("Offline – only downloads are available"));
         }
+        ui.add_space(theme::SP_3);
         let free = fs4::available_space(engine.root()).ok().map(|b| b as i64);
+        // Space: used vs the limit (or the disk), as a bar.
+        let cap = if limit_gb > 0 {
+            Some(limit_gb * 1_000_000_000)
+        } else {
+            free.map(|f| f + stats.on_disk_bytes)
+        };
         let mut usage = format!("{} used", dl::size(stats.on_disk_bytes));
         if limit_gb > 0 {
             usage.push_str(&format!(" of your {} limit", dl::limit_label(limit_gb)));
@@ -49,58 +67,76 @@ impl DownloadsScreen {
         if let Some(f) = free {
             usage.push_str(&format!(" · {} free", dl::size(f)));
         }
-        ui.label(RichText::new(usage).color(theme::TEXT_SECONDARY));
-        ui.label(
-            RichText::new(engine.root().display().to_string())
-                .size(13.0)
-                .color(theme::MUTED),
-        );
-        ui.add_space(6.0);
-        egui::Grid::new("dl-stats")
-            .num_columns(6)
-            .spacing(vec2(22.0, 4.0))
-            .show(ui, |ui| {
+        layout::card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add_space(theme::SP_2);
+            ui.horizontal(|ui| {
+                ui.label(text::strong(&usage));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(engine.root().display().to_string())
+                            .font(egui::FontId::new(12.0, egui::FontFamily::Monospace))
+                            .color(theme::MUTED),
+                    );
+                });
+            });
+            if let Some(c) = cap.filter(|c| *c > 0) {
+                let (r, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 6.0), egui::Sense::hover());
+                feedback::progress_bar(
+                    ui.painter(),
+                    r,
+                    stats.on_disk_bytes as f32 / c as f32,
+                    theme::ACCENT,
+                );
+            }
+            ui.add_space(theme::SP_3);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = theme::SP_6;
                 let cell = |ui: &mut egui::Ui, n: String, what: &str| {
                     ui.vertical(|ui| {
-                        ui.add(
-                            egui::Label::new(RichText::new(n).size(20.0).strong())
-                                .wrap_mode(egui::TextWrapMode::Extend),
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        ui.label(
+                            RichText::new(n)
+                                .font(egui::FontId::new(22.0, theme::family(theme::F_MONO_BOLD)))
+                                .color(theme::TEXT),
                         );
-                        ui.add(
-                            egui::Label::new(RichText::new(what).size(13.0).color(theme::MUTED))
-                                .wrap_mode(egui::TextWrapMode::Extend),
-                        );
+                        ui.label(text::label_colored(what, theme::MUTED));
                     });
                 };
                 cell(ui, stats.movies.to_string(), "movies");
                 cell(
                     ui,
                     stats.episodes.to_string(),
-                    &format!("episodes of {} shows", stats.shows),
+                    &format!("episodes · {} shows", stats.shows),
                 );
                 cell(ui, stats.completed.to_string(), "downloaded");
                 cell(
                     ui,
                     (stats.downloading + stats.queued).to_string(),
-                    "downloading or queued",
+                    "in progress",
                 );
                 cell(ui, stats.watched.to_string(), "watched");
-                cell(ui, dl::size(stats.lifetime_bytes), "downloaded to date");
-                ui.end_row();
+                cell(ui, dl::size(stats.lifetime_bytes), "to date");
             });
-        ui.add_space(8.0);
+            ui.add_space(theme::SP_2);
+        });
+        ui.add_space(theme::SP_3);
         ui.horizontal(|ui| {
             let watched = dl::select_watched(&entries);
-            if !watched.is_empty() && widgets::button(ui, "Delete watched").clicked() {
+            if !watched.is_empty()
+                && buttons::secondary(ui, Some(icons::CHECK), "Delete watched").clicked()
+            {
                 self.ask(dl::count(watched.len(), "watched download", None), &watched);
             }
-            if !entries.is_empty() && widgets::button(ui, "Clear all downloads").clicked() {
+            if !entries.is_empty() && buttons::danger(ui, Some(icons::TRASH), "Clear all").clicked()
+            {
                 self.ask(
                     format!("all {}", dl::count(entries.len(), "download", None)),
                     &entries,
                 );
             }
-            if widgets::button(ui, "Download settings").clicked() {
+            if buttons::ghost(ui, Some(icons::SETTINGS), "Download settings").clicked() {
                 act = DownloadsAct::OpenSettings;
             }
         });
@@ -110,24 +146,36 @@ impl DownloadsScreen {
                 .filter(|e| ids.contains(&e.record.id))
                 .cloned()
                 .collect();
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(dl::confirm_title(&what, &chosen)).color(theme::AMBER));
-                if widgets::button(ui, "Delete").clicked() {
+            match feedback::modal(
+                ui.ctx(),
+                "klex-dl-delete",
+                "Downloads",
+                &dl::confirm_title(&what, &chosen),
+                |ui| {
+                    ui.label(text::body(
+                        "The files are removed from this PC. You can download them again.",
+                    ));
+                },
+                &["Delete", "Cancel"],
+            ) {
+                ModalResult::Button(0) => {
                     for id in &ids {
                         engine.delete(id);
                     }
                     self.confirm = None;
                 }
-                if widgets::button(ui, "Cancel").clicked() {
-                    self.confirm = None;
-                }
-            });
+                ModalResult::Button(_) | ModalResult::Dismissed => self.confirm = None,
+                ModalResult::None => {}
+            }
         }
-        ui.add_space(8.0);
+        ui.add_space(theme::SP_3);
         if entries.is_empty() {
-            ui.label(
-                RichText::new("Nothing downloaded yet. Use Download on a movie or a season.")
-                    .color(theme::MUTED),
+            feedback::state_view(
+                ui,
+                StateKind::Empty,
+                "Nothing downloaded yet",
+                "Use Download on a movie or a season to watch it offline.",
+                None,
             );
             return act;
         }
@@ -137,8 +185,8 @@ impl DownloadsScreen {
                 for row in dl::rows(&entries) {
                     match row {
                         DownloadRow::Heading(t) => {
-                            ui.add_space(8.0);
-                            widgets::row_title(ui, &t);
+                            ui.add_space(theme::SP_3);
+                            layout::section_header(ui, None, &t);
                         }
                         DownloadRow::Show {
                             show_key,
@@ -148,27 +196,34 @@ impl DownloadsScreen {
                             ..
                         } => {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(&title).size(18.0).strong());
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} · {}",
-                                        dl::count(episodes, "episode", None),
-                                        dl::size(bytes)
-                                    ))
-                                    .color(theme::MUTED),
-                                );
-                                if ui.small_button("Delete show").clicked() {
+                                ui.label(text::section(&title));
+                                ui.label(text::meta(&format!(
+                                    "{} · {}",
+                                    dl::count(episodes, "episode", None),
+                                    dl::size(bytes)
+                                )));
+                                if buttons::icon_button(
+                                    ui,
+                                    icons::TRASH,
+                                    "Delete the show's downloads",
+                                )
+                                .clicked()
+                                {
                                     self.ask(title.clone(), &dl::select_show(&entries, &show_key));
                                 }
                             });
                         }
                         DownloadRow::Season { show_key, number } => {
                             ui.horizontal(|ui| {
-                                ui.add_space(12.0);
-                                ui.label(
-                                    RichText::new(dl::season_label(number)).color(theme::ACCENT),
-                                );
-                                if ui.small_button("Delete season").clicked() {
+                                ui.add_space(theme::SP_3);
+                                ui.label(text::label(&dl::season_label(number)));
+                                if buttons::icon_button(
+                                    ui,
+                                    icons::TRASH,
+                                    "Delete the season's downloads",
+                                )
+                                .clicked()
+                                {
                                     self.ask(
                                         dl::season_label(number),
                                         &dl::select_season(&entries, &show_key, number),
@@ -200,14 +255,24 @@ fn item(
 ) -> Option<DownloadsAct> {
     let mut act = None;
     let r = &e.record;
-    egui::Frame::NONE
-        .fill(theme::SURFACE_RAISED)
+    egui::Frame::new()
+        .fill(theme::SURFACE)
+        .stroke(theme::HAIRLINE)
         .corner_radius(theme::RADIUS)
-        .inner_margin(10.0)
+        .inner_margin(egui::Margin::symmetric(16, 12))
         .show(ui, |ui| {
-            ui.set_width(ui.available_width().min(900.0));
+            ui.set_width(ui.available_width().min(960.0));
             ui.horizontal(|ui| {
+                let (icon, tone) = match e.status {
+                    DownloadStatus::Done => (icons::CHECK, theme::GREEN),
+                    DownloadStatus::Failed(_) => (icons::ALERT, theme::CORAL),
+                    DownloadStatus::Paused(_) => (icons::PAUSE, theme::AMBER),
+                    _ => (icons::DOWNLOAD, theme::BLUE),
+                };
+                ui.label(text::icon(icon, 18.0).color(tone));
+                ui.add_space(theme::SP_2);
                 ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
                     let title = if r.is_episode() {
                         [
                             dl::episode_code(r.season_number, r.episode_number),
@@ -220,7 +285,7 @@ fn item(
                     } else {
                         dl::display_title(r)
                     };
-                    ui.label(RichText::new(title).size(16.0).strong());
+                    ui.label(text::strong(&title));
                     let mut bits = vec![dl::status_line(&e.status), dl::size(r.size_bytes)];
                     if let Some(q) = &r.quality {
                         bits.push(q.clone());
@@ -230,41 +295,58 @@ fn item(
                     }
                     let color = match e.status {
                         DownloadStatus::Failed(_) => theme::CORAL,
-                        DownloadStatus::Done => theme::TEXT_SECONDARY,
+                        DownloadStatus::Done => theme::MUTED,
                         _ => theme::AMBER,
                     };
-                    ui.label(RichText::new(bits.join(" · ")).color(color));
+                    ui.label(
+                        RichText::new(bits.join("  ·  "))
+                            .font(theme::meta())
+                            .color(color),
+                    );
                     if let Some(p) = dl::progress(r) {
                         let (rect, _) =
-                            ui.allocate_exact_size(vec2(240.0, 3.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 0.0, theme::STROKE);
-                        ui.painter().rect_filled(
-                            egui::Rect::from_min_size(rect.min, vec2(240.0 * p, 3.0)),
-                            0.0,
-                            theme::ACCENT,
-                        );
+                            ui.allocate_exact_size(vec2(280.0, 4.0), egui::Sense::hover());
+                        feedback::progress_bar(ui.painter(), rect, p, theme::ACCENT);
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Delete").clicked() {
+                    if buttons::icon_button(ui, icons::TRASH, "Delete").clicked() {
                         *confirm = Some((dl::display_title(r), vec![r.id.clone()]));
                     }
                     match &e.status {
                         DownloadStatus::Done => {
                             if dl::progress(r).is_some() {
-                                if ui.button("From start").clicked() {
+                                if buttons::icon_button(ui, icons::REWIND, "Play from the start")
+                                    .clicked()
+                                {
                                     act = Some(DownloadsAct::Play {
                                         id: r.id.clone(),
                                         from_start: true,
                                     });
                                 }
-                                if ui.button("Resume").clicked() {
+                                if buttons::Btn::new(
+                                    buttons::Kind::Primary,
+                                    Some(icons::PLAY),
+                                    "Resume",
+                                )
+                                .small()
+                                .show(ui)
+                                .clicked()
+                                {
                                     act = Some(DownloadsAct::Play {
                                         id: r.id.clone(),
                                         from_start: false,
                                     });
                                 }
-                            } else if ui.button("Play").clicked() {
+                            } else if buttons::Btn::new(
+                                buttons::Kind::Primary,
+                                Some(icons::PLAY),
+                                "Play",
+                            )
+                            .small()
+                            .show(ui)
+                            .clicked()
+                            {
                                 act = Some(DownloadsAct::Play {
                                     id: r.id.clone(),
                                     from_start: true,
@@ -272,16 +354,23 @@ fn item(
                             }
                         }
                         DownloadStatus::Paused(_) => {
-                            if ui.button("Resume download").clicked() {
+                            if buttons::icon_button(ui, icons::PLAY, "Resume the download")
+                                .clicked()
+                            {
                                 engine.resume(&r.id);
                             }
                         }
                         DownloadStatus::Failed(_) => {
-                            if ui.button("Retry").clicked() {
+                            if buttons::icon_button(ui, icons::REFRESH, "Retry").clicked() {
                                 engine.resume(&r.id);
                             }
                         }
-                        s if s.is_active() && ui.button("Pause").clicked() => engine.pause(&r.id),
+                        s if s.is_active()
+                            && buttons::icon_button(ui, icons::PAUSE, "Pause the download")
+                                .clicked() =>
+                        {
+                            engine.pause(&r.id)
+                        }
                         _ => {}
                     }
                 });

@@ -119,8 +119,8 @@ impl SyncScreen {
         }
 
         if let Some(e) = &room.auth_error {
-            ui.label(RichText::new(e).color(theme::CORAL));
-            ui.add_space(6.0);
+            notice(ui, e);
+            ui.add_space(theme::SP_3);
         }
         ui.horizontal(|ui| {
             if buttons::primary(ui, Some(icons::RADIO), "Start hosting").clicked() {
@@ -306,4 +306,22 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
             });
         });
     ui.add_space(6.0);
+}
+
+/// A coral notice line with an alert icon (the sync server's refusals, in plain words).
+fn notice(ui: &mut egui::Ui, msg: &str) {
+    egui::Frame::new()
+        .fill(theme::CORAL.gamma_multiply(0.10))
+        .stroke(egui::Stroke::new(1.0, theme::CORAL.gamma_multiply(0.6)))
+        .corner_radius(theme::RADIUS)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(text::icon(icons::ALERT, 16.0).color(theme::CORAL));
+                ui.add(
+                    egui::Label::new(RichText::new(msg).font(theme::body()).color(theme::TEXT))
+                        .wrap(),
+                );
+            });
+        });
 }
