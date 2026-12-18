@@ -418,6 +418,15 @@ pub fn slider(
 
 /// A one-line text field: SURFACE fill, hairline, cyan underline while focused.
 pub fn text_field(ui: &mut Ui, s: &mut String, hint: &str, width: f32) -> Response {
+    field(ui, s, hint, width, false)
+}
+
+/// [`text_field`] for secrets (dots; never kept by the app beyond the sign-in call).
+pub fn password_field(ui: &mut Ui, s: &mut String, hint: &str, width: f32) -> Response {
+    field(ui, s, hint, width, true)
+}
+
+fn field(ui: &mut Ui, s: &mut String, hint: &str, width: f32, password: bool) -> Response {
     let id = ui.next_auto_id();
     let focused = ui.ctx().memory(|m| m.has_focus(id));
     let out = egui::Frame::new()
@@ -432,6 +441,8 @@ pub fn text_field(ui: &mut Ui, s: &mut String, hint: &str, width: f32) -> Respon
             ui.add(
                 egui::TextEdit::singleline(s)
                     .id(id)
+                    .password(password)
+                    .align(egui::Align2::LEFT_CENTER)
                     .frame(egui::Frame::NONE)
                     .hint_text(RichText::new(hint).color(theme::MUTED))
                     .font(theme::body())

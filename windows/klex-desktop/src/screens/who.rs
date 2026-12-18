@@ -1,12 +1,14 @@
 //! "Who's watching?" (Android `ProfileAdapter` + `HomeUserSwitch`): the Plex Home users as
 //! square tiles (initial on a colour, PIN users marked), a PIN field for protected ones.
 
-use egui::{Color32, RichText, vec2};
+use egui::{RichText, vec2};
 use klex_core::plex::api::PlexApi;
 use klex_core::plex::home::{self, HomeUser};
 
 use crate::rt::{self, Pending, ready};
-use crate::{theme, widgets};
+use crate::theme;
+use crate::ui::feedback::{self, ModalResult};
+use crate::ui::{focus, icons, motion, text};
 
 pub enum WhoResult {
     None,
@@ -27,14 +29,6 @@ pub struct Who {
     pub from_settings: bool,
 }
 
-const COLOURS: [Color32; 6] = [
-    Color32::from_rgb(0x22, 0xD3, 0xEE),
-    Color32::from_rgb(0x6F, 0xDC, 0x95),
-    Color32::from_rgb(0xFF, 0xB5, 0x47),
-    Color32::from_rgb(0xFF, 0x8A, 0x80),
-    Color32::from_rgb(0x60, 0xA5, 0xFA),
-    Color32::from_rgb(0xC4, 0xB5, 0xFD),
-];
 
 impl Who {
     pub fn new(
@@ -76,65 +70,65 @@ impl Who {
                 }
             }
         }
+        let full = ui.max_rect();
+        ui.painter().rect_filled(full, 0.0, theme::BG);
+        let mut pick = None;
         ui.vertical_centered(|ui| {
-            ui.add_space(60.0);
-            ui.label(RichText::new("Who's watching?").size(32.0).strong());
-            ui.add_space(24.0);
+            ui.add_space((full.height() * 0.16).max(24.0));
+            ui.label(text::label("Plex Home"));
+            ui.label(text::display("Who's watching?", full.width() < theme::COMPACT_W));
+            ui.add_space(theme::SP_6);
             if self.loading.is_some() {
-                ui.label(RichText::new("Loading…").color(theme::MUTED));
+                feedback::spinner(ui, 24.0);
             }
         });
-        let n = self.users.len() as f32;
-        let tile = 140.0;
-        let width = n * (tile + 24.0);
-        let mut pick = None;
-        ui.horizontal(|ui| {
-            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
-            for (i, u) in self.users.iter().enumerate() {
-                ui.vertical(|ui| {
-                    let (r, resp) = ui.allocate_exact_size(vec2(tile, tile), egui::Sense::click());
-                    let c = COLOURS[i % COLOURS.len()];
-                    ui.painter().rect_filled(
-                        r,
-                        theme::RADIUS,
-                        if resp.hovered() {
-                            c
-                        } else {
-                            c.gamma_multiply(0.8)
-                        },
+        let tile = if full.width() < theme::COMPACT_W { 112.0 } else { 136.0 };
+        let gap = theme::SP_5;
+        let per_row = (((full.width() - 64.0) + gap) / (tile + gap)).floor().max(1.0) as usize;
+        for chunk in self.users.chunks(per_row) {
+            let width = chunk.len() as f32 * (tile + gap) - gap;
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                ui.spacing_mut().item_spacing.x = gap;
+                for u in chunk {
+                    let (r, resp) = ui.allocate_exact_size(vec2(tile, tile + 52.0), egui::Sense::click());
+                    let st = focus::State::of(ui, &resp);
+                    let lit = motion::fade(ui.ctx(), resp.id.with("lit"), st.lit(), theme::FAST);
+                    let lift = motion::movement(ui.ctx(), resp.id.with("lift"), st.lit(), theme::FAST * 1.5);
+                    let sq = egui::Rect::from_center_size(
+                        egui::pos2(r.center().x, r.min.y + tile / 2.0),
+                        vec2(tile, tile) * (1.0 + 0.04 * lift),
                     );
-                    ui.painter().text(
-                        r.center(),
+                    let tone = theme::AVATAR_TONES[u.title.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize)) % theme::AVATAR_TONES.len()];
+                    let p = ui.painter();
+                    p.rect_filled(sq, theme::RADIUS, tone.gamma_multiply(0.82 + 0.18 * lit));
+                    p.text(
+                        sq.center(),
                         egui::Align2::CENTER_CENTER,
-                        u.title
-                            .chars()
-                            .next()
-                            .unwrap_or('?')
-                            .to_uppercase()
-                            .to_string(),
-                        egui::FontId::proportional(56.0),
-                        theme::TEXT_ON_ACCENT,
+                        u.title.chars().next().unwrap_or('?').to_uppercase().to_string(),
+                        egui::FontId::new(tile * 0.42, theme::family(theme::F_BLACK)),
+                        theme::TEXT_ON_BADGE,
                     );
                     if u.protected {
-                        ui.painter().text(
-                            r.right_bottom() - vec2(8.0, 8.0),
-                            egui::Align2::RIGHT_BOTTOM,
-                            "PIN",
-                            egui::FontId::proportional(14.0),
-                            theme::TEXT_ON_ACCENT,
-                        );
+                        let b = egui::Rect::from_min_size(sq.right_bottom() - vec2(34.0, 34.0), vec2(26.0, 26.0));
+                        p.rect_filled(b, theme::RADIUS, theme::black_alpha(0.55));
+                        p.text(b.center(), egui::Align2::CENTER_CENTER, icons::LOCK, theme::icon(14.0), theme::TEXT);
                     }
-                    ui.label(RichText::new(&u.title).size(18.0));
+                    if lit > 0.01 {
+                        p.rect_stroke(sq.expand(2.0), theme::RADIUS, egui::Stroke::new(2.0, theme::FOCUS.gamma_multiply(lit)), egui::StrokeKind::Outside);
+                    }
+                    p.text(egui::pos2(r.center().x, r.min.y + tile + 12.0), egui::Align2::CENTER_TOP, &u.title, theme::strong_sized(16.0), theme::TEXT);
                     if let Some(b) = u.badge() {
-                        ui.label(RichText::new(b).size(13.0).color(theme::MUTED));
+                        p.text(egui::pos2(r.center().x, r.min.y + tile + 34.0), egui::Align2::CENTER_TOP, b.to_uppercase(), theme::label(), theme::MUTED);
                     }
-                    if resp.clicked() {
+                    focus::ring(ui, st, sq);
+                    if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         pick = Some(u.clone());
                     }
-                });
-                ui.add_space(24.0);
-            }
-        });
+                }
+            });
+            ui.add_space(theme::SP_4);
+        }
         if let Some(u) = pick {
             self.status.clear();
             if u.protected {
@@ -144,29 +138,47 @@ impl Who {
                 self.switch(ui.ctx(), api, account_token, u, None);
             }
         }
-        if let Some(u) = self.pin_for.clone() {
-            ui.vertical_centered(|ui| {
-                ui.add_space(24.0);
-                ui.label(format!("PIN for {}", u.title));
-                let r = ui.add(
-                    egui::TextEdit::singleline(&mut self.pin)
-                        .password(true)
-                        .desired_width(120.0),
-                );
-                r.request_focus();
-                let enter = (r.has_focus() || r.lost_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if (widgets::button(ui, "OK").clicked() || enter)
-                    && !self.pin.is_empty()
-                    && self.switching.is_none()
-                {
-                    let pin = self.pin.clone();
-                    self.switch(ui.ctx(), api, account_token, u, Some(pin));
-                }
-            });
+        if !self.status.is_empty() && self.pin_for.is_none() {
+            ui.vertical_centered(|ui| ui.label(RichText::new(&self.status).font(theme::body()).color(theme::CORAL)));
         }
-        if !self.status.is_empty() {
-            ui.vertical_centered(|ui| ui.label(RichText::new(&self.status).color(theme::CORAL)));
+        if let Some(u) = self.pin_for.clone() {
+            let mut enter = false;
+            let status = self.status.clone();
+            let pin = &mut self.pin;
+            let res = feedback::modal(
+                ui.ctx(),
+                "klex-who-pin",
+                "Protected profile",
+                &format!("PIN for {}", u.title),
+                |ui| {
+                    let r = ui.add(
+                        egui::TextEdit::singleline(pin)
+                            .password(true)
+                            .char_limit(8)
+                            .font(egui::FontId::new(28.0, theme::family(theme::F_MONO_BOLD)))
+                            .align(egui::Align2::CENTER_CENTER)
+                            .desired_width(ui.available_width()),
+                    );
+                    r.request_focus();
+                    enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if !status.is_empty() {
+                        ui.label(RichText::new(&status).font(theme::meta()).color(theme::CORAL));
+                    }
+                },
+                &["Continue", "Cancel"],
+            );
+            match res {
+                ModalResult::Button(0) => enter = true,
+                ModalResult::Button(_) | ModalResult::Dismissed => {
+                    self.pin_for = None;
+                    self.status.clear();
+                }
+                ModalResult::None => {}
+            }
+            if enter && !self.pin.is_empty() && self.switching.is_none() {
+                let pin = self.pin.clone();
+                self.switch(ui.ctx(), api, account_token, u, Some(pin));
+            }
         }
         WhoResult::None
     }

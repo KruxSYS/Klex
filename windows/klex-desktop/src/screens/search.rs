@@ -9,6 +9,8 @@ use klex_core::model::PlexItem;
 use crate::app::{Action, Session};
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::{cards, icons, layout, text};
 use crate::{theme, widgets};
 
 #[derive(Default)]
@@ -79,12 +81,30 @@ impl Search {
         if let Some(r) = ready(&mut self.loading) {
             self.results = Some(r);
         }
-        let field = ui.add(
-            egui::TextEdit::singleline(&mut self.query)
-                .hint_text("Search movies, shows and people")
-                .desired_width(520.0)
-                .font(egui::TextStyle::Heading),
-        );
+        ui.label(text::label("Search · every source"));
+        ui.add_space(theme::SP_1);
+        let w = ui.available_width().min(720.0);
+        let field = egui::Frame::new()
+            .fill(theme::SURFACE)
+            .stroke(egui::Stroke::new(1.0, theme::STROKE))
+            .corner_radius(theme::RADIUS)
+            .inner_margin(egui::Margin::symmetric(16, 10))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(text::icon(icons::SEARCH, 22.0).color(theme::ACCENT));
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut self.query)
+                            .frame(egui::Frame::NONE)
+                            .hint_text(RichText::new("Search movies, shows and people").color(theme::MUTED))
+                            .desired_width(w - 150.0)
+                            .font(egui::FontId::new(24.0, theme::family(theme::F_SEMIBOLD))),
+                    );
+                    ui.label(text::label_colored("Ctrl K", theme::MUTED));
+                    r
+                })
+                .inner
+            })
+            .inner;
         if !self.focused {
             field.request_focus();
             self.focused = true;
@@ -139,7 +159,22 @@ impl Search {
             }
             _ => String::new(),
         };
-        ui.label(RichText::new(status).color(theme::MUTED));
+        ui.add_space(theme::SP_2);
+        if self.loading.is_some() {
+            ui.horizontal(|ui| {
+                feedback::spinner(ui, 16.0);
+                ui.label(text::meta(&status));
+            });
+        } else if matches!(self.results, Some(Err(_))) {
+            if feedback::state_view(ui, StateKind::Error, "Search failed", &status, Some("Retry")) {
+                self.sent.clear();
+                self.edited = Some(Instant::now());
+            }
+            return Action::None;
+        } else if !status.is_empty() {
+            feedback::state_view(ui, StateKind::Empty, &status, "Try another title, or a person's name.", None);
+            return Action::None;
+        }
         let Some(Ok(items)) = &self.results else {
             return Action::None;
         };
@@ -149,20 +184,28 @@ impl Search {
         egui::ScrollArea::vertical()
             .id_salt("search")
             .show(ui, |ui| {
-                for (label, list) in [("", titles), ("Episodes", episodes)] {
-                    if list.is_empty() {
-                        continue;
-                    }
-                    if !label.is_empty() {
-                        widgets::row_title(ui, label);
-                    }
+                if !titles.is_empty() {
+                    ui.add_space(theme::SP_3);
+                    layout::section_header(ui, Some("01"), &format!("Movies & shows · {}", titles.len()));
+                    let o = cards::CardOpts { playable: false, ..cards::CardOpts::poster(150.0) };
                     ui.horizontal_wrapped(|ui| {
-                        for item in list {
-                            if widgets::card(ui, images, s, item, false, 0.87).clicked() {
+                        ui.spacing_mut().item_spacing = egui::vec2(theme::SP_4, theme::SP_4);
+                        for item in titles {
+                            if cards::media_card(ui, images, s, item, o).resp.clicked() {
                                 action = Action::Open(Box::new(item.clone()));
                             }
                         }
                     });
+                }
+                if !episodes.is_empty() {
+                    ui.add_space(theme::SP_5);
+                    layout::section_header(ui, Some("02"), &format!("Episodes · {}", episodes.len()));
+                    for item in episodes {
+                        let meta = widgets::caption(item);
+                        if cards::list_row(ui, images, s, item, &meta).resp.clicked() {
+                            action = Action::Open(Box::new(item.clone()));
+                        }
+                    }
                 }
             });
         action

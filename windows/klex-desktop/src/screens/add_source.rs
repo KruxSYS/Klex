@@ -4,7 +4,6 @@
 
 use std::time::{Duration, Instant};
 
-use egui::RichText;
 use klex_core::error::describe;
 use klex_core::http::Http;
 use klex_core::mb::MbDialect;
@@ -13,7 +12,8 @@ use klex_core::mb::auth::{self, ServerInfo, SignIn};
 use klex_core::mb::core::{normalise_emby_url, normalise_url, quick_connect_page};
 
 use crate::rt::{self, Pending, ready};
-use crate::{theme, widgets};
+use crate::theme;
+use crate::ui::{buttons, icons, inputs, layout, text};
 
 /// The checked address, the server, and Quick Connect's (secret, code) when it is on.
 type Checked = Result<(String, ServerInfo, Option<(String, String)>), String>;
@@ -119,22 +119,24 @@ impl AddSource {
             }
         }
         let mut result = AddResult::None;
-        ui.vertical_centered(|ui| {
-            ui.add_space(60.0);
-            ui.label(RichText::new(format!("Sign in to {}", self.dialect.product())).size(30.0).strong());
-            ui.add_space(16.0);
-            ui.set_max_width(520.0);
+        crate::shell::brand::split(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = theme::SP_2;
+            let w = ui.available_width();
+            ui.label(text::label(&format!("Add a source · {}", self.dialect.product())));
+            ui.label(text::title(&format!("Sign in to {}", self.dialect.product())));
             let busy = self.checking.is_some() || self.signing.is_some();
             match &self.checked {
                 None => {
-                    ui.label("Server address (host:8096 or a full https:// address)");
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.url).desired_width(480.0).hint_text("jellyfin.example.com:8096"));
+                    ui.label(text::body("Your server's address: host:8096, or a full https:// address."));
+                    ui.add_space(theme::SP_2);
+                    let r = inputs::text_field(ui, &mut self.url, "jellyfin.example.com:8096", w);
                     if !self.focus {
                         r.request_focus();
                         self.focus = true;
                     }
                     let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if (widgets::primary(ui, "Continue").clicked() || enter) && !busy {
+                    ui.add_space(theme::SP_2);
+                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Continue").clicked() || enter) && !busy {
                         let url = match self.dialect {
                             MbDialect::Jellyfin => normalise_url(&self.url),
                             MbDialect::Emby => normalise_emby_url(&self.url),
@@ -158,16 +160,20 @@ impl AddSource {
                 }
                 Some((url, _)) => {
                     if let Some((_, code)) = &self.quick {
-                        ui.label("Quick Connect: enter this code in Jellyfin (your profile › Quick Connect)");
-                        ui.label(RichText::new(code).size(48.0).strong().color(theme::ACCENT));
-                        ui.label(RichText::new(quick_connect_page(url)).color(theme::MUTED));
-                        ui.add_space(12.0);
-                        ui.label("Or sign in with your user name and password:");
+                        ui.label(text::body("Quick Connect: enter this code in Jellyfin (your profile › Quick Connect)."));
+                        let g = ui.painter().layout_no_wrap(code.clone(), egui::FontId::new(44.0, theme::family(theme::F_MONO_BOLD)), theme::ACCENT);
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(w, g.size().y + 28.0), egui::Sense::hover());
+                        ui.painter().rect(r, theme::RADIUS, theme::SURFACE, egui::Stroke::new(1.0, theme::STROKE), egui::StrokeKind::Inside);
+                        ui.painter().galley(egui::pos2(r.center().x - g.size().x / 2.0, r.center().y - g.size().y / 2.0), g, theme::ACCENT);
+                        ui.label(text::meta(&quick_connect_page(url)));
+                        ui.add_space(theme::SP_3);
+                        layout::section_header(ui, None, "Or use your password");
                     }
-                    ui.add(egui::TextEdit::singleline(&mut self.user).desired_width(480.0).hint_text("User name"));
-                    let pw = ui.add(egui::TextEdit::singleline(&mut self.password).password(true).desired_width(480.0).hint_text("Password"));
+                    inputs::text_field(ui, &mut self.user, "User name", w);
+                    let pw = inputs::password_field(ui, &mut self.password, "Password", w);
                     let enter = pw.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if (widgets::primary(ui, "Sign in").clicked() || enter) && !busy {
+                    ui.add_space(theme::SP_2);
+                    if (buttons::primary(ui, Some(icons::ARROW_RIGHT), "Sign in").clicked() || enter) && !busy {
                         if self.user.trim().is_empty() {
                             self.status = "Enter your user name.".into();
                         } else {
@@ -178,10 +184,17 @@ impl AddSource {
                     }
                 }
             }
-            ui.add_space(10.0);
-            ui.label(RichText::new(&self.status).color(theme::TEXT_SECONDARY));
-            ui.add_space(10.0);
-            if widgets::button(ui, "Cancel").clicked() {
+            ui.add_space(theme::SP_3);
+            if !self.status.is_empty() {
+                ui.horizontal(|ui| {
+                    if busy || self.qc_poll.is_some() {
+                        crate::ui::feedback::spinner(ui, 16.0);
+                    }
+                    ui.add(egui::Label::new(text::meta(&self.status)).wrap());
+                });
+            }
+            ui.add_space(theme::SP_3);
+            if buttons::ghost(ui, Some(icons::BACK), "Cancel").clicked() {
                 result = AddResult::Cancel;
             }
         });

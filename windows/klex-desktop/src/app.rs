@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use egui::{RichText, vec2};
+use egui::vec2;
 use klex_core::error::describe;
 use klex_core::http::Http;
 use klex_core::model::{PlexItem, PlexSection, PlexServer};
@@ -664,52 +664,52 @@ impl KlexApp {
         let mut start = false;
         let mut add: Option<klex_core::mb::MbDialect> = None;
         let mut open: Option<String> = None;
-        ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() * 0.16);
-            ui.label(RichText::new("Klex").size(72.0).strong());
-            ui.label(RichText::new("by KruxSYS").size(18.0).color(theme::MUTED));
-            ui.add_space(36.0);
+        crate::shell::brand::split(ui, |ui| {
+            use crate::ui::{buttons, icons, text};
+            ui.spacing_mut().item_spacing.y = theme::SP_2;
             match &si.shown {
                 None => {
-                    ui.label(RichText::new("Add a server").size(20.0));
-                    ui.add_space(16.0);
-                    let b = widgets::primary(ui, "Sign in with Plex");
-                    if si.pins.is_none() && !b.has_focus() && ctx.memory(|m| m.focused().is_none())
-                    {
+                    ui.label(text::label("01 · Get started"));
+                    ui.label(text::title("Add a server"));
+                    ui.label(text::body("Sign in to Plex, or connect to your Jellyfin or Emby server. You can add more later in Settings."));
+                    ui.add_space(theme::SP_4);
+                    let b = crate::shell::brand::option_card(ui, icons::PLAY, "Plex", "Sign in with your Plex account in the browser");
+                    if si.pins.is_none() && ctx.memory(|m| m.focused().is_none()) {
                         b.request_focus();
                     }
                     if b.clicked() && si.pins.is_none() {
                         start = true;
                     }
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        ui.add_space((ui.available_width() - 240.0).max(0.0) / 2.0);
-                        if widgets::button(ui, "Jellyfin").clicked() {
-                            add = Some(klex_core::mb::MbDialect::Jellyfin);
-                        }
-                        if widgets::button(ui, "Emby").clicked() {
-                            add = Some(klex_core::mb::MbDialect::Emby);
-                        }
-                    });
+                    if crate::shell::brand::option_card(ui, icons::SERVER, "Jellyfin", "Quick Connect or user name and password").clicked() {
+                        add = Some(klex_core::mb::MbDialect::Jellyfin);
+                    }
+                    if crate::shell::brand::option_card(ui, icons::HARD_DRIVE, "Emby", "User name and password").clicked() {
+                        add = Some(klex_core::mb::MbDialect::Emby);
+                    }
                 }
                 Some((strong, short)) => {
+                    ui.label(text::label("02 · Plex sign-in"));
                     match short {
                         Some(s) => {
-                            ui.label(RichText::new("Go to plex.tv/link and enter").size(20.0));
-                            ui.add_space(8.0);
-                            ui.label(
-                                RichText::new(&s.code)
-                                    .size(64.0)
-                                    .strong()
-                                    .color(theme::ACCENT),
+                            ui.label(text::title("Enter this code"));
+                            ui.label(text::body("Go to plex.tv/link on any device and enter:"));
+                            ui.add_space(theme::SP_3);
+                            let g = ui.painter().layout_no_wrap(
+                                s.code.clone(),
+                                egui::FontId::new(56.0, theme::family(theme::F_MONO_BOLD)),
+                                theme::ACCENT,
                             );
+                            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 36.0), egui::Sense::hover());
+                            ui.painter().rect(r, theme::RADIUS, theme::SURFACE, egui::Stroke::new(1.0, theme::STROKE), egui::StrokeKind::Inside);
+                            ui.painter().galley(egui::pos2(r.center().x - g.size().x / 2.0, r.center().y - g.size().y / 2.0), g, theme::ACCENT);
                         }
                         None => {
-                            ui.label(RichText::new("Sign in in your browser").size(20.0));
+                            ui.label(text::title("Sign in in your browser"));
                         }
                     }
-                    ui.add_space(16.0);
-                    let b = widgets::primary(ui, "Open plex.tv in your browser");
+                    ui.add_space(theme::SP_3);
+                    ui.label(text::meta("Or sign in on this PC:"));
+                    let b = buttons::primary(ui, Some(icons::EXTERNAL), "Open plex.tv in your browser");
                     if ctx.memory(|m| m.focused().is_none()) {
                         b.request_focus();
                     }
@@ -721,8 +721,15 @@ impl KlexApp {
                     }
                 }
             }
-            ui.add_space(16.0);
-            ui.label(RichText::new(&si.status).color(theme::TEXT_SECONDARY));
+            ui.add_space(theme::SP_4);
+            if !si.status.is_empty() {
+                ui.horizontal(|ui| {
+                    if si.token.is_some() || si.pins.is_some() {
+                        crate::ui::feedback::spinner(ui, 16.0);
+                    }
+                    ui.label(text::meta(&si.status));
+                });
+            }
         });
         if let Some(url) = open
             && webbrowser::open(&url).is_err()
@@ -745,6 +752,11 @@ impl KlexApp {
                 let short = auth.create_pin(false).await.ok();
                 Ok((strong, short))
             });
+        }
+        // ✅ Jellyfin / Emby on the first-run screen (1.0.0 set the choice but never opened the
+        // step, so only Settings › Add a source worked).
+        if let Some(d) = add {
+            self.stage = Stage::AddSource(Box::new(crate::screens::add_source::AddSource::new(d, None)));
         }
     }
 
@@ -2926,7 +2938,12 @@ impl eframe::App for KlexApp {
                     }
                 }
                 egui::CentralPanel::default()
-                    .show(ui, |ui| widgets::status(ui, "Checking sign-in…", false));
+                    .frame(egui::Frame::NONE.fill(theme::BG))
+                    .show(ui, |ui| {
+                        crate::shell::brand::split(ui, |ui| {
+                            crate::ui::feedback::state_view(ui, crate::ui::feedback::StateKind::Loading, "", "Checking sign-in…", None)
+                        })
+                    });
             }
             Stage::Who(w) => {
                 let api = PlexApi::new(self.http.clone(), "", &self.settings.client_identifier);
@@ -2935,6 +2952,7 @@ impl eframe::App for KlexApp {
                     .get(secrets::PLEX_ACCOUNT_TOKEN)
                     .unwrap_or_default();
                 let r = egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme::BG))
                     .show(ui, |ui| w.ui(ui, &api, &tok))
                     .inner;
                 match r {
@@ -2957,6 +2975,7 @@ impl eframe::App for KlexApp {
                     self.settings.client_identifier.clone(),
                 );
                 let r = egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme::BG))
                     .show(ui, |ui| a.ui(ui, &http, &dev, &id))
                     .inner;
                 match r {
@@ -3001,7 +3020,9 @@ impl eframe::App for KlexApp {
                 }
             }
             Stage::SignIn(_) => {
-                egui::CentralPanel::default().show(ui, |ui| self.sign_in_ui(ui));
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme::BG))
+                    .show(ui, |ui| self.sign_in_ui(ui));
             }
             Stage::Connecting(p, msg) => {
                 if let Some(r) = ready(p) {
@@ -3077,12 +3098,21 @@ impl eframe::App for KlexApp {
                 let (msg, waiting) = (msg.clone(), p.is_some());
                 let mut retry = false;
                 let mut out = false;
-                egui::CentralPanel::default().show(ui, |ui| {
-                    retry = widgets::status(ui, &msg, !waiting);
-                    if !waiting {
-                        ui.vertical_centered(|ui| out = widgets::button(ui, "Sign out").clicked());
-                    }
-                });
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE.fill(theme::BG))
+                    .show(ui, |ui| {
+                        crate::shell::brand::split(ui, |ui| {
+                            use crate::ui::feedback::{StateKind, state_view};
+                            if waiting {
+                                state_view(ui, StateKind::Loading, "Connecting", &msg, None);
+                            } else {
+                                retry = state_view(ui, StateKind::Error, "Can't connect", &msg, Some("Retry"));
+                                ui.vertical_centered(|ui| {
+                                    out = crate::ui::buttons::ghost(ui, Some(crate::ui::icons::LOG_OUT), "Sign out").clicked()
+                                });
+                            }
+                        });
+                    });
                 if retry {
                     self.connect(&ctx);
                 }

@@ -2,11 +2,14 @@
 //! Start hosting (asks which server when there are several), Join / Leave, and the connection's
 //! problems in plain words.
 
-use egui::{RichText, vec2};
+use egui::RichText;
 use klex_core::sync::room::Room;
 use klex_core::sync::{HostRow, SyncMode, hosts_for_servers, is_media_browser_scope};
 
 use crate::app::Session;
+use crate::ui::feedback::{self, StateKind};
+use crate::ui::inputs::{self, Tone};
+use crate::ui::{buttons, icons, layout, text};
 use crate::{theme, widgets};
 
 pub enum SyncAct {
@@ -46,14 +49,13 @@ impl SyncScreen {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
 
-        ui.label(RichText::new("Watch together").size(28.0).strong());
         let names: Vec<String> = s.servers.iter().map(|(x, _)| x.name.clone()).collect();
-        ui.label(RichText::new(format!("Rooms on {}", names.join(", "))).color(theme::MUTED));
-        ui.add_space(10.0);
+        text::page_title(ui, "Watch party", "Watch together");
+        ui.label(text::meta(&format!("Rooms on {}", names.join(", "))));
+        ui.add_space(theme::SP_4);
 
         if !room.has_server() {
-            ui.label("Set a sync server in Settings to host or join rooms.");
-            if ui.button("Open Settings").clicked() {
+            if feedback::state_view(ui, StateKind::Empty, "No sync server", "Set a sync server in Settings to host or join rooms.", Some("Open Settings")) {
                 act = SyncAct::OpenSettings;
             }
             return act;
@@ -64,11 +66,10 @@ impl SyncScreen {
             SyncMode::Host => {
                 let key = room.session.room_key.clone().unwrap_or_else(|| "…".into());
                 let server = s.server_name(room.room_server.as_deref());
-                ui.label(
-                    RichText::new(format!("Hosting room {key}"))
-                        .size(20.0)
-                        .color(theme::GREEN),
-                );
+                ui.horizontal(|ui| {
+                    inputs::badge(ui, "Live", Tone::Green);
+                    ui.label(text::section(&format!("Hosting room {key}")));
+                });
                 ui.label(format!(
                     "on {server} · {} watching{}",
                     room.session.client_count,
@@ -84,7 +85,8 @@ impl SyncScreen {
                     )
                     .color(theme::MUTED),
                 );
-                if ui.button("Stop hosting").clicked() {
+                ui.add_space(theme::SP_3);
+                if buttons::danger(ui, Some(icons::CLOSE), "Stop hosting").clicked() {
                     act = SyncAct::Leave;
                 }
                 return act;
@@ -97,12 +99,12 @@ impl SyncScreen {
                     .as_ref()
                     .map(|c| widgets::plain(&c.name))
                     .unwrap_or_else(|| format!("room {key}"));
-                ui.label(
-                    RichText::new(format!("Watching {what}"))
-                        .size(20.0)
-                        .color(theme::GREEN),
-                );
-                if ui.button("Leave room").clicked() {
+                ui.horizontal(|ui| {
+                    inputs::badge(ui, "In room", Tone::Green);
+                    ui.label(text::section(&format!("Watching {what}")));
+                });
+                ui.add_space(theme::SP_3);
+                if buttons::danger(ui, Some(icons::LOG_OUT), "Leave room").clicked() {
                     act = SyncAct::Leave;
                 }
                 return act;
@@ -115,13 +117,7 @@ impl SyncScreen {
             ui.add_space(6.0);
         }
         ui.horizontal(|ui| {
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Start hosting").size(17.0))
-                        .min_size(vec2(150.0, 38.0)),
-                )
-                .clicked()
-            {
+            if buttons::primary(ui, Some(icons::RADIO), "Start hosting").clicked() {
                 if s.servers.len() > 1 {
                     self.picking_server = !self.picking_server;
                 } else {
@@ -130,13 +126,7 @@ impl SyncScreen {
                     };
                 }
             }
-            if ui
-                .add(
-                    egui::Button::new(RichText::new("Refresh").size(17.0))
-                        .min_size(vec2(110.0, 38.0)),
-                )
-                .clicked()
-            {
+            if buttons::secondary(ui, Some(icons::REFRESH), "Refresh").clicked() {
                 self.last_refresh = None;
             }
             ui.label(
@@ -155,14 +145,10 @@ impl SyncScreen {
         // A friend's room code (as the web player shows it).
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            ui.label("Room code");
-            let r = ui.add(
-                egui::TextEdit::singleline(&mut self.code)
-                    .hint_text("ABCD-EFGH")
-                    .desired_width(140.0),
-            );
+            ui.label(text::label_colored("Room code", theme::MUTED));
+            let r = inputs::text_field(ui, &mut self.code, "ABCD-EFGH", 180.0);
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button("Join").clicked() || enter) && !self.code.trim().is_empty() {
+            if (buttons::secondary(ui, Some(icons::ARROW_RIGHT), "Join").clicked() || enter) && !self.code.trim().is_empty() {
                 let key = self.code.trim().to_uppercase();
                 let row = room.hosts.iter().find(|h| h.key == key);
                 act = SyncAct::Join {
@@ -202,10 +188,7 @@ impl SyncScreen {
             .collect();
         let rows = hosts_for_servers(&room.hosts, &ids);
         if rows.is_empty() && room.auth_error.is_none() {
-            ui.label(
-                RichText::new("No rooms right now. Start hosting, or ask a friend for theirs.")
-                    .color(theme::MUTED),
-            );
+            feedback::state_view(ui, StateKind::Empty, "No rooms right now", "Start hosting, or ask a friend for their room code.", None);
             return act;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
@@ -218,11 +201,8 @@ impl SyncScreen {
                 if mine.is_empty() {
                     continue;
                 }
-                ui.label(
-                    RichText::new(format!("Rooms on {}", srv.name))
-                        .size(20.0)
-                        .strong(),
-                );
+                ui.add_space(theme::SP_3);
+                layout::section_header(ui, None, &format!("Rooms on {}", srv.name));
                 for r in mine.iter().filter(|r| !r.is_channel) {
                     row(ui, r, &mut act);
                 }
@@ -239,8 +219,11 @@ impl SyncScreen {
                             .clone()
                             .unwrap_or_else(|| "Live channels".into());
                         if group.as_ref() != Some(&g) {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(&g).color(theme::ACCENT));
+                            ui.add_space(theme::SP_2);
+                            ui.horizontal(|ui| {
+                                inputs::badge(ui, "Live", Tone::Coral);
+                                ui.label(text::label(&g));
+                            });
                             group = Some(g);
                         }
                         row(ui, r, &mut act);
@@ -254,10 +237,11 @@ impl SyncScreen {
 }
 
 fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
-    egui::Frame::NONE
-        .fill(theme::SURFACE_RAISED)
+    egui::Frame::new()
+        .fill(theme::SURFACE)
+        .stroke(theme::HAIRLINE)
         .corner_radius(theme::RADIUS)
-        .inner_margin(10.0)
+        .inner_margin(egui::Margin::symmetric(16, 12))
         .show(ui, |ui| {
             ui.set_width(ui.available_width().min(760.0));
             ui.horizontal(|ui| {
@@ -268,7 +252,7 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
                     } else {
                         format!("{name}'s room")
                     };
-                    ui.label(RichText::new(title).size(17.0).strong());
+                    ui.label(text::strong(&title));
                     let mut bits = Vec::new();
                     if let Some(t) = &r.media_title {
                         bits.push(format!(
@@ -286,14 +270,12 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
                         bits.push(format!("{} watching", r.client_count));
                         bits.push(r.key.clone());
                     }
-                    ui.label(RichText::new(bits.join(" · ")).color(theme::TEXT_SECONDARY));
+                    ui.label(text::meta(&bits.join("  ·  ")));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(if r.is_channel { "Watch" } else { "Join" })
-                                .min_size(vec2(90.0, 34.0)),
-                        )
+                    if buttons::Btn::new(buttons::Kind::Primary, Some(icons::PLAY), if r.is_channel { "Watch" } else { "Join" })
+                        .small()
+                        .show(ui)
                         .clicked()
                     {
                         *act = SyncAct::Join {
