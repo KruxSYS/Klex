@@ -831,10 +831,10 @@ fn episode_row(
         theme::TEXT,
     );
     let mut meta = e.duration_ms.map(widgets::runtime).unwrap_or_default();
-    if e.progress().is_some() {
-        if let Some(d) = e.duration_ms {
-            meta = format!("{meta}  ·  {} left", widgets::runtime(d - e.view_offset_ms));
-        }
+    if e.progress().is_some()
+        && let Some(d) = e.duration_ms
+    {
+        meta = format!("{meta}  ·  {} left", widgets::runtime(d - e.view_offset_ms));
     }
     let mg = p.layout_no_wrap(meta, theme::meta(), theme::MUTED);
     let mw = mg.size().x;
