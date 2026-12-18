@@ -6,6 +6,7 @@ pub mod mpv;
 pub mod player;
 pub mod rt;
 pub mod screens;
+pub mod shell;
 pub mod theme;
 pub mod ui;
 pub mod update;

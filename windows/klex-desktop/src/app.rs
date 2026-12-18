@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use egui::{Key, RichText, vec2};
+use egui::{RichText, vec2};
 use klex_core::error::describe;
 use klex_core::http::Http;
 use klex_core::model::{PlexItem, PlexSection, PlexServer};
@@ -145,8 +145,15 @@ enum Screen {
     Settings,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Root {
+impl Screen {
+    /// Screens whose artwork runs to the edges, under the top bar.
+    fn full_bleed(&self) -> bool {
+        false
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Root {
     Search,
     Home,
     Library(usize),
@@ -216,6 +223,10 @@ struct Main {
     session: Session,
     root: Root,
     stack: Vec<Screen>,
+    /// Screens left behind, for Back (top bar ←, mouse back, Alt+←, Backspace, Esc).
+    history: crate::shell::nav::History<(Root, Vec<Screen>)>,
+    transition: crate::shell::transition::Transition,
+    sidebar: crate::shell::sidebar::SidebarState,
     loading_play: Pending<PlayStart>,
     playback: Option<PlaybackSession>,
     /// Started without any server: only downloads.
@@ -765,71 +776,164 @@ impl KlexApp {
         }];
     }
 
-    fn rail(ui: &mut egui::Ui, m: &mut Main, sync_badge: &str, dl_badge: &str) -> Option<Root> {
-        let mut pick = None;
-        egui::Panel::left("rail")
-            .exact_size(220.0)
-            .resizable(false)
-            .frame(egui::Frame::NONE.fill(theme::SURFACE).inner_margin(12.0))
-            .show(ui, |ui| {
-                ui.label(RichText::new("Klex").size(30.0).strong());
-                let names: Vec<String> = m
-                    .session
-                    .servers
-                    .iter()
-                    .map(|(x, _)| x.name.clone())
-                    .collect();
-                ui.label(
-                    RichText::new(names.join(" · "))
-                        .size(13.0)
-                        .color(theme::MUTED),
-                );
-                ui.add_space(18.0);
-                let mut item = |ui: &mut egui::Ui, label: &str, root: Root| {
-                    let sel = m.root == root;
-                    let r = ui.add_sized(
-                        vec2(ui.available_width(), 38.0),
-                        egui::Button::selectable(
-                            sel,
-                            RichText::new(label).size(17.0).color(if sel {
-                                theme::ACCENT
-                            } else {
-                                theme::TEXT
-                            }),
-                        ),
-                    );
-                    if r.clicked() {
-                        pick = Some(root);
-                    }
-                };
-                item(ui, "Search", Root::Search);
-                item(ui, "Home", Root::Home);
-                item(ui, "Discover", Root::Discover);
-                let several = m.session.servers.len() > 1;
-                if m.session.merging() {
-                    item(ui, "Movies", Root::Merged(0));
-                    item(ui, "TV Shows", Root::Merged(1));
-                }
-                for (i, sec) in m.session.sections.clone().iter().enumerate() {
-                    let tag = if several {
-                        format!("  ·  {}", source_tag(sec.server_id.as_deref()))
-                    } else {
-                        String::new()
-                    };
-                    item(
-                        ui,
-                        &format!("{}{tag}", widgets::elide(&sec.title, 130.0, 17.0)),
-                        Root::Library(i),
-                    );
-                }
-                item(ui, &format!("Downloads{dl_badge}"), Root::Downloads);
-                item(ui, &format!("Sync{sync_badge}"), Root::Sync);
-                if m.session.servers.iter().any(|(x, _)| x.is_plex()) {
-                    item(ui, "Activity", Root::Activity);
-                }
-                item(ui, "Settings", Root::Settings);
+    /// Goes to a top-level screen, remembering the current one for Back. Picking the screen
+    /// that is already showing returns to its top (closing Details over it).
+    fn navigate(m: &mut Main, root: Root, ctx: &egui::Context) {
+        if m.root == root && !m.stack.is_empty() {
+            if m.stack.len() > 1 {
+                m.stack.truncate(1);
+                m.transition = crate::shell::transition::Transition::back();
+            }
+            return;
+        }
+        let prev = (m.root, std::mem::take(&mut m.stack));
+        if !prev.1.is_empty() {
+            m.history.push(prev);
+        }
+        Self::open_root(m, root, ctx);
+        m.transition = crate::shell::transition::Transition::forward();
+    }
+
+    /// Back: the in-screen stack (Details), then the previous screen, then Home.
+    fn go_back(m: &mut Main, ctx: &egui::Context) {
+        if m.stack.len() > 1 {
+            m.stack.pop();
+        } else if let Some((root, stack)) = m.history.back() {
+            m.root = root;
+            m.stack = stack;
+        } else if m.root != Root::Home {
+            Self::open_root(m, Root::Home, ctx);
+        } else {
+            return;
+        }
+        m.transition = crate::shell::transition::Transition::back();
+    }
+
+    /// What the sidebar shows: primary items, libraries grouped by source, Settings, the user.
+    fn sidebar_model(
+        settings: &Settings,
+        room: Option<&Room>,
+        downloads: &Engine,
+        m: &Main,
+    ) -> crate::shell::sidebar::Model<Root> {
+        use crate::shell::sidebar::{LibGroup, Model, NavItem};
+        use crate::ui::icons;
+        use crate::ui::inputs::Tone;
+        let item = |target, icon, label: &str, badge| NavItem {
+            target,
+            icon,
+            label: label.to_string(),
+            badge,
+            hint: String::new(),
+        };
+        let room_badge = match room.map(|r| r.mode()) {
+            Some(SyncMode::Host) => Some((
+                format!(
+                    "HOST {}",
+                    room.map(|r| r.session.client_count).unwrap_or(0)
+                ),
+                Tone::Green,
+            )),
+            Some(SyncMode::Client) => Some(("IN ROOM".to_string(), Tone::Green)),
+            _ => None,
+        };
+        let active = self
+            .downloads
+            .entries()
+            .iter()
+            .filter(|e| e.status.is_active())
+            .count();
+        let s = &m.session;
+        let mut primary = vec![
+            item(Root::Home, icons::HOME, "Home", None),
+            item(Root::Search, icons::SEARCH, "Search", None),
+            item(Root::Discover, icons::DISCOVER, "Discover", None),
+            item(
+                Root::Downloads,
+                icons::DOWNLOAD,
+                "Downloads",
+                (active > 0).then(|| (active.to_string(), Tone::Accent)),
+            ),
+            item(Root::Sync, icons::USERS, "Watch party", room_badge),
+        ];
+        if s.servers.iter().any(|(x, _)| x.is_plex()) {
+            primary.push(item(Root::Activity, icons::ACTIVITY, "Activity", None));
+        }
+        let kind_icon = |k: &str| match k {
+            "movie" => icons::FILM,
+            "show" => icons::TV,
+            _ => icons::LIBRARY,
+        };
+        let mut groups = vec![];
+        if s.merging() {
+            groups.push(LibGroup {
+                heading: None,
+                items: vec![
+                    NavItem {
+                        hint: "All sources".into(),
+                        ..item(Root::Merged(0), icons::FILM, "Movies", None)
+                    },
+                    NavItem {
+                        hint: "All sources".into(),
+                        ..item(Root::Merged(1), icons::TV, "TV Shows", None)
+                    },
+                ],
             });
-        pick
+        }
+        let several = s.servers.len() > 1;
+        for (srv, _) in &s.servers {
+            let items: Vec<_> = s
+                .sections
+                .iter()
+                .enumerate()
+                .filter(|(_, sec)| sec.server_id.as_deref() == Some(srv.client_identifier.as_str()))
+                .map(|(i, sec)| NavItem {
+                    hint: srv.name.clone(),
+                    ..item(Root::Library(i), kind_icon(&sec.kind), &sec.title, None)
+                })
+                .collect();
+            if items.is_empty() {
+                continue;
+            }
+            let kind = if srv.is_emby() {
+                "EMBY"
+            } else if srv.is_jellyfin() {
+                "JELLYFIN"
+            } else {
+                "PLEX"
+            };
+            groups.push(LibGroup {
+                heading: several.then(|| format!("{kind} · {}", srv.name)),
+                items,
+            });
+        }
+        let plex = settings.sources.iter().any(|x| x.is_plex());
+        let user = self
+            .settings
+            .home_user_title
+            .clone()
+            .or_else(|| {
+                settings
+                    .sources
+                    .iter()
+                    .map(|x| x.user_name.clone())
+                    .find(|n| !n.is_empty())
+            })
+            .unwrap_or_else(|| "Klex".into());
+        let user_sub = match s.servers.len() {
+            0 => "Offline".to_string(),
+            1 => s.servers[0].0.name.clone(),
+            n => format!("{n} sources"),
+        };
+        Model {
+            selected: m.root,
+            primary,
+            groups,
+            settings: item(Root::Settings, icons::SETTINGS, "Settings", None),
+            user,
+            user_sub,
+            can_switch_user: plex && !m.offline,
+        }
     }
 
     fn main_ui(&mut self, ui: &mut egui::Ui, parent: Option<isize>) {
@@ -1153,34 +1257,17 @@ impl KlexApp {
             return;
         }
 
-        let badge = match self.room.as_ref().map(|r| r.mode()) {
-            Some(SyncMode::Host) => format!(
-                "  ·  HOST {}",
-                self.room
-                    .as_ref()
-                    .map(|r| r.session.client_count)
-                    .unwrap_or(0)
-            ),
-            Some(SyncMode::Client) => "  ·  IN ROOM".to_string(),
-            _ => String::new(),
-        };
-        let active = self
-            .downloads
-            .entries()
-            .iter()
-            .filter(|e| e.status.is_active())
-            .count();
-        let dl_badge = if active > 0 {
-            format!("  ·  {active}")
-        } else {
-            String::new()
-        };
-        if let Some(root) = Self::rail(ui, m, &badge, &dl_badge) {
-            Self::open_root(m, root, &ctx);
+        let model = Self::sidebar_model(&self.settings, self.room.as_ref(), &self.downloads, m);
+        let mut settings_action = SettingsAction::None;
+        match crate::shell::sidebar::show(ui, &model, &mut m.sidebar, &self.settings.sidebar_mode) {
+            Some(crate::shell::sidebar::Pick::Go(root)) => Self::navigate(m, root, &ctx),
+            Some(crate::shell::sidebar::Pick::SwitchUser) => {
+                settings_action = SettingsAction::SwitchUser
+            }
+            None => {}
         }
         let mut action = Action::None;
         let sign_out = false;
-        let mut settings_action = SettingsAction::None;
         let mut sync_act = SyncAct::None;
         let mut dl_act = DownloadsAct::None;
         let mut disc_act = crate::screens::discover::DiscoverAct::None;
@@ -1190,22 +1277,29 @@ impl KlexApp {
             .get(secrets::PLEX_ACTIVE_TOKEN)
             .or_else(|| self.secrets.get(secrets::PLEX_ACCOUNT_TOKEN))
             .unwrap_or_default();
+        let mut top_back = false;
+        let mut top_search = false;
+        let can_back = m.stack.len() > 1 || m.history.can_go_back();
+        let starting = m.loading_play.is_some();
+        let tr = m.transition;
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::NONE
-                    .fill(theme::BG)
-                    .inner_margin(egui::Margin {
-                        left: 24,
-                        right: 16,
-                        top: 12,
-                        bottom: 0,
-                    }),
-            )
+            .frame(egui::Frame::NONE.fill(theme::BG))
             .show(ui, |ui| {
+                let full = ui.max_rect();
+                let bleed = m.stack.last().is_some_and(Screen::full_bleed);
+                let g = theme::gutter(full.width());
+                let area = if bleed {
+                    full
+                } else {
+                    egui::Rect::from_min_max(
+                        egui::pos2(full.min.x + g, full.min.y + 60.0),
+                        egui::pos2(full.max.x - g, full.max.y),
+                    )
+                };
+                ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+                    let r = tr.apply(ui, area);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| {
                 let s = &m.session;
-                if m.loading_play.is_some() {
-                    ui.label(RichText::new("Starting…").color(theme::MUTED));
-                }
                 match m.stack.last_mut() {
                     Some(Screen::Home(h)) => action = h.ui(ui, &mut self.images, s),
                     Some(Screen::Library(l)) => {
@@ -1255,6 +1349,44 @@ impl KlexApp {
                     }
                     None => {}
                 }
+                    });
+                });
+                // The top bar: Back and Search, over the screen (heroes run under it).
+                let bar = egui::Rect::from_min_size(
+                    egui::pos2(full.min.x + g - 8.0, full.min.y + 10.0),
+                    vec2(full.width() - 2.0 * g + 16.0, 40.0),
+                );
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(bar)
+                        .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                    |ui| {
+                        use crate::ui::{buttons, icons};
+                        if can_back
+                            && buttons::Btn::new(buttons::Kind::Ghost, Some(icons::BACK), "")
+                                .tooltip("Back (Alt+←)")
+                                .show(ui)
+                                .clicked()
+                        {
+                            top_back = true;
+                        }
+                        if starting {
+                            crate::ui::feedback::spinner(ui, 18.0);
+                            ui.label(crate::ui::text::meta("Starting playback…"));
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if m.root != Root::Search
+                                && buttons::Btn::new(buttons::Kind::Ghost, Some(icons::SEARCH), "Search")
+                                    .small()
+                                    .tooltip("Search (Ctrl+K or /)")
+                                    .show(ui)
+                                    .clicked()
+                            {
+                                top_search = true;
+                            }
+                        });
+                    },
+                );
             });
         if sign_out {
             self.sign_out();
@@ -1284,7 +1416,7 @@ impl KlexApp {
                     }
                     room.leave();
                 }
-                SyncAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
+                SyncAct::OpenSettings => Self::navigate(m, Root::Settings, &ctx),
             }
         }
         match act_act {
@@ -1399,7 +1531,7 @@ impl KlexApp {
         if let Stage::Main(m) = &mut self.stage {
             match dl_act {
                 DownloadsAct::None => {}
-                DownloadsAct::OpenSettings => Self::open_root(m, Root::Settings, &ctx),
+                DownloadsAct::OpenSettings => Self::navigate(m, Root::Settings, &ctx),
                 DownloadsAct::Play { id, from_start } => {
                     if m.loading_play.is_none() {
                         m.loading_play = start_local(
@@ -1615,6 +1747,7 @@ impl KlexApp {
                 let on = m.session.on(item.server_id.as_deref());
                 let d = Details::new(&ctx, &on, *item);
                 m.stack.push(Screen::Details(Box::new(d)));
+                m.transition = crate::shell::transition::Transition::forward();
             }
             Action::Play {
                 rating_key,
@@ -1680,6 +1813,7 @@ impl KlexApp {
             Action::Person { name, id } => {
                 let se = Search::person(&ctx, &m.session, &name, id);
                 m.stack.push(Screen::Search(Box::new(se)));
+                m.transition = crate::shell::transition::Transition::forward();
             }
             Action::Changed => {
                 for s in &mut m.stack {
@@ -1691,21 +1825,26 @@ impl KlexApp {
             Action::None => {}
         }
 
-        // BACK: Esc, or Backspace outside a text field.
-        let back = ctx.input(|i| i.key_pressed(Key::Escape))
-            || (!ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(Key::Backspace)));
-        if back {
-            let consumed = match m.stack.last_mut() {
-                Some(Screen::Details(d)) => d.back(),
-                Some(Screen::Library(l)) => l.back(),
-                _ => false,
-            };
+        // BACK: the top bar's ←, the mouse back button, Alt+←, Backspace outside a text field,
+        // Esc — never while a dropdown or dialog is open (Esc closes those first).
+        let modal_open = egui::Popup::is_any_open(&ctx) || self.dl_confirm.is_some();
+        if !modal_open && (top_back || crate::shell::nav::back_requested(&ctx)) {
+            let consumed = !top_back
+                && match m.stack.last_mut() {
+                    Some(Screen::Details(d)) => d.back(),
+                    Some(Screen::Library(l)) => l.back(),
+                    _ => false,
+                };
             if !consumed {
-                if m.stack.len() > 1 {
-                    m.stack.pop();
-                } else if m.root != Root::Home {
-                    Self::open_root(m, Root::Home, &ctx);
-                }
+                Self::go_back(m, &ctx);
+            }
+        }
+        // Global search: Ctrl+K, or / outside a text field.
+        if top_search || (!modal_open && crate::shell::nav::search_requested(&ctx)) {
+            if let (Root::Search, Some(Screen::Search(se))) = (m.root, m.stack.last_mut()) {
+                se.focus();
+            } else {
+                Self::navigate(m, Root::Search, &ctx);
             }
         }
     }
@@ -3054,6 +3193,9 @@ impl eframe::App for KlexApp {
                                 session,
                                 root: Root::Home,
                                 stack: vec![],
+                                history: Default::default(),
+                                transition: Default::default(),
+                                sidebar: Default::default(),
                                 loading_play: None,
                                 playback: None,
                                 offline: false,
@@ -3072,6 +3214,9 @@ impl eframe::App for KlexApp {
                                     session,
                                     root: Root::Downloads,
                                     stack: vec![],
+                                history: Default::default(),
+                                transition: Default::default(),
+                                sidebar: Default::default(),
                                     loading_play: None,
                                     playback: None,
                                     offline: true,

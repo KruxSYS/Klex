@@ -26,6 +26,11 @@ impl Search {
         Search::default()
     }
 
+    /// Puts the cursor back in the field (Ctrl+K while already on Search).
+    pub fn focus(&mut self) {
+        self.focused = false;
+    }
+
     /// An actor's titles (cast card): every movie/TV section by the Role's id, else by name.
     pub fn person(
         ctx: &egui::Context,
