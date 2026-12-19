@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.0.0 is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed.
+**Deployed:** 1.1.0 (the KruxSYS UI redesign) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.0 installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
@@ -20,11 +20,86 @@ windows/
   klex-desktop/    the app (eframe/egui + libmpv loaded at run time), binary `klex`
   assets/          klex.ico (+ make-icon.sh, from ../assets/brand/klex-icon.svg)
   installer/       klex.nsi (NSIS, per-user)
+  licenses/        Inter-OFL.txt, JetBrainsMono-OFL.txt, Lucide-ISC.txt (bundled fonts/icons; package.sh ships them)
   build-windows.sh fetch-mpv.sh package.sh run-linux.sh check.sh keys.sh mpv.lock
 ```
 
 Toolchain: Rust **1.100.1** (`rust-toolchain.toml`), targets `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-gnu`
 (mingw-w64; the C runtime is linked statically, so `klex.exe` imports only Windows DLLs, which `build-windows.sh` checks).
+
+## UI structure (1.1.0)
+
+```
+klex-desktop/src/
+  theme.rs         KruxSYS tokens: colours, spacing SP_1..SP_8, radius (2 px), motion (FAST/BASE/SLOW,
+                   ease_out), type scale (display/title/section/strong/body/meta/label/button), apply()
+  ui/              components: buttons (primary/secondary/ghost/danger/icon), inputs (toggle, segmented,
+                   select, slider, text/password field, chip, badge), cards (poster/wide/list row/person,
+                   skeleton), layout (section header, settings card/row, scrims, cover/round images, avatar),
+                   hrow (row scroller), feedback (state view, spinner, skeleton, progress, toast + action,
+                   modal), focus (hover/pressed/keyboard focus/disabled), motion, text, fonts, icons,
+                   gallery (TEST ONLY)
+  shell/           sidebar (grouped, collapsible), nav (back history, Back/Search keys), transition
+                   (fade + 12 pt slide), brand (sign-in frame, option cards)
+  screens/         home, library, details, search, discover, downloads, sync, activity, who, add_source,
+                   link, settings (two-pane; ROWS registry + NO_UI list, tested against every key)
+  player.rs        mpv, state, keys;  player/chrome.rs: everything drawn over the video (shared by the
+                   software path and the HDR overlay viewport)
+  widgets.rs       text/time/artwork helpers only
+```
+
+**Design system.** Colours only from `theme.rs` (navy surfaces, cyan accent, white focus ring, status
+green/blue/amber/coral); corners ≤ 2 px (only avatars and cast photos are round); elevation by surface tone
+plus 1 pt hairlines. Type: Inter Black 44 display, Bold 28 title / 20 section, SemiBold 15, Regular 15/13,
+labels JetBrains Mono Bold 11 uppercase tracked +1.6 (buttons 13, +1.0). Every component has hover,
+pressed, keyboard-focus (white ring, keyboard only) and disabled states. A `theme.rs` test keeps every
+text pair ≥ 4.5:1.
+
+**Motion.** `ui::motion` wraps egui's animation helpers: FAST 100 ms (hover/press), BASE 200 ms (screens,
+sheets, toasts, image fade-in), SLOW 350 ms (hero cross-fade), ease-out. Clock effects (shimmer, spinner,
+flash, toast, controls auto-hide) ask for frames only while they run, so idle screens draw 0 frames.
+*Reduce motion* (Settings › Appearance, `reduceMotion`) makes slides and scales instant, keeps short
+fades, and freezes the skeleton shimmer.
+
+**Fonts and icons.** Inter 4.1 (Regular/SemiBold/Bold/Black) and JetBrains Mono 2.304 (Regular/Bold),
+SIL OFL 1.1; Lucide 1.94.0 icons (ISC), subset to the ~80 glyphs used. `klex-desktop/assets/fonts/
+fetch-fonts.sh` downloads them, checks the SHA-256 in `fonts.lock`, extracts the TTFs and the licences
+into `windows/licenses/`, and runs `gen-icons.py` (fonttools) to subset Lucide and write `src/ui/icons.rs`.
+They're embedded with `include_bytes!`; egui's default fonts stay behind them as fallbacks.
+
+**Settings compatibility.** New keys (`reduceMotion`, `sidebarMode`, `showRemainingTime`) have serde
+defaults; `klex-core/tests/settings_compat.rs` loads a 1.0.0 file (`tests/fixtures/settings-1.0.0.json`)
+and checks every key survives a save. `controlsHideSec` unset now means 3 s.
+
+**TEST ONLY switches (debug builds):** `KLEX_UI_GALLERY=1` (component gallery), `KLEX_FRAME_STATS=<file>`
+(one line per painted frame with the repaint cause), `KLEX_ZOOM=1.25|1.5|2.0` (lay out as at that scale),
+`KLEX_RENDERER=glow`.
+
+## Keyboard shortcuts
+
+| Anywhere | |
+|---|---|
+| Ctrl+K, `/` (outside a text field) | Search, field focused |
+| Alt+←, mouse back button | Back to the previous screen (scroll and data kept) |
+| Backspace (outside a text field), Esc | Back (the screen may use it first, e.g. a scrolled library returns to its top) |
+| Tab / Shift+Tab | Focus (white ring) |
+
+| Player | |
+|---|---|
+| Space, K | Play / pause (centre flash) |
+| ← / →, J / L | Skip back / forward by Settings › Playback › Controls |
+| ↑ / ↓ | Volume ±5 % (up to 200 %) |
+| M | Mute |
+| F, double-click | Fullscreen |
+| C / Shift+C | Subtitles on/off (last track) / next subtitle track |
+| A | Next audio track |
+| S | Skip intro / credits |
+| N / P | Next / previous episode |
+| O | Settings sheet |
+| R | Watch party (Sync tab) |
+| 0–9, Home | Jump to 0–90 %, start |
+| Esc | Close shortcuts / quick menu / sheet, leave fullscreen, stop (a room viewer presses twice) |
+| ? | Shortcuts overlay |
 
 ## Build from Linux
 
@@ -99,7 +174,7 @@ On Linux: `~/.config/klex`, the kernel keyring, `~/.local/share/klex`.
 
 **Tested here:**
 
-- **klex-core:** 225 unit and integration tests. They include ports of the Android suites with their fixtures: Plex parsing, connections, Jellyfin/Emby, merge, sync, downloads, Seerr, Tautulli and the updater.
+- **klex-core:** 230 unit and integration tests (1.1.0; plus 13 klex-desktop tests for the settings registry, fonts, motion, sidebar, history and contrast). They include ports of the Android suites with their fixtures: Plex parsing, connections, Jellyfin/Emby, merge, sync, downloads, Seerr, Tautulli and the updater.
 - **Static checks:** clippy `-D warnings` and fmt on both targets.
 - **Linux GUI runs** against the Plex mock and the Jellyfin 10.11 and Emby 4.10 rigs: every screen, merged libraries, Jellyfin and Emby playback with progress reported back, downloads with resume after a kill and restart, offline start, Seerr, Tautulli, Who's watching? with PIN, server connection pins.
 - **Watch parties:** `desktop-interop.mjs` against the sync server in both directions.
@@ -119,7 +194,14 @@ On Linux: `~/.config/klex`, the kernel keyring, `~/.local/share/klex`.
 - **Tautulli proxy mode** is unit-tested only (no proxy script in the mock). **Emby rooms** are unit-tested only (Plex and Jellyfin rooms ran live).
 - **Android's "Wi-Fi only downloads"** isn't ported (N/A on a desktop; the engine has a hold for a later "metered connection" setting).
 
-**Operator checks on real hardware:**
+**Operator checks on real hardware (not verified here):**
+
+- HDR output on an HDR display; the experimental *HDR video output* path draws the 1.1.0 controls in its overlay window, but on the test VM a white box still covers the top-left of the picture.
+- Audio bitstreaming (AC3/E-AC3/DTS/TrueHD) to a receiver.
+- Real 4K screens and mixed-DPI multi-monitor moves (checked with `KLEX_ZOOM` and the VM at 150 % only).
+- Skip Intro on Windows with real intro markers (shown on Linux with the mock's markers; same overlay code).
+
+**Earlier operator checks (1.0.0):**
 
 - HDR passthrough on an HDR display.
 - Audio bitstreaming (AC3/E-AC3/DTS/TrueHD) over WASAPI exclusive to a receiver.

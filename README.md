@@ -174,6 +174,34 @@ A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin
 
 **Updates** (installed copies): once a day, a few seconds after Klex opens — never while something plays or during a watch party — and from *Settings › Updates › Check for updates*. The offer has **Update / Later / Skip this version**. Update downloads the installer to `%LOCALAPPDATA%\Klex\updates` and installs it only if its **size, SHA-256 and KruxSYS signature (ed25519)** all match `https://klex.kruxsys.com/downloads/latest-windows.json`; then it installs silently, restarts Klex and says "Klex updated to …". A file that fails a check is refused with the reason. The check is a plain GET with Klex's User-Agent (no account, token or device id).
 
+**New in 1.1.0:** a redesign in the KruxSYS style. Inter and JetBrains Mono fonts and Lucide icons are bundled. A collapsible sidebar groups libraries by source. Back works from the ← button, the mouse back button, Alt+← and Backspace, and returns you where you were. A full-bleed Home hero cross-fades as you browse. The library has a toolbar (sort, filters, genre, source, grid or list) and loading placeholders. Details pages are cinematic. The player has new controls: a large scrubber with chapter marks, buffered range and preview thumbnails, a played/remaining toggle, previous/next episode, a volume slider, an audio & subtitles quick menu, a tabbed settings sheet (Audio · Subtitles · Video · Sync) and a `?` shortcuts overlay. Settings has categories and search. Settings › Appearance has *Reduce motion* and the sidebar choice. Your 1.0.0 settings carry over unchanged.
+
+**Keyboard shortcuts:**
+
+| Anywhere | |
+|---|---|
+| Ctrl+K or `/` | Search |
+| Alt+←, Backspace, Esc, mouse back button | Back |
+| Tab / Shift+Tab | Move the focus (white ring) |
+
+| In the player | |
+|---|---|
+| Space or K | Play / pause |
+| ← / → (or J / L) | Skip back / forward (Settings › Playback › Controls) |
+| ↑ / ↓ | Volume |
+| M | Mute |
+| F or double-click | Fullscreen |
+| C / Shift+C | Subtitles on or off / next subtitle track |
+| A | Next audio track |
+| S | Skip intro / credits |
+| N / P | Next / previous episode |
+| O / R | Playback settings / watch party |
+| 0–9, Home | Jump to 0–90 %, back to the start |
+| Esc | Close a menu, leave fullscreen, stop |
+| ? | List the shortcuts |
+
+**Checked by hand on real hardware, not by us:** HDR output on an HDR display and the experimental *HDR video output* setting (on the test VM it leaves a white box over the picture); audio bitstreaming to a receiver; real 4K screens and moving between monitors with different scaling; Skip Intro on Windows with your own server's intro markers.
+
 **Where things are:** settings in `%APPDATA%\Klex\settings.json` (no tokens or passwords in it); sign-ins (tokens) in Windows Credential Manager (service `Klex`); cache, downloads and updates in `%LOCALAPPDATA%\Klex`. Passwords are never stored.
 
 ## Web player
