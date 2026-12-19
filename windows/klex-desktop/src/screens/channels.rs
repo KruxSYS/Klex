@@ -161,6 +161,8 @@ pub struct ChannelManager {
     listed: Option<String>,
     /// Messages for the shell's toast.
     pub toasts: Vec<String>,
+    /// When [`Self::wake_sync`] last opened the connection.
+    last_wake: Option<std::time::Instant>,
 }
 
 /// The signed-in Plex servers, each with whether we may manage channels on it.
@@ -211,6 +213,23 @@ fn plex_ctx(s: &Session, server_id: &str) -> Option<(PlexApi, String, String)> {
 }
 
 impl ChannelManager {
+    /// ✅ The sync socket connects on its first send, so `auth.servers` (which servers we may
+    /// make channels on) is unknown until something is sent. Details calls this so "Add to
+    /// channel" can appear without visiting Watch party first: one `listHosts`, at most every 30 s,
+    /// while a sync server is set and no `auth` reply has come.
+    pub fn wake_sync(&mut self, room: &mut Room) {
+        if !room.has_server() || !room.channels.servers.is_empty() {
+            return;
+        }
+        if self
+            .last_wake
+            .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30))
+        {
+            self.last_wake = Some(std::time::Instant::now());
+            room.refresh_list();
+        }
+    }
+
     // ------------------- every frame -------------------
 
     /// Finish expansions and saves. Runs on every screen.

@@ -1399,11 +1399,13 @@ impl KlexApp {
                             }
                             Some(Screen::Details(d)) => {
                                 let on = s.on(d.server());
-                                d.channel_servers = self
-                                    .room
-                                    .as_ref()
-                                    .map(|r| crate::screens::channels::manageable_ids(r, s))
-                                    .unwrap_or_default();
+                                d.channel_servers = match self.room.as_mut() {
+                                    Some(r) if on.server.is_plex() => {
+                                        m.channels.wake_sync(r);
+                                        crate::screens::channels::manageable_ids(r, s)
+                                    }
+                                    _ => Vec::new(),
+                                };
                                 action = d.ui(ui, &mut self.images, &on)
                             }
                             Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),

@@ -100,6 +100,8 @@ fn main() {
     };
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut a = room(&rt, url, owner_token, "Owner (channel check)");
+    // The socket connects on its first send (the app's Watch party / Details do the same).
+    a.refresh_list();
 
     wait(&mut a, "auth", |r| !r.channels.servers.is_empty());
     let server = a
@@ -123,7 +125,16 @@ fn main() {
     a.channel_list(&server);
     wait(&mut a, "channelList", |r| r.channels.rev != rev);
     let before = a.channels.list(&server).len();
-    check(a.channels.error.is_none(), &format!("channelList: {before} channel(s)"));
+    let before_ids: Vec<String> = a
+        .channels
+        .list(&server)
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
+    check(
+        a.channels.error.is_none(),
+        &format!("channelList: {before} channel(s)"),
+    );
 
     let sources = vec![ChannelSource::new("movie", "500", "Example Film (2001)")];
     let items = vec![
@@ -131,13 +142,21 @@ fn main() {
         item("600", "Another Film", 6_000_000),
     ];
     let rev = a.channels.rev;
-    a.channel_save(&server, None, "Klex check", "Tests", ChannelMode::InOrder, &sources, &items);
+    a.channel_save(
+        &server,
+        None,
+        "Klex check",
+        "Tests",
+        ChannelMode::InOrder,
+        &sources,
+        &items,
+    );
     wait(&mut a, "channelSave (create)", |r| r.channels.rev != rev);
     let row = a
         .channels
         .list(&server)
         .iter()
-        .find(|c| c.name == "Klex check")
+        .find(|c| !before_ids.contains(&c.id))
         .cloned()
         .unwrap_or_else(|| fail("the new channel isn't in the channels reply"));
     check(
@@ -153,9 +172,22 @@ fn main() {
     let mut items3 = items.clone();
     items3.push(item("700", "Third Film", 3_600_000));
     let rev = a.channels.rev;
-    a.channel_save(&server, Some(&row.id), "Klex check", "Tests", ChannelMode::Shuffle, &more, &items3);
+    a.channel_save(
+        &server,
+        Some(&row.id),
+        "Klex check",
+        "Tests",
+        ChannelMode::Shuffle,
+        &more,
+        &items3,
+    );
     wait(&mut a, "channelSave (update)", |r| r.channels.rev != rev);
-    let row2 = a.channels.list(&server).iter().find(|c| c.id == row.id).cloned();
+    let row2 = a
+        .channels
+        .list(&server)
+        .iter()
+        .find(|c| c.id == row.id)
+        .cloned();
     check(
         row2.as_ref().is_some_and(|c| {
             c.item_count == 3 && c.mode == ChannelMode::Shuffle && c.sources.len() == 2
@@ -168,17 +200,30 @@ fn main() {
     a.channel_control_out(&server, &row.id, "pause", now.as_deref());
     wait(&mut a, "channelControl", |r| r.channels.rev != rev);
     check(
-        a.channels.list(&server).iter().any(|c| c.id == row.id && c.paused),
+        a.channels
+            .list(&server)
+            .iter()
+            .any(|c| c.id == row.id && c.paused),
         "channelControl pause: paused",
     );
 
     // Another manager (the server is shared with them) may not touch it.
     let mut b = room(&rt, url, shared_token, "Shared (channel check)");
-    wait(&mut b, "auth (shared user)", |r| !r.channels.servers.is_empty());
+    b.refresh_list();
+    wait(&mut b, "auth (shared user)", |r| {
+        !r.channels.servers.is_empty()
+    });
     let rev = b.channels.rev;
     b.channel_list(&server);
-    wait(&mut b, "channelList (shared user)", |r| r.channels.rev != rev);
-    let seen = b.channels.list(&server).iter().find(|c| c.id == row.id).cloned();
+    wait(&mut b, "channelList (shared user)", |r| {
+        r.channels.rev != rev
+    });
+    let seen = b
+        .channels
+        .list(&server)
+        .iter()
+        .find(|c| c.id == row.id)
+        .cloned();
     check(
         seen.as_ref().is_some_and(|c| !c.mine && !c.can_admin),
         "shared user sees it: not mine, no canAdmin",
@@ -187,39 +232,73 @@ fn main() {
     b.channel_delete(&server, &row.id);
     wait(&mut b, "refusal", |r| r.channels.rev != rev);
     check(
-        b.channels.error.as_ref().is_some_and(|e| e.code == "NOT_CHANNEL_OWNER")
+        b.channels
+            .error
+            .as_ref()
+            .is_some_and(|e| e.code == "NOT_CHANNEL_OWNER")
             && b.mode() == SyncMode::None
             && b.is_open(),
         &format!(
             "shared user's delete refused: {} (connection kept)",
-            b.channels.error.as_ref().map(|e| e.text.as_str()).unwrap_or("")
+            b.channels
+                .error
+                .as_ref()
+                .map(|e| e.text.as_str())
+                .unwrap_or("")
         ),
     );
 
     let rev = a.channels.rev;
-    a.channel_save(&server, Some("not-a-uuid"), "Bad", "", ChannelMode::InOrder, &sources, &items);
+    a.channel_save(
+        &server,
+        Some("not-a-uuid"),
+        "Bad",
+        "",
+        ChannelMode::InOrder,
+        &sources,
+        &items,
+    );
     wait(&mut a, "BAD_CHANNEL", |r| r.channels.rev != rev);
     check(
-        a.channels.error.as_ref().is_some_and(|e| e.code == "BAD_CHANNEL") && a.is_open(),
+        a.channels
+            .error
+            .as_ref()
+            .is_some_and(|e| e.code == "BAD_CHANNEL")
+            && a.is_open(),
         &format!(
             "bad id refused: {}",
-            a.channels.error.as_ref().map(|e| e.text.as_str()).unwrap_or("")
+            a.channels
+                .error
+                .as_ref()
+                .map(|e| e.text.as_str())
+                .unwrap_or("")
         ),
     );
 
-    let mut ids: Vec<String> = a.channels.list(&server).iter().map(|c| c.id.clone()).collect();
+    let mut ids: Vec<String> = a
+        .channels
+        .list(&server)
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
     ids.reverse();
     let rev = a.channels.rev;
     a.channel_reorder(&server, &ids);
     wait(&mut a, "channelReorder", |r| r.channels.rev != rev);
-    let got: Vec<String> = a.channels.list(&server).iter().map(|c| c.id.clone()).collect();
+    let got: Vec<String> = a
+        .channels
+        .list(&server)
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
     check(got == ids, "channelReorder: the server keeps the new order");
 
     let rev = a.channels.rev;
     a.channel_delete(&server, &row.id);
     wait(&mut a, "channelDelete", |r| r.channels.rev != rev);
     check(
-        a.channels.error.is_none() && !a.channels.list(&server).iter().any(|c| c.id == row.id)
+        a.channels.error.is_none()
+            && !a.channels.list(&server).iter().any(|c| c.id == row.id)
             && a.channels.list(&server).len() == before,
         "channelDelete: gone",
     );
