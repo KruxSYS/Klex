@@ -609,7 +609,12 @@ impl Library {
                 ui.set_min_width(grid_w);
                 let top = ui.max_rect().top();
                 let rows_h = if show_rows {
-                    let r = ui.scope(|ui| self.rows_ui(ui, images, s, grid_w, &mut action));
+                    // ✅ Top-down: the scroll area sits in a left-to-right row (grid + A–Z strip),
+                    // and a plain scope inherited that, putting the cards beside their heading.
+                    let r = ui.vertical(|ui| {
+                        ui.set_width(grid_w);
+                        self.rows_ui(ui, images, s, grid_w, &mut action)
+                    });
                     r.response.rect.height()
                 } else {
                     0.0
