@@ -1,7 +1,7 @@
 ; Klex for Windows — per-user installer (no admin rights): %LOCALAPPDATA%\Programs\Klex,
 ; a Start-menu shortcut, an uninstaller registered under HKCU (Apps & features).
 ; /S installs silently; the in-app updater runs "setup.exe /S /UPDATE", which also relaunches Klex.
-; Built by package.sh:  makensis -DVERSION=1.0.0 -DSRC=<staging dir> -DOUT=<setup.exe> klex.nsi
+; Built by package.sh:  makensis -DVERSION=1.1.0 -DSRC=<staging dir> -DOUT=<setup.exe> klex.nsi
 Unicode true
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
