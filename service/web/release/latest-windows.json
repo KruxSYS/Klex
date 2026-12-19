@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.1.1",
-  "file": "Klex-1.1.1-setup.exe",
-  "url": "/downloads/windows/Klex-1.1.1-setup.exe",
+  "version": "1.1.2",
+  "file": "Klex-1.1.2-setup.exe",
+  "url": "/downloads/windows/Klex-1.1.2-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44868075,
-  "sha256": "8892a8a4c45c35566ea8e24c85146a7609abf9f799c48ada272cbee993ba6720",
-  "signature": "NaLuOJgG57TdCG4/RgaYEZmm2FleKH49KXzvIS9uuR5KN+IgzztVAnMuQLHyOrtGhkpxFPceaeptJqr/xBPQBg==",
+  "sizeBytes": 44855017,
+  "sha256": "99542ddaa256a54aa5c4b6c0b9537dd5b0a94ada51b76abc219084593a88bdb2",
+  "signature": "2ALexhRJGHXY/0T2YgKNhWPmbUksvpjGvnfCKCavq6sOLrTX/gqgZlwTglqgOCF1RbFt43OI7GK5e3tWYwE/DA==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-19T13:55:41Z",
-  "notes": "Picture no longer stretches in fullscreen on ultrawide monitors; new Picture fit and Aspect ratio options in the player. Paste works in search and the Seerr/Tautulli fields. Libraries show Recently Added and Recently Played rows. Season chips scroll sideways. Centred search placeholder, Settings cards keep their width, trailer links open again."
+  "publishedAt": "2026-12-19T14:25:14Z",
+  "notes": "Fixes the Recently Added and Recently Played rows in each library: the cards now sit under their headings instead of beside them. Includes 1.1.1: no stretched picture in fullscreen on ultrawide monitors, Picture fit and Aspect ratio options, paste in every text field, library rows, scrollable season chips."
 }
