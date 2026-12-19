@@ -1,12 +1,12 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.1.3 (fixes after the 1.1.0 KruxSYS UI redesign) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
+**Deployed:** 1.2.0 (making live channels, and Add to live channel from Details) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
 - **Sources:** Plex (PIN sign-in, Home users with PIN, connection choice), Jellyfin (Quick Connect or password) and Emby (password), several at once with merged libraries.
 - **Playback:** libmpv, direct play or Plex conversion, quality tiers, HDR on/off, passthrough, subtitles/audio tools, chapters, preview thumbnails, Skip Intro/Credits, Up Next.
-- **Watch parties:** with Android TV and the web player, plus live channels.
+- **Watch parties:** with Android TV and the web player, plus live channels: watch them, and (1.2.0) make and manage them on Plex servers you may manage (Watch party › Live channels), or add a movie or show to one from its Details page.
 - **Downloads** for offline viewing, **Seerr** Discover, **Tautulli** Activity, and a signed in-app updater.
 
 Users: see the root [README](../README.md#klex-for-windows-beta). This file is for building and maintaining it.
@@ -158,6 +158,16 @@ instead of a Windows loader error. Licences ship in `licenses/` (Klex MIT, mpv/F
 | Updates | `%LOCALAPPDATA%\Klex\updates` (emptied after an update) |
 
 On Linux: `~/.config/klex`, the kernel keyring, `~/.local/share/klex`.
+
+## Live channels (1.2.0)
+
+The web player's Live channels manager, ported (`service/web/player/js/channels.js` is the reference):
+
+- **Wire:** `klex-core/src/sync/channels.rs` builds `channelList` / `channelSave` (no `id` = create) / `channelDelete` / `channelReorder` (every id, in order) / `channelControl`, parses `channels` and `auth.limits`, and keeps them in `Room.channels` (`ChannelState`: verified servers, limits, a list per server, the last refusal, a `rev` bumped on each answer). `NOT_MANAGER`, `NOT_CHANNEL_OWNER`, `LIMIT_REACHED`, `BAD_CHANNEL` and `NO_CHANNEL` are kept there and **never** end a room or the session; the sync server's own message is shown. No frame carries a token.
+- **Expansion:** `klex-core/src/plex/channel_lib.rs` (`PlexApi::expand_channel_sources`) keeps the web player's rules: a show is every episode but season 0, in order; a collection's shows expand the same; only movies and episodes over 30 s, each rating key once; pages of 200; stops past `itemsPerChannel`. `check_items` gives "None of these has anything playable…" / "That's more than N items…". Tests: unit tests in the module and `tests/channel_expand.rs` (fixtures in `tests/fixtures/channels`, served by the loopback mock).
+- **UI:** `klex-desktop/src/screens/channels.rs`. `ChannelManager` lives in the shell (`Main.channels`), so Details and Watch party share it; `poll` runs every frame (an expansion or a save answer can land on any screen). Watch party shows **Rooms | Live channels** only when a signed-in Plex server has `canManage` and a sync server is set. Pause/Play, Skip, Edit and Delete only with `canAdmin`; ↑/↓ for any manager. Details' **Add to channel** (Plex movie or show, manageable server): a picker of the channels you may edit (the whole show or the season shown) re-expands *all* of that channel's sources plus the new one and saves it by `id` (the server restarts it from the top), or **New channel…** opens a prefilled editor.
+- The socket connects on its first send, so Details calls `ChannelManager::wake_sync` (one `listHosts`, at most every 30 s, until an `auth` reply came).
+- **Round trip (TEST ONLY):** `cargo run -p klex-core --example channel_check -- ws://dind:8899/ alice-token-0001 carol-token-0003` against the mock stack.
 
 ## The updater and its key
 
