@@ -199,6 +199,35 @@ impl MbApi {
         })
     }
 
+    /// A library's Recently Played row: watched (or started) titles, newest first. A TV library
+    /// lists episodes (a series' own play date isn't kept).
+    pub async fn fetch_recently_played(
+        &self,
+        base: &str,
+        token: &str,
+        section: &str,
+        count: usize,
+    ) -> Result<Vec<PlexItem>> {
+        let t = self.section_type(base, token, section).await;
+        let t = if t == "show" {
+            "episode".to_string()
+        } else {
+            t
+        };
+        let q = LibraryQuery {
+            sort: LibraryQuery::SORT_VIEWED.into(),
+            ..LibraryQuery::default()
+        };
+        let r = self
+            .get(
+                base,
+                &query::library_page(&self.user_id, section, &t, 0, count, &q, self.dialect()),
+                token,
+            )
+            .await?;
+        Ok(crate::model::recently_played(parse::items(&r)))
+    }
+
     pub async fn fetch_genres(
         &self,
         base: &str,

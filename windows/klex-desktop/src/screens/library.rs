@@ -12,7 +12,7 @@ use crate::app::{Action, Session};
 use crate::images::Images;
 use crate::rt::{self, Pending, ready};
 use crate::ui::feedback::{self, StateKind};
-use crate::ui::{cards, icons, inputs, layout, text};
+use crate::ui::{cards, hrow, icons, inputs, layout, text};
 use crate::{theme, widgets};
 
 const PAGE: usize = 60;
@@ -47,7 +47,18 @@ pub struct Library {
     source_filter: Option<String>,
     /// List rows instead of the poster grid.
     list_view: bool,
+    /// Recently Added / Recently Played above the grid (empty until loaded, or none).
+    recent_added: Vec<PlexItem>,
+    recent_played: Vec<PlexItem>,
+    rows_loading: Pending<(Vec<PlexItem>, Vec<PlexItem>)>,
+    /// Height of those rows in the scroll content (last frame), for jumps.
+    rows_h: f32,
+    /// The scroll is below the very top (BACK goes to the top first).
+    scrolled: bool,
 }
+
+/// Cards per Recently Added / Recently Played row.
+const ROW_COUNT: usize = 24;
 
 impl Library {
     pub fn new(ctx: &egui::Context, s: &Session, section: PlexSection) -> Library {
@@ -85,7 +96,13 @@ impl Library {
             anchor: None,
             source_filter: None,
             list_view: false,
+            recent_added: vec![],
+            recent_played: vec![],
+            rows_loading: None,
+            rows_h: 0.0,
+            scrolled: false,
         };
+        l.load_rows(ctx, s);
         l.reload(ctx, s);
         l
     }
@@ -174,7 +191,43 @@ impl Library {
             anchor: None,
             source_filter: None,
             list_view: false,
+            recent_added: vec![],
+            recent_played: vec![],
+            rows_loading: None,
+            rows_h: 0.0,
+            scrolled: false,
         }
+    }
+
+    /// Recently Added (the server's own hub for this library, else newest by date added) and
+    /// Recently Played (last viewed first) for one library.
+    fn load_rows(&mut self, ctx: &egui::Context, s: &Session) {
+        let (api, base, token, key) =
+            (s.api.clone(), s.base(), s.token(), self.section.key.clone());
+        self.rows_loading = rt::task(ctx, async move {
+            let added = match api.fetch_section_hubs(&base, &token, &key, ROW_COUNT).await {
+                Ok(h) => klex_core::model::recently_added_hub(&h).map(|h| h.items.clone()),
+                Err(_) => None,
+            };
+            let added = match added {
+                Some(v) => v,
+                None => {
+                    let q = LibraryQuery {
+                        sort: LibraryQuery::SORT_ADDED.into(),
+                        ..LibraryQuery::default()
+                    };
+                    api.fetch_section_items_paged(&base, &token, &key, 0, ROW_COUNT, &q)
+                        .await
+                        .map(|p| p.items)
+                        .unwrap_or_default()
+                }
+            };
+            let played = api
+                .fetch_recently_played(&base, &token, &key, ROW_COUNT * 2)
+                .await
+                .unwrap_or_default();
+            (added, played.into_iter().take(ROW_COUNT).collect())
+        });
     }
 
     /// The server this library lives on (None for a merged one).
@@ -264,7 +317,7 @@ impl Library {
 
     /// BACK from a scrolled grid goes to the top first.
     pub fn back(&mut self) -> bool {
-        if library_scroll::back_goes_to_top(self.first_visible as i64) {
+        if self.scrolled || library_scroll::back_goes_to_top(self.first_visible as i64) {
             self.scroll_to = Some(0.0);
             true
         } else {
@@ -291,11 +344,22 @@ impl Library {
         {
             match r {
                 Ok(all) => {
+                    let mut added = all.clone();
+                    added.sort_by_key(|i| std::cmp::Reverse(i.added_at.unwrap_or(0)));
+                    added.truncate(ROW_COUNT);
+                    self.recent_added = added;
+                    let mut played = klex_core::model::recently_played(all.clone());
+                    played.truncate(ROW_COUNT);
+                    self.recent_played = played;
                     m.all = Some(all);
                     self.apply_merged();
                 }
                 Err(e) => self.error = Some(e),
             }
+        }
+        if let Some((a, p)) = ready(&mut self.rows_loading) {
+            self.recent_added = a;
+            self.recent_played = p;
         }
         let done: Vec<usize> = self.inflight.keys().copied().collect();
         for page in done {
@@ -522,7 +586,7 @@ impl Library {
         };
         let rows = total.div_ceil(cols);
         if let Some(idx) = self.pending_jump.take() {
-            self.scroll_to = Some((idx / cols) as f32 * (row_h + gap.y));
+            self.scroll_to = Some(self.rows_h + (idx / cols) as f32 * (row_h + gap.y));
         }
         ui.add_space(theme::SP_2);
         ui.horizontal_top(|ui| {
@@ -535,61 +599,91 @@ impl Library {
             }
             let mut visible_rows = 0;
             let list_view = self.list_view;
-            area.show_rows(ui, row_h, rows, |ui, range| {
-                visible_rows = range.len();
+            // Rows only on the unfiltered library (they don't follow the filters).
+            let show_rows = !self.query.unwatched
+                && !self.query.in_progress
+                && self.query.genre_id.is_none()
+                && self.source_filter.is_none();
+            let step = row_h + gap.y;
+            let out = area.show_viewport(ui, |ui, viewport| {
                 ui.set_min_width(grid_w);
-                ui.spacing_mut().item_spacing = gap;
-                self.first_visible = range.start * cols;
-                // Load the pages on screen (and the next one).
-                let (from, to) = (
-                    range.start * cols / PAGE,
-                    ((range.end + 1) * cols).min(total) / PAGE,
+                let top = ui.max_rect().top();
+                let rows_h = if show_rows {
+                    let r = ui.scope(|ui| self.rows_ui(ui, images, s, grid_w, &mut action));
+                    r.response.rect.height()
+                } else {
+                    0.0
+                };
+                self.rows_h = rows_h;
+                ui.set_min_height(rows_h + step * rows as f32);
+                let min_row =
+                    (((viewport.min.y - rows_h) / step).floor().max(0.0) as usize).min(rows);
+                let max_row =
+                    ((((viewport.max.y - rows_h) / step).ceil().max(0.0) as usize) + 1).min(rows);
+                let grid_rect = egui::Rect::from_x_y_ranges(
+                    ui.max_rect().x_range(),
+                    (top + rows_h + min_row as f32 * step)..=(top + rows_h + max_row as f32 * step),
                 );
-                for page in from..=to.min((total - 1) / PAGE) {
-                    self.load_page(&ctx, s, page);
-                }
-                ui.vertical(|ui| {
-                    ui.add_space(6.0);
-                    for row in range {
-                        ui.horizontal(|ui| {
-                            ui.add_space(4.0);
-                            for c in 0..cols {
-                                let idx = row * cols + c;
-                                if idx >= total {
-                                    break;
-                                }
-                                match self.item(idx).cloned() {
-                                    Some(item) if list_view => {
-                                        let meta = list_meta(&item);
-                                        if cards::list_row(ui, images, s, &item, &meta)
-                                            .resp
-                                            .clicked()
-                                        {
-                                            action = Action::Open(Box::new(item));
-                                        }
-                                    }
-                                    Some(item) => {
-                                        if cards::media_card(ui, images, s, &item, o).resp.clicked()
-                                        {
-                                            action = Action::Open(Box::new(item));
-                                        }
-                                    }
-                                    None if list_view => {
-                                        let (r, _) = ui.allocate_exact_size(
-                                            vec2(grid_w, 76.0),
-                                            egui::Sense::hover(),
-                                        );
-                                        feedback::skeleton(ui, r.shrink(8.0));
-                                    }
-                                    None => {
-                                        cards::skeleton_card(ui, o);
-                                    }
-                                }
-                            }
-                        });
+                let range = min_row..max_row;
+                ui.scope_builder(egui::UiBuilder::new().max_rect(grid_rect), |ui| {
+                    ui.skip_ahead_auto_ids(min_row);
+                    visible_rows = range.len();
+                    ui.spacing_mut().item_spacing = gap;
+                    self.first_visible = range.start * cols;
+                    // Load the pages on screen (and the next one).
+                    let (from, to) = (
+                        range.start * cols / PAGE,
+                        ((range.end + 1) * cols).min(total) / PAGE,
+                    );
+                    for page in from..=to.min((total - 1) / PAGE) {
+                        self.load_page(&ctx, s, page);
                     }
+                    ui.vertical(|ui| {
+                        ui.add_space(6.0);
+                        for row in range {
+                            ui.horizontal(|ui| {
+                                ui.add_space(4.0);
+                                for c in 0..cols {
+                                    let idx = row * cols + c;
+                                    if idx >= total {
+                                        break;
+                                    }
+                                    match self.item(idx).cloned() {
+                                        Some(item) if list_view => {
+                                            let meta = list_meta(&item);
+                                            if cards::list_row(ui, images, s, &item, &meta)
+                                                .resp
+                                                .clicked()
+                                            {
+                                                action = Action::Open(Box::new(item));
+                                            }
+                                        }
+                                        Some(item) => {
+                                            if cards::media_card(ui, images, s, &item, o)
+                                                .resp
+                                                .clicked()
+                                            {
+                                                action = Action::Open(Box::new(item));
+                                            }
+                                        }
+                                        None if list_view => {
+                                            let (r, _) = ui.allocate_exact_size(
+                                                vec2(grid_w, 76.0),
+                                                egui::Sense::hover(),
+                                            );
+                                            feedback::skeleton(ui, r.shrink(8.0));
+                                        }
+                                        None => {
+                                            cards::skeleton_card(ui, o);
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    });
                 });
             });
+            self.scrolled = out.state.clamped_offset().y > 1.0;
             // The current letter (LibraryScroll): the jump's target while it is on screen, else the
             // first loaded title on screen.
             let last_visible =
@@ -701,6 +795,63 @@ impl Library {
             self.anchor = None;
         }
         action
+    }
+}
+
+impl Library {
+    /// Recently Added and Recently Played, as 16:9 card rows (what Home shows, for this library).
+    fn rows_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        images: &mut Images,
+        s: &Session,
+        width: f32,
+        action: &mut Action,
+    ) {
+        let wide_w = (width / 3.4).clamp(220.0, 320.0);
+        let o = cards::CardOpts::wide(wide_w);
+        let mut n = 0;
+        for (id, title, items) in [
+            ("added", "Recently Added", &self.recent_added),
+            ("played", "Recently Played", &self.recent_played),
+        ] {
+            if items.is_empty() {
+                continue;
+            }
+            n += 1;
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                layout::section_header(ui, Some(&format!("{n:02}")), title);
+            });
+            hrow::hrow(
+                ui,
+                ("lib-row", &self.section.key, id),
+                o.art_size().y,
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = theme::SP_4;
+                    for item in items {
+                        let out = cards::media_card(ui, images, s, item, o);
+                        let playable = matches!(item.kind.as_str(), "movie" | "episode");
+                        if out.play && playable {
+                            *action = Action::Play {
+                                server: item.server_id.clone(),
+                                rating_key: item.rating_key.clone(),
+                                from_start: false,
+                            };
+                        } else if out.resp.clicked() {
+                            *action = Action::Open(Box::new(item.clone()));
+                        }
+                    }
+                },
+            );
+            ui.add_space(theme::SP_3);
+        }
+        if n > 0 {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                layout::section_header(ui, Some(&format!("{:02}", n + 1)), "All titles");
+            });
+        }
     }
 }
 

@@ -92,15 +92,20 @@ impl Search {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(text::icon(icons::SEARCH, 22.0).color(theme::ACCENT));
+                    // ✅ The hint uses the field's own font: in the body font it sat at the top
+                    // of the 24 pt line instead of in the middle.
+                    let font = egui::FontId::new(24.0, theme::family(theme::F_SEMIBOLD));
                     let r = ui.add(
                         egui::TextEdit::singleline(&mut self.query)
                             .frame(egui::Frame::NONE)
                             .hint_text(
                                 RichText::new("Search movies, shows and people")
+                                    .font(font.clone())
                                     .color(theme::MUTED),
                             )
+                            .align(egui::Align2::LEFT_CENTER)
                             .desired_width(w - 150.0)
-                            .font(egui::FontId::new(24.0, theme::family(theme::F_SEMIBOLD))),
+                            .font(font),
                     );
                     ui.label(text::label_colored("Ctrl K", theme::MUTED));
                     r

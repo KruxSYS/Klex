@@ -14,8 +14,8 @@ use klex_core::playback::markers::{self, SkipPrompt};
 use klex_core::playback::quality;
 
 use super::{
-    NIGHT, PlayState, Player, PlayerAction, RoomAct, RoomView, SUBTITLE_COLORS, SUBTITLE_SIZES,
-    SUBTITLE_STYLES, Track, VOCAL, apply_prefs, toggle_fullscreen,
+    ASPECTS, NIGHT, PICTURE_FITS, PlayState, Player, PlayerAction, RoomAct, RoomView,
+    SUBTITLE_COLORS, SUBTITLE_SIZES, SUBTITLE_STYLES, Track, VOCAL, apply_prefs, toggle_fullscreen,
 };
 use crate::theme;
 use crate::ui::layout::{self, Dir};
@@ -1391,6 +1391,25 @@ impl Player {
                                     {
                                         self.prefs.quality_id = offered[i].id.to_string();
                                         restart = true;
+                                    }
+                                });
+                                let mut fit = self.prefs.picture_fit.clamp(0, 2);
+                                srow(ui, false, "Picture fit", "Zoom fills the screen", |ui| {
+                                    inputs::segmented(ui, &mut fit, &PICTURE_FITS)
+                                });
+                                self.prefs.picture_fit = fit;
+                                let aspects: Vec<String> =
+                                    ASPECTS.iter().map(|a| a.0.to_string()).collect();
+                                srow(ui, false, "Aspect ratio", "This title only", |ui| {
+                                    if let Some(i) = inputs::select(
+                                        ui,
+                                        "sheet-aspect",
+                                        &aspects,
+                                        Some(self.prefs.aspect.min(ASPECTS.len() - 1)),
+                                        "Aspect ratio",
+                                        ctl_w,
+                                    ) {
+                                        self.prefs.aspect = i;
                                     }
                                 });
                                 if let Some(h) = self.hdr_format.clone() {

@@ -56,19 +56,26 @@ pub fn setting_row<R>(
             .hline(r.min.x..=r.max.x, y, egui::Stroke::new(1.0, theme::STROKE));
     }
     ui.add_space(theme::SP_3);
-    let out = egui::Sides::new().height(36.0).spacing(theme::SP_5).show(
-        ui,
-        |ui| {
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.label(text::strong(title));
-                if !desc.is_empty() {
-                    ui.add(egui::Label::new(text::meta(desc)).wrap());
-                }
-            });
-        },
-        |ui| control(ui),
-    );
+    // ✅ shrink_left: the control is laid out first and the text wraps in what is left. Without
+    // it a long description (Connection's "· now https://…plex.direct:32400") widened the card,
+    // and every card below it with it.
+    let out = egui::Sides::new()
+        .height(36.0)
+        .spacing(theme::SP_5)
+        .shrink_left()
+        .show(
+            ui,
+            |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(text::strong(title));
+                    if !desc.is_empty() {
+                        ui.add(egui::Label::new(text::meta(desc)).wrap());
+                    }
+                });
+            },
+            |ui| control(ui),
+        );
     ui.add_space(theme::SP_3);
     out.1
 }

@@ -13,6 +13,7 @@ pub fn item_types_for(section_type: &str) -> &'static str {
     match section_type {
         "show" => "Series",
         "movie" => "Movie",
+        "episode" => "Episode",
         _ => "Movie,Series",
     }
 }
@@ -22,6 +23,7 @@ pub fn sort(plex_sort: &str) -> (&'static str, &'static str) {
         LibraryQuery::SORT_ADDED => ("DateCreated,SortName", "Descending"),
         LibraryQuery::SORT_YEAR => ("ProductionYear,PremiereDate,SortName", "Descending"),
         LibraryQuery::SORT_RATING => ("CommunityRating,SortName", "Descending"),
+        LibraryQuery::SORT_VIEWED => ("DatePlayed,SortName", "Descending"),
         _ => ("SortName", "Ascending"),
     }
 }

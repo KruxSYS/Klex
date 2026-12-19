@@ -401,6 +401,24 @@ impl PlexApi {
         .await
     }
 
+    /// A library's Recently Played row: watched (or started) titles, newest first.
+    pub async fn fetch_recently_played(
+        &self,
+        base: &str,
+        token: &str,
+        section: &str,
+        count: usize,
+    ) -> Result<Vec<PlexItem>> {
+        let q = LibraryQuery {
+            sort: LibraryQuery::SORT_VIEWED.into(),
+            ..LibraryQuery::default()
+        };
+        let p = self
+            .fetch_section_items_paged(base, token, section, 0, count, &q)
+            .await?;
+        Ok(crate::model::recently_played(p.items))
+    }
+
     pub async fn fetch_genres(
         &self,
         base: &str,

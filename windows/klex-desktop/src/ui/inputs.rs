@@ -444,7 +444,7 @@ fn field(ui: &mut Ui, s: &mut String, hint: &str, width: f32, password: bool) ->
                     .password(password)
                     .align(egui::Align2::LEFT_CENTER)
                     .frame(egui::Frame::NONE)
-                    .hint_text(RichText::new(hint).color(theme::MUTED))
+                    .hint_text(RichText::new(hint).font(theme::body()).color(theme::MUTED))
                     .font(theme::body())
                     .text_color(theme::TEXT)
                     .desired_width(width - 20.0),

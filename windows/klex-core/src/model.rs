@@ -169,6 +169,20 @@ pub struct PlexHub {
     pub items: Vec<PlexItem>,
 }
 
+/// Keeps the titles that have been watched or started (a last-viewed time), newest first.
+pub fn recently_played(mut items: Vec<PlexItem>) -> Vec<PlexItem> {
+    items.retain(|i| i.last_viewed_at.unwrap_or(0) > 0);
+    items.sort_by_key(|i| std::cmp::Reverse(i.last_viewed_at.unwrap_or(0)));
+    items
+}
+
+/// The "recently added" hub among a library's hubs (Plex `movie.recentlyadded` /
+/// `tv.recentlyadded`, Jellyfin/Emby `jf.recentlyadded.<id>`), if it has items.
+pub fn recently_added_hub(hubs: &[PlexHub]) -> Option<&PlexHub> {
+    hubs.iter()
+        .find(|h| h.identifier.to_lowercase().contains("recentlyadded") && !h.items.is_empty())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlexGenre {
     pub id: String,
@@ -259,6 +273,8 @@ impl LibraryQuery {
     pub const SORT_ADDED: &'static str = "addedAt:desc";
     pub const SORT_YEAR: &'static str = "year:desc";
     pub const SORT_RATING: &'static str = "rating:desc";
+    /// Most recently watched first (a library's Recently Played row; not offered as a sort).
+    pub const SORT_VIEWED: &'static str = "lastViewedAt:desc";
 
     pub fn is_title_sort(&self) -> bool {
         self.sort == Self::SORT_TITLE
@@ -485,4 +501,57 @@ impl PlexEpisode {
 pub struct Page<T> {
     pub total: usize,
     pub items: Vec<T>,
+}
+
+#[cfg(test)]
+mod library_rows_tests {
+    use super::*;
+
+    fn item(key: &str, viewed: Option<i64>) -> PlexItem {
+        PlexItem {
+            rating_key: key.into(),
+            last_viewed_at: viewed,
+            ..PlexItem::default()
+        }
+    }
+
+    #[test]
+    fn recently_played_keeps_viewed_newest_first() {
+        let v = recently_played(vec![
+            item("a", Some(10)),
+            item("b", None),
+            item("c", Some(30)),
+            item("d", Some(0)),
+        ]);
+        let keys: Vec<_> = v.iter().map(|i| i.rating_key.as_str()).collect();
+        assert_eq!(keys, ["c", "a"]);
+    }
+
+    #[test]
+    fn recently_added_hub_by_identifier() {
+        let hub = |id: &str, n: usize| PlexHub {
+            identifier: id.into(),
+            key: None,
+            title: id.into(),
+            kind: "movie".into(),
+            more: false,
+            items: (0..n).map(|i| item(&i.to_string(), None)).collect(),
+        };
+        let hubs = vec![
+            hub("movie.inprogress", 2),
+            hub("movie.recentlyadded", 0),
+            hub("tv.recentlyadded", 3),
+        ];
+        assert_eq!(
+            recently_added_hub(&hubs).unwrap().identifier,
+            "tv.recentlyadded"
+        );
+        assert_eq!(
+            recently_added_hub(&[hub("jf.recentlyadded.7", 1)])
+                .unwrap()
+                .identifier,
+            "jf.recentlyadded.7"
+        );
+        assert!(recently_added_hub(&[hub("movie.inprogress", 1)]).is_none());
+    }
 }

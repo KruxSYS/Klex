@@ -58,9 +58,15 @@ pub fn hrow<R>(
         if a <= 0.01 {
             continue;
         }
-        let h = art_h.min(view.height()).max(48.0);
         let x = if left { view.min.x } else { view.max.x - 44.0 };
-        let rect = Rect::from_min_size(pos2(x, view.min.y + 4.0), vec2(44.0, h));
+        // Card rows: arrows over the artwork. A short row (season chips): centred on it.
+        let rect = if art_h < 48.0 {
+            let h = art_h.min(view.height());
+            Rect::from_center_size(pos2(x + 22.0, view.center().y), vec2(44.0, h))
+        } else {
+            let h = art_h.min(view.height()).max(48.0);
+            Rect::from_min_size(pos2(x, view.min.y + 4.0), vec2(44.0, h))
+        };
         let (r, lit) = buttons::hit(ui, rect, Id::unique(("hrow-arrow", id, left)));
         let p = ui.painter();
         p.rect_filled(

@@ -140,6 +140,30 @@ impl Lib {
             items: stamp(p.items, &self.server_id),
         })
     }
+    pub async fn fetch_recently_played(
+        &self,
+        base: &str,
+        token: &str,
+        section: &str,
+        count: usize,
+    ) -> Result<Vec<PlexItem>> {
+        Ok(stamp(
+            both!(self, a => a.fetch_recently_played(base, token, section, count).await)?,
+            &self.server_id,
+        ))
+    }
+    pub async fn fetch_section_hubs(
+        &self,
+        base: &str,
+        token: &str,
+        section: &str,
+        count: usize,
+    ) -> Result<Vec<PlexHub>> {
+        Ok(stamp_hubs(
+            both!(self, a => a.fetch_section_hubs(base, token, section, count).await)?,
+            &self.server_id,
+        ))
+    }
     pub async fn fetch_genres(
         &self,
         base: &str,

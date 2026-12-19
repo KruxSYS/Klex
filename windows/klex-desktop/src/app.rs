@@ -2605,6 +2605,8 @@ fn player_prefs(s: &Settings) -> PlayerPrefs {
         controls_hide_sec: s.controls_hide_sec(),
         show_remaining: s.show_remaining_time,
         show_room_timeline: s.show_room_timeline,
+        picture_fit: s.picture_fit.clamp(0, 2),
+        aspect: 0,
     }
 }
 
@@ -2622,6 +2624,7 @@ fn store_prefs(s: &mut Settings, p: &PlayerPrefs) {
     s.quality_id = p.quality_id.clone();
     s.hdr_video_output = !p.compatibility_video;
     s.show_remaining_time = p.show_remaining;
+    s.picture_fit = p.picture_fit;
 }
 
 /// Window (HDR-capable) on Windows when the main window's handle is known; else software.

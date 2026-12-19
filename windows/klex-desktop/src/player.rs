@@ -55,6 +55,10 @@ pub struct PlayerPrefs {
     pub show_remaining: bool,
     /// Other devices in a room on the time bar.
     pub show_room_timeline: bool,
+    /// Settings › Picture fit: 0 Fit, 1 Zoom, 2 Stretch (saved).
+    pub picture_fit: i32,
+    /// The player's Aspect ratio: an index into `ASPECTS` (this title only, 0 = the file's own).
+    pub aspect: usize,
 }
 
 pub const SUBTITLE_SIZES: [(&str, f64); 5] = [
@@ -69,6 +73,16 @@ pub const SUBTITLE_COLORS: [(&str, &str); 3] = [
     ("White", "#FFFFFFFF"),
     ("Yellow", "#FFFFE14D"),
     ("Cyan", "#FF22D3EE"),
+];
+pub const PICTURE_FITS: [(i32, &str); 3] = [(0, "Fit"), (1, "Zoom"), (2, "Stretch")];
+/// (label, mpv `video-aspect-override`).
+pub const ASPECTS: [(&str, &str); 6] = [
+    ("Auto", "no"),
+    ("16:9", "16:9"),
+    ("4:3", "4:3"),
+    ("1.85:1", "1.85:1"),
+    ("2.35:1", "2.35:1"),
+    ("21:9", "64:27"),
 ];
 pub const VOCAL: [&str; 3] = ["Off", "Low", "High"];
 pub const NIGHT: [i32; 4] = [0, 30, 50, 70];
@@ -506,10 +520,7 @@ impl Player {
                 texture,
                 serial,
             }) => {
-                let (w, h) = (
-                    (rect.width() * ppp).min(1920.0) as usize,
-                    (rect.height() * ppp).min(1080.0) as usize,
-                );
+                let (w, h) = soft_target(rect.width() * ppp, rect.height() * ppp);
                 sw.shared.set_target(w & !1, h & !1);
                 if let Some(frame) = sw.shared.frame.lock().ok().and_then(|mut f| f.take())
                     && frame.serial != *serial
@@ -790,6 +801,17 @@ impl Player {
     }
 }
 
+/// The software path's frame size for a video area of `w`×`h` physical pixels: capped at
+/// 1920×1080 worth of pixels, ✅ scaled as a whole so the frame keeps the area's shape (capping
+/// each side on its own stretched the picture on ultrawide fullscreen, e.g. 3440×1440 → 1920×1080).
+pub(crate) fn soft_target(w: f32, h: f32) -> (usize, usize) {
+    if w < 2.0 || h < 2.0 {
+        return (0, 0);
+    }
+    let k = (1920.0 / w).min(1080.0 / h).min(1.0);
+    ((w * k) as usize, (h * k) as usize)
+}
+
 pub(crate) fn toggle_fullscreen(ctx: &egui::Context) {
     let fs = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
     // The main window goes fullscreen (the overlay follows it).
@@ -822,6 +844,20 @@ pub(crate) fn apply_prefs(mpv: &Mpv, p: &PlayerPrefs, before: Option<&PlayerPref
         let _ = mpv.set_property_string("sub-border-size", border);
         let _ = mpv.set_property_string("sub-back-color", back);
         let _ = mpv.set_property_string("sub-shadow-offset", shadow);
+    }
+    if changed(|p| p.picture_fit.to_string()) {
+        // Fit: letterbox; Zoom: fill and crop (panscan); Stretch: ignore the shape.
+        let (keep, panscan) = match p.picture_fit {
+            1 => ("yes", 1.0),
+            2 => ("no", 0.0),
+            _ => ("yes", 0.0),
+        };
+        let _ = mpv.set_property_string("keepaspect", keep);
+        let _ = mpv.set_f64("panscan", panscan);
+    }
+    if changed(|p| p.aspect.to_string()) {
+        let a = ASPECTS[p.aspect.min(ASPECTS.len() - 1)].1;
+        let _ = mpv.set_property_string("video-aspect-override", a);
     }
     if changed(|p| p.subtitle_delay_ms.to_string()) {
         let _ = mpv.set_f64("sub-delay", p.subtitle_delay_ms as f64 / 1000.0);
@@ -910,5 +946,22 @@ impl Drop for Player {
         }
         let _ = self.mpv.command(&["quit"]);
         drop(win);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::soft_target;
+
+    #[test]
+    fn soft_target_keeps_shape() {
+        assert_eq!(soft_target(1280.0, 720.0), (1280, 720));
+        let (w, h) = soft_target(3440.0, 1440.0);
+        assert!(w <= 1920 && h <= 1080);
+        assert!(((w as f32 / h as f32) - 3440.0 / 1440.0).abs() < 0.01);
+        let (w, h) = soft_target(2560.0, 1080.0);
+        assert!(((w as f32 / h as f32) - 2560.0 / 1080.0).abs() < 0.01);
+        assert_eq!(soft_target(3840.0, 2160.0), (1920, 1080));
+        assert_eq!(soft_target(0.0, 100.0), (0, 0));
     }
 }

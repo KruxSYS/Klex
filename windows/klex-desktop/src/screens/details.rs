@@ -619,18 +619,15 @@ impl Details {
                                 .enumerate()
                                 .map(|(i, se)| (i, se.title.as_str()))
                                 .collect();
-                            egui::ScrollArea::horizontal()
-                                .id_salt("seasons")
-                                .scroll_bar_visibility(
-                                    egui::scroll_area::ScrollBarVisibility::AlwaysHidden,
-                                )
-                                .show(ui, |ui| {
-                                    let r = inputs::segmented(ui, &mut pick, &opts);
-                                    if !self.focused {
-                                        r.request_focus();
-                                        self.focused = true;
-                                    }
-                                });
+                            // ✅ The row scroller (‹ › on hover, Shift+wheel, trackpad): a bare
+                            // horizontal ScrollArea left no way to reach the later seasons with a mouse.
+                            hrow::hrow(ui, ("seasons", &self.item.rating_key), 32.0, |ui| {
+                                let r = inputs::segmented(ui, &mut pick, &opts);
+                                if !self.focused {
+                                    r.request_focus();
+                                    self.focused = true;
+                                }
+                            });
                             if pick != self.season {
                                 self.season = pick;
                                 self.episodes.clear();

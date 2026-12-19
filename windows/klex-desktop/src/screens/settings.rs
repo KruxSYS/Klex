@@ -163,6 +163,14 @@ pub const ROWS: &[RowDef] = &[
         ["largePlaybackBuffer"]
     ),
     row!(
+        "fit",
+        Playback,
+        "Video",
+        "Picture fit",
+        "Fit keeps the whole picture; Zoom fills the screen, trimming the edges",
+        ["pictureFit"]
+    ),
+    row!(
         "night",
         Playback,
         "Video",
@@ -505,7 +513,6 @@ pub const NO_UI: &[&str] = &[
     "showRemainingTime",    // the player's time toggle
     "imageCacheMb",         // unused on Windows (as 1.0.0)
     "allowScreensaver",     // unused on Windows (as 1.0.0)
-    "pictureFit",           // unused on Windows (as 1.0.0)
     "showRoomChat",         // unused on Windows (as 1.0.0)
     "showStreamInfo",       // unused on Windows (as 1.0.0)
     "downloadMeteredPause", // engine hold, no UI (as 1.0.0)
@@ -717,6 +724,8 @@ pub fn settings_ui(
                         ui.label(text::section(name));
                         ui.add_space(theme::SP_3);
                     }
+                    // Every card the same width, whatever one row asks for.
+                    let card_w = (ui.available_width() - 40.0 - 2.0).max(100.0);
                     let mut i = 0;
                     let mut idx = 0;
                     while i < rows.len() {
@@ -742,7 +751,7 @@ pub fn settings_ui(
                             };
                             layout::section_header(ui, Some(&format!("{idx:02}")), &label);
                             layout::card_frame().show(ui, |ui| {
-                                ui.set_width(ui.available_width());
+                                ui.set_width(card_w);
                                 for (k, r) in visible.iter().enumerate() {
                                     let a = row_ui(
                                         ui,
@@ -1169,6 +1178,14 @@ fn row_ui(
                         &move |n| n.hdr_video_output = v,
                         "Applies to the next video",
                     );
+                }
+            });
+        }
+        "fit" => {
+            let mut v = st.picture_fit.clamp(0, 2);
+            layout::setting_row(ui, first, r.title, r.desc, |ui| {
+                if inputs::segmented(ui, &mut v, &crate::player::PICTURE_FITS).changed() {
+                    action = edit(&move |n| n.picture_fit = v);
                 }
             });
         }
