@@ -2,6 +2,7 @@
 
 pub mod activity;
 pub mod add_source;
+pub mod channels;
 pub mod details;
 pub mod discover;
 pub mod downloads;

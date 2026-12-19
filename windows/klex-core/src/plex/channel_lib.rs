@@ -630,7 +630,7 @@ mod tests {
     #[test]
     fn with_source_adds_once() {
         let a = ChannelSource::new("show", "1", "A");
-        let s = with_source(&[a.clone()], a.clone());
+        let s = with_source(std::slice::from_ref(&a), a.clone());
         assert_eq!(s.len(), 1);
         let s = with_source(&s, ChannelSource::new("season", "1", "A · S1"));
         assert_eq!(s.len(), 2);

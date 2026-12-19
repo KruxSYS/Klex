@@ -16,6 +16,7 @@ use crate::ui::inputs::{self, Tone};
 use crate::ui::layout::{self, Dir};
 use crate::ui::{buttons, cards, focus, hrow, icons, motion, text};
 use crate::{theme, widgets};
+use klex_core::sync::ChannelSource;
 
 type Loaded = Result<(PlexDetails, Vec<PlexSeason>), String>;
 
@@ -36,6 +37,8 @@ pub struct Details {
     copies: Vec<(PlexItem, Option<PlexDetails>)>,
     copies_loading: Pending<Vec<(PlexItem, Option<PlexDetails>)>>,
     show_copies: bool,
+    /// Plex servers we may make live channels on (set by the shell each frame).
+    pub channel_servers: Vec<String>,
 }
 
 impl Details {
@@ -57,6 +60,7 @@ impl Details {
             copies: vec![],
             copies_loading: None,
             show_copies: false,
+            channel_servers: vec![],
         };
         d.refresh(ctx, s);
         let (api, base, token, key) = (s.api.clone(), s.base(), s.token(), d.key());
@@ -464,6 +468,51 @@ impl Details {
                                                 server: Some(s.server.client_identifier.clone()),
                                             };
                                         }
+                                    }
+                                    // Add to live channel: Plex movies and shows on a server we may
+                                    // make channels on (the picker offers the season shown, too).
+                                    if s.server.is_plex()
+                                        && (d.is_show() || d.kind == "movie")
+                                        && self
+                                            .channel_servers
+                                            .contains(&s.server.client_identifier)
+                                        && buttons::Btn::new(
+                                            buttons::Kind::Secondary,
+                                            Some(icons::RADIO),
+                                            "Add to channel",
+                                        )
+                                        .tooltip("Add to live channel")
+                                        .show(ui)
+                                        .clicked()
+                                    {
+                                        let (kind, title) = if d.is_show() {
+                                            ("show", d.title.clone())
+                                        } else {
+                                            (
+                                                "movie",
+                                                match d.year {
+                                                    Some(y) => format!("{} ({y})", d.title),
+                                                    None => d.title.clone(),
+                                                },
+                                            )
+                                        };
+                                        let season = d
+                                            .is_show()
+                                            .then(|| seasons.get(self.season))
+                                            .flatten()
+                                            .map(|x| {
+                                                ChannelSource::new(
+                                                    "season",
+                                                    &x.rating_key,
+                                                    &format!("{} · {}", d.title, x.title),
+                                                )
+                                            });
+                                        action = Action::AddToChannel {
+                                            server_id: s.server.client_identifier.clone(),
+                                            title: d.title.clone(),
+                                            source: ChannelSource::new(kind, &d.rating_key, &title),
+                                            season,
+                                        };
                                     }
                                     if let Some(t) = self.extras.iter().find(|e| e.is_trailer())
                                         && buttons::secondary(

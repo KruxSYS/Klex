@@ -7,6 +7,7 @@ use klex_core::sync::room::Room;
 use klex_core::sync::{HostRow, SyncMode, hosts_for_servers, is_media_browser_scope};
 
 use crate::app::Session;
+use crate::screens::channels::{self, ChannelManager};
 use crate::ui::feedback::{self, StateKind};
 use crate::ui::inputs::{self, Tone};
 use crate::ui::{buttons, icons, layout, text};
@@ -34,7 +35,13 @@ pub struct SyncScreen {
 }
 
 impl SyncScreen {
-    pub fn ui(&mut self, ui: &mut egui::Ui, room: &mut Room, s: &Session) -> SyncAct {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        room: &mut Room,
+        s: &Session,
+        manager: &mut ChannelManager,
+    ) -> SyncAct {
         let mut act = SyncAct::None;
         // The list as the server last sent it; ask again every 10 s while browsing.
         if room.mode() == SyncMode::None
@@ -65,6 +72,22 @@ impl SyncScreen {
                 act = SyncAct::OpenSettings;
             }
             return act;
+        }
+
+        // Rooms | Live channels (only with a Plex server we may make channels on).
+        if channels::available(room, s) {
+            inputs::segmented(
+                ui,
+                &mut manager.show_manager,
+                &[(false, "Rooms"), (true, "Live channels")],
+            );
+            ui.add_space(theme::SP_4);
+            if manager.show_manager {
+                manager.ui(ui, room, s);
+                return act;
+            }
+        } else {
+            manager.show_manager = false;
         }
 
         // Our own session first.

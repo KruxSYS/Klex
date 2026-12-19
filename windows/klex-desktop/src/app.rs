@@ -132,6 +132,13 @@ pub enum Action {
         keys: Vec<String>,
         server: Option<String>,
     },
+    /// "Add to live channel": the picker for this movie or show (or the season shown).
+    AddToChannel {
+        server_id: String,
+        title: String,
+        source: klex_core::sync::ChannelSource,
+        season: Option<klex_core::sync::ChannelSource>,
+    },
 }
 
 enum Screen {
@@ -234,6 +241,8 @@ struct Main {
     playback: Option<PlaybackSession>,
     /// Started without any server: only downloads.
     offline: bool,
+    /// Live channel management (Watch party › Live channels, and Details' picker).
+    channels: crate::screens::channels::ChannelManager,
 }
 
 enum Stage {
@@ -1061,6 +1070,16 @@ impl KlexApp {
                     RoomOut::Changed => ctx.request_repaint(),
                 }
             }
+            // Live channels: expansions and saves finish on any screen; the picker sits over it.
+            m.channels.poll(room);
+            if let crate::screens::channels::ChannelAct::OpenManager =
+                m.channels.picker_ui(&ctx, room, &m.session)
+            {
+                Self::navigate(m, Root::Sync, &ctx);
+            }
+            if let Some(t) = m.channels.toasts.drain(..).next_back() {
+                self.toast = Some((t, Instant::now()));
+            }
         }
 
         // Downloads: titles prepared (metadata, checks) → confirm warnings → queue.
@@ -1380,6 +1399,11 @@ impl KlexApp {
                             }
                             Some(Screen::Details(d)) => {
                                 let on = s.on(d.server());
+                                d.channel_servers = self
+                                    .room
+                                    .as_ref()
+                                    .map(|r| crate::screens::channels::manageable_ids(r, s))
+                                    .unwrap_or_default();
                                 action = d.ui(ui, &mut self.images, &on)
                             }
                             Some(Screen::Search(se)) => action = se.ui(ui, &mut self.images, s),
@@ -1408,7 +1432,7 @@ impl KlexApp {
                             }
                             Some(Screen::Sync(sy)) => {
                                 if let Some(room) = self.room.as_mut() {
-                                    sync_act = sy.ui(ui, room, s);
+                                    sync_act = sy.ui(ui, room, s, &mut m.channels);
                                 }
                             }
                             Some(Screen::Settings) => {
@@ -1915,6 +1939,19 @@ impl KlexApp {
                 }
             }
             Action::Toast(t) => self.toast = Some((t, Instant::now())),
+            Action::AddToChannel {
+                server_id,
+                title,
+                source,
+                season,
+            } => {
+                if let Some(room) = self.room.as_mut() {
+                    m.channels.open_picker(
+                        room,
+                        crate::screens::channels::Picker::new(server_id, title, source, season),
+                    );
+                }
+            }
             Action::Person { name, id } => {
                 let se = Search::person(&ctx, &m.session, &name, id);
                 m.stack.push(Screen::Search(Box::new(se)));
@@ -3135,6 +3172,7 @@ impl eframe::App for KlexApp {
                                 loading_play: None,
                                 playback: None,
                                 offline: false,
+                                channels: Default::default(),
                             };
                             self.feed_download_servers(&m.session);
                             self.flush_progress(&m.session);
@@ -3156,6 +3194,7 @@ impl eframe::App for KlexApp {
                                     loading_play: None,
                                     playback: None,
                                     offline: true,
+                                    channels: Default::default(),
                                 };
                                 Self::open_root(&mut m, Root::Downloads, &ctx);
                                 self.stage = Stage::Main(Box::new(m));
