@@ -13,6 +13,7 @@ use std::time::Instant;
 use serde_json::Value;
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use super::channels::{self as ch, ChannelItem, ChannelMode, ChannelSource, ChannelState};
 use super::errors;
 use super::frame::{Obj, Val};
 use super::logic::{SyncSession, drift, pacing};
@@ -92,6 +93,8 @@ pub struct Room {
     pub auth_error: Option<String>,
     /// Wording for Jellyfin/Emby rooms.
     pub media_browser: bool,
+    /// Live channel management: verified servers, limits, lists, the last refusal.
+    pub channels: ChannelState,
     // echo guards
     applying_until: i64,
     suppress_playing_until: i64,
@@ -129,6 +132,7 @@ impl Room {
             hosts: Vec::new(),
             auth_error: None,
             media_browser: false,
+            channels: ChannelState::default(),
             applying_until: 0,
             suppress_playing_until: 0,
             last_playing: None,
@@ -194,6 +198,8 @@ impl Room {
         self.paused_for_catchup = false;
         self.pending_load = None;
         self.hosts.clear();
+        // The next connection's `auth` reply fills it again.
+        self.channels.clear();
     }
 
     fn send(&self, f: &Obj) {
@@ -244,6 +250,50 @@ impl Room {
     /// Pause / play / skip a live channel (creator or server owner; the server checks).
     pub fn channel_control(&mut self, action: &str) {
         self.send(&p::control(action, None, self.session.last_state_v));
+    }
+
+    // ------------------- live channel management -------------------
+
+    /// Ask for `server_id`'s channels (answered with `channels`).
+    pub fn channel_list(&mut self, server_id: &str) {
+        self.send(&ch::channel_list(server_id));
+    }
+
+    /// Create (`id` None) or update a channel with its expanded items.
+    #[allow(clippy::too_many_arguments)]
+    pub fn channel_save(
+        &mut self,
+        server_id: &str,
+        id: Option<&str>,
+        name: &str,
+        group: &str,
+        mode: ChannelMode,
+        sources: &[ChannelSource],
+        items: &[ChannelItem],
+    ) {
+        self.send(&ch::channel_save(
+            server_id, id, name, group, mode, sources, items,
+        ));
+    }
+
+    pub fn channel_delete(&mut self, server_id: &str, id: &str) {
+        self.send(&ch::channel_delete(server_id, id));
+    }
+
+    pub fn channel_reorder(&mut self, server_id: &str, ids: &[String]) {
+        self.send(&ch::channel_reorder(server_id, ids));
+    }
+
+    /// Pause / play / skip a channel from the manager (outside its room).
+    pub fn channel_control_out(
+        &mut self,
+        server_id: &str,
+        id: &str,
+        action: &str,
+        rating_key: Option<&str>,
+    ) {
+        self.channels.control_pending = Some(server_id.to_string());
+        self.send(&ch::channel_control(server_id, id, action, rating_key));
     }
 
     pub fn can_control_channel(&self) -> bool {
@@ -570,6 +620,13 @@ impl Room {
                 if p::parse_auth(&m).ok {
                     self.auth_error = None;
                 }
+                self.channels.on_auth(&m);
+                out.push(RoomOut::Changed);
+            }
+            "channels" => {
+                if self.channels.on_channels(&m) {
+                    out.push(RoomOut::Changed);
+                }
             }
             "sync" => {
                 if self.session.mode == SyncMode::Client {
@@ -693,6 +750,18 @@ impl Room {
 
     fn on_error(&mut self, m: &Value, player: &mut dyn RoomPlayer, out: &mut Vec<RoomOut>) {
         let code = p::jstr(m, "code").unwrap_or_default();
+        // ✅ Channel refusals never end a room or the session: the manager shows them.
+        let max = m.get("max").map(|_| p::jlong(m, "max", 0));
+        let (handled, relist) =
+            self.channels
+                .on_error(&code, p::jstr(m, "message").as_deref(), max);
+        if handled {
+            if let Some(server) = relist {
+                self.channel_list(&server);
+            }
+            out.push(RoomOut::Changed);
+            return;
+        }
         if code == "STALE_CONTROL" {
             return;
         }

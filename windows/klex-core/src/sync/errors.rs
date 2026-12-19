@@ -46,6 +46,28 @@ fn plex_message(code: &str, fallback: Option<&str>) -> String {
     }
 }
 
+/// A refused `channel*` message in plain words. The sync server's own message is already worded
+/// for people (it names the limit or the server), so it wins; these are for when it has none.
+pub fn channel_message(code: &str, fallback: Option<&str>, max: Option<i64>) -> String {
+    if let Some(fb) = fallback.map(str::trim).filter(|f| !f.is_empty()) {
+        return fb.to_string();
+    }
+    match code {
+        "NOT_MANAGER" => "Only the server owner can add channels on that Plex server.".into(),
+        "NOT_CHANNEL_OWNER" => "Only the channel's creator or the server owner can do that.".into(),
+        "LIMIT_REACHED" => match max {
+            Some(m) => {
+                format!("This Plex server already has the most live channels it may have ({m}).")
+            }
+            None => "A live channel limit was reached.".into(),
+        },
+        "BAD_CHANNEL" => "The sync server didn't accept this channel.".into(),
+        "NO_CHANNEL" => "That live channel isn't available.".into(),
+        "STALE_CONTROL" => "The channel had already moved on. Try again.".into(),
+        _ => code.to_string(),
+    }
+}
+
 /// Why a connection failed, by kind (the Rust side of Kotlin's exception classes).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
