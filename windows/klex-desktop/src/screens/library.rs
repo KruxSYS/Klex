@@ -598,6 +598,8 @@ impl Library {
                 area = area.vertical_scroll_offset(y);
             }
             let mut visible_rows = 0;
+            // The first grid index whose row is at least half on screen (the current letter).
+            let mut letter_first = 0usize;
             let list_view = self.list_view;
             // Rows only on the unfiltered library (they don't follow the filters).
             let show_rows = !self.query.unwatched
@@ -630,6 +632,10 @@ impl Library {
                     (top + rows_h + min_row as f32 * step)..=(top + rows_h + max_row as f32 * step),
                 );
                 let range = min_row..max_row;
+                letter_first = ((((viewport.min.y - rows_h) / step + 0.5).floor().max(0.0)
+                    as usize)
+                    .min(rows.saturating_sub(1)))
+                    * cols;
                 ui.scope_builder(egui::UiBuilder::new().max_rect(grid_rect), |ui| {
                     ui.skip_ahead_auto_ids(min_row);
                     visible_rows = range.len();
@@ -693,12 +699,13 @@ impl Library {
             // first loaded title on screen.
             let last_visible =
                 (self.first_visible + visible_rows.max(1) * cols).saturating_sub(1) as i64;
+            let letter_first = letter_first.max(self.first_visible) as i64;
             // The anchor holds until the user scrolls or the query changes (the jump always puts
             // its target on screen).
             let anchor = self.anchor;
             match library_scroll::current_letter(
-                self.first_visible as i64,
-                last_visible,
+                letter_first,
+                last_visible.max(letter_first),
                 0,
                 total,
                 |i| self.item(i).cloned(),
@@ -716,8 +723,9 @@ impl Library {
             if strip_w > 0.0 {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    let lh =
-                        ((ui.available_height() - 8.0) / LETTERS.len() as f32).clamp(14.0, 22.0);
+                    // ✅ Spread over the whole height (was capped at 22 pt a letter, so on a tall
+                    // window the strip stopped partway down).
+                    let lh = ((ui.available_height() - 8.0) / LETTERS.len() as f32).max(14.0);
                     for l in LETTERS.chars() {
                         let sel = self.current == Some(l);
                         let (r, resp) =
@@ -730,25 +738,25 @@ impl Library {
                             theme::FAST,
                         );
                         let p = ui.painter();
+                        // The current letter: a solid cyan tile with dark text (10.7:1).
+                        let tile = r
+                            .shrink2(vec2(1.0, 1.0))
+                            .intersect(egui::Rect::from_center_size(r.center(), vec2(28.0, 24.0)));
                         if sel {
-                            p.rect_stroke(
-                                r.shrink(1.0),
-                                theme::RADIUS,
-                                egui::Stroke::new(1.0, theme::ACCENT),
-                                egui::StrokeKind::Inside,
-                            );
+                            p.rect_filled(tile, theme::RADIUS, theme::ACCENT);
+                        } else {
+                            p.rect_filled(tile, theme::RADIUS, theme::white_alpha(0.1 * lit));
                         }
-                        p.rect_filled(r.shrink(1.0), theme::RADIUS, theme::white_alpha(0.1 * lit));
                         p.text(
                             r.center(),
                             egui::Align2::CENTER_CENTER,
                             l.to_string(),
                             egui::FontId::new(
-                                (lh * 0.62).min(12.0),
+                                (lh * 0.62).min(13.0),
                                 theme::family(theme::F_MONO_BOLD),
                             ),
                             if sel {
-                                theme::ACCENT
+                                theme::TEXT_ON_ACCENT
                             } else {
                                 theme::mix(theme::MUTED, theme::TEXT, lit)
                             },
