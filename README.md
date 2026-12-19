@@ -174,6 +174,8 @@ A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin
 
 **Updates** (installed copies): once a day, a few seconds after Klex opens — never while something plays or during a watch party — and from *Settings › Updates › Check for updates*. The offer has **Update / Later / Skip this version**. Update downloads the installer to `%LOCALAPPDATA%\Klex\updates` and installs it only if its **size, SHA-256 and KruxSYS signature (ed25519)** all match `https://klex.kruxsys.com/downloads/latest-windows.json`; then it installs silently, restarts Klex and says "Klex updated to …". A file that fails a check is refused with the reason. The check is a plain GET with Klex's User-Agent (no account, token or device id).
 
+**New in 1.1.3:** the library's A–Z strip runs the whole height of the window, and the letter you are scrolled to is a solid cyan tile (it follows the first row that is at least half on screen).
+
 **New in 1.1.2:** the Recently Added and Recently Played rows sit under their headings (1.1.1 put the cards beside the heading, off to the right).
 
 **New in 1.1.1:** the picture no longer stretches in fullscreen on ultrawide monitors. The player's Video tab has *Picture fit* (Fit / Zoom / Stretch, also in Settings › Playback) and *Aspect ratio* (Auto, 16:9, 4:3, 1.85:1, 2.35:1, 21:9; this title only). Paste works in every text field (search, the Seerr and Tautulli address and API key fields). Each library page opens with Recently Added and Recently Played rows above the grid. A show's season chips scroll sideways with ‹ › arrows. The search placeholder is centred. The Server connection and Account cards in Settings stay as wide as the other cards. Trailer and download-page links open in the browser again.
