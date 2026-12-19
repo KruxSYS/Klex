@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.1.0 (the KruxSYS UI redesign) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.0 installs update to it in-app.
+**Deployed:** 1.1.1 (fixes after the 1.1.0 KruxSYS UI redesign) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.0 and 1.1.0 installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 

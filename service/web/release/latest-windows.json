@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.1.0",
-  "file": "Klex-1.1.0-setup.exe",
-  "url": "/downloads/windows/Klex-1.1.0-setup.exe",
+  "version": "1.1.1",
+  "file": "Klex-1.1.1-setup.exe",
+  "url": "/downloads/windows/Klex-1.1.1-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44789379,
-  "sha256": "09c099675c2e0bc44258d22c5281e1ec0d3ec68aa56a9696625d711d2613d4bc",
-  "signature": "+Z8uze276JdCv9NfXjJJcevFrp0cj3b1tSpHrbk0TNXErFi1NFBRyP38tzwP1Uwi8uGuFD7thp2tf9slzm+IAg==",
+  "sizeBytes": 44868075,
+  "sha256": "8892a8a4c45c35566ea8e24c85146a7609abf9f799c48ada272cbee993ba6720",
+  "signature": "NaLuOJgG57TdCG4/RgaYEZmm2FleKH49KXzvIS9uuR5KN+IgzztVAnMuQLHyOrtGhkpxFPceaeptJqr/xBPQBg==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-19T05:03:07Z",
-  "notes": "A redesign in the KruxSYS style: new sidebar, Home, library, details and player controls (scrubber with previews, quick audio & subtitles menu, tabbed settings, ? shortcuts), Settings with categories and search, Reduce motion. Your settings carry over."
+  "publishedAt": "2026-12-19T13:55:41Z",
+  "notes": "Picture no longer stretches in fullscreen on ultrawide monitors; new Picture fit and Aspect ratio options in the player. Paste works in search and the Seerr/Tautulli fields. Libraries show Recently Added and Recently Played rows. Season chips scroll sideways. Centred search placeholder, Settings cards keep their width, trailer links open again."
 }
