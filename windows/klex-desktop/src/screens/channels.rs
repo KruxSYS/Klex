@@ -272,6 +272,16 @@ impl ChannelManager {
                 },
             }
         }
+        // A lost connection never answers: don't leave the buttons waiting for it.
+        if !room.is_open() {
+            if let Some(w) = self.waiting.take() {
+                self.fail(
+                    &w.purpose,
+                    "The connection to the sync server dropped before the channel was saved. Try again.",
+                );
+            }
+            self.busy_rev = None;
+        }
         if let Some(r) = self.busy_rev
             && room.channels.rev != r
         {
