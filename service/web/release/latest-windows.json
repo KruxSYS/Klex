@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.0.0",
-  "file": "Klex-1.0.0-setup.exe",
-  "url": "/downloads/windows/Klex-1.0.0-setup.exe",
+  "version": "1.1.0",
+  "file": "Klex-1.1.0-setup.exe",
+  "url": "/downloads/windows/Klex-1.1.0-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44102520,
-  "sha256": "73e97810d8ef449603dc33e9350da681bc7cc8c309ae293ac135f0a10ccd0aab",
-  "signature": "+Ilqrpfbv3deUYJ0RZ3LHldkZN1ht7f133V/hw05peM6H68Nqj4AfGLE1zLSmDTsj3ayIMDpN7SaYLJ0+cFhDA==",
+  "sizeBytes": 44789379,
+  "sha256": "09c099675c2e0bc44258d22c5281e1ec0d3ec68aa56a9696625d711d2613d4bc",
+  "signature": "+Z8uze276JdCv9NfXjJJcevFrp0cj3b1tSpHrbk0TNXErFi1NFBRyP38tzwP1Uwi8uGuFD7thp2tf9slzm+IAg==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-18T10:13:31Z",
-  "notes": "First release of Klex for Windows (beta): Plex, Jellyfin and Emby, watch parties, downloads."
+  "publishedAt": "2026-12-19T05:03:07Z",
+  "notes": "A redesign in the KruxSYS style: new sidebar, Home, library, details and player controls (scrubber with previews, quick audio & subtitles menu, tabbed settings, ? shortcuts), Settings with categories and search, Reduce motion. Your settings carry over."
 }
