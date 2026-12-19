@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="1" allowSync="1" identifier="com.plexapp.plugins.library" librarySectionID="1" librarySectionTitle="Example Movies">
+  <Video ratingKey="500" key="/library/metadata/500" guid="plex://movie/000000000000000000000500" type="movie" title="Example Film" year="2001" duration="7380000">
+    <Media id="1" duration="7380000" videoResolution="1080"><Part id="1" key="/library/parts/1/file.mkv" duration="7380000"/></Media>
+    <Genre tag="Drama"/>
+  </Video>
+</MediaContainer>

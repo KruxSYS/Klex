@@ -43,7 +43,7 @@ pub struct ServerList {
 }
 
 /// Paging params, plus each item's `<Guid>` ids so copies on other servers can be merged.
-fn container(start: usize, size: usize) -> String {
+pub(crate) fn container(start: usize, size: usize) -> String {
     format!("X-Plex-Container-Start={start}&X-Plex-Container-Size={size}&includeGuids=1")
 }
 
@@ -150,7 +150,12 @@ impl PlexApi {
     }
 
     /// Fetches `url` and runs `f` on the parsed root.
-    async fn xml<T>(&self, url: &str, token: &str, f: impl FnOnce(Node) -> Result<T>) -> Result<T> {
+    pub(crate) async fn xml<T>(
+        &self,
+        url: &str,
+        token: &str,
+        f: impl FnOnce(Node) -> Result<T>,
+    ) -> Result<T> {
         let text = self.get_text(url, Some(token)).await?;
         let doc =
             xml::parse(&text).map_err(|e| KlexError::Parse(format!("bad XML from server: {e}")))?;

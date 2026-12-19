@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="4" totalSize="4" composite="/playlists/700/composite" duration="9000" leafCount="4" playlistType="video" title="Example Playlist">
+  <Video ratingKey="600" key="/library/metadata/600" type="movie" title="Another Film" year="2005" duration="6000000"/>
+  <Video ratingKey="701" key="/library/metadata/701" type="clip" title="A trailer" duration="120000"/>
+  <Track ratingKey="702" key="/library/metadata/702" type="track" title="A song" duration="200000"/>
+  <Video ratingKey="201" key="/library/metadata/201" type="episode" title="First" grandparentTitle="Example Show" parentTitle="Season 2" index="1" parentIndex="2" duration="1500000"/>
+</MediaContainer>

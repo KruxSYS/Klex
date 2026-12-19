@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="3" allowSync="1" key="200" parentIndex="2" parentTitle="Example Show" title1="Example TV" title2="Season 2">
+  <Video ratingKey="203" key="/library/metadata/203" parentRatingKey="200" grandparentRatingKey="100" guid="plex://episode/000000000000000000000203" type="episode" title="Third" grandparentTitle="Example Show" parentTitle="Season 2" index="3" parentIndex="2" year="2020" duration="1500000"/>
+  <Video ratingKey="201" key="/library/metadata/201" parentRatingKey="200" grandparentRatingKey="100" guid="plex://episode/000000000000000000000201" type="episode" title="First" grandparentTitle="Example Show" parentTitle="Season 2" index="1" parentIndex="2" year="2020" duration="1500000"/>
+  <Video ratingKey="202" key="/library/metadata/202" parentRatingKey="200" grandparentRatingKey="100" type="episode" title="Second (no duration)" grandparentTitle="Example Show" parentTitle="Season 2" index="2" parentIndex="2"/>
+</MediaContainer>

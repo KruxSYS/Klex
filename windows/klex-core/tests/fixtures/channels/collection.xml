@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="3" totalSize="3" title2="Example Collection">
+  <Video ratingKey="500" key="/library/metadata/500" type="movie" title="Example Film" year="2001" duration="7380000"/>
+  <Directory ratingKey="100" key="/library/metadata/100/children" type="show" title="Example Show" leafCount="230"/>
+  <Video ratingKey="600" key="/library/metadata/600" type="movie" title="Another Film" year="2005" duration="6000000"/>
+</MediaContainer>

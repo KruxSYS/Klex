@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MediaContainer size="5">
+  <SearchResult score="0.9"><Directory ratingKey="100" type="show" title="Example Show" year="2019" leafCount="230"/></SearchResult>
+  <SearchResult score="0.8"><Directory ratingKey="200" type="season" title="Season 2" parentTitle="Example Show" leafCount="3"/></SearchResult>
+  <SearchResult score="0.7"><Video ratingKey="500" type="movie" title="Example Film" year="2001" duration="7380000"/></SearchResult>
+  <SearchResult score="0.6"><Video ratingKey="201" type="episode" title="First" grandparentTitle="Example Show"/></SearchResult>
+  <SearchResult score="0.5"><Video ratingKey="500" type="movie" title="Example Film" year="2001" duration="7380000"/></SearchResult>
+</MediaContainer>
