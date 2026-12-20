@@ -41,6 +41,8 @@ pub struct Session {
     pub servers: Vec<(PlexServer, Lib)>,
     /// Sources that didn't answer: (name, reason).
     pub errors: Vec<(String, String)>,
+    /// Every Plex server the account can use (plex.tv's list), for the server picker.
+    pub plex_choices: Vec<PlexServer>,
 }
 
 impl Session {
@@ -105,6 +107,8 @@ type SourceLoad = std::pin::Pin<
 pub struct Connected {
     servers: Vec<(PlexServer, Lib, Vec<PlexSection>)>,
     errors: Vec<(String, String)>,
+    /// plex.tv's server list (the server picker's choices).
+    plex_choices: Vec<PlexServer>,
 }
 
 /// What a screen asks the shell to do.
@@ -243,6 +247,8 @@ struct Main {
     offline: bool,
     /// Live channel management (Watch party › Live channels, and Details' picker).
     channels: crate::screens::channels::ChannelManager,
+    /// The Plex server picker (sidebar server row) is open.
+    server_picker: bool,
 }
 
 enum Stage {
@@ -454,6 +460,8 @@ impl KlexApp {
         );
         let policy = self.settings.connection_policy();
         let last = self.settings.last_server_id.clone();
+        let choices = Arc::new(std::sync::Mutex::new(Vec::<PlexServer>::new()));
+        let choices_out = choices.clone();
         let plex = plex_token.is_some().then_some(async move {
             let list = api.fetch_servers(&policy).await.map_err(|e| format!("Can't reach plex.tv: {}", describe(&e)))?;
             if list.servers.is_empty() {
@@ -463,14 +471,31 @@ impl KlexApp {
                     format!("{} only offers unencrypted connections. Turn off Settings › Secure connections only to use it.", list.blocked.join(", "))
                 });
             }
-            let server = list
+            if let Ok(mut c) = choices.lock() {
+                *c = list.servers.clone();
+            }
+            // The server picked last (Sidebar / Settings › Plex server), else the one we own, else
+            // the first; a picked server that doesn't answer falls back to the default once.
+            let default = list
+                .servers
+                .iter()
+                .find(|s| s.owned)
+                .unwrap_or(&list.servers[0])
+                .clone();
+            let picked = list
                 .servers
                 .iter()
                 .find(|s| Some(&s.client_identifier) == last.as_ref())
-                .or_else(|| list.servers.iter().find(|s| s.owned))
-                .unwrap_or(&list.servers[0])
-                .clone();
-            let (srv, sections) = api.fetch_sections_with_fallback(&server).await.map_err(|e| format!("Can't reach {}: {}", server.name, describe(&e)))?;
+                .cloned();
+            let first = picked.clone().unwrap_or_else(|| default.clone());
+            let r = match api.fetch_sections_with_fallback(&first).await {
+                Err(e) if picked.is_some() && first.client_identifier != default.client_identifier => {
+                    eprintln!("Plex server {} unreachable ({}), using {}", first.name, describe(&e), default.name);
+                    api.fetch_sections_with_fallback(&default).await.map_err(|e| format!("Can't reach {}: {}", default.name, describe(&e)))
+                }
+                r => r.map_err(|e| format!("Can't reach {}: {}", first.name, describe(&e))),
+            };
+            let (srv, sections) = r?;
             Ok((srv.clone(), Lib::plex(api, &srv.client_identifier), sections))
         });
         // Jellyfin / Emby sources, each with its token from the OS store.
@@ -537,6 +562,7 @@ impl KlexApp {
             let mut c = Connected {
                 servers: vec![],
                 errors: vec![],
+                plex_choices: vec![],
             };
             for r in futures_util::future::join_all(futs).await {
                 match r {
@@ -544,6 +570,7 @@ impl KlexApp {
                     Err(e) => c.errors.push((String::new(), e)),
                 }
             }
+            c.plex_choices = choices_out.lock().map(|v| v.clone()).unwrap_or_default();
             if c.servers.is_empty() {
                 return Err(c
                     .errors
@@ -1010,6 +1037,13 @@ impl KlexApp {
             user,
             user_sub,
             can_switch_user: plex && !m.offline,
+            plex_server: (s.plex_choices.len() > 1 && !m.offline).then(|| {
+                s.servers
+                    .iter()
+                    .find(|(x, _)| x.is_plex())
+                    .map(|(x, _)| x.name.clone())
+                    .unwrap_or_else(|| "Plex server".into())
+            }),
         }
     }
 
@@ -1355,6 +1389,7 @@ impl KlexApp {
             Some(crate::shell::sidebar::Pick::SwitchUser) => {
                 settings_action = SettingsAction::SwitchUser
             }
+            Some(crate::shell::sidebar::Pick::SwitchServer) => m.server_picker = true,
             None => {}
         }
         let mut action = Action::None;
@@ -1492,6 +1527,56 @@ impl KlexApp {
                     },
                 );
             });
+        // The Plex server picker (sidebar server row).
+        if m.server_picker {
+            let current = m
+                .session
+                .servers
+                .iter()
+                .find(|(x, _)| x.is_plex())
+                .map(|(x, _)| x.client_identifier.clone());
+            let mut picked: Option<String> = None;
+            let res = crate::ui::feedback::modal(
+                &ctx,
+                "plex-server-picker",
+                "Plex",
+                "Watch from which server?",
+                |ui| {
+                    for srv in &m.session.plex_choices {
+                        let here = current.as_deref() == Some(srv.client_identifier.as_str());
+                        let label =
+                            format!("{}{}", srv.name, if srv.owned { "" } else { "  (shared)" });
+                        if crate::ui::buttons::Btn::new(
+                            if here {
+                                crate::ui::buttons::Kind::Primary
+                            } else {
+                                crate::ui::buttons::Kind::Secondary
+                            },
+                            Some(if here {
+                                crate::ui::icons::CHECK
+                            } else {
+                                crate::ui::icons::SERVER
+                            }),
+                            &label,
+                        )
+                        .min_width(360.0)
+                        .show(ui)
+                        .clicked()
+                        {
+                            picked = Some(srv.client_identifier.clone());
+                        }
+                        ui.add_space(theme::SP_1);
+                    }
+                },
+                &["Cancel"],
+            );
+            if let Some(id) = picked {
+                m.server_picker = false;
+                settings_action = SettingsAction::PlexServer(id);
+            } else if !matches!(res, crate::ui::feedback::ModalResult::None) {
+                m.server_picker = false;
+            }
+        }
         if sign_out {
             self.sign_out();
             return;
@@ -1757,6 +1842,23 @@ impl KlexApp {
             SettingsAction::SwitchUser => {
                 self.who_or_connect(&ctx, true);
                 return;
+            }
+            SettingsAction::PlexServer(id) => {
+                if self
+                    .room
+                    .as_ref()
+                    .is_some_and(|r| r.mode() != SyncMode::None)
+                {
+                    self.toast = Some((
+                        "Leave the watch party before switching Plex server".into(),
+                        Instant::now(),
+                    ));
+                } else if self.settings.last_server_id.as_deref() != Some(id.as_str()) {
+                    self.settings.last_server_id = Some(id);
+                    self.save_settings();
+                    self.connect(&ctx);
+                    return;
+                }
             }
             SettingsAction::SecureOnly(on) => {
                 self.settings.secure_connections_only = on;
@@ -2710,6 +2812,8 @@ pub enum SettingsAction {
     DlParallel(i32),
     DlFolder(String),
     SwitchUser,
+    /// Watch from this Plex server (its client identifier): remembered, then reconnect.
+    PlexServer(String),
     /// Playback defaults and the like: the edited settings.
     Apply(Box<Settings>),
     /// As `Apply`, with a toast (the change shows later: "Applies to the next video").
@@ -3163,6 +3267,7 @@ impl eframe::App for KlexApp {
                                 settings: self.settings.clone(),
                                 servers,
                                 errors: c.errors,
+                                plex_choices: c.plex_choices,
                             };
                             let mut m = Main {
                                 session,
@@ -3175,6 +3280,7 @@ impl eframe::App for KlexApp {
                                 playback: None,
                                 offline: false,
                                 channels: Default::default(),
+                                server_picker: false,
                             };
                             self.feed_download_servers(&m.session);
                             self.flush_progress(&m.session);
@@ -3197,6 +3303,7 @@ impl eframe::App for KlexApp {
                                     playback: None,
                                     offline: true,
                                     channels: Default::default(),
+                                    server_picker: false,
                                 };
                                 Self::open_root(&mut m, Root::Downloads, &ctx);
                                 self.stage = Stage::Main(Box::new(m));
@@ -3331,6 +3438,7 @@ fn offline_session(http: &Http, settings: &Settings) -> Session {
         settings: settings.clone(),
         servers: vec![],
         errors: vec![],
+        plex_choices: vec![],
     }
 }
 

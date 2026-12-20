@@ -91,6 +91,14 @@ pub const ROWS: &[RowDef] = &[
         ["preferredSources"]
     ),
     row!(
+        "plex_server",
+        Account,
+        "Plex user",
+        "Plex server",
+        "The Plex server you watch from (when your account has several)",
+        ["lastServerId"]
+    ),
+    row!(
         "plex_user",
         Account,
         "Plex user",
@@ -503,7 +511,6 @@ pub const ROWS: &[RowDef] = &[
 /// `settings.json` keys with no row, and why (as in 1.0.0, or shown elsewhere).
 pub const NO_UI: &[&str] = &[
     "clientIdentifier",     // device id
-    "lastServerId",         // state
     "updateFromVersion",    // "Klex updated to …" on the next start
     "menuHintsLeft",        // state
     "libraryCardSizes",     // the Library toolbar's Size
@@ -1049,6 +1056,43 @@ fn row_ui(
                     .clicked()
                 {
                     action = SettingsAction::SwitchUser;
+                }
+            });
+        }
+        "plex_server" => {
+            let current = s
+                .servers
+                .iter()
+                .find(|(x, _)| x.is_plex())
+                .map(|(x, _)| x.client_identifier.clone());
+            let labels: Vec<String> = s
+                .plex_choices
+                .iter()
+                .map(|x| {
+                    if x.owned {
+                        x.name.clone()
+                    } else {
+                        format!("{} (shared)", x.name)
+                    }
+                })
+                .collect();
+            let cur = s
+                .plex_choices
+                .iter()
+                .position(|x| Some(&x.client_identifier) == current.as_ref());
+            let desc = match labels.len() {
+                0 => "Not signed in to Plex".to_string(),
+                1 => format!("{} · the only server on this account", labels[0]),
+                _ => r.desc.to_string(),
+            };
+            layout::setting_row(ui, first, r.title, &desc, |ui| {
+                if labels.len() > 1
+                    && let Some(i) =
+                        inputs::select(ui, "set-plex-server", &labels, cur, "Plex server", w)
+                    && Some(i) != cur
+                {
+                    action =
+                        SettingsAction::PlexServer(s.plex_choices[i].client_identifier.clone());
                 }
             });
         }

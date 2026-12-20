@@ -39,11 +39,15 @@ pub struct Model<T> {
     pub user: String,
     pub user_sub: String,
     pub can_switch_user: bool,
+    /// The Plex server being watched from, when the account has more than one to pick.
+    pub plex_server: Option<String>,
 }
 
 pub enum Pick<T> {
     Go(T),
     SwitchUser,
+    /// Pick another Plex server.
+    SwitchServer,
 }
 
 /// Collapse state: the user's toggle holds until the window crosses the auto threshold.
@@ -231,6 +235,11 @@ pub fn show<T: PartialEq + Copy>(
                 if let Some(p) = profile(ui, model, labels, label_a) {
                     pick = Some(p);
                 }
+                if let Some(name) = &model.plex_server
+                    && server_row(ui, name, labels, label_a)
+                {
+                    pick = Some(Pick::SwitchServer);
+                }
             });
         });
     if toggle {
@@ -396,6 +405,46 @@ fn profile<T: Copy>(ui: &mut Ui, model: &Model<T>, labels: bool, label_a: f32) -
         });
     }
     None
+}
+
+/// The Plex server row under the profile (Android's rail header has the same): click to pick
+/// another server.
+fn server_row(ui: &mut Ui, name: &str, labels: bool, label_a: f32) -> bool {
+    let w = ui.available_width();
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 40.0), Sense::click());
+    let st = State::of(ui, &resp);
+    let lit = motion::fade(ui.ctx(), resp.id.with("lit"), st.lit(), theme::FAST);
+    let inner = rect.shrink2(vec2(8.0, 4.0));
+    let p = ui.painter();
+    p.rect_filled(inner, theme::RADIUS, theme::white_alpha(0.06 * lit));
+    let c = pos2(rect.min.x + COLLAPSED_W / 2.0, rect.center().y);
+    p.text(
+        c,
+        Align2::CENTER_CENTER,
+        icons::SERVER,
+        theme::icon(16.0),
+        theme::mix(theme::MUTED, theme::TEXT, lit),
+    );
+    if labels {
+        p.text(
+            pos2(c.x + 24.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            crate::widgets::elide(name, inner.max.x - c.x - 56.0, 13.0),
+            theme::body(),
+            theme::TEXT_SECONDARY.gamma_multiply(label_a),
+        );
+        p.text(
+            pos2(inner.max.x - 14.0, rect.center().y),
+            Align2::CENTER_CENTER,
+            icons::CHEVRON_DOWN,
+            theme::icon(15.0),
+            theme::mix(theme::MUTED, theme::TEXT, lit).gamma_multiply(label_a),
+        );
+    }
+    focus::ring(ui, st, inner);
+    resp.on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(format!("{name} · Switch Plex server"))
+        .clicked()
 }
 
 #[cfg(test)]

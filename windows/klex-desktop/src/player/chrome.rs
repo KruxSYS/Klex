@@ -391,6 +391,9 @@ impl Player {
             }
         }
 
+        // ✅ Open before the bar is drawn: the keyboard button in the bar opens the overlay on the
+        // same click the overlay would otherwise take as "clicked outside", closing it at once.
+        let shortcuts_was_open = self.shortcuts;
         if vis > 0.01 {
             let a = ui
                 .scope(|ui| {
@@ -425,7 +428,13 @@ impl Player {
             consumed |= self.quick_menu(ui, rect, bar, pos, clicked);
         }
         if self.shortcuts {
-            consumed |= shortcuts_overlay(ui, rect, &mut self.shortcuts, pos, clicked);
+            consumed |= shortcuts_overlay(
+                ui,
+                rect,
+                &mut self.shortcuts,
+                pos,
+                clicked && shortcuts_was_open,
+            );
         }
         // The centre flash (play / pause / seek / volume).
         if let Some((what, icon, at)) = self.flash.clone() {

@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.2.0 (making live channels, and Add to live channel from Details) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
+**Deployed:** 1.2.1 (Plex server picker; the player's shortcuts overlay stays open; 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 

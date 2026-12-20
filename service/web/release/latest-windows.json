@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.2.0",
-  "file": "Klex-1.2.0-setup.exe",
-  "url": "/downloads/windows/Klex-1.2.0-setup.exe",
+  "version": "1.2.1",
+  "file": "Klex-1.2.1-setup.exe",
+  "url": "/downloads/windows/Klex-1.2.1-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44947897,
-  "sha256": "6abaed4cc38a3dc4dfc9410e57e72867300828cd5f14558388ef25462d3beb54",
-  "signature": "39wrANTeZHbx9sdl9CC9DLlvvx2KI5h4CNcAHoAhaZgLsHXv5FZW5UxXo+y4fj1OHUZ/acdJ0XlZRfLLTanmCA==",
+  "sizeBytes": 44952757,
+  "sha256": "b7a355eb6b57858e795f243c90753bec96f2fb76f2145745e3af2ddf150a3437",
+  "signature": "s5zxQsE8ppYVvynMvCF5j5FUm9cv6h8E41DKgkqSe5eGS13HgijYYxjsglNULzFq0oBFKfe5hd4TZq1gWwtTAQ==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-19T18:35:38Z",
-  "notes": "Make your own live channels: Watch party › Live channels on Plex servers you may manage (new, edit, pause/play, skip, reorder, delete), and Add to channel on a movie's or show's page."
+  "publishedAt": "2026-12-20T23:05:14Z",
+  "notes": "Pick which Plex server you watch from (sidebar server row or Settings › Account › Plex server). The player's keyboard shortcuts overlay no longer closes the moment you open it."
 }
