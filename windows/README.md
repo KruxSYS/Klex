@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.2.1 (Plex server picker; the player's shortcuts overlay stays open; 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
+**Deployed:** 1.2.2 (Details in wide windows, every season on screen; 1.2.1 added the Plex server picker, 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
@@ -70,6 +70,12 @@ They're embedded with `include_bytes!`; egui's default fonts stay behind them as
 **Settings compatibility.** New keys (`reduceMotion`, `sidebarMode`, `showRemainingTime`) have serde
 defaults; `klex-core/tests/settings_compat.rs` loads a 1.0.0 file (`tests/fixtures/settings-1.0.0.json`)
 and checks every key survives a save. `controlsHideSec` unset now means 3 s.
+
+**Details in any width (1.2.2).** The backdrop is part of the scrolling page and has faded out where the
+seasons start; scrims over a whole backdrop use `layout::scrim_curve` (a two-colour `scrim` that ends part-way
+with opacity left shows a hard edge in a wide window). Episodes take as many columns as fit (600 pt each).
+Season tabs that don't fit on one line become `inputs::cell_grid`: every season as a numbered cell (a bar
+shows how much is watched) in even rows, with ‹ › under them. Test show: `KLEX_MOCK_LONG_SHOW=1` in the rig.
 
 **TEST ONLY switches (debug builds):** `KLEX_UI_GALLERY=1` (component gallery), `KLEX_FRAME_STATS=<file>`
 (one line per painted frame with the repaint cause), `KLEX_ZOOM=1.25|1.5|2.0` (lay out as at that scale),

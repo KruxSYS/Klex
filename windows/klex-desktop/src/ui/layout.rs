@@ -113,6 +113,42 @@ pub fn scrim(p: &Painter, rect: Rect, dir: Dir, from: Color32, to: Color32) {
     p.add(Shape::mesh(m));
 }
 
+/// A gradient over `rect` whose `BG` opacity follows `alpha(t)` (t = 0..1 along `dir`), in enough
+/// steps to look smooth. ✅ For scrims over a whole backdrop: a two-colour [`scrim`] that ends part of
+/// the way across with some opacity left shows a hard edge in a wide window.
+pub fn scrim_curve(p: &Painter, rect: Rect, dir: Dir, alpha: impl Fn(f32) -> f32) {
+    const STEPS: u32 = 24;
+    let mut m = Mesh::default();
+    for i in 0..=STEPS {
+        let t = i as f32 / STEPS as f32;
+        let c = theme::bg_alpha(alpha(t));
+        let (a, b) = match dir {
+            Dir::Down => {
+                let y = egui::lerp(rect.y_range(), t);
+                (pos2(rect.min.x, y), pos2(rect.max.x, y))
+            }
+            Dir::Right => {
+                let x = egui::lerp(rect.x_range(), t);
+                (pos2(x, rect.max.y), pos2(x, rect.min.y))
+            }
+        };
+        m.colored_vertex(a, c);
+        m.colored_vertex(b, c);
+        if i > 0 {
+            let k = i * 2;
+            m.add_triangle(k - 2, k - 1, k);
+            m.add_triangle(k - 1, k + 1, k);
+        }
+    }
+    p.add(Shape::mesh(m));
+}
+
+/// 0 up to `from`, 1 from `to`, eased in between.
+pub fn smoothstep(from: f32, to: f32, t: f32) -> f32 {
+    let u = ((t - from) / (to - from).max(1e-6)).clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
 /// Paints `tex` (`tex_size` px) to fill `rect`, cropping the overflow (CSS `object-fit: cover`),
 /// at `alpha` opacity. `focus` places the crop (0.5 = centre; 0.3 keeps the upper part).
 pub fn paint_cover(

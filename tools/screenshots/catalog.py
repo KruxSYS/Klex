@@ -226,6 +226,12 @@ SHOWS = [
                    ("Sunrise", "The diner might be sold. One last night.", None)]],
          watched_through=None, offset=None),
 ]
+# TEST ONLY (KLEX_MOCK_LONG_SHOW=1): a show with 38 seasons, for the season pickers.
+if os.environ.get("KLEX_MOCK_LONG_SHOW") == "1":
+    SHOWS.append(dict(SHOWS[1], ratingKey="299", title="Starling Bay Forever", year=1989, addedAt=NOW - 600,
+                      seasons=[[(f"Episode {_e} of {_s}", "Pip and Gull sort out one more muddle before the tide comes in. " * 3,
+                                 None) for _e in range(1, 23)] for _s in range(1, 39)],
+                      watched_through=(3, 9), offset=(3, 10, 0.4)))
 SHOW_BY_KEY = {s["ratingKey"]: s for s in SHOWS}
 
 # Seerr-only titles (not on the Plex server) and the statuses Discover shows.

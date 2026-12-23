@@ -219,7 +219,7 @@ impl Discover {
                 egui::Rect::from_min_max(rect.min, egui::pos2(rect.min.x + w * 0.75, rect.max.y)),
                 Dir::Right,
                 theme::bg_alpha(0.94),
-                theme::bg_alpha(0.1),
+                theme::bg_alpha(0.0),
             );
             layout::scrim(
                 &p,

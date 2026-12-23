@@ -68,6 +68,152 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     pointer(resp)
 }
 
+const SEG_PAD: f32 = 12.0;
+
+fn seg_galley(ui: &Ui, label: &str) -> std::sync::Arc<egui::Galley> {
+    // Words go uppercase like every mono label; values ("10s", "720p") stay as written.
+    let text = if label.starts_with(|c: char| c.is_ascii_digit()) {
+        label.to_string()
+    } else {
+        label.to_uppercase()
+    };
+    galley(
+        ui,
+        RichText::new(text)
+            .font(theme::button_font(true))
+            .extra_letter_spacing(0.6),
+    )
+}
+
+/// How wide [`segmented`] would be with these labels.
+pub fn segmented_width<'a>(ui: &Ui, labels: impl IntoIterator<Item = &'a str>) -> f32 {
+    labels
+        .into_iter()
+        .map(|l| seg_galley(ui, l).size().x + SEG_PAD * 2.0)
+        .sum()
+}
+
+/// One cell of [`cell_grid`].
+pub struct GridCell {
+    pub label: String,
+    /// The full name, on hover and for screen readers.
+    pub name: String,
+    /// 0..=1: a thin bar along the bottom (how much is watched).
+    pub progress: f32,
+}
+
+/// Places cells of `widths` left to right, wrapping at `max_w`: each cell's x and row.
+fn wrap_cells(widths: &[f32], gap: f32, max_w: f32) -> Vec<(f32, usize)> {
+    let (mut x, mut row) = (0.0, 0);
+    widths
+        .iter()
+        .map(|w| {
+            if x > 0.0 && x + w > max_w {
+                x = 0.0;
+                row += 1;
+            }
+            let at = (x, row);
+            x += w + gap;
+            at
+        })
+        .collect()
+}
+
+/// [`wrap_cells`] in as few rows as fit, evened out so the last row isn't a lone cell.
+fn balanced_cells(widths: &[f32], gap: f32, max_w: f32) -> Vec<(f32, usize)> {
+    let rows = |at: &[(f32, usize)]| at.last().map_or(0, |p| p.1);
+    let mut best = wrap_cells(widths, gap, max_w);
+    if rows(&best) == 0 {
+        return best;
+    }
+    let widest = widths.iter().copied().fold(0.0, f32::max);
+    let mut w = max_w - 8.0;
+    while w >= widest {
+        let at = wrap_cells(widths, gap, w);
+        if rows(&at) > rows(&best) {
+            break;
+        }
+        best = at;
+        w -= 8.0;
+    }
+    best
+}
+
+/// A wrapping strip of small cells for a choice too long for [`segmented`] (a show's 38 seasons):
+/// every option stays on screen, one click away, at any width. Returns the selected cell's
+/// response (for the first focus) and the pick.
+pub fn cell_grid(
+    ui: &mut Ui,
+    cells: &[GridCell],
+    selected: usize,
+) -> (Option<Response>, Option<usize>) {
+    let (h, gap, min_w) = (36.0, 4.0, 40.0);
+    let max_w = ui.available_width();
+    let galleys: Vec<_> = cells.iter().map(|c| seg_galley(ui, &c.label)).collect();
+    let widths: Vec<f32> = galleys
+        .iter()
+        .map(|g| (g.size().x + SEG_PAD * 2.0).clamp(min_w, max_w.max(min_w)))
+        .collect();
+    let places = balanced_cells(&widths, gap, max_w);
+    let rows = places.last().map_or(0, |p| p.1 + 1);
+    let size = vec2(max_w, (rows as f32 * (h + gap) - gap).max(0.0));
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    let (mut current, mut picked) = (None, None);
+    for (i, (c, g)) in cells.iter().zip(galleys).enumerate() {
+        let (x, row) = places[i];
+        let cell = Rect::from_min_size(
+            rect.min + vec2(x, row as f32 * (h + gap)),
+            vec2(widths[i], h),
+        );
+        let id = resp.id.with(i);
+        let r = ui.interact(cell, id, Sense::click());
+        let sel = i == selected;
+        r.widget_info(|| WidgetInfo::selected(Role::RadioButton, ui.is_enabled(), sel, &c.name));
+        if r.clicked() {
+            picked = Some(i);
+        }
+        if r.gained_focus() {
+            r.scroll_to_me(None);
+        }
+        if ui.is_rect_visible(cell) {
+            let st = State::of(ui, &r);
+            let on = motion::fade(ui.ctx(), id.with("sel"), sel, theme::FAST);
+            let hov = motion::fade(ui.ctx(), id.with("hov"), st.lit(), theme::FAST);
+            let fill = theme::mix(theme::SURFACE, theme::STROKE, hov);
+            let fg = theme::mix(theme::TEXT_SECONDARY, theme::TEXT, hov);
+            let p = ui.painter().with_clip_rect(cell.intersect(ui.clip_rect()));
+            p.rect(
+                cell,
+                theme::RADIUS,
+                theme::mix(fill, theme::ACCENT, on),
+                Stroke::new(1.0, theme::mix(theme::STROKE, theme::ACCENT, on)),
+                StrokeKind::Inside,
+            );
+            let at = Align2::CENTER_CENTER
+                .anchor_size(cell.center() + vec2(0.0, 0.5), g.size())
+                .min;
+            p.galley(at, g, theme::mix(fg, theme::TEXT_ON_ACCENT, on));
+            if c.progress > 0.0 {
+                let w = cell.width() * c.progress.min(1.0);
+                p.rect_filled(
+                    Rect::from_min_max(
+                        pos2(cell.min.x, cell.max.y - 3.0),
+                        pos2(cell.min.x + w, cell.max.y),
+                    ),
+                    0.0,
+                    theme::mix(theme::ACCENT, theme::ACCENT_DARK, on),
+                );
+            }
+            focus::ring(ui, st, cell);
+        }
+        let r = pointer(r).on_hover_text(&c.name);
+        if sel {
+            current = Some(r);
+        }
+    }
+    (current, picked)
+}
+
 /// A row of joined cells; the selected one is cyan with dark text. `changed()` on a pick.
 pub fn segmented<T: PartialEq + Copy>(
     ui: &mut Ui,
@@ -75,24 +221,8 @@ pub fn segmented<T: PartialEq + Copy>(
     options: &[(T, &str)],
 ) -> Response {
     let h = 32.0;
-    let pad = 12.0;
-    let galleys: Vec<_> = options
-        .iter()
-        .map(|(_, l)| {
-            // Words go uppercase like every mono label; values ("10s", "720p") stay as written.
-            let text = if l.starts_with(|c: char| c.is_ascii_digit()) {
-                l.to_string()
-            } else {
-                l.to_uppercase()
-            };
-            galley(
-                ui,
-                RichText::new(text)
-                    .font(theme::button_font(true))
-                    .extra_letter_spacing(0.6),
-            )
-        })
-        .collect();
+    let pad = SEG_PAD;
+    let galleys: Vec<_> = options.iter().map(|(_, l)| seg_galley(ui, l)).collect();
     let widths: Vec<f32> = galleys.iter().map(|g| g.size().x + pad * 2.0).collect();
     let total: f32 = widths.iter().sum();
     let (rect, mut resp) = ui.allocate_exact_size(vec2(total, h), Sense::hover());
@@ -596,4 +726,44 @@ pub fn flag(ui: &Ui, id: Id) -> bool {
 }
 pub fn set_flag(ui: &Ui, id: Id, v: bool) {
     ui.ctx().data_mut(|d| d.insert_temp(id, v));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{balanced_cells, wrap_cells};
+
+    #[test]
+    fn cells_wrap_inside_the_width() {
+        let widths = vec![44.0; 38];
+        for max_w in [300.0, 984.0, 1760.0] {
+            let at = wrap_cells(&widths, 4.0, max_w);
+            assert_eq!(at.len(), 38);
+            assert!(at.iter().all(|(x, _)| x + 44.0 <= max_w));
+            assert!(
+                at.windows(2)
+                    .all(|w| w[1].1 == w[0].1 || w[1] == (0.0, w[0].1 + 1))
+            );
+        }
+        assert_eq!(wrap_cells(&widths, 4.0, 1830.0).last().unwrap().1, 0);
+        assert_eq!(wrap_cells(&widths, 4.0, 984.0).last().unwrap().1, 1);
+    }
+
+    #[test]
+    fn rows_are_evened_out() {
+        let widths = vec![40.0; 38];
+        // The operator's 2078 px window: one row, no lone 38.
+        assert_eq!(balanced_cells(&widths, 4.0, 1782.0).last().unwrap().1, 0);
+        // One cell too many for a row: two halves, not 37 + 1.
+        let at = balanced_cells(&widths, 4.0, 1640.0);
+        let first = at.iter().filter(|p| p.1 == 0).count();
+        assert_eq!(at.last().unwrap().1, 1);
+        assert!((19..=20).contains(&first), "{first}");
+        assert!(balanced_cells(&[], 4.0, 100.0).is_empty());
+    }
+
+    #[test]
+    fn a_cell_wider_than_the_row_gets_its_own() {
+        let at = wrap_cells(&[44.0, 500.0, 44.0], 4.0, 200.0);
+        assert_eq!(at, vec![(0.0, 0), (0.0, 1), (0.0, 2)]);
+    }
 }

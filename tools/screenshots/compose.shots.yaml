@@ -35,6 +35,8 @@ services:
       KLEX_MOCK_AV_TESTS: ${KLEX_MOCK_AV_TESTS:-0}
       # 1 adds titles that are also on the Jellyfin / Emby rigs (catalog.MERGE_TESTS), for the 2.7.0 merge checks.
       KLEX_MOCK_MERGE_TESTS: ${KLEX_MOCK_MERGE_TESTS:-0}
+      # 1 adds a show with 38 seasons (catalog.py), for the season pickers.
+      KLEX_MOCK_LONG_SHOW: ${KLEX_MOCK_LONG_SHOW:-0}
       # TEST ONLY: host:port of a real (throwaway) Plex server that gets every *.plex.direct request instead.
       KLEX_MOCK_PMS_UPSTREAM: ${KLEX_MOCK_PMS_UPSTREAM:-}
       KLEX_MOCK_PMS_RESUME: ${KLEX_MOCK_PMS_RESUME:-}

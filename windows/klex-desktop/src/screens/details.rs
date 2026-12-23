@@ -37,6 +37,8 @@ pub struct Details {
     copies: Vec<(PlexItem, Option<PlexDetails>)>,
     copies_loading: Pending<Vec<(PlexItem, Option<PlexDetails>)>>,
     show_copies: bool,
+    /// Height of the header (title to cast line) in the last frame: how far down the backdrop goes.
+    header_h: f32,
     /// Plex servers we may make live channels on (set by the shell each frame).
     pub channel_servers: Vec<String>,
 }
@@ -60,6 +62,7 @@ impl Details {
             copies: vec![],
             copies_loading: None,
             show_copies: false,
+            header_h: 480.0,
             channel_servers: vec![],
         };
         d.refresh(ctx, s);
@@ -217,47 +220,6 @@ impl Details {
         let w = full.width();
         let compact = w < theme::COMPACT_W;
         let g = theme::gutter(w);
-        // The backdrop stays put under the page, fading into it.
-        let back = Rect::from_min_max(
-            full.min,
-            pos2(full.max.x, full.min.y + full.height().max(560.0) * 0.78),
-        );
-        {
-            let p = ui.painter_at(full);
-            if let Some(a) =
-                cards::art_for(ui, images, s, &self.item, d.art.as_deref(), back.size())
-            {
-                layout::paint_cover(
-                    &p,
-                    back,
-                    a.tex.id(),
-                    a.tex.resolution_vec2(),
-                    a.alpha * 0.85,
-                    0.25,
-                );
-            }
-            layout::scrim(
-                &p,
-                Rect::from_min_max(back.min, pos2(back.min.x + w * 0.75, back.max.y)),
-                Dir::Right,
-                theme::bg_alpha(0.95),
-                theme::bg_alpha(0.25),
-            );
-            layout::scrim(
-                &p,
-                Rect::from_min_max(pos2(back.min.x, back.max.y - back.height() * 0.5), back.max),
-                Dir::Down,
-                theme::bg_alpha(0.0),
-                theme::BG,
-            );
-            layout::scrim(
-                &p,
-                Rect::from_min_max(back.min, pos2(back.max.x, back.min.y + 90.0)),
-                Dir::Down,
-                theme::bg_alpha(0.6),
-                theme::bg_alpha(0.0),
-            );
-        }
         let mut idx = 0usize;
         let mut next_idx = || {
             idx += 1;
@@ -265,7 +227,11 @@ impl Details {
         };
         egui::ScrollArea::vertical()
             .id_salt(("details", &d.rating_key))
+            // The full width, so the scroll bar is at the window's edge, not the text's.
+            .auto_shrink(false)
             .show(ui, |ui| {
+                let top = ui.cursor().min.y;
+                self.backdrop(ui, images, s, &d, top);
                 ui.add_space(72.0);
                 ui.horizontal(|ui| {
                     ui.add_space(g);
@@ -275,7 +241,7 @@ impl Details {
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = theme::SP_6;
                             if !compact {
-                                let poster = vec2(220.0, 330.0);
+                                let poster = POSTER;
                                 let (r, _) = ui.allocate_exact_size(poster, egui::Sense::hover());
                                 let art = cards::art_for(
                                     ui,
@@ -294,7 +260,7 @@ impl Details {
                                 );
                             }
                             ui.vertical(|ui| {
-                                ui.set_max_width(ui.available_width().min(860.0));
+                                ui.set_max_width(ui.available_width().min(TEXT_W));
                                 ui.spacing_mut().item_spacing.y = theme::SP_2;
                                 let kind = if d.is_show() {
                                     "Series"
@@ -658,61 +624,47 @@ impl Details {
                             });
                         });
 
+                        let header_h = ui.min_rect().max.y - top;
+                        if (header_h - self.header_h).abs() > 1.0 {
+                            self.header_h = header_h;
+                            ui.ctx().request_repaint();
+                        }
+
                         // Seasons and episodes.
                         if d.is_show() && !seasons.is_empty() {
                             ui.add_space(theme::SP_6);
                             layout::section_header(ui, Some(&next_idx()), "Seasons");
-                            let mut pick = self.season;
-                            let opts: Vec<(usize, &str)> = seasons
-                                .iter()
-                                .enumerate()
-                                .map(|(i, se)| (i, se.title.as_str()))
-                                .collect();
-                            // ✅ The row scroller (‹ › on hover, Shift+wheel, trackpad): a bare
-                            // horizontal ScrollArea left no way to reach the later seasons with a mouse.
-                            hrow::hrow(ui, ("seasons", &self.item.rating_key), 32.0, |ui| {
-                                let r = inputs::segmented(ui, &mut pick, &opts);
-                                if !self.focused {
-                                    r.request_focus();
-                                    self.focused = true;
-                                }
-                            });
+                            let pick = self.season_picker(ui, &seasons);
                             if pick != self.season {
                                 self.season = pick;
                                 self.episodes.clear();
                                 self.load_episodes(&ctx, s);
                             }
                             ui.add_space(theme::SP_3);
+                            let (cols, col_w) = episode_columns(ui.available_width());
                             if self.episodes.is_empty() && self.episodes_loading.is_some() {
                                 for _ in 0..3 {
-                                    let (r, _) = ui.allocate_exact_size(
-                                        vec2(ui.available_width().min(1100.0), 124.0),
-                                        egui::Sense::hover(),
-                                    );
-                                    feedback::skeleton(
-                                        ui,
-                                        Rect::from_min_size(
-                                            r.min + vec2(0.0, 6.0),
-                                            vec2(200.0, 112.0),
-                                        ),
-                                    );
-                                    feedback::skeleton(
-                                        ui,
-                                        Rect::from_min_size(
-                                            r.min + vec2(224.0, 16.0),
-                                            vec2(260.0, 14.0),
-                                        ),
-                                    );
+                                    ui.horizontal(|ui| {
+                                        ui.spacing_mut().item_spacing.x = theme::SP_5;
+                                        for _ in 0..cols {
+                                            episode_skeleton(ui, col_w);
+                                        }
+                                    });
                                 }
                             }
-                            for e in self.episodes.clone() {
-                                if episode_row(ui, images, s, &e).clicked() {
-                                    action = Action::Play {
-                                        server: Some(s.server.client_identifier.clone()),
-                                        rating_key: e.rating_key.clone(),
-                                        from_start: false,
-                                    };
-                                }
+                            for row in self.episodes.chunks(cols) {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = theme::SP_5;
+                                    for e in row {
+                                        if episode_row(ui, images, s, e, col_w).clicked() {
+                                            action = Action::Play {
+                                                server: Some(s.server.client_identifier.clone()),
+                                                rating_key: e.rating_key.clone(),
+                                                from_start: false,
+                                            };
+                                        }
+                                    }
+                                });
                             }
                         }
 
@@ -788,6 +740,149 @@ impl Details {
             });
         action
     }
+
+    /// The art behind the header. It scrolls with the page and has faded into it where the seasons
+    /// (or the cast) start, so no list is ever read over artwork, however wide the window is.
+    fn backdrop(&self, ui: &egui::Ui, images: &mut Images, s: &Session, d: &PlexDetails, top: f32) {
+        let full = ui.clip_rect();
+        let w = full.width();
+        let back = Rect::from_min_size(
+            pos2(full.min.x, top),
+            vec2(w, (self.header_h + 120.0).max(480.0)),
+        );
+        if !ui.is_rect_visible(back) {
+            return;
+        }
+        let p = ui.painter_at(back.intersect(full));
+        // A 16:9 picture in steps of 320: resizing the window doesn't fetch one per pixel.
+        let art_w = (w / 320.0).ceil() * 320.0;
+        let size = vec2(art_w, art_w * 9.0 / 16.0);
+        if let Some(a) = cards::art_for(ui, images, s, &self.item, d.art.as_deref(), size) {
+            layout::paint_cover(
+                &p,
+                back,
+                a.tex.id(),
+                a.tex.resolution_vec2(),
+                a.alpha * 0.85,
+                0.25,
+            );
+        }
+        // Dark behind the text column, easing off all the way to the right edge.
+        let text_end = ((theme::gutter(w) + POSTER.x + theme::SP_6 + TEXT_W) / w).min(1.0);
+        layout::scrim_curve(&p, back, Dir::Right, |t| {
+            0.95 - 0.8 * layout::smoothstep(text_end * 0.5, 1.0, t)
+        });
+        layout::scrim_curve(&p, back, Dir::Down, |t| layout::smoothstep(0.4, 1.0, t));
+        layout::scrim(
+            &p,
+            Rect::from_min_max(back.min, pos2(back.max.x, back.min.y + 90.0)),
+            Dir::Down,
+            theme::bg_alpha(0.6),
+            theme::bg_alpha(0.0),
+        );
+    }
+
+    /// The season tabs while they fit on one line; a longer show gets every season as a numbered
+    /// cell on as many lines as it takes, with ‹ › and the season's name under them.
+    fn season_picker(&mut self, ui: &mut egui::Ui, seasons: &[PlexSeason]) -> usize {
+        let mut pick = self.season;
+        let resp;
+        if inputs::segmented_width(ui, seasons.iter().map(|x| x.title.as_str()))
+            <= ui.available_width()
+        {
+            let opts: Vec<(usize, &str)> = seasons
+                .iter()
+                .enumerate()
+                .map(|(i, x)| (i, x.title.as_str()))
+                .collect();
+            resp = Some(inputs::segmented(ui, &mut pick, &opts));
+        } else {
+            let cells: Vec<inputs::GridCell> = seasons
+                .iter()
+                .map(|x| inputs::GridCell {
+                    label: season_label(x),
+                    name: x.title.clone(),
+                    progress: watched_part(x),
+                })
+                .collect();
+            let (r, p) = inputs::cell_grid(ui, &cells, pick);
+            resp = r;
+            pick = p.unwrap_or(pick);
+            ui.add_space(theme::SP_1);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = theme::SP_2;
+                let step = |ui: &mut egui::Ui, on: bool, icon: &str, tip: &str| {
+                    ui.add_enabled_ui(on, |ui| buttons::icon_button(ui, icon, tip).clicked())
+                        .inner
+                };
+                if step(ui, pick > 0, icons::CHEVRON_LEFT, "Previous season") {
+                    pick -= 1;
+                }
+                let last = pick + 1 >= seasons.len();
+                if step(ui, !last, icons::CHEVRON_RIGHT, "Next season") {
+                    pick += 1;
+                }
+                if let Some(x) = seasons.get(pick) {
+                    ui.add_space(theme::SP_1);
+                    ui.label(text::section(&x.title));
+                    ui.label(text::meta(&season_facts(x)));
+                }
+            });
+        }
+        if !self.focused
+            && let Some(r) = resp
+        {
+            r.request_focus();
+            self.focused = true;
+        }
+        pick
+    }
+}
+
+/// The poster beside the header, and the widest its text column gets.
+const POSTER: egui::Vec2 = vec2(220.0, 330.0);
+const TEXT_W: f32 = 860.0;
+
+/// Episode columns for a page width, and how wide each is: a wide window fills with them.
+fn episode_columns(w: f32) -> (usize, f32) {
+    const MIN_W: f32 = 600.0;
+    let n = (((w + theme::SP_5) / (MIN_W + theme::SP_5)) as usize).clamp(1, 4);
+    (n, (w - theme::SP_5 * (n - 1) as f32) / n as f32)
+}
+
+/// A season's cell: its number; specials and unnumbered seasons keep their name (shortened).
+fn season_label(s: &PlexSeason) -> String {
+    match s.index {
+        Some(n) if n > 0 => n.to_string(),
+        _ if s.title.chars().count() > 18 => {
+            format!(
+                "{}…",
+                s.title.chars().take(17).collect::<String>().trim_end()
+            )
+        }
+        _ => s.title.clone(),
+    }
+}
+
+/// How much of a season is watched, 0..=1.
+fn watched_part(s: &PlexSeason) -> f32 {
+    match (s.leaf_count, s.viewed_leaf_count) {
+        (Some(n), Some(v)) if n > 0 => (v as f32 / n as f32).clamp(0.0, 1.0),
+        _ => 0.0,
+    }
+}
+
+/// "22 episodes · 5 watched".
+fn season_facts(s: &PlexSeason) -> String {
+    let Some(n) = s.leaf_count.filter(|n| *n > 0) else {
+        return String::new();
+    };
+    let eps = format!("{n} episode{}", if n == 1 { "" } else { "s" });
+    match s.viewed_leaf_count.unwrap_or(0) {
+        0 => eps,
+        v if v >= n => format!("{eps}  ·  watched"),
+        v => format!("{eps}  ·  {v} watched"),
+    }
 }
 
 /// "2016 · 1h 32m · PG" (a show: "N Seasons").
@@ -822,13 +917,23 @@ fn meta_badges(d: &PlexDetails) -> Vec<String> {
     .collect()
 }
 
+fn episode_skeleton(ui: &mut egui::Ui, w: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(w, 128.0), egui::Sense::hover());
+    let thumb = Rect::from_min_size(r.min + vec2(8.0, 8.0), vec2(200.0, 112.0));
+    feedback::skeleton(ui, thumb);
+    feedback::skeleton(
+        ui,
+        Rect::from_min_size(r.min + vec2(228.0, 18.0), vec2(260.0, 14.0)),
+    );
+}
+
 fn episode_row(
     ui: &mut egui::Ui,
     images: &mut Images,
     s: &Session,
     e: &PlexEpisode,
+    w: f32,
 ) -> egui::Response {
-    let w = ui.available_width().min(1100.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 128.0), egui::Sense::click());
     if !ui.is_rect_visible(rect) {
         return resp;
@@ -869,13 +974,15 @@ fn episode_row(
         .episode_index
         .map(|i| format!("{i}  ·  "))
         .unwrap_or_default();
-    p.text(
-        pos2(x, rect.min.y + 18.0),
-        egui::Align2::LEFT_TOP,
-        format!("{num}{}", e.title),
-        theme::strong_sized(16.0),
-        theme::TEXT,
-    );
+    let title = egui::text::LayoutJob {
+        wrap: egui::text::TextWrapping::truncate_at_width(rect.max.x - x - 16.0),
+        ..egui::text::LayoutJob::single_section(
+            format!("{num}{}", e.title),
+            egui::TextFormat::simple(theme::strong_sized(16.0), theme::TEXT),
+        )
+    };
+    let title = ui.fonts_mut(|f| f.layout_job(title));
+    p.galley(pos2(x, rect.min.y + 18.0), title, theme::TEXT);
     let mut meta = e.duration_ms.map(widgets::runtime).unwrap_or_default();
     if e.progress().is_some()
         && let Some(d) = e.duration_ms
@@ -995,4 +1102,54 @@ fn pad(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         pos2(full.max.x - g, full.max.y),
     );
     ui.scope_builder(egui::UiBuilder::new().max_rect(r), add);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn season(title: &str, index: Option<i32>, n: i32, seen: i32) -> PlexSeason {
+        PlexSeason {
+            rating_key: "1".into(),
+            title: title.into(),
+            index,
+            thumb: None,
+            leaf_count: Some(n),
+            viewed_leaf_count: Some(seen),
+        }
+    }
+
+    #[test]
+    fn episode_columns_fill_the_page() {
+        // The default window, the operator's 2078 px one, 4K.
+        assert_eq!(episode_columns(984.0), (1, 984.0));
+        assert_eq!(episode_columns(1780.0), (2, 878.0));
+        assert_eq!(episode_columns(3540.0).0, 4);
+        assert_eq!(episode_columns(300.0), (1, 300.0));
+        for w in [700.0, 1223.0, 1224.0, 2500.0] {
+            let (n, c) = episode_columns(w);
+            assert!((c * n as f32 + theme::SP_5 * (n - 1) as f32 - w).abs() < 0.1);
+        }
+    }
+
+    #[test]
+    fn season_cells() {
+        assert_eq!(season_label(&season("Season 12", Some(12), 22, 0)), "12");
+        assert_eq!(season_label(&season("Specials", Some(0), 3, 0)), "Specials");
+        assert_eq!(
+            season_label(&season("The Collected Lost Episodes", None, 3, 0)),
+            "The Collected Los…"
+        );
+        assert_eq!(
+            season_facts(&season("", None, 22, 5)),
+            "22 episodes  ·  5 watched"
+        );
+        assert_eq!(
+            season_facts(&season("", None, 1, 1)),
+            "1 episode  ·  watched"
+        );
+        assert_eq!(season_facts(&season("", None, 0, 0)), "");
+        assert_eq!(watched_part(&season("", None, 4, 1)), 0.25);
+        assert_eq!(watched_part(&season("", None, 0, 0)), 0.0);
+    }
 }
