@@ -23,6 +23,7 @@ use klex_core::playback::markers::{self, Bif};
 
 pub mod chrome;
 
+use crate::awake::Awake;
 use crate::mpv::sw::SwVideo;
 use crate::mpv::{EndReason, Event, Format, Mpv, MpvLib, PropValue};
 use crate::wid::VideoWindow;
@@ -127,6 +128,14 @@ pub struct PlayState {
     pub muted: bool,
     /// How far ahead is buffered (mpv `demuxer-cache-time`), ms.
     pub cache_ms: i64,
+}
+
+impl PlayState {
+    /// Something is playing (or opening, or buffering): the screen stays on. Paused, finished or
+    /// failed, the computer may dim and sleep as usual.
+    fn keeps_awake(&self) -> bool {
+        !self.paused && !self.ended && self.error.is_none()
+    }
 }
 
 /// A watch-party room as the player shows it (other devices on the time bar, the room panel).
@@ -895,7 +904,10 @@ fn event_loop(
     stop: Arc<AtomicBool>,
     ctx: egui::Context,
 ) {
+    // Let go when this thread ends (Stop, the next item, quitting).
+    let mut awake = Awake::default();
     while !stop.load(Ordering::Acquire) {
+        awake.set(state.lock().is_ok_and(|s| s.keeps_awake()));
         let ev = mpv.wait_event(0.25);
         let Ok(mut s) = state.lock() else { return };
         match ev {
@@ -951,7 +963,24 @@ impl Drop for Player {
 
 #[cfg(test)]
 mod tests {
-    use super::soft_target;
+    use super::{PlayState, soft_target};
+
+    #[test]
+    fn awake_only_while_playing() {
+        let s = PlayState::default();
+        assert!(s.keeps_awake(), "opening");
+        let playing = PlayState { loaded: true, ..s };
+        assert!(playing.keeps_awake());
+        let with = |f: fn(&mut PlayState)| {
+            let mut s = playing.clone();
+            f(&mut s);
+            s.keeps_awake()
+        };
+        assert!(with(|s| s.buffering = true));
+        assert!(!with(|s| s.paused = true));
+        assert!(!with(|s| s.ended = true));
+        assert!(!with(|s| s.error = Some("no".into())));
+    }
 
     #[test]
     fn soft_target_keeps_shape() {

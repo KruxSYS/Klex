@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.2.2 (Details in wide windows, every season on screen; 1.2.1 added the Plex server picker, 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
+**Deployed:** 1.2.3 (the screen stays on while video plays; 1.2.2 redid Details in wide windows, every season on screen; 1.2.1 added the Plex server picker, 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
@@ -76,6 +76,12 @@ seasons start; scrims over a whole backdrop use `layout::scrim_curve` (a two-col
 with opacity left shows a hard edge in a wide window). Episodes take as many columns as fit (600 pt each).
 Season tabs that don't fit on one line become `inputs::cell_grid`: every season as a numbered cell (a bar
 shows how much is watched) in even rows, with ‹ › under them. Test show: `KLEX_MOCK_LONG_SHOW=1` in the rig.
+
+**Staying awake (1.2.3).** `awake.rs` holds a Windows power request (display + system; `powercfg /requests`
+shows "Klex is playing a video") while something plays, opens or buffers. The player's mpv event thread sets it, so
+it also holds while Klex is minimized; paused, finished, failed or stopped lets go and restarts the idle timers, so
+the screen gets its full timeout from then. mpv's own `stop-screensaver` only works with mpv's window, which the
+default (software) video path doesn't have.
 
 **TEST ONLY switches (debug builds):** `KLEX_UI_GALLERY=1` (component gallery), `KLEX_FRAME_STATS=<file>`
 (one line per painted frame with the repaint cause), `KLEX_ZOOM=1.25|1.5|2.0` (lay out as at that scale),

@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.2.2",
-  "file": "Klex-1.2.2-setup.exe",
-  "url": "/downloads/windows/Klex-1.2.2-setup.exe",
+  "version": "1.2.3",
+  "file": "Klex-1.2.3-setup.exe",
+  "url": "/downloads/windows/Klex-1.2.3-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44966654,
-  "sha256": "7aa4f721c4ec0c5fb41096490e8d801a8bab6b933c6e71ac7916aaa615a83872",
-  "signature": "nIhMyH2HfcFrVt+/JaR+SwWNk9NahJ+BTh8zBHIy0A/qbNhtqAlpHiSVM4reBRrfBG6lczpXAaAox+CP3z1wBQ==",
+  "sizeBytes": 44958381,
+  "sha256": "5807df486f9c57dc6c16bdfda797c944365448fdd68fb92791d47e31196ebec6",
+  "signature": "qyLuv0Uyn0Mx1doKA8FJQ1uKVa3cHAqJx4lrkqdhJOEjdundLurjqqVdJQVMmPnf7ZlEinjChSO836VFnysABg==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-23T02:01:52Z",
-  "notes": "Title pages use the whole window: the artwork no longer stops at a hard edge, and episodes fill two or more columns when there is room. Shows with many seasons list every season as a numbered button, so none are off screen."
+  "publishedAt": "2026-12-23T13:54:39Z",
+  "notes": "The screen no longer dims, turns off or locks, and the computer doesn't go to sleep, while something is playing. Paused or stopped, your normal Windows power settings apply again."
 }

@@ -174,6 +174,8 @@ A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin
 
 **Updates** (installed copies): once a day, a few seconds after Klex opens — never while something plays or during a watch party — and from *Settings › Updates › Check for updates*. The offer has **Update / Later / Skip this version**. Update downloads the installer to `%LOCALAPPDATA%\Klex\updates` and installs it only if its **size, SHA-256 and KruxSYS signature (ed25519)** all match `https://klex.kruxsys.com/downloads/latest-windows.json`; then it installs silently, restarts Klex and says "Klex updated to …". A file that fails a check is refused with the reason. The check is a plain GET with Klex's User-Agent (no account, token or device id).
 
+**New in 1.2.3:** the screen no longer dims, turns off or locks, and the computer doesn't go to sleep, while something is playing. Paused or stopped, your normal Windows power settings apply again.
+
 **New in 1.2.2:** a title's page uses the whole window: the artwork fades out evenly instead of stopping at a hard edge, and episodes sit in two or more columns when there is room. Shows with many seasons list every season as a numbered button, with a bar for how much you've watched, so none are off screen.
 
 **New in 1.2.1:** pick which Plex server you watch from when your account has several: the server row under your name in the sidebar, or *Settings › Account › Plex server* (Klex remembers it; if that server doesn't answer it falls back to the one you own). The player's keyboard shortcuts overlay (the keyboard button or `?`) stays open until you close it; clicking the button used to close it again at once.
