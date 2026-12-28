@@ -125,6 +125,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private var hubsJob: Job? = null
     private var countText = ""
     private var focusFirstAfterLoad = false
+    private var randomJob: Job? = null
+    /** The last Random pick's place in the current list, so the next one is a different title. */
+    private var lastRandom: Int? = null
 
     /** This library's card size: its own choice, else the one from Settings (CardSizes index). */
     private val cardSize: Int get() = browseHost.prefs.libraryCardSize(sectionKey) ?: browseHost.prefs.cardSize
@@ -361,6 +364,38 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         }
     }
 
+    // ------------------- random -------------------
+
+    /** Open a random title of this library, among those the filters leave; BACK returns to the chip for another. */
+    private fun onRandomClick() {
+        if (randomJob?.isActive == true) return
+        val server = libraryServer ?: return
+        val q = query
+        val known = grid.itemCount
+        randomJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val pick = withContext(Dispatchers.IO) {
+                    RandomPick.pick(known, lastRandom) { start ->
+                        browseHost.api.fetchSectionItemsPaged(server.baseUrl, server.accessToken, sectionKey, start, 1, q)
+                    }
+                }
+                // The filters changed, or another screen opened, while it loaded.
+                if (q != query || !isVisible) return@launch
+                if (pick == null) {
+                    browseHost.showMessage("Nothing to pick from here")
+                    return@launch
+                }
+                lastRandom = pick.first
+                browseHost.openDetails(pick.second)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.w("PlexLibrary", "Random pick failed", t)
+                browseHost.showMessage("Couldn't pick a title: ${ErrorText.describe(t)}")
+            }
+        }
+    }
+
     // ------------------- card size -------------------
 
     private fun columnsFor(size: Int): Int = CardSizes.columns(resources, list.width - list.paddingStart - list.paddingEnd, size)
@@ -397,6 +432,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private fun applyQuery(newQuery: LibraryQuery) {
         if (newQuery == query) return
         query = newQuery
+        lastRandom = null
         renderFilters()
         focusFirstAfterLoad = true
         loadHubs()
@@ -667,13 +703,15 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
             val chipWatched: TextView = itemView.findViewById(R.id.chipWatched)
             val chipGenre: TextView = itemView.findViewById(R.id.chipGenre)
             val chipSize: TextView = itemView.findViewById(R.id.chipSize)
+            val chipRandom: TextView = itemView.findViewById(R.id.chipRandom)
 
             init {
                 chipSort.setOnClickListener { onSortClick() }
                 chipWatched.setOnClickListener { onWatchedClick() }
                 chipGenre.setOnClickListener { onGenreClick() }
                 chipSize.setOnClickListener { onSizeClick() }
-                for (chip in listOf(chipSort, chipWatched, chipGenre, chipSize)) chip.clickOnDpadCenter()
+                chipRandom.setOnClickListener { onRandomClick() }
+                for (chip in listOf(chipSort, chipWatched, chipGenre, chipSize, chipRandom)) chip.clickOnDpadCenter()
             }
         }
 

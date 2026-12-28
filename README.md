@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.7.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.7.1">
+  <img src="https://img.shields.io/badge/version-2.7.2-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.7.2">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -71,7 +71,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 
 ## Features
 
-- **Browse:** a Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip that marks the letter you're on (BACK, or the up-arrow on touch, returns to the top), search (including by actor), and a Details page with seasons, episodes, cast, extras and related rows. It's built for the D-pad: every screen has a defined focus path and BACK order.
+- **Browse:** a Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip that marks the letter you're on (BACK, or the up-arrow on touch, returns to the top) and a **Random** button that opens a random title (2.7.2), search (including by actor), and a Details page with seasons, episodes, cast, extras and related rows. It's built for the D-pad: every screen has a defined focus path and BACK order.
 - **Play:**
   - direct play when the device can decode the file, otherwise a Plex transcode that copies HEVC/AC3 where it can
   - quality tiers up to 4K, HDR on or off, audio passthrough (see [Dolby Vision, HDR and Atmos](#dolby-vision-hdr-and-atmos))
@@ -371,6 +371,10 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
+
+**2.7.2, what was and wasn't tested.**
+- *Tested:* 477 JVM tests, including `RandomPickTest`; on a phone emulator against the mock library, Random opened a different movie each time and Back returned to the library.
+- *Not tested:* the button on a TV with a remote (the TV emulator doesn't boot), and Random against a real server, Jellyfin, Emby or a merged library.
 
 **2.7.1, what was and wasn't tested.**
 - *Tested:* 472 JVM tests, including `MbSignInTest` and `PhoneSignInServerTest` (the phone page over real HTTP against a fake server). The opt-in `PhoneSignInLiveTest` (`-PphoneSignInUrlFile=<file> [-PphoneSignInDialect=emby]`) runs the TV's phone sign-in server with the real sign-in code, and was driven with curl against the Jellyfin 10.11.11 and Emby 4.10.3 test rigs: 404 without the code, the form with the code, a wrong password returned "Wrong user name or password" with the same code (password not echoed), and the retry with the right password returned "Signed in as viewer @ …" with a real token. The only log line was the port. The phone page's error and success screens were also checked at phone width in a browser. The in-app update ran end to end on the phone emulator: the 2.7.0 release found 2.7.1 on klex.kruxsys.com, downloaded and checked it, and installed it over 2.7.0, and the sign-in was kept.

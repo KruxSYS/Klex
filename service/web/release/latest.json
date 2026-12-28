@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.7.1",
-  "versionCode": 16,
-  "file": "klex-2.7.1.apk",
-  "url": "/downloads/klex-2.7.1.apk",
+  "version": "2.7.2",
+  "versionCode": 17,
+  "file": "klex-2.7.2.apk",
+  "url": "/downloads/klex-2.7.2.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21946673,
-  "sha256": "c1abf8e90380d64cf2da1c638acd923a2afa55ef925fc0769ddfee0a726430d8",
+  "sizeBytes": 21953253,
+  "sha256": "3a1271d8379b0c39a9f627d4776849d3713f7817f6e5e28e0c16dcd4a41292ee",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-11T16:49:48Z",
-  "notes": "Sign in to Jellyfin or Emby from your phone: on a TV, scan the QR code with a phone on the same network and type the server address, user name and password there (typing on the TV and Quick Connect are still there). Long library names in the menu now end in \"…\" before their PLEX / JF / EMBY tag. The update prompt now works with a remote: Update, Later and Skip can be picked with OK."
+  "publishedAt": "2026-12-28T23:22:30Z",
+  "notes": "Random: every library has a new Random button that opens a random title from it. Pick a genre or Unwatched first and it chooses among those. On phones, a library's filters now scroll sideways instead of being cut off."
 }

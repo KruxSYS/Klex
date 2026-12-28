@@ -26,4 +26,5 @@
     <string name="downloads_settings">Download settings</string>
     <string name="downloads_watched_mark">✓ Watched</string>
     <string name="details_download">Download</string>
+    <string name="library_random">Random</string>
 </resources>

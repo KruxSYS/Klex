@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Top of a library page on TV: title, item count and filter chips. Scrolls away with the content.
+     Same ids as the touch layout (layout/row_library_header.xml). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:orientation="vertical"
+    android:paddingBottom="22dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/libraryTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="@style/TextAppearance.Plex.Display" />
+
+        <TextView
+            android:id="@+id/libraryCount"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textAppearance="@style/TextAppearance.Plex.Caption" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:clipChildren="false"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/chipSort"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content" />
+
+        <TextView
+            android:id="@+id/chipWatched"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="10dp" />
+
+        <TextView
+            android:id="@+id/chipGenre"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="10dp" />
+
+        <!-- This library's card size (or the one from Settings) -->
+        <TextView
+            android:id="@+id/chipSize"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="10dp" />
+
+        <!-- A random title of this library (within the filters) -->
+        <TextView
+            android:id="@+id/chipRandom"
+            style="@style/Widget.Plex.Chip"
+            android:layout_width="wrap_content"
+            android:layout_marginStart="10dp"
+            android:drawableStart="@drawable/ic_shuffle"
+            android:drawablePadding="6dp"
+            android:drawableTint="@color/chip_text"
+            android:paddingStart="14dp"
+            android:text="@string/library_random" />
+    </LinearLayout>
+</LinearLayout>
