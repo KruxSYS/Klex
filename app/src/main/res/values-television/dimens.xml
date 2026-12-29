@@ -107,4 +107,6 @@
     <dimen name="auth_qr_size">280dp</dimen>
     <!-- Skip Intro / Up Next above the bottom edge: unchanged from the fixed 190dp of 2.2.0. -->
     <dimen name="player_prompt_margin_bottom">190dp</dimen>
+    <!-- The title of an error over the player stays on one line. -->
+    <dimen name="player_problem_width">760dp</dimen>
 </resources>
