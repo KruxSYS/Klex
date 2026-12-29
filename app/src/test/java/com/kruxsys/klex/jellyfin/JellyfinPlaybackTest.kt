@@ -73,6 +73,16 @@ class JellyfinPlaybackTest {
         assertEquals(JellyfinProfile.UNLIMITED_BITRATE, p.getLong("MaxStreamingBitrate"))
     }
 
+    /** 10-bit video on a device without a decoder for it: Jellyfin must not copy it into the stream. */
+    @Test
+    fun profileLimitsTheBitDepthOnlyWhenTheDeviceMust() {
+        val conditions = JellyfinProfile.deviceProfile(caps.copy(maxBitDepth = 8)).getJSONArray("CodecProfiles").getJSONObject(0).getJSONArray("Conditions")
+        assertEquals("VideoBitDepth", conditions.getJSONObject(0).getString("Property"))
+        assertEquals("LessThanEqual", conditions.getJSONObject(0).getString("Condition"))
+        assertEquals("8", conditions.getJSONObject(0).getString("Value"))
+        assertEquals(0, JellyfinProfile.deviceProfile(caps).getJSONArray("CodecProfiles").length())
+    }
+
     @Test
     fun profileForATranscodeAsksForHlsInTheCodecsTheDeviceDecodes() {
         val p = JellyfinProfile.deviceProfile(caps.copy(maxBitrate = 4_000_000, maxHeight = 720))

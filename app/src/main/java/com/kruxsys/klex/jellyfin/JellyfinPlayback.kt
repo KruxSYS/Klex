@@ -20,7 +20,9 @@ data class JellyfinCaps(
     /** HDR may reach the screen; off asks Jellyfin for SDR. */
     val hdr: Boolean,
     /** The highest channel count wanted from a conversion. */
-    val maxAudioChannels: Int = 6
+    val maxAudioChannels: Int = 6,
+    /** 8 when this video has more bits than the device decodes, so it is converted rather than copied. */
+    val maxBitDepth: Int? = null
 )
 
 /** The DeviceProfile and the PlaybackInfo request body. */
@@ -70,6 +72,7 @@ object JellyfinProfile {
         val codecProfiles = JSONArray()
         val conditions = JSONArray()
         caps.maxHeight?.let { conditions.put(condition("LessThanEqual", "Height", it.toString())) }
+        caps.maxBitDepth?.let { conditions.put(condition("LessThanEqual", "VideoBitDepth", it.toString())) }
         // HDR off: only SDR video, so Jellyfin tone-maps (when it can) instead of copying HDR.
         // Emby has no VideoRangeType condition; its VideoRange is "SDR" for SDR video.
         if (!caps.hdr) {

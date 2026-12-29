@@ -24,9 +24,6 @@ import java.util.Locale
 @UnstableApi
 object DirectPlay {
 
-    /** `MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10Plus` (API 29; only compared, so a plain value). */
-    private const val HEVC_PROFILE_MAIN10_HDR10_PLUS = 0x2000
-
     private val CONTAINERS = setOf("mkv", "matroska", "webm", "mp4", "m4v", "mov", "mpegts", "ts", "avi")
 
     private val VIDEO_MIME = mapOf(
@@ -93,6 +90,8 @@ object DirectPlay {
             if (!hasVideoDecoder(mime, meta.sourceWidth, meta.sourceHeight)) {
                 return "$video ${Qualities.resolutionLabel(Qualities.sourceTier(meta.sourceWidth, meta.sourceHeight)) ?: ""}".trim()
             }
+            // Dolby Vision 5 and 7 have their own rules below.
+            if (meta.doviProfile != 5 && meta.doviProfile != 7 && !decodesBitDepth(meta)) return "$video 10-bit"
             // Profile 5 has no HDR10 base layer: without a Dolby Vision decoder it shows green and purple.
             if (meta.doviProfile == 5 && hasDecoder(MimeTypes.VIDEO_DOLBY_VISION).not()) return "Dolby Vision 5"
             // Profile 7: Dolby Vision, the HDR10 base layer (the player's renderer makes the same call), or not at all.
@@ -131,7 +130,8 @@ object DirectPlay {
         val decodes4k = hasVideoDecoder(MimeTypes.VIDEO_H264, 3840, 2160) && hasVideoDecoder(MimeTypes.VIDEO_H265, 3840, 2160)
         android.util.Log.i("PlexPlayback", "Transcode profile: 4K decode=$decodes4k passthrough=$passthrough")
         return profileExtra(
-            hevc = hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight),
+            // ✅ Not for 10-bit video this device can't decode: allowed to use HEVC, Plex copies it as it is.
+            hevc = hasVideoDecoder(MimeTypes.VIDEO_H265, meta.sourceWidth, meta.sourceHeight) && (!isHevc(meta) || decodesBitDepth(meta)),
             passAudio = listOf("ac3", "eac3").filter { canPlayAudio(context, it, passthrough) },
             decodes4k = decodes4k,
             hdrToSdr = !hdr && meta.isHdr,
@@ -198,9 +198,14 @@ object DirectPlay {
     fun jellyfinCaps(context: Context, meta: PlexPlaybackMeta, passthrough: Boolean, maxBitrate: Long?, maxHeight: Int?, hdr: Boolean): JellyfinCaps {
         val video = listOf("h264", "hevc", "vp9", "av1", "mpeg2video")
             .filter { codec -> VIDEO_MIME[codec]?.let { hasVideoDecoder(it, meta.sourceWidth, meta.sourceHeight) } == true }
+            // H.264 stays: it is also what the server converts to, in 8 bits.
+            .filter { codec -> codec != "hevc" || !isHevc(meta) || decodesBitDepth(meta) }
         val audio = listOf("aac", "mp3", "ac3", "eac3", "opus", "flac", "vorbis", "dts", "truehd")
             .filter { canPlayAudio(context, it, passthrough) }
-        return JellyfinCaps(videoCodecs = video, audioCodecs = audio, maxBitrate = maxBitrate, maxHeight = maxHeight, hdr = hdr)
+        return JellyfinCaps(
+            videoCodecs = video, audioCodecs = audio, maxBitrate = maxBitrate, maxHeight = maxHeight, hdr = hdr,
+            maxBitDepth = if (decodesBitDepth(meta)) null else 8
+        )
     }
 
     /**
@@ -214,19 +219,7 @@ object DirectPlay {
                 runCatching { info.getCapabilitiesForType(type).profileLevels.map { it.profile } }.getOrDefault(emptyList())
             }
         }.toSet()
-        val main10 = setOf(
-            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10,
-            MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10,
-            HEVC_PROFILE_MAIN10_HDR10_PLUS
-        )
-        val hevcMain10 = decodersFor(MimeTypes.VIDEO_H265).any { info ->
-            val type = info.supportedTypes.firstOrNull { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) } ?: return@any false
-            val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull() ?: return@any false
-            val sizeOk = width == null || height == null || width <= 0 || height <= 0 ||
-                caps.videoCapabilities?.let { it.isSizeSupported(width, height) || it.isSizeSupported(height, width) } != false
-            val profiles = caps.profileLevels.map { it.profile }
-            sizeOk && (profiles.isEmpty() || profiles.any { it in main10 })
-        }
+        val hevcMain10 = hasVideoDecoder(MimeTypes.VIDEO_H265, width, height, TenBitVideo.profilesNeeded("hevc", 10, isHdr = true))
         return DolbyVision.Facts(dvProfiles, displaySupportsDolbyVision(context), hevcMain10)
     }
 
@@ -251,10 +244,21 @@ object DirectPlay {
 
     private fun hasDecoder(mime: String): Boolean = decodersFor(mime).isNotEmpty()
 
-    private fun hasVideoDecoder(mime: String, width: Int?, height: Int?): Boolean = decodersFor(mime).any { info ->
-        if (width == null || height == null || width <= 0 || height <= 0) return@any true
-        val caps = runCatching { info.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() ?: return@any true
-        caps.isSizeSupported(width, height) || caps.isSizeSupported(height, width)
+    private fun hasVideoDecoder(mime: String, width: Int?, height: Int?, profiles: Set<Int>? = null): Boolean = decodersFor(mime).any { info ->
+        val type = info.supportedTypes.first { it.equals(mime, ignoreCase = true) }
+        val caps = runCatching { info.getCapabilitiesForType(type) }.getOrNull() ?: return@any profiles == null
+        val sizeOk = width == null || height == null || width <= 0 || height <= 0 ||
+            caps.videoCapabilities?.let { it.isSizeSupported(width, height) || it.isSizeSupported(height, width) } != false
+        sizeOk && TenBitVideo.decodes(profiles, caps.profileLevels.map { it.profile })
+    }
+
+    private fun isHevc(meta: PlexPlaybackMeta) = VIDEO_MIME[meta.videoCodec?.lowercase(Locale.US)] == MimeTypes.VIDEO_H265
+
+    /** Whether a decoder here takes [meta]'s video at its bit depth and size. */
+    private fun decodesBitDepth(meta: PlexPlaybackMeta): Boolean {
+        val mime = VIDEO_MIME[meta.videoCodec?.lowercase(Locale.US)] ?: return true
+        val needed = TenBitVideo.profilesNeeded(meta.videoCodec, meta.videoBitDepth, meta.isHdr) ?: return true
+        return hasVideoDecoder(mime, meta.sourceWidth, meta.sourceHeight, needed)
     }
 
     private fun decodersFor(mime: String): List<MediaCodecInfo> =
