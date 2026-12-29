@@ -79,6 +79,8 @@ import com.kruxsys.klex.playback.NowPlaying
 import com.kruxsys.klex.playback.PlaybackController
 import com.kruxsys.klex.playback.PlaybackController.SubtitleChoice
 import com.kruxsys.klex.playback.PlaybackErrors
+import com.kruxsys.klex.playback.PlaybackProblem
+import com.kruxsys.klex.playback.PlayerCover
 import com.kruxsys.klex.playback.PlayerOverlays
 import com.kruxsys.klex.playback.SkipBarOverlay
 import com.kruxsys.klex.playback.touch.ControlsAutoHide
@@ -427,7 +429,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
         }
         playback.onNotice = { showMessage(it) }
-        playback.onUnplayable = { showPlaybackError(it) }
+        playback.onUnplayable = { showPlaybackProblem(PlaybackErrors.unplayable(it)) }
+        playback.onConnectionLost = { showPlaybackProblem(PlaybackErrors.CONNECTION_LOST) }
+        playback.onLoading = ::onStreamLoading
         nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
         downloads = DownloadController(this, lifecycleScope, this, ::playDownload, onQueued = ::followDownloads)
         socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
@@ -449,6 +453,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         )
         clientSync = ClientSyncController(lifecycleScope, session, socket, playback, nowPlaying, api, this)
         overlays = PlayerOverlays(root)
+        playerCover = PlayerCover(
+            root = playerContainer,
+            isTouch = DeviceProfile.isTouch(this),
+            onRetry = { playback.retry() },
+            onSettings = { showTracks() },
+            onBack = ::leaveAfterProblem
+        )
         skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
         seekThumbs = SeekThumbnails(this, lifecycleScope)
         seekThumbView = findViewById(R.id.seekThumb)
@@ -870,7 +881,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (isPlayerVisible) playback.reportTimelineNow()
-                if (playbackState == Player.STATE_READY) releaseErrorHold()
                 // Clients follow the host to the next item; they never advance on their own.
                 if (playbackState == Player.STATE_ENDED && session.mode != SyncMode.CLIENT &&
                     prefs.autoPlayNext && !markers.isUpNextDismissed
@@ -883,11 +893,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             override fun onPlayerError(error: PlaybackException) {
                 Log.e(TAG, "Playback failed", error)
                 if (!isPlayerVisible) return
-                if (playback.recoverFromError(error)) {
-                    showMessage("Can't direct play this here, transcoding instead")
-                    return
-                }
-                showPlaybackError(PlaybackErrors.message(error.errorCode, PlaybackErrors.httpStatus(error)))
+                val notice = playback.recoverFromError(error)
+                if (notice != null) showMessage(notice)
+                else showPlaybackProblem(PlaybackErrors.problem(error.errorCode, PlaybackErrors.httpStatus(error), local = playback.isLocal))
             }
 
             override fun onPositionDiscontinuity(
@@ -946,7 +954,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             playerView = playerView,
             player = player,
             timeoutMs = { ControlsAutoHide.timeoutMs(isTouch = true, storedSec = prefs.controlsHideSecOrNull) },
-            errorHold = { errorHold },
+            errorHold = { playerCover.isShowingProblem },
             panelOpen = { isPanelVisible }
         )
         touchControls = controls
@@ -1692,43 +1700,47 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         )
     }
 
-    /** Nothing is playing because of an error: the controls stay up until something plays or the player closes. */
-    private var errorHold = false
+    private lateinit var playerCover: PlayerCover
 
     /**
-     * A playback error: say so for longer than a notice and bring the controls up on Stop.
-     * ✅ Never leave the remote with nothing to control, and never let the controls hide over a black screen.
+     * Playback stopped and it's up to the viewer: say why, with Try again and Back, until something loads or the
+     * player closes. ✅ Never leave the remote with nothing to control, and never a black screen without a word.
      */
-    private fun showPlaybackError(message: String) {
-        overlays.showMessage(message, visibleMs = PlayerOverlays.ERROR_VISIBLE_MS)
+    private fun showPlaybackProblem(problem: PlaybackProblem) {
+        if (!isPlayerVisible) {
+            showMessage(problem.title)
+            return
+        }
+        skipBar.hideNow()
+        touchSeekOverlay?.hideAll()
+        seekThumbView.visibility = View.GONE
+        touchControls?.hideNow() ?: hideControllerNow()
+        playerCover.showProblem(problem, inRoom = session.mode == SyncMode.CLIENT, takeFocus = !isPanelVisible)
+    }
+
+    /** A stream is loading (Try again, another track or item): the problem is over, the controls come back. */
+    private fun onStreamLoading() {
+        if (!playerCover.isShowingProblem) return
+        playerCover.hide()
         if (!isPlayerVisible) return
-        errorHold = true
-        playerView.controllerShowTimeoutMs = 0
-        if (isPanelVisible) return
         touchControls?.let {
-            // Touch: up and held (errorHold), but nothing takes focus.
             it.show()
             return
         }
         playerView.showController()
-        playerView.post {
-            val stop = playerView.findViewById<View?>(R.id.player_stop)
-            if (stop == null || !stop.requestFocus()) focusPlayerControlsNow()
-        }
+        if (!isPanelVisible) playerView.post { focusPlayerControlsNow() }
     }
 
-    private fun releaseErrorHold() {
-        if (!errorHold) return
-        errorHold = false
-        if (isPlayerVisible && !isPanelVisible) playerView.controllerShowTimeoutMs = controllerTimeoutMs
-        touchControls?.reevaluate(restart = true)
+    /** Back on the error view closes the player; a room's viewer leaves the room (its next sync would reopen it). */
+    private fun leaveAfterProblem() {
+        if (session.mode == SyncMode.CLIENT) stopEverythingFromUi() else stopPlayerOverlay(sendStop = true)
     }
 
     /** Keep the controls up while a panel is open over the player, so focus has somewhere to return. */
     private fun holdControllerOpen(hold: Boolean) {
         if (!isPlayerVisible) return
-        playerView.controllerShowTimeoutMs = if (hold || errorHold) 0 else controllerTimeoutMs
-        if (hold) playerView.showController()
+        playerView.controllerShowTimeoutMs = if (hold) 0 else controllerTimeoutMs
+        if (hold && !playerCover.isShowingProblem) playerView.showController()
         // The panel's open state is read when the timer restarts (a panel holds the controls up).
         touchControls?.let { c -> playerView.post { c.reevaluate(restart = true) } }
     }
@@ -2333,6 +2345,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip = isInPictureInPictureMode
+        playerCover.small = isInPictureInPictureMode
         // Nothing but the video in a PiP window: no controls, no panels, no message toasts.
         playerView.useController = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
@@ -2866,7 +2879,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun showLoadedItem(uri: android.net.Uri, startPosMs: Long) {
         playerView.useController = true
         playerView.controllerAutoShow = false
-        errorHold = false
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.onNewItem()
         playerGestures?.reset()
@@ -3071,7 +3083,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.stopAndClear()
         val wasVisible = isPlayerVisible
         playerContainer.visibility = View.GONE
-        errorHold = false
+        playerCover.hide()
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.let {
             it.scrubbing = false
@@ -3141,6 +3153,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
     private fun handlePlayerBack() {
+        if (playerCover.isShowingProblem) {
+            leaveAfterProblem()
+            return
+        }
+
         // An auto-skip counting down: BACK stops it (the Skip prompt stays for a manual skip).
         if (markers.cancelAutoSkip()) return
 
@@ -3566,6 +3583,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             return true
         }
 
+        if (playerCover.isShowingProblem) {
+            // Its buttons have the focus; Play on the remote means Try again.
+            val play = keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            if (!play) return super.dispatchKeyEvent(event)
+            if (isDown && event.repeatCount == 0) playback.retry()
+            return true
+        }
+
         // ✅ Media keys act on the first press. The player applies them and a client's change is sent
         // once, from onPlayWhenReadyChanged. Only D-pad keys are spent on revealing hidden controls.
         if (isDown && isMediaKey(keyCode) && !isControllerVisible()) {
@@ -3694,6 +3719,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun focusPlayerControlsNow() {
         // ✅ Touch: nothing in the player takes focus from code either (see clearTouchModeFocus).
         if (touchControls != null) return
+        if (playerCover.isShowingProblem) {
+            playerCover.requestFocus()
+            return
+        }
         val target = playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_play_pause)
             ?: playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_progress)
 

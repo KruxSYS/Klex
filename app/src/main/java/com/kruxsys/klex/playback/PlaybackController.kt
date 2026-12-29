@@ -25,6 +25,7 @@ import com.kruxsys.klex.downloads.LocalSource
 import androidx.media3.common.Format
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import android.os.Handler
@@ -36,6 +37,8 @@ import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.common.MimeTypes
 import com.kruxsys.klex.DeviceProfile
@@ -72,6 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import kotlin.math.abs
 
 /**
@@ -290,7 +294,10 @@ class PlaybackController(
 
         val builder = ExoPlayer.Builder(context, renderers)
             // http(s) through the Plex-header factory; file:// for a subtitle file moved by Subtitle sync.
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, authedFactory)))
+            .setMediaSourceFactory(
+                DefaultMediaSourceFactory(DefaultDataSource.Factory(appContext, authedFactory))
+                    .setLoadErrorHandlingPolicy(StreamRetryPolicy())
+            )
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(30_000)
@@ -368,6 +375,9 @@ class PlaybackController(
     private var streamProtocol = TrueHdDelivery.HLS
     private var directPlayFailedFor: String? = null
 
+    /** Why, for the stream info. */
+    private var directPlayFailure = "it failed on this device"
+
     /** The item whose DASH stream (TrueHD passthrough) failed: it streams as HLS until another item plays. */
     private var dashFailedFor: String? = null
 
@@ -388,6 +398,12 @@ class PlaybackController(
 
     /** Plex can't make a stream for this item and the device can't play the file: nothing will start. */
     var onUnplayable: ((String) -> Unit)? = null
+
+    /** A stream is about to load (a new item, another track, a retry): whatever was said about the last one is over. */
+    var onLoading: (() -> Unit)? = null
+
+    /** The server has been out of reach for longer than a viewer should wait ([StallWatch]); loading has stopped. */
+    var onConnectionLost: (() -> Unit)? = null
 
     /** Called before the controller restarts the stream by itself (direct play fallback), so a room client can guard it. */
     var beforeAutomaticRestart: (() -> Unit)? = null
@@ -475,7 +491,7 @@ class PlaybackController(
         directPlayBlocker = when {
             !canTryDirect -> null
             !prefs.allowDirectPlay -> "off in Settings"
-            directPlayFailedFor == meta.ratingKey -> "it failed on this device"
+            directPlayFailedFor == meta.ratingKey -> directPlayFailure
             else -> DirectPlay.blocker(
                 appContext, meta, streamById(meta, audioStreamId), streamById(meta, subtitleChoice.streamId), passthroughOn(),
                 hdr = hdrAllowed(meta)
@@ -629,6 +645,9 @@ class PlaybackController(
     }
 
     private var loadJob: Job? = null
+
+    /** From [load] until the player has its stream: the player is empty, so its position says nothing. */
+    private var awaitingStream = false
     private var pendingStartMs = 0L
     private var pendingPlayWhenReady = true
 
@@ -650,9 +669,13 @@ class PlaybackController(
         // error (or keep talking) while the new stream is being prepared.
         player.stop()
         dvBaseLayer = false
+        onLoading?.invoke()
 
+        awaitingStream = true
         pendingStartMs = startPosMs
         pendingPlayWhenReady = playWhenReady
+        stall.reset()
+        if (local == null) watchConnection()
         loadJob?.cancel()
         loadJob = scope.launch(Dispatchers.Main.immediate) {
             val server = currentServer
@@ -677,6 +700,7 @@ class PlaybackController(
             if (decision != null) {
                 transcodeDecision = decision
                 if (decision.httpCode !in 200..299) Log.w("PlexPlayback", "Transcode decision returned ${decision.httpCode}; starting anyway")
+                if (decision.httpCode <= 0) stall.onFailure(SystemClock.elapsedRealtime())
                 if (streamProtocol == TrueHdDelivery.DASH) Log.i("PlexPlayback", TrueHdDelivery.logLine(ratingKey ?: "?", streamProtocol, decision.audioDecision))
                 val meta = currentMeta
                 val outcome = DecisionCheck.outcome(
@@ -717,6 +741,7 @@ class PlaybackController(
             // the player's factory exactly as before.
             if (local != null) player.setMediaSource(localMediaSources.createMediaSource(item), startPosMs)
             else player.setMediaItem(item, startPosMs)
+            awaitingStream = false
             player.prepare()
             player.playWhenReady = playWhenReady
         }
@@ -830,6 +855,7 @@ class PlaybackController(
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
             .build()
         player.setMediaItem(item, startPosMs)
+        awaitingStream = false
         player.prepare()
         player.playWhenReady = playWhenReady
         // Jellyfin learns the session now (Sessions/Playing), with the PlaySessionId it just gave.
@@ -945,51 +971,130 @@ class PlaybackController(
         return true
     }
 
-    /** A failed direct play gets one retry through the transcoder; true when that took over the error. */
-    fun recoverFromError(error: PlaybackException): Boolean {
-        if (isLocal) {
-            // A broken downloaded copy streams instead when its server is there; offline the error shows.
-            if (currentServer == null || currentMeta == null) return false
-            Log.w("PlexPlayback", "The downloaded copy failed (${error.errorCodeName}); streaming instead")
-            localSource = null
-            beforeAutomaticRestart?.invoke()
-            restartStream(newSession = true)
-            return true
+    /**
+     * What Klex can do about [error] by itself ([ErrorRecovery]): stream a broken download, convert a file that
+     * doesn't play, or start a failed DASH stream as HLS. Returns what to tell the viewer, or null when it is up
+     * to them ([retry]).
+     */
+    fun recoverFromError(error: PlaybackException): String? {
+        endStallWatch()
+        val meta = currentMeta ?: return null
+        val cause = ErrorRecovery.cause(error.errorCode, PlaybackErrors.httpStatus(error))
+        val action = ErrorRecovery.action(
+            cause,
+            isLocal = isLocal,
+            serverThere = currentServer != null,
+            isDirectPlay = isDirectPlay,
+            dashCanRetry = TrueHdDelivery.retryWithHls(streamProtocol, dashFailedFor == meta.ratingKey)
+        )
+        Log.w("PlexPlayback", "Playing ${meta.ratingKey} failed (${error.errorCodeName}, $cause): $action")
+        when (action) {
+            ErrorRecovery.Action.SHOW -> return null
+            ErrorRecovery.Action.STREAM_COPY -> {
+                localSource = null
+                beforeAutomaticRestart?.invoke()
+                restartStream(newSession = true)
+            }
+            ErrorRecovery.Action.RETRY_HLS -> {
+                dashFailedFor = meta.ratingKey
+                beforeAutomaticRestart?.invoke()
+                restartStream(newSession = true)
+            }
+            ErrorRecovery.Action.CONVERT -> fallBackToTranscode(
+                error.errorCodeName,
+                if (cause == ErrorRecovery.Cause.SERVER) "the server didn't send the file" else "it failed on this device"
+            )
         }
-        val meta = currentMeta ?: return false
-        if (!isDirectPlay) {
-            if (!TrueHdDelivery.retryWithHls(streamProtocol, dashFailedFor == meta.ratingKey)) return false
-            Log.w("PlexPlayback", "DASH stream of ${meta.ratingKey} failed (${error.errorCodeName}); retrying once with HLS")
-            dashFailedFor = meta.ratingKey
-            beforeAutomaticRestart?.invoke()
-            restartStream(newSession = true)
-            return true
-        }
-        fallBackToTranscode(error.errorCodeName)
-        return true
+        return ErrorRecovery.notice(action, cause)
     }
 
-    private fun fallBackToTranscode(reason: String) {
+    /** Try again: the same item at the same place, with a new session when the server converts it. */
+    fun retry() {
+        beforeAutomaticRestart?.invoke()
+        restartStream(newSession = !isDirectPlay)
+    }
+
+    /** [reason] for the log, [failure] for the stream info. */
+    private fun fallBackToTranscode(reason: String, failure: String = "it failed on this device") {
         val meta = currentMeta ?: return
         Log.w("PlexPlayback", "Direct play of ${meta.ratingKey} failed ($reason); switching to the transcoder")
         directPlayFailedFor = meta.ratingKey
+        directPlayFailure = failure
         beforeAutomaticRestart?.invoke()
         restartStream(newSession = true)
+    }
+
+    // ------------------- lost connection -------------------
+
+    private val stall = StallWatch()
+    private var stallJob: Job? = null
+
+    init {
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onLoadError(
+                eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData,
+                error: IOException, wasCanceled: Boolean
+            ) {
+                if (!isLocal && ErrorRecovery.isConnectionLoss(error)) stall.onFailure(SystemClock.elapsedRealtime())
+            }
+
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) =
+                stall.onProgress()
+        })
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                when (playbackState) {
+                    Player.STATE_BUFFERING -> if (!isLocal) watchConnection()
+                    Player.STATE_READY, Player.STATE_ENDED -> {
+                        stall.onPlaying()
+                        stallJob?.cancel()
+                    }
+                }
+            }
+        })
+    }
+
+    /** While nothing plays: give up on a server that stays out of reach, instead of a spinner without end. */
+    private fun watchConnection() {
+        stall.onWaiting(SystemClock.elapsedRealtime())
+        if (stallJob?.isActive == true) return
+        stallJob = scope.launch(Dispatchers.Main.immediate) {
+            var buffered = player.bufferedPosition
+            while (isActive) {
+                delay(STALL_CHECK_MS)
+                val now = player.bufferedPosition
+                if (now > buffered) stall.onProgress()
+                buffered = now
+                if (!stall.isLost(SystemClock.elapsedRealtime())) continue
+                Log.w("PlexPlayback", "Lost the connection while playing ${currentMeta?.ratingKey}")
+                loadJob?.cancel()
+                player.stop()
+                stall.reset()
+                onConnectionLost?.invoke()
+                return@launch
+            }
+        }
+    }
+
+    private fun endStallWatch() {
+        stallJob?.cancel()
+        stallJob = null
+        stall.reset()
     }
 
     private fun restartStream(newSession: Boolean) {
         val meta = currentMeta ?: return
         localSource?.let { local ->
             // A downloaded copy just reloads at the same place (tracks, subtitle sync); no session to renew.
-            val pendingLocal = loadJob?.isActive == true
+            val pendingLocal = awaitingStream
             val pos = if (pendingLocal) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
             val pwr = if (pendingLocal) pendingPlayWhenReady else player.playWhenReady
             load(local.uri, pos, pwr)
             return
         }
         val server = currentServer ?: return
-        // While a load waits for its decision the player is stopped and empty, so take the pending start.
-        val pending = loadJob?.isActive == true
+        // While a load waits for its decision (or never got a stream) the player is empty, so take the pending start.
+        val pending = awaitingStream
         val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
         val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
         val wasTranscoding = !isDirectPlay
@@ -1158,6 +1263,8 @@ class PlaybackController(
     fun stopAndClear() {
         loadJob?.cancel()
         loadJob = null
+        awaitingStream = false
+        endStallWatch()
         player.stop()
         player.clearMediaItems()
     }
@@ -1431,6 +1538,7 @@ class PlaybackController(
     }
 
     companion object {
+        private const val STALL_CHECK_MS = 500L
         /** A Jellyfin item's stream before PlaybackInfo has given its URL. */
         private const val JELLYFIN_SCHEME = "jellyfin"
 

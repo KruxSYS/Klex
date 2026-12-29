@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over the picture and the controls while nothing plays (PlayerCover): what went wrong and what to do about it.
+     It takes every touch, so nothing behind it reacts. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/playerCover"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/scrim"
+    android:clickable="true"
+    android:descendantFocusability="afterDescendants"
+    android:focusable="false"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:id="@+id/playerProblem"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginHorizontal="@dimen/screen_padding_h"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/playerProblemTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="assertive"
+            android:gravity="center"
+            android:maxWidth="@dimen/player_problem_width"
+            android:textAppearance="@style/TextAppearance.Plex.Display"
+            tools:text="Lost the connection to the server" />
+
+        <TextView
+            android:id="@+id/playerProblemDetail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:maxWidth="@dimen/player_problem_width"
+            android:textAppearance="@style/TextAppearance.Plex.Body"
+            tools:text="Check your network and that the server is running, then try again." />
+
+        <LinearLayout
+            android:id="@+id/playerProblemButtons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/playerRetry"
+                style="@style/Widget.Plex.Button.Primary"
+                android:layout_width="wrap_content"
+                android:nextFocusLeft="@id/playerRetry"
+                android:nextFocusUp="@id/playerRetry"
+                android:nextFocusDown="@id/playerRetry"
+                android:text="@string/player_try_again" />
+
+            <TextView
+                android:id="@+id/playerProblemSettings"
+                style="@style/Widget.Plex.Button"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="12dp"
+                android:nextFocusUp="@id/playerProblemSettings"
+                android:nextFocusDown="@id/playerProblemSettings"
+                android:text="@string/player_error_settings" />
+
+            <TextView
+                android:id="@+id/playerProblemBack"
+                style="@style/Widget.Plex.Button"
+                android:layout_width="wrap_content"
+                android:layout_marginStart="12dp"
+                android:nextFocusUp="@id/playerProblemBack"
+                android:nextFocusRight="@id/playerProblemBack"
+                android:nextFocusDown="@id/playerProblemBack"
+                android:text="@string/player_error_back" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

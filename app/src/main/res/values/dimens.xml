@@ -78,6 +78,8 @@
     <dimen name="seek_thumb_width">240dp</dimen>
     <dimen name="seek_thumb_height">135dp</dimen>
     <dimen name="seek_thumb_gap">12dp</dimen>
+    <!-- The error view over the player: text no wider than this. -->
+    <dimen name="player_problem_width">560dp</dimen>
     <!-- Skip Intro / Up Next above the bottom edge. Touch: clear of the bottom panel (~144dp) and below the
          raised centre transport on a landscape phone. TV keeps 190dp (values-television). -->
     <dimen name="player_prompt_margin_bottom">160dp</dimen>
