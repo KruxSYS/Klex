@@ -61,6 +61,17 @@
     <!-- Transport bar icon buttons -->
     <dimen name="player_button_size">48dp</dimen>
     <dimen name="player_button_padding">12dp</dimen>
+    <dimen name="player_button_gap">8dp</dimen>
+    <!-- Play and the two skips: in the middle of the picture on touch, first in the row on a TV -->
+    <dimen name="player_play_size">72dp</dimen>
+    <dimen name="player_play_icon">40dp</dimen>
+    <dimen name="player_skip_size">60dp</dimen>
+    <dimen name="player_skip_icon">40dp</dimen>
+    <dimen name="player_skip_padding">20dp</dimen>
+    <dimen name="player_skip_padding_top">24dp</dimen>
+    <dimen name="player_skip_text">13dp</dimen>
+    <dimen name="player_time_text">13sp</dimen>
+    <dimen name="player_time_bar_height">48dp</dimen>
 
     <!-- Text. The styles in values/styles.xml are declared once and read their sizes from here, so
          only this file varies per device class. -->

@@ -5,8 +5,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.DefaultTimeBar
 import com.kruxsys.klex.R
+import com.kruxsys.klex.playback.KlexTimeBar
 import com.kruxsys.klex.ui.common.formatClock
 
 /**
@@ -30,7 +30,7 @@ class TouchSeekOverlay(container: ViewGroup, index: Int) {
 
     /** The scrub's progress bar (the preview image is placed over it). */
     val scrubBar: View = root.findViewById(R.id.touchScrubBar)
-    val scrubTimeBar: DefaultTimeBar = root.findViewById(R.id.touchScrubTimeBar)
+    val scrubTimeBar: KlexTimeBar = root.findViewById<KlexTimeBar>(R.id.touchScrubTimeBar).apply { emphasised = true }
 
     private val fadeSides = Runnable {
         for (v in listOf(left, right)) {
@@ -59,12 +59,13 @@ class TouchSeekOverlay(container: ViewGroup, index: Int) {
     }
 
     /** A swipe in progress: [targetMs] where it would land, [deltaMs] how far that is from where it began. */
-    fun showScrub(targetMs: Long, deltaMs: Long, durationMs: Long, bufferedMs: Long) {
+    fun showScrub(targetMs: Long, deltaMs: Long, durationMs: Long, bufferedMs: Long, chapterStartsMs: List<Long>) {
         root.removeCallbacks(fadeSides)
         left.visibility = View.GONE
         right.visibility = View.GONE
         scrubTarget.text = formatClock(targetMs)
         scrubDelta.text = SeekLabels.delta(deltaMs)
+        scrubTimeBar.chapterStartsMs = chapterStartsMs
         scrubTimeBar.setDuration(durationMs.coerceAtLeast(0L))
         scrubTimeBar.setPosition(targetMs)
         scrubTimeBar.setBufferedPosition(bufferedMs)

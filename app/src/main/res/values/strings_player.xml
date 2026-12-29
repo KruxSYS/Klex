@@ -6,4 +6,19 @@
     <string name="player_error_settings">Playback settings</string>
     <string name="player_error_back">Back</string>
     <string name="player_error_leave_room">Leave room</string>
+    <string name="player_play_pause">Play or pause</string>
+    <string name="player_skip_back">Skip back</string>
+    <string name="player_skip_forward">Skip forward</string>
+    <string name="player_next">Next episode</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_settings">Playback settings</string>
+    <string name="player_room">Watch together</string>
+    <string name="player_stop">Stop</string>
+    <string name="player_close">Close the player</string>
+    <!-- %1$s is a time of day: "Ends at 10:47 PM" -->
+    <string name="player_ends_at">Ends at %1$s</string>
+    <!-- What the focused button does and its state: "Subtitles · Off" -->
+    <string name="player_action_state">%1$s  ·  %2$s</string>
+    <string name="player_subtitles_off">Off</string>
 </resources>

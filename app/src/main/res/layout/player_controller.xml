@@ -10,29 +10,37 @@
   ✅ Never give a custom view an exo_* id: PlayerControlView looks those up and casts them.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@id/exo_controller"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/transparent">
+    android:background="@color/player_dim">
 
-    <!-- What's playing. Padded for the status bar by the activity's inset listener. -->
+    <!-- The way out and what's playing. Padded for the status bar by the activity's inset listener. -->
     <LinearLayout
         android:id="@+id/controller_header"
         android:layout_width="match_parent"
-        android:clickable="true"
-        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:background="@drawable/scrim_top"
+        android:background="@drawable/player_scrim_top"
+        android:clickable="true"
+        android:focusable="false"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="28dp">
+        android:paddingStart="4dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="24dp">
+
+        <ImageButton
+            android:id="@+id/player_stop"
+            style="@style/Widget.Plex.PlayerButton"
+            android:contentDescription="@string/player_close"
+            android:src="@drawable/ic_arrow_back" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="4dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -65,12 +73,27 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/player_clock"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+            android:layout_marginTop="4dp"
+            android:gravity="end"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/player_clock"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textAppearance="@style/TextAppearance.Plex.Title" />
+
+            <TextView
+                android:id="@+id/player_ends_at"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Transport, centred where a thumb can reach it.
@@ -81,50 +104,44 @@
     <LinearLayout
         android:id="@+id/controller_center"
         android:layout_width="wrap_content"
-        android:clickable="true"
-        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:clickable="true"
+        android:focusable="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@id/exo_rew"
-            style="@style/Widget.Plex.PlayerButton"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:contentDescription="Skip back"
-            android:src="@drawable/ic_replay" />
+        <TextView
+            android:id="@id/exo_rew_with_amount"
+            style="@style/Widget.Plex.PlayerButton.Skip"
+            android:contentDescription="@string/player_skip_back"
+            android:foreground="@drawable/ic_skip_back" />
 
         <ImageButton
             android:id="@id/exo_play_pause"
-            style="@style/Widget.Plex.PlayerButton"
-            android:layout_width="76dp"
-            android:layout_height="76dp"
-            android:layout_marginHorizontal="28dp"
-            android:contentDescription="Play or pause" />
+            style="@style/Widget.Plex.PlayerButton.Play"
+            android:layout_marginHorizontal="32dp"
+            android:contentDescription="@string/player_play_pause" />
 
-        <ImageButton
-            android:id="@id/exo_ffwd"
-            style="@style/Widget.Plex.PlayerButton"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:contentDescription="Skip forward"
-            android:src="@drawable/ic_forward" />
+        <TextView
+            android:id="@id/exo_ffwd_with_amount"
+            style="@style/Widget.Plex.PlayerButton.Skip"
+            android:contentDescription="@string/player_skip_forward"
+            android:foreground="@drawable/ic_skip_forward" />
     </LinearLayout>
 
     <!-- Scrub bar and actions. Padded for the gesture bar by the activity's inset listener. -->
     <LinearLayout
         android:id="@+id/controller_panel"
         android:layout_width="match_parent"
-        android:clickable="true"
-        android:focusable="false"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="@drawable/scrim_bottom"
+        android:background="@drawable/player_scrim_bottom"
+        android:clickable="true"
+        android:focusable="false"
         android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="40dp"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="24dp"
         android:paddingBottom="8dp">
 
         <!-- In a room: the other devices and their times (Settings > Show the room on the timeline) -->
@@ -149,36 +166,22 @@
                 android:id="@id/exo_position"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:minWidth="52dp"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Plex.PlayerTime" />
 
             <com.kruxsys.klex.playback.KlexTimeBar
                 android:id="@id/exo_progress"
+                style="@style/Widget.Klex.TimeBar"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="@dimen/player_time_bar_height"
                 android:layout_marginHorizontal="8dp"
-                android:layout_weight="1"
-                app:ad_marker_color="@color/room_peer"
-                app:ad_marker_width="6dp"
-                app:bar_height="4dp"
-                app:buffered_color="@color/timebar_buffered"
-                app:played_ad_marker_color="@color/text_primary"
-                app:played_color="@color/accent"
-                app:scrubber_color="@color/accent"
-                app:scrubber_dragged_size="26dp"
-                app:scrubber_enabled_size="16dp"
-                app:touch_target_height="48dp"
-                app:unplayed_color="@color/timebar_unplayed" />
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/player_time_left"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:minWidth="52dp"
-                android:textColor="@color/text_primary"
-                android:textSize="13sp" />
+                android:textAppearance="@style/TextAppearance.Plex.PlayerTime" />
 
             <!-- Required by PlayerControlView; player_time_left replaces it visually. -->
             <TextView
@@ -188,39 +191,49 @@
                 android:visibility="invisible" />
         </LinearLayout>
 
+        <!-- Pulled out, so the last icon lines up with the time above it. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginStart="-13dp"
+            android:layout_marginEnd="-13dp"
             android:gravity="end|center_vertical"
             android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/player_next"
-                android:visibility="gone"
                 style="@style/Widget.Plex.PlayerButton"
-                android:contentDescription="Next episode"
-                android:src="@drawable/ic_media_next" />
+                android:contentDescription="@string/player_next"
+                android:src="@drawable/ic_media_next"
+                android:visibility="gone" />
+
+            <ImageButton
+                android:id="@+id/player_subtitles"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_marginStart="@dimen/player_button_gap"
+                android:contentDescription="@string/player_subtitles"
+                android:src="@drawable/ic_subtitles" />
+
+            <ImageButton
+                android:id="@+id/player_audio"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_marginStart="@dimen/player_button_gap"
+                android:contentDescription="@string/player_audio"
+                android:src="@drawable/ic_audio" />
 
             <ImageButton
                 android:id="@+id/player_tracks"
                 style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="16dp"
-                android:contentDescription="Playback settings: quality, audio and subtitles"
+                android:layout_marginStart="@dimen/player_button_gap"
+                android:contentDescription="@string/player_settings"
                 android:src="@drawable/ic_settings" />
 
             <ImageButton
                 android:id="@+id/player_room"
                 style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="16dp"
-                android:contentDescription="Watch together"
+                android:layout_marginStart="@dimen/player_button_gap"
+                android:contentDescription="@string/player_room"
                 android:src="@drawable/ic_people" />
-
-            <ImageButton
-                android:id="@+id/player_stop"
-                style="@style/Widget.Plex.PlayerButton"
-                android:layout_marginStart="16dp"
-                android:contentDescription="Stop"
-                android:src="@drawable/ic_stop_24" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

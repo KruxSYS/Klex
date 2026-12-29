@@ -112,9 +112,58 @@
         <item name="android:layout_height">@dimen/player_button_size</item>
         <item name="android:padding">@dimen/player_button_padding</item>
         <item name="android:scaleType">fitCenter</item>
-        <item name="android:background">@drawable/btn_round</item>
+        <item name="android:background">@drawable/btn_player</item>
+        <item name="android:tint">@color/player_icon</item>
+        <item name="android:stateListAnimator">@animator/player_button</item>
         <item name="android:focusable">true</item>
         <item name="android:focusableInTouchMode">@bool/focus_in_touch_mode</item>
+    </style>
+
+    <!-- Play / pause -->
+    <style name="Widget.Plex.PlayerButton.Play">
+        <item name="android:layout_width">@dimen/player_play_size</item>
+        <item name="android:layout_height">@dimen/player_play_size</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:background">@drawable/btn_player_play</item>
+        <item name="android:tint">@color/text_on_accent</item>
+    </style>
+
+    <!-- Skip back / forward: the seconds (Media3 writes them) inside a ring. The text shrinks to fit three digits. -->
+    <style name="Widget.Plex.PlayerButton.Skip">
+        <item name="android:layout_width">@dimen/player_skip_size</item>
+        <item name="android:layout_height">@dimen/player_skip_size</item>
+        <item name="android:paddingStart">@dimen/player_skip_padding</item>
+        <item name="android:paddingEnd">@dimen/player_skip_padding</item>
+        <item name="android:paddingTop">@dimen/player_skip_padding_top</item>
+        <item name="android:paddingBottom">@dimen/player_skip_padding</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMaxTextSize">@dimen/player_skip_text</item>
+        <item name="android:autoSizeMinTextSize">6dp</item>
+        <item name="android:autoSizeStepGranularity">0.5dp</item>
+        <item name="android:foregroundGravity">center</item>
+        <item name="android:foregroundTint">@color/player_icon</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/player_icon</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- Elapsed and remaining, either side of the time bar: every digit as wide as the next -->
+    <style name="TextAppearance.Plex.PlayerTime" parent="">
+        <item name="android:textSize">@dimen/player_time_text</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <!-- The player's time bars (KlexTimeBar). The line starts half of scrubber_dragged_size in from each side. -->
+    <style name="Widget.Klex.TimeBar" parent="">
+        <item name="scrubber_enabled_size">8dp</item>
+        <item name="scrubber_dragged_size">8dp</item>
+        <item name="scrubber_disabled_size">8dp</item>
+        <item name="touch_target_height">@dimen/player_time_bar_height</item>
     </style>
 
     <!-- Touch double-tap seek label ("+30 s"), on the tapped side of the video. -->

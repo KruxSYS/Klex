@@ -4,12 +4,11 @@
   Styled like the controller's bottom bar; never focusable, and it fades away after the last skip.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/skipBar"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="bottom"
-    android:background="@drawable/scrim_bottom"
+    android:background="@drawable/player_scrim_bottom"
     android:clickable="false"
     android:focusable="false"
     android:orientation="vertical"
@@ -41,25 +40,17 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:focusable="false"
-            android:minWidth="64dp"
-            android:textColor="@color/text_primary"
-            android:textSize="14sp" />
+            android:textAppearance="@style/TextAppearance.Plex.PlayerTime" />
 
-        <androidx.media3.ui.DefaultTimeBar
+        <com.kruxsys.klex.playback.KlexTimeBar
             android:id="@+id/skipBarTimeBar"
+            style="@style/Widget.Klex.TimeBar"
             android:layout_width="0dp"
-            android:layout_height="36dp"
+            android:layout_height="@dimen/player_time_bar_height"
             android:layout_marginHorizontal="12dp"
             android:layout_weight="1"
             android:focusable="false"
-            android:focusableInTouchMode="false"
-            app:bar_height="4dp"
-            app:buffered_color="@color/timebar_buffered"
-            app:played_color="@color/accent"
-            app:scrubber_color="@color/accent"
-            app:scrubber_enabled_size="14dp"
-            app:touch_target_height="36dp"
-            app:unplayed_color="@color/timebar_unplayed" />
+            android:focusableInTouchMode="false" />
 
         <TextView
             android:id="@+id/skipBarTimeLeft"
@@ -67,8 +58,6 @@
             android:layout_height="wrap_content"
             android:focusable="false"
             android:gravity="end"
-            android:minWidth="64dp"
-            android:textColor="@color/text_primary"
-            android:textSize="14sp" />
+            android:textAppearance="@style/TextAppearance.Plex.PlayerTime" />
     </LinearLayout>
 </LinearLayout>

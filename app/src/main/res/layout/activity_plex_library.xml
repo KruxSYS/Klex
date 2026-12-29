@@ -231,6 +231,8 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             app:controller_layout_id="@layout/player_controller"
+            app:pause_icon="@drawable/ic_player_pause"
+            app:play_icon="@drawable/ic_player_play"
             app:show_buffering="never"
             app:use_controller="true" />
 

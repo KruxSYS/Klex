@@ -141,14 +141,17 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:padding="4dp"
+        android:paddingStart="4dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="8dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/playerLoadingBack"
             android:layout_width="@dimen/player_button_size"
             android:layout_height="@dimen/player_button_size"
-            android:background="@drawable/btn_round"
+            android:background="@drawable/btn_player"
             android:clickable="true"
             android:contentDescription="@string/player_error_back"
             android:focusable="true"

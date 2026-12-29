@@ -6,7 +6,6 @@
   through to the video. ✅ Never give a view here an exo_* id.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/touchSeekOverlay"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -79,7 +78,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="@drawable/scrim_bottom"
+        android:background="@drawable/player_scrim_bottom"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="16dp"
@@ -87,18 +86,12 @@
         android:paddingBottom="24dp"
         android:visibility="gone">
 
-        <androidx.media3.ui.DefaultTimeBar
+        <com.kruxsys.klex.playback.KlexTimeBar
             android:id="@+id/touchScrubTimeBar"
+            style="@style/Widget.Klex.TimeBar"
             android:layout_width="match_parent"
-            android:layout_height="36dp"
+            android:layout_height="@dimen/player_time_bar_height"
             android:focusable="false"
-            android:focusableInTouchMode="false"
-            app:bar_height="4dp"
-            app:buffered_color="@color/timebar_buffered"
-            app:played_color="@color/accent"
-            app:scrubber_color="@color/accent"
-            app:scrubber_enabled_size="16dp"
-            app:touch_target_height="36dp"
-            app:unplayed_color="@color/timebar_unplayed" />
+            android:focusableInTouchMode="false" />
     </LinearLayout>
 </FrameLayout>

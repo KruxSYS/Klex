@@ -44,8 +44,18 @@
     <dimen name="side_panel_width">420dp</dimen>
 
     <!-- Transport bar icon buttons -->
-    <dimen name="player_button_size">56dp</dimen>
-    <dimen name="player_button_padding">14dp</dimen>
+    <dimen name="player_button_size">52dp</dimen>
+    <dimen name="player_button_padding">12dp</dimen>
+    <dimen name="player_button_gap">12dp</dimen>
+    <dimen name="player_play_size">60dp</dimen>
+    <dimen name="player_play_icon">34dp</dimen>
+    <dimen name="player_skip_size">52dp</dimen>
+    <dimen name="player_skip_icon">34dp</dimen>
+    <dimen name="player_skip_padding">17dp</dimen>
+    <dimen name="player_skip_padding_top">20dp</dimen>
+    <dimen name="player_skip_text">11dp</dimen>
+    <dimen name="player_time_text">16sp</dimen>
+    <dimen name="player_time_bar_height">40dp</dimen>
 
     <!-- Text -->
     <dimen name="text_display">40sp</dimen>

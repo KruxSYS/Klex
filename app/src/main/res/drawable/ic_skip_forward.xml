@@ -1,0 +1,14 @@
+<!-- Skip forward: the ring the seconds stand in -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="@dimen/player_skip_icon"
+    android:height="@dimen/player_skip_icon"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <path
+        android:pathData="M16.5,6.5A11,11 0 1 0 27,17.5"
+        android:strokeWidth="2.4"
+        android:strokeColor="#FFFFFFFF" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,1.3v10.4l6.2,-5.2z" />
+</vector>

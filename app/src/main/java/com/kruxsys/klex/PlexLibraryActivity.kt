@@ -36,6 +36,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -66,7 +67,6 @@ import com.kruxsys.klex.playback.Qualities
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
@@ -75,8 +75,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.DelayedSpinner
 import com.kruxsys.klex.playback.EndOfItem
+import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.playback.FocusChain
 import com.kruxsys.klex.playback.ItemTitle
+import com.kruxsys.klex.playback.KlexTimeBar
 import com.kruxsys.klex.playback.MarkersController
 import com.kruxsys.klex.playback.NextEpisodeResolver
 import com.kruxsys.klex.playback.NowPlaying
@@ -86,6 +88,7 @@ import com.kruxsys.klex.playback.PlaybackErrors
 import com.kruxsys.klex.playback.PlaybackProblem
 import com.kruxsys.klex.playback.PlayerCover
 import com.kruxsys.klex.playback.PlayerOverlays
+import com.kruxsys.klex.playback.PlayerTimes
 import com.kruxsys.klex.playback.SkipBarOverlay
 import com.kruxsys.klex.playback.touch.ControlsAutoHide
 import com.kruxsys.klex.playback.touch.PlayerGestures
@@ -1018,7 +1021,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     skipBar.hideNow()
                     controls.scrubbing = true
                 }
-                overlay.showScrub(targetMs, deltaMs, durationMs, player.bufferedPosition)
+                overlay.showScrub(targetMs, deltaMs, durationMs, player.bufferedPosition, chapterStarts(durationMs))
                 showSeekThumb(overlay.scrubTimeBar, targetMs)
             }
 
@@ -1050,9 +1053,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      */
     private fun clearTouchModeFocus() {
         val ids = listOf(
-            androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_ffwd,
-            androidx.media3.ui.R.id.exo_progress, R.id.player_next, R.id.player_tracks, R.id.player_room, R.id.player_stop
-        )
+            androidx.media3.ui.R.id.exo_progress
+        ) + transportButtons
         for (id in ids) playerView.findViewById<View?>(id)?.isFocusableInTouchMode = false
         for (id in listOf(R.id.skipPrompt, R.id.upNextCard)) playerContainer.findViewById<View?>(id)?.isFocusableInTouchMode = false
         playerView.isFocusableInTouchMode = false
@@ -1061,8 +1063,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private val transportButtons = listOf(
-        androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_ffwd,
-        R.id.player_next, R.id.player_tracks, R.id.player_room, R.id.player_stop
+        androidx.media3.ui.R.id.exo_rew_with_amount, androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_ffwd_with_amount,
+        R.id.player_next, R.id.player_subtitles, R.id.player_audio, R.id.player_tracks, R.id.player_room, R.id.player_stop
     )
 
     /**
@@ -1086,6 +1088,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             button.nextFocusRightId = to.right
         }
         if (hadFocus && !next.isVisible) focusPlayerControlsNow()
+        updateActionLabel()
     }
 
     private fun wireControllerButtons() {
@@ -1093,9 +1096,41 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             val srv = playingServer ?: return@asTvButton
             playNextEpisode(srv)
         }
+        playerView.findViewById<View?>(R.id.player_subtitles)?.asTvButton {
+            nowPlaying.meta?.let { showSubtitleOptions(it, it.streams.filter { s -> s.streamType == PlexStream.SUBTITLE }) }
+        }
+        playerView.findViewById<View?>(R.id.player_audio)?.asTvButton {
+            nowPlaying.meta?.let { showAudioOptions(it, it.streams.filter { s -> s.streamType == PlexStream.AUDIO }) }
+        }
         playerView.findViewById<View?>(R.id.player_tracks)?.asTvButton { showTracks() }
         playerView.findViewById<View?>(R.id.player_room)?.asTvButton { showRoomPanel() }
         playerView.findViewById<View?>(R.id.player_stop)?.asTvButton { stopEverythingFromUi() }
+        for (id in transportButtons) playerView.findViewById<View?>(id)?.setOnFocusChangeListener { _, _ -> updateActionLabel() }
+    }
+
+    /**
+     * Beside the buttons on a TV: what the focused one does, with its state. Also marks Subtitles while they are on.
+     * Play and the skips say it themselves.
+     */
+    private fun updateActionLabel() {
+        val meta = nowPlaying.meta
+        val subtitle = meta?.streams?.firstOrNull { it.streamType == PlexStream.SUBTITLE && it.id == playback.shownSubtitleId }
+        playerView.findViewById<View?>(R.id.player_subtitles)?.isActivated = subtitle != null
+        val label = playerView.findViewById<TextView?>(R.id.player_action) ?: return
+        val focused = transportButtons.firstOrNull { playerView.findViewById<View?>(it)?.isFocused == true }
+        fun withState(name: Int, state: String?) =
+            if (state.isNullOrBlank()) getString(name) else getString(R.string.player_action_state, getString(name), state)
+        label.text = when (focused) {
+            R.id.player_next -> withState(R.string.player_next, nextEpisodes.knownNext(nowPlaying.ratingKey)?.let { ItemTitle.numbers(it.seasonIndex, it.episodeIndex) })
+            R.id.player_subtitles -> withState(R.string.player_subtitles, subtitle?.label ?: getString(R.string.player_subtitles_off))
+            R.id.player_audio -> withState(R.string.player_audio, playback.playingAudioStream()?.label)
+            R.id.player_tracks -> getString(R.string.player_settings)
+            R.id.player_room -> withState(R.string.player_room, session.roomKey)
+            R.id.player_stop -> getString(R.string.player_stop)
+            else -> ""
+        }
+        // Next stands on the left of the label, the others on its right.
+        label.gravity = if (focused == R.id.player_next) Gravity.START else Gravity.END
     }
 
     private fun updateHeader() {
@@ -1108,18 +1143,26 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         updateTransport()
     }
 
+    /** Where the time bar is being dragged to; the times beside it follow. */
+    private var scrubbingToMs: Long? = null
+
+    /**
+     * What stands around the time bar, for [positionMs] or the time being scrubbed to. ✅ The elapsed time followed a
+     * scrub and the remaining one didn't, so the two no longer added up.
+     */
     private fun updateTimeLeft(positionMs: Long) {
         updateRoomTimeline()
         updateStreamInfo()
         val duration = player.duration.takeIf { it > 0 } ?: nowPlaying.meta?.durationMs ?: 0L
-        val leftMs = (duration - positionMs).coerceAtLeast(0L)
-        playerView.findViewById<TextView?>(R.id.player_time_left)?.text = if (duration > 0) {
-            val endsAt = android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(System.currentTimeMillis() + leftMs))
-            // On a second line, so the time bar beside it doesn't change width.
-            "-" + formatClock(leftMs) + "\nends " + endsAt
-        } else ""
-        playerView.findViewById<TextView?>(R.id.player_clock)?.text =
-            android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date())
+        val at = scrubbingToMs ?: positionMs
+        val elapsed = playerView.findViewById<TextView?>(androidx.media3.ui.R.id.exo_position) ?: return
+        val remaining = playerView.findViewById<TextView?>(R.id.player_time_left) ?: return
+        PlayerTimes.set(elapsed, remaining, at, duration)
+        val clock = android.text.format.DateFormat.getTimeFormat(this)
+        val now = System.currentTimeMillis()
+        playerView.findViewById<TextView?>(R.id.player_clock)?.text = clock.format(java.util.Date(now))
+        playerView.findViewById<TextView?>(R.id.player_ends_at)?.text =
+            if (duration > 0) getString(R.string.player_ends_at, clock.format(java.util.Date(now + (duration - at).coerceAtLeast(0L)))) else ""
     }
 
     // ------------------- audio & subtitles -------------------
@@ -1606,18 +1649,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun refreshRoomPanel() {
         if (::roomPanel.isInitialized && roomPanel.isVisible) roomPanel.render(roomSnapshot())
-        updateRoomTimeline(markers = true)
+        updateRoomTimeline()
     }
 
-    private var roomMarkerTimes: LongArray? = null
-    private var roomMarkerHosts: BooleanArray? = null
-
     /**
-     * Settings > Show the room on the timeline: in a room, the other devices' positions as markers on the
-     * timeline (host and clients in different colours) and a line above it with each one's time and how far
-     * it is from you. [markers] also re-sends the markers, which rebuilds the time bar: only on roster changes.
+     * Settings > Show the room on the timeline: in a room, the other devices as dots over the time bar (host and
+     * viewers in different colours) and a line above it with each one's time and how far it is from you. The bar's
+     * gaps are the chapters.
      */
-    private fun updateRoomTimeline(markers: Boolean = false) {
+    private fun updateRoomTimeline() {
         if (!::playback.isInitialized) return
         val line = playerView.findViewById<TextView?>(R.id.player_room_peers)
         val others = if (prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible) {
@@ -1625,26 +1665,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         } else {
             emptyList()
         }
-
-        if (markers) {
-            val duration = player.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
-            val times: LongArray?
-            val hosts: BooleanArray?
-            if (session.mode == SyncMode.NONE) {
-                // On your own the time bar's markers show chapters; in a room they show people.
-                val starts = chapterStarts(duration)
-                times = starts.toLongArray().takeIf { it.isNotEmpty() }
-                hosts = BooleanArray(starts.size).takeIf { it.isNotEmpty() }
-            } else {
-                val onBar = others.filter { it.posMs in 0L..duration }
-                times = onBar.map { it.posMs }.toLongArray().takeIf { it.isNotEmpty() }
-                hosts = onBar.map { it.role == "host" }.toBooleanArray().takeIf { it.isNotEmpty() }
-            }
-            if (!times.contentEquals(roomMarkerTimes) || !hosts.contentEquals(roomMarkerHosts)) {
-                roomMarkerTimes = times
-                roomMarkerHosts = hosts
-                playerView.setExtraAdGroupMarkers(times, hosts)
-            }
+        playerView.findViewById<KlexTimeBar?>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
+            bar.chapterStartsMs = chapterStarts(player.duration)
+            bar.people = others.map { KlexTimeBar.Person(it.posMs, isHost = it.role == "host") }
         }
 
         if (line == null) return
@@ -1692,7 +1715,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** Where each chapter after the first starts (the first is always at the beginning). */
     private fun chapterStarts(durationMs: Long): List<Long> {
-        if (!isPlayerVisible) return emptyList()
+        if (!isPlayerVisible || durationMs <= 0L) return emptyList()
         return nowPlaying.meta?.chapters.orEmpty().map { it.startMs }.filter { it in 1L until durationMs }
     }
 
@@ -2676,7 +2699,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     override fun settingsChanged() {
         KlexDownloads.peek()?.applySettings()
         playback.reloadPrefs()
-        updateRoomTimeline(markers = true)
+        updateRoomTimeline()
         applySubtitleSize()
         NightMode.apply(playerView, prefs.nightDimPercent)
         PictureFit.apply(playerView, prefs.pictureFit)
@@ -3000,7 +3023,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         hostSync.onPlaybackStarted()
         markers.start()
-        updateRoomTimeline(markers = true)
+        updateRoomTimeline()
     }
 
     /** A CLIENT starting (or switching to) the host's item. */
@@ -3090,19 +3113,32 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** While scrubbing the controller's time bar (D-pad or touch), the preview image above the position. */
     private fun wireSeekThumbs() {
-        val bar = playerView.findViewById<DefaultTimeBar?>(androidx.media3.ui.R.id.exo_progress) ?: return
+        val bar = playerView.findViewById<KlexTimeBar?>(androidx.media3.ui.R.id.exo_progress) ?: return
         bar.addListener(object : TimeBar.OnScrubListener {
             override fun onScrubStart(timeBar: TimeBar, position: Long) {
                 // Touch: a finger on the time bar holds the controls up.
                 touchControls?.scrubbing = true
-                showSeekThumb(bar, position)
+                transportAside()
+                scrubTo(position)
             }
-            override fun onScrubMove(timeBar: TimeBar, position: Long) = showSeekThumb(bar, position)
+            override fun onScrubMove(timeBar: TimeBar, position: Long) = scrubTo(position)
             override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
                 touchControls?.scrubbing = false
+                playerView.findViewById<View?>(R.id.controller_center)?.animate()?.alpha(1f)?.setDuration(Fader.IN_MS)?.start()
+                scrubbingToMs = null
                 // D-pad scrubbing stops a moment after the last press; leave the image up briefly.
                 seekThumbView.removeCallbacks(hideSeekThumb)
                 seekThumbView.postDelayed(hideSeekThumb, 400L)
+            }
+            /** ✅ Touch: the preview image stands where the transport is, and used to cut its buttons in half. */
+            private fun transportAside() {
+                if (touchControls == null || !seekThumbs.isReady) return
+                playerView.findViewById<View?>(R.id.controller_center)?.animate()?.alpha(0f)?.setDuration(Fader.IN_MS)?.start()
+            }
+            private fun scrubTo(position: Long) {
+                scrubbingToMs = position
+                updateTimeLeft(position)
+                showSeekThumb(bar, position)
             }
         })
     }
@@ -3803,7 +3839,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (player.currentMediaItem == null) return
         val before = player.currentPosition
         if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
-        skipBar.onSkip(player.currentPosition - before)
+        skipBar.onSkip(player.currentPosition - before, chapterStarts(player.duration))
         findViewById<View?>(R.id.skipBarTimeBar)?.let { bar -> showSeekThumb(bar, player.currentPosition, hideAfterMs = SKIP_THUMB_MS) }
     }
 
