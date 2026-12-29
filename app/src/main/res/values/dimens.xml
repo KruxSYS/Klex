@@ -93,9 +93,16 @@
     <dimen name="player_problem_width">560dp</dimen>
     <dimen name="player_spinner_size">48dp</dimen>
     <dimen name="player_stall_spinner_size">88dp</dimen>
-    <!-- Skip Intro / Up Next above the bottom edge. Touch: clear of the bottom panel (~144dp) and below the
-         raised centre transport on a landscape phone. TV keeps 190dp (values-television). -->
-    <dimen name="player_prompt_margin_bottom">160dp</dimen>
+    <!-- The player's gutter, and its header's, where a back arrow's own padding makes up the difference -->
+    <dimen name="player_edge">20dp</dimen>
+    <dimen name="player_header_start">4dp</dimen>
+    <!-- Skip Intro / Up Next: over the bottom edge, and over the time bar while the controls are up -->
+    <dimen name="player_prompt_bottom">20dp</dimen>
+    <dimen name="player_prompt_gap">8dp</dimen>
+    <!-- Small enough on a phone to clear the transport in the middle of the picture -->
+    <dimen name="up_next_art_width">112dp</dimen>
+    <dimen name="up_next_art_height">63dp</dimen>
+    <dimen name="up_next_text_width">128dp</dimen>
 
     <!-- Netflix-style chrome -->
     <dimen name="text_hero">26sp</dimen>

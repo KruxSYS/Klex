@@ -12,7 +12,7 @@
     android:clickable="false"
     android:focusable="false"
     android:orientation="vertical"
-    android:paddingHorizontal="@dimen/screen_padding_h"
+    android:paddingHorizontal="@dimen/player_edge"
     android:paddingTop="48dp"
     android:paddingBottom="@dimen/screen_padding_v"
     android:visibility="gone">

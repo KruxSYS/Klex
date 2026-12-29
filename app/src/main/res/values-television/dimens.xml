@@ -115,8 +115,12 @@
     <dimen name="auth_form_width">520dp</dimen>
     <dimen name="auth_qr_size_jellyfin">180dp</dimen>
     <dimen name="auth_qr_size">280dp</dimen>
-    <!-- Skip Intro / Up Next above the bottom edge: unchanged from the fixed 190dp of 2.2.0. -->
-    <dimen name="player_prompt_margin_bottom">190dp</dimen>
+    <dimen name="player_edge">@dimen/screen_padding_h</dimen>
+    <dimen name="player_prompt_bottom">36dp</dimen>
+    <dimen name="player_prompt_gap">8dp</dimen>
+    <dimen name="up_next_art_width">160dp</dimen>
+    <dimen name="up_next_art_height">90dp</dimen>
+    <dimen name="up_next_text_width">208dp</dimen>
     <!-- The title of an error over the player stays on one line. -->
     <dimen name="player_problem_width">760dp</dimen>
     <dimen name="player_stall_spinner_size">56dp</dimen>

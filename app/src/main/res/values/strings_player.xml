@@ -21,4 +21,6 @@
     <!-- What the focused button does and its state: "Subtitles · Off" -->
     <string name="player_action_state">%1$s  ·  %2$s</string>
     <string name="player_subtitles_off">Off</string>
+    <string name="player_prompt_cancel">Don\'t skip</string>
+    <string name="player_up_next_dismiss">Don\'t play the next episode</string>
 </resources>

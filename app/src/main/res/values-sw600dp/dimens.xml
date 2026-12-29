@@ -32,6 +32,12 @@
     <dimen name="side_panel_width">420dp</dimen>
 
     <dimen name="player_button_size">52dp</dimen>
+    <dimen name="player_edge">32dp</dimen>
+    <dimen name="player_header_start">18dp</dimen>
+    <dimen name="player_prompt_bottom">32dp</dimen>
+    <dimen name="up_next_art_width">160dp</dimen>
+    <dimen name="up_next_art_height">90dp</dimen>
+    <dimen name="up_next_text_width">200dp</dimen>
 
     <dimen name="text_display">28sp</dimen>
     <dimen name="text_display_collapsed">22sp</dimen>

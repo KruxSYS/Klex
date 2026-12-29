@@ -701,6 +701,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, chrome, top = false) }
             if (isTouch) {
                 findViewById<View?>(R.id.skipBar)?.let { padForBars(it, chrome, top = false) }
+                findViewById<View?>(R.id.playerPrompts)?.let { padForBars(it, chrome, top = false) }
                 findViewById<View?>(R.id.touchScrubBar)?.let { padForBars(it, chrome, top = false) }
                 findViewById<View?>(R.id.playerLoadingTop)?.let { padForBars(it, chrome, bottom = false) }
             }
@@ -2781,6 +2782,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
         }
         view.setBottomPaddingFraction(fraction)
+        placePrompts()
+    }
+
+    /** Skip Intro and Up Next stand in the corner, or over the time bar while the controls are up. */
+    private fun placePrompts() {
+        if (!::markers.isInitialized) return
+        val up = controls.isShown && !controls.behindPanel
+        val panel = playerView.findViewById<View?>(R.id.controller_panel)
+        val prompts = playerContainer.findViewById<View?>(R.id.playerPrompts)
+        val raise = if (!up || panel == null || prompts == null) 0
+        else panel.height - panel.paddingTop + resources.getDimensionPixelSize(R.dimen.player_prompt_gap) - prompts.paddingBottom
+        markers.onControls(up, raise.coerceAtLeast(0))
     }
 
     /** [view]'s bottom edge in [playerView]'s coordinates. */
@@ -3183,7 +3196,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
             val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
             val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
-            seekThumbView.translationX = (centreX - w / 2f).coerceIn(gap.toFloat(), (playerContainer.width - w - gap).toFloat())
+            val edge = resources.getDimensionPixelSize(R.dimen.player_edge)
+            seekThumbView.translationX = (centreX - w / 2f).coerceIn(edge.toFloat(), (playerContainer.width - w - edge).toFloat())
             seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
             seekThumb.show()
             if (hideAfterMs > 0L) seekThumbView.postDelayed(hideSeekThumb, hideAfterMs)

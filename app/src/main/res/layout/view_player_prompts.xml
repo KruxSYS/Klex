@@ -1,84 +1,172 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Skip Intro/Credits and Up Next: shown only while relevant (see MarkersController) -->
+<!--
+  Skip Intro / Credits and Up Next: shown only while relevant (MarkersController). They stand in the bottom end corner
+  and move up over the time bar while the controls are there.
+-->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/playerPrompts"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clickable="false"
-    android:focusable="false">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:focusable="false"
+    android:paddingHorizontal="@dimen/player_edge"
+    android:paddingBottom="@dimen/player_prompt_bottom">
 
-    <TextView
+    <LinearLayout
         android:id="@+id/skipPrompt"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="@dimen/screen_padding_h"
-        android:layout_marginBottom="@dimen/player_prompt_margin_bottom"
-        android:background="@drawable/prompt_bg"
+        android:background="@drawable/prompt_button"
         android:clickable="true"
         android:focusable="true"
         android:focusableInTouchMode="true"
-        android:fontFamily="sans-serif-medium"
-        android:paddingHorizontal="22dp"
-        android:paddingVertical="12dp"
-        android:textColor="@color/text_primary"
-        android:textSize="18sp"
-        android:visibility="gone" />
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:duplicateParentState="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/skipPromptLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:duplicateParentState="true"
+                android:fontFamily="sans-serif-medium"
+                android:fontFeatureSettings="tnum"
+                android:textColor="@color/player_icon"
+                android:textSize="@dimen/text_button" />
+
+            <!-- Which key does it, while the controls are down (TV) -->
+            <TextView
+                android:id="@+id/skipPromptHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="-4dp"
+                android:layout_marginEnd="20dp"
+                android:duplicateParentState="true"
+                android:textAppearance="@style/TextAppearance.Plex.Meta"
+                android:textColor="@color/prompt_hint"
+                android:visibility="gone" />
+
+            <!-- Touch: stop the countdown -->
+            <ImageButton
+                android:id="@+id/skipPromptCancel"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="-12dp"
+                android:contentDescription="@string/player_prompt_cancel"
+                android:focusable="false"
+                android:padding="14dp"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/skipPromptCountdown"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:duplicateParentState="true"
+            android:max="1000"
+            android:progressDrawable="@drawable/prompt_countdown"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/upNextCard"
         android:layout_width="wrap_content"
-        android:maxWidth="420dp"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="@dimen/screen_padding_h"
-        android:layout_marginBottom="@dimen/player_prompt_margin_bottom"
         android:background="@drawable/prompt_bg"
         android:clickable="true"
         android:focusable="true"
         android:focusableInTouchMode="true"
-        android:orientation="horizontal"
-        android:padding="12dp"
+        android:orientation="vertical"
+        android:padding="3dp"
         android:visibility="gone">
 
-        <ImageView
-            android:id="@+id/upNextArt"
-            android:layout_width="160dp"
-            android:layout_height="90dp"
-            android:background="@drawable/card_bg"
-            android:clipToOutline="true"
-            android:contentDescription="@null"
-            android:scaleType="centerCrop" />
-
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="9dp">
 
-            <TextView
-                android:id="@+id/upNextLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Plex.Overline" />
+            <ImageView
+                android:id="@+id/upNextArt"
+                android:layout_width="@dimen/up_next_art_width"
+                android:layout_height="@dimen/up_next_art_height"
+                android:background="@drawable/card_bg"
+                android:clipToOutline="true"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
 
-            <TextView
-                android:id="@+id/upNextTitle"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:layout_width="@dimen/up_next_text_width"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="8dp"
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/upNextHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="OK to play now · BACK to dismiss"
-                android:textAppearance="@style/TextAppearance.Plex.Caption" />
+                <TextView
+                    android:id="@+id/upNextLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:singleLine="true"
+                    android:textAppearance="@style/TextAppearance.Plex.Meta"
+                    android:textColor="@color/accent" />
+
+                <TextView
+                    android:id="@+id/upNextTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textAppearance="@style/TextAppearance.Plex.Meta"
+                    android:textColor="@color/text_primary" />
+
+                <TextView
+                    android:id="@+id/upNextHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:singleLine="true"
+                    android:textAppearance="@style/TextAppearance.Plex.Caption"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+
+            <!-- Touch: don't play it -->
+            <ImageButton
+                android:id="@+id/upNextClose"
+                style="@style/Widget.Plex.PlayerButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="-8dp"
+                android:layout_marginEnd="-6dp"
+                android:contentDescription="@string/player_up_next_dismiss"
+                android:focusable="false"
+                android:padding="14dp"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
         </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/upNextCountdown"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:max="1000"
+            android:progressDrawable="@drawable/prompt_countdown" />
     </LinearLayout>
 </FrameLayout>

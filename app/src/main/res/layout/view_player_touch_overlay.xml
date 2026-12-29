@@ -81,7 +81,7 @@
         android:background="@drawable/player_scrim_bottom"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
+        android:paddingHorizontal="@dimen/player_edge"
         android:paddingTop="40dp"
         android:paddingBottom="24dp"
         android:visibility="gone">

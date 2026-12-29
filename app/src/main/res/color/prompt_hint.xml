@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The key to press, on a prompt that turns solid accent when it has the focus -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/text_on_accent" android:state_focused="true" />
+    <item android:color="@color/text_secondary" />
+</selector>

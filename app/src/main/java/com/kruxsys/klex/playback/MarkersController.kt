@@ -2,8 +2,8 @@ package com.kruxsys.klex.playback
 
 import android.view.View
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.media3.common.util.UnstableApi
 import coil.load
@@ -54,11 +54,22 @@ class MarkersController(
 
     private val player get() = playback.player
 
-    private val skipPrompt: TextView = root.findViewById(R.id.skipPrompt)
+    private val prompts: View = root.findViewById(R.id.playerPrompts)
+
+    private val skipPrompt: View = root.findViewById(R.id.skipPrompt)
+    private val skipLabel: TextView = root.findViewById(R.id.skipPromptLabel)
+    private val skipHint: TextView = root.findViewById(R.id.skipPromptHint)
+    private val skipCancel: View = root.findViewById(R.id.skipPromptCancel)
+    private val skipCountdown: ProgressBar = root.findViewById(R.id.skipPromptCountdown)
+    private val skipFader = Fader(skipPrompt)
+
     private val upNextCard: View = root.findViewById(R.id.upNextCard)
+    private val upNextFader = Fader(upNextCard)
     private val upNextArt: ImageView = root.findViewById(R.id.upNextArt)
     private val upNextLabel: TextView = root.findViewById(R.id.upNextLabel)
     private val upNextTitle: TextView = root.findViewById(R.id.upNextTitle)
+    private val upNextHint: TextView = root.findViewById(R.id.upNextHint)
+    private val upNextCountdown: ProgressBar = root.findViewById(R.id.upNextCountdown)
 
     private var job: Job? = null
     private var itemKey: String? = null
@@ -70,7 +81,8 @@ class MarkersController(
     // ✅ Auto-skip waits AUTO_SKIP_DELAY_MS (while playing) with a countdown, so BACK can still stop it.
     private var countdownId: String? = null
     private var countdownLeftMs = 0L
-    private var countdownText: String? = null
+    private var countdownTotalMs = 0L
+    private var countdownFor = PromptText.Skip.INTRO
     private val autoCancelled = HashSet<String>()
 
     // Next episode for the Up Next card: looked up once per item.
@@ -84,8 +96,12 @@ class MarkersController(
             if (value) hideAll()
         }
 
+    /** The player's controls are up, so OK and BACK are theirs. */
+    private var controlsUp = false
+
     /** A phone or tablet (the prompts are tapped, not reached with OK). */
     private val isTouch: Boolean = DeviceProfile.isTouch(root.context)
+    private val isPhone: Boolean = DeviceProfile.isPhone(root.context)
 
     init {
         // ✅ Reachable from the controls (Up from the timeline): focusable, OK acts, Down goes back.
@@ -96,8 +112,35 @@ class MarkersController(
             prompt.clickOnDpadCenter()
             prompt.nextFocusDownId = androidx.media3.ui.R.id.exo_progress
         }
-        // Touch: there is no OK or BACK to name; the card is tapped.
-        if (isTouch) root.findViewById<TextView?>(R.id.upNextHint)?.text = "Tap to play now"
+        // Touch has no BACK key to name: a cross does what BACK does on a TV.
+        skipCancel.setOnClickListener { cancelAutoSkip() }
+        root.findViewById<View>(R.id.upNextClose).apply {
+            isVisible = isTouch
+            setOnClickListener {
+                cancelAutoSkip()
+                dismissUpNext()
+            }
+        }
+    }
+
+    /** The prompts stand in the corner, or [raisedBy] px higher to clear the controls while those are up. */
+    fun onControls(up: Boolean, raisedBy: Int) {
+        controlsUp = up
+        // ✅ With its picture the card reaches the skip button in the middle of a phone's screen.
+        upNextArt.isVisible = !(up && isPhone)
+        prompts.animate().translationY(-raisedBy.toFloat()).setDuration(Fader.IN_MS).start()
+        updateHints()
+    }
+
+    private fun updateHints() {
+        val counting = countdownId != null
+        val hint = PromptText.skipHint(isTouch, controlsUp, counting)
+        skipHint.isVisible = hint != null
+        skipHint.text = hint
+        skipCancel.isVisible = isTouch && counting
+        skipCountdown.isVisible = counting
+        // Its line stays, so the card keeps its size.
+        upNextHint.text = PromptText.upNextHint(isTouch, controlsUp, counting).orEmpty()
     }
 
     /** A Skip or Up Next prompt has focus. */
@@ -110,8 +153,8 @@ class MarkersController(
         else -> false
     }
 
-    val isSkipVisible: Boolean get() = skipPrompt.isVisible
-    val isUpNextVisible: Boolean get() = upNextCard.isVisible
+    val isSkipVisible: Boolean get() = skipFader.isShown
+    val isUpNextVisible: Boolean get() = upNextFader.isShown
 
     /** The viewer dismissed Up Next for this item: don't roll on when it ends either. */
     val isUpNextDismissed: Boolean get() = dismissed
@@ -155,7 +198,7 @@ class MarkersController(
         val id = countdownId ?: return false
         autoCancelled.add(id)
         countdownId = null
-        countdownText = null
+        updateHints()
         ui.showMessage("Auto-skip cancelled")
         return true
     }
@@ -191,7 +234,6 @@ class MarkersController(
         if (id != countdownId) {
             // Left the marker (or it's a new one): any countdown for another marker is over.
             countdownId = null
-            countdownText = null
         }
         if (marker == null || id == null) {
             hideSkip()
@@ -211,12 +253,13 @@ class MarkersController(
                 // left would never finish and the skip would silently not happen: fit it (0 = skip now).
                 val window = marker.endMs - 500L - pos - TICK_MS
                 countdownLeftMs = AUTO_SKIP_DELAY_MS.coerceAtMost(window).coerceAtLeast(0L)
+                countdownTotalMs = countdownLeftMs
+                skipCountdown.progress = 0
             } else if (player.playWhenReady) {
                 countdownLeftMs -= TICK_MS
             }
             if (countdownLeftMs <= 0L) {
                 countdownId = null
-                countdownText = null
                 skipped.add(id)
                 when {
                     rollsOnToNext -> advance()
@@ -232,19 +275,19 @@ class MarkersController(
                 hideSkip()
                 return
             }
-            val seconds = (countdownLeftMs + 999L) / 1000L
-            val what = when {
-                rollsOnToNext -> "Next episode"
-                isCredits -> "Skipping credits"
-                else -> "Skipping intro"
+            countdownFor = when {
+                rollsOnToNext -> PromptText.Skip.NEXT
+                isCredits -> PromptText.Skip.CREDITS
+                else -> PromptText.Skip.INTRO
             }
-            countdownText = "$what in ${seconds}s  ·  BACK to cancel"
             // With the Up Next card up, the card carries the countdown (updateUpNext).
             if (rollsOnToNext && isUpNextVisible) {
                 hideSkip()
             } else {
-                skipPrompt.text = countdownText
-                show(skipPrompt)
+                skipLabel.text = countdownText()
+                skipCountdown.setProgress(PromptText.elapsed(countdownLeftMs, countdownTotalMs), true)
+                updateHints()
+                show(skipFader)
             }
             return
         }
@@ -254,11 +297,12 @@ class MarkersController(
             hideSkip()
             return
         }
-        val label = if (isCredits) "Skip Credits" else "Skip Intro"
-        // The remote's "· OK" hint means nothing on touch.
-        skipPrompt.text = if (isTouch) label else "$label  ·  OK"
-        show(skipPrompt)
+        skipLabel.text = (if (isCredits) PromptText.Skip.CREDITS else PromptText.Skip.INTRO).offer
+        updateHints()
+        show(skipFader)
     }
+
+    private fun countdownText() = PromptText.counting(countdownFor, (countdownLeftMs + 999L) / 1000L)
 
     private fun updateUpNext(pos: Long, dur: Long, markers: List<PlexMarker>) {
         if (!wantsUpNext() || dur <= 0L) {
@@ -278,13 +322,17 @@ class MarkersController(
             return
         }
 
-        if (upNextCard.visibility != View.VISIBLE) {
+        val counting = countdownId != null
+        updateHints()
+        if (!isUpNextVisible) {
             upNextTitle.text = listOf(ItemTitle.numbers(next.seasonIndex, next.episodeIndex), next.title).filter { it.isNotBlank() }.joinToString(" · ")
             upNextArt.loadPlexImage(ui.playbackServer, next.thumb ?: nowPlaying.meta?.grandparentThumb, 320, 180, crossfade = false)
-            show(upNextCard)
+            upNextCountdown.progress = 0
+            show(upNextFader)
         }
-        val secondsLeft = ((dur - pos) / 1000L).coerceAtLeast(0L)
-        upNextLabel.text = countdownText?.takeIf { countdownId != null } ?: "Up next in ${secondsLeft}s"
+        upNextLabel.text = if (counting) countdownText() else PromptText.upNext((dur - pos) / 1000L)
+        val waited = if (counting) PromptText.elapsed(countdownLeftMs, countdownTotalMs) else PromptText.elapsed(dur - pos, dur - start)
+        upNextCountdown.setProgress(waited, true)
 
         // A transcoded stream can stop a moment short of its duration without ending, so treat
         // the last second as the end.
@@ -334,7 +382,6 @@ class MarkersController(
         next = null
         activeMarker = null
         countdownId = null
-        countdownText = null
         autoCancelled.clear()
         hideAll()
     }
@@ -345,19 +392,20 @@ class MarkersController(
 
     private fun markerId(m: PlexMarker) = "${m.type}:${m.startMs}"
 
-    private fun show(prompt: View) {
-        if (!promptsHidden) prompt.visibility = View.VISIBLE
+    private fun show(prompt: Fader) {
+        if (!promptsHidden) prompt.show()
     }
 
-    private fun hideSkip() = hide(skipPrompt)
+    private fun hideSkip() = hide(skipFader)
 
-    private fun hideUpNext() = hide(upNextCard)
+    private fun hideUpNext() = hide(upNextFader)
 
     /** Hide a prompt; if it had focus, focus returns to the controls instead of being lost. */
-    private fun hide(prompt: View) {
-        if (prompt.isGone) return
-        val hadFocus = prompt.hasFocus()
-        prompt.visibility = View.GONE
+    private fun hide(prompt: Fader) {
+        if (!prompt.isShown) return
+        val hadFocus = prompt.view.hasFocus()
+        // A small window or a closed player has no time for a fade.
+        if (promptsHidden || !ui.isPlayerVisible) prompt.hideNow() else prompt.hide()
         if (hadFocus) ui.focusControls()
     }
 
