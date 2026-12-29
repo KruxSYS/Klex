@@ -153,7 +153,7 @@
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
-            <androidx.media3.ui.DefaultTimeBar
+            <com.kruxsys.klex.playback.KlexTimeBar
                 android:id="@id/exo_progress"
                 android:layout_width="0dp"
                 android:layout_height="48dp"

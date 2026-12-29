@@ -163,7 +163,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     companion object {
         private const val TAG = "PlexLibrary"
-        private const val SEEK_STEP_MS = 30_000L
         /** How long to wait for plex.tv or the server before offering Retry. */
         private const val CONNECT_TIMEOUT_MS = 30_000L
         private const val LEAVE_ROOM_BACK_WINDOW_MS = 2000L
@@ -917,8 +916,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     isClickable = true
                 }
             }
-            (playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_progress) as? DefaultTimeBar)
-                ?.setKeyTimeIncrement(SEEK_STEP_MS)
             playerView.findViewById<PlayerControlView>(androidx.media3.ui.R.id.exo_controller)?.apply {
                 setAnimationEnabled(false)
                 // Time left and the clock update with the position while the controls are showing.
