@@ -3590,9 +3590,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         // ✅ Media keys act on the first press. The player applies them and a client's change is sent
         // once, from onPlayWhenReadyChanged. Only D-pad keys are spent on revealing hidden controls.
-        if (isDown && isMediaKey(keyCode) && !isControllerVisible()) {
-            skipBar.hideNow()
-            playerView.showController()
+        if (isMediaKey(keyCode)) {
+            if (isDown && !isControllerVisible()) {
+                skipBar.hideNow()
+                touchControls?.show() ?: playerView.showController()
+            }
+            // ✅ Straight to the player: on touch nothing in it has the focus, and the key only showed the controls.
+            if (playerView.dispatchKeyEvent(event)) return true
         }
 
         // With the controls hidden, OK acts on a Skip / Up Next prompt instead of revealing them.
@@ -3691,7 +3695,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD ||
-            keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
+            keyCode == KeyEvent.KEYCODE_MEDIA_REWIND ||
+            keyCode == KeyEvent.KEYCODE_HEADSETHOOK
 
     private fun isControllerVisible(): Boolean =
         playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_controller)?.visibility == View.VISIBLE
