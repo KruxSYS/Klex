@@ -1,13 +1,14 @@
 package com.kruxsys.klex.ui.common
 
 import com.kruxsys.klex.ResumeMode
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.ui.BrowseHost
 import com.kruxsys.klex.ui.PanelOption
 
 /**
  * Start a title picked from a Continue Watching card or the episode grid, following Settings > Partly
  * watched titles. [resumeMs] is null when there's nothing worth resuming; [start] plays from a position
- * (by default on [serverId], the item's own server).
+ * (by default on [serverId], the item's own server, named [about] while it loads).
  */
 fun BrowseHost.playPartlyWatched(
     title: String,
@@ -15,7 +16,8 @@ fun BrowseHost.playPartlyWatched(
     resumeMs: Long?,
     continueWatching: Boolean,
     serverId: String? = null,
-    start: (Long) -> Unit = { play(ratingKey, it, serverId) }
+    about: ItemTitle? = null,
+    start: (Long) -> Unit = { play(ratingKey, it, serverId, about) }
 ) {
     if (resumeMs == null) return start(0L)
     when (prefs.resumeMode) {

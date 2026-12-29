@@ -657,6 +657,21 @@ class PlaybackController(
     private var pendingStartMs = 0L
     private var pendingPlayWhenReady = true
 
+    /** Nothing to show yet: the server is still being asked for the stream. */
+    val isAwaitingStream: Boolean get() = awaitingStream
+
+    /**
+     * Where the item is. ✅ Not the player's own position, which is 0 until it has its stream: closing the player or
+     * changing a track in that moment told the server the title was back at the start.
+     */
+    val positionMs: Long get() = if (awaitingStream) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
+
+    /** The app went to the background: pause, and let nothing that is still loading start by itself. */
+    fun pauseForBackground() {
+        pendingPlayWhenReady = false
+        player.pause()
+    }
+
     /**
      * Start [uri] at [startPosMs]. The start position goes with the item, so there's no separate
      * seek (and no seek event to echo). Plex needs a transcode decision for the session first, so
@@ -671,15 +686,16 @@ class PlaybackController(
         // Direct play: the text track is chosen once the file's tracks are known (applyDirectPlayTracks).
         val textDisabled = direct || subtitleChoice !is SubtitleChoice.Sidecar
 
+        // First, or stopping the player is reported to Plex as a pause.
+        awaitingStream = true
+        pendingStartMs = startPosMs
+        pendingPlayWhenReady = playWhenReady
         // Stop what's playing now: its transcode may already be stopped, and it must not raise an
         // error (or keep talking) while the new stream is being prepared.
         player.stop()
         dvBaseLayer = false
         onLoading?.invoke()
 
-        awaitingStream = true
-        pendingStartMs = startPosMs
-        pendingPlayWhenReady = playWhenReady
         stall.reset()
         if (local == null) watchConnection()
         loadJob?.cancel()
@@ -687,7 +703,7 @@ class PlaybackController(
             val server = currentServer
             // Jellyfin: PlaybackInfo instead of Plex's part selection + decision; then the same player setup.
             if (local == null && server != null && server.isMediaBrowser) {
-                loadJellyfin(server, startPosMs, playWhenReady, wantDirect = direct, subtitleDelay = subtitleDelay)
+                loadJellyfin(server, startPosMs, wantDirect = direct, subtitleDelay = subtitleDelay)
                 return@launch
             }
             val convertedMeta = currentMeta
@@ -749,7 +765,7 @@ class PlaybackController(
             else player.setMediaItem(item, startPosMs)
             awaitingStream = false
             player.prepare()
-            player.playWhenReady = playWhenReady
+            player.playWhenReady = pendingPlayWhenReady
         }
     }
 
@@ -784,7 +800,7 @@ class PlaybackController(
      * Jellyfin agrees, else Jellyfin's HLS conversion (its token taken out of the URL: the player sends
      * the Authorization header). A new PlaySessionId ends the previous conversion.
      */
-    private suspend fun loadJellyfin(server: PlexServer, startPosMs: Long, playWhenReady: Boolean, wantDirect: Boolean, subtitleDelay: Int) {
+    private suspend fun loadJellyfin(server: PlexServer, startPosMs: Long, wantDirect: Boolean, subtitleDelay: Int) {
         val jf = mediaBrowserApiFor(server) ?: return
         val dialect = jf.dialect
         val meta = currentMeta ?: return
@@ -863,7 +879,7 @@ class PlaybackController(
         player.setMediaItem(item, startPosMs)
         awaitingStream = false
         player.prepare()
-        player.playWhenReady = playWhenReady
+        player.playWhenReady = pendingPlayWhenReady
         // Jellyfin learns the session now (Sessions/Playing), with the PlaySessionId it just gave.
         reportTimelineNow()
     }
@@ -1092,17 +1108,13 @@ class PlaybackController(
         val meta = currentMeta ?: return
         localSource?.let { local ->
             // A downloaded copy just reloads at the same place (tracks, subtitle sync); no session to renew.
-            val pendingLocal = awaitingStream
-            val pos = if (pendingLocal) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
-            val pwr = if (pendingLocal) pendingPlayWhenReady else player.playWhenReady
-            load(local.uri, pos, pwr)
+            load(local.uri, positionMs, if (awaitingStream) pendingPlayWhenReady else player.playWhenReady)
             return
         }
         val server = currentServer ?: return
         // While a load waits for its decision (or never got a stream) the player is empty, so take the pending start.
-        val pending = awaitingStream
-        val position = if (pending) pendingStartMs else player.currentPosition.coerceAtLeast(0L)
-        val playWhenReady = if (pending) pendingPlayWhenReady else player.playWhenReady
+        val position = positionMs
+        val playWhenReady = if (awaitingStream) pendingPlayWhenReady else player.playWhenReady
         val wasTranscoding = !isDirectPlay
 
         if (newSession && !server.isMediaBrowser) {
@@ -1400,12 +1412,12 @@ class PlaybackController(
             // ✅ Snapshot player state on the main thread only
             val playbackState = player.playbackState
             val isPlaying = player.isPlaying
-            val timeMs = player.currentPosition.coerceAtLeast(0L)
+            val timeMs = positionMs
             val duration = timelineDurationMs ?: player.duration.takeIf { it > 0L }
             val speed = try { player.playbackParameters.speed } catch (_: Throwable) { 1.0f }
 
             val state = when {
-                playbackState == Player.STATE_BUFFERING -> "buffering"
+                awaitingStream || playbackState == Player.STATE_BUFFERING -> "buffering"
                 isPlaying -> "playing"
                 else -> "paused"
             }
@@ -1484,7 +1496,7 @@ class PlaybackController(
                 itemId = ratingKey,
                 mediaSourceId = jfMediaSourceId,
                 playSessionId = session,
-                positionMs = player.currentPosition.coerceAtLeast(0L),
+                positionMs = positionMs,
                 paused = true,
                 direct = isDirectPlay,
                 audioIndex = audioStreamId?.toIntOrNull(),
@@ -1506,7 +1518,7 @@ class PlaybackController(
             sessionId = sessionId,
             ratingKey = ratingKey,
             state = "stopped",
-            timeMs = player.currentPosition.coerceAtLeast(0L),
+            timeMs = positionMs,
             durationMs = timelineDurationMs ?: player.duration.takeIf { it > 0L }
         )
     }

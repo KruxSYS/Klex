@@ -13,6 +13,7 @@ import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.R
@@ -396,7 +397,8 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
                 ratingKey = plex.ratingKey,
                 resumeMs = plex.viewOffsetMs.takeIf { it > 0L },
                 continueWatching = false,
-                serverId = server.clientIdentifier
+                serverId = server.clientIdentifier,
+                about = ItemTitle.of(plex)
             )
         }
     }

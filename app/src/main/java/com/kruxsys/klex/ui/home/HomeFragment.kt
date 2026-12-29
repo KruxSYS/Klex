@@ -13,6 +13,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
@@ -210,7 +211,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
 
     private fun playFromHero(row: HubRow, item: PlexItem) {
         if (item.type == "movie" || item.type == "episode") {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID || row.id.endsWith(".continue"), serverId = item.serverId)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = row.id == CONTINUE_ID || row.id.endsWith(".continue"), serverId = item.serverId, about = ItemTitle.of(item))
         } else {
             browseHost.openDetails(item)
         }
@@ -219,7 +220,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private fun onItemClick(row: HubRow, item: PlexItem) {
         // Continue Watching resumes straight away; everything else opens its details.
         if (row.id == CONTINUE_ID && (item.type == "movie" || item.type == "episode")) {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId, about = ItemTitle.of(item))
         } else {
             browseHost.openDetails(item)
         }

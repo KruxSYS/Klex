@@ -2,6 +2,8 @@ package com.kruxsys.klex.playback
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
+import com.kruxsys.klex.PlexApi
+import java.io.IOException
 
 /** What went wrong and what can be done, for the player's error view. [settingsHelp]: another track or quality may play. */
 data class PlaybackProblem(val title: String, val detail: String, val settingsHelp: Boolean = false)
@@ -23,6 +25,16 @@ object PlaybackErrors {
         "Lost the connection to the server",
         "Check your network and that the server is running, then try again."
     )
+
+    /** The title itself couldn't be opened: its details didn't arrive, so there is nothing to stream yet. */
+    fun notOpened(error: Throwable): PlaybackProblem = when ((error as? PlexApi.HttpStatusException)?.code) {
+        null -> if (error is IOException) PlaybackProblem("Can't reach the server", CONNECTION_LOST.detail)
+        else PlaybackProblem("This title couldn't be opened", "Try again in a moment.")
+        401, 403 -> PlaybackProblem("The server refused this title", "Your access to it may have changed. Try again, or sign in again.")
+        404, 410 -> PlaybackProblem("The server can't find this title", "It may have been moved or deleted.")
+        in 502..504 -> PlaybackProblem("Can't reach the server", CONNECTION_LOST.detail)
+        else -> PlaybackProblem("The server couldn't open this title", "Try again in a moment.")
+    }
 
     /** The server said it can't make a stream; [reason] is its own explanation. */
     fun unplayable(reason: String) = PlaybackProblem("This can't be played right now", reason, settingsHelp = true)

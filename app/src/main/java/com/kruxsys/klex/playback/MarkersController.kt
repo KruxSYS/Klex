@@ -9,9 +9,8 @@ import androidx.media3.common.util.UnstableApi
 import coil.load
 import com.kruxsys.klex.AppPrefs
 import com.kruxsys.klex.DeviceProfile
-import com.kruxsys.klex.LibraryApi
+import com.kruxsys.klex.PlexEpisode
 import com.kruxsys.klex.PlexMarker
-import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.PlexThumbs
 import com.kruxsys.klex.R
@@ -19,12 +18,10 @@ import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.loadPlexImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Skip Intro / Skip Credits prompts, auto-skip, and the Up Next card, driven by Plex markers
@@ -40,7 +37,6 @@ class MarkersController(
     private val nowPlaying: NowPlaying,
     private val prefs: AppPrefs,
     private val nextEpisodes: NextEpisodeResolver,
-    private val api: LibraryApi,
     root: View,
     private val ui: Ui
 ) {
@@ -79,7 +75,14 @@ class MarkersController(
 
     // Next episode for the Up Next card: looked up once per item.
     private var nextLookupStarted = false
-    private var nextMeta: PlexPlaybackMeta? = null
+    private var next: PlexEpisode? = null
+
+    /** ✅ A picture-in-picture window shows nothing but the video; skipping and moving on go on by themselves. */
+    var promptsHidden = false
+        set(value) {
+            field = value
+            if (value) hideAll()
+        }
 
     /** A phone or tablet (the prompts are tapped, not reached with OK). */
     private val isTouch: Boolean = DeviceProfile.isTouch(root.context)
@@ -172,7 +175,7 @@ class MarkersController(
         }
 
         val meta = nowPlaying.meta
-        val pos = player.currentPosition
+        val pos = playback.positionMs
         val dur = player.duration.takeIf { it > 0 } ?: meta?.durationMs ?: 0L
         val markers = meta?.markers.orEmpty()
 
@@ -198,7 +201,7 @@ class MarkersController(
         // ✅ Only roll on when there is a next episode. On a series finale this used to call advance()
         // anyway: "No next episode", credits not skipped, and `advancing` stuck on, which hid every
         // prompt for the rest of the item. Without one, the credits are skipped like any others.
-        val rollsOnToNext = isCredits && isFinalCredits(marker, dur) && wantsUpNext() && nextMeta != null
+        val rollsOnToNext = isCredits && isFinalCredits(marker, dur) && wantsUpNext() && next != null
         val auto = (marker.type == "intro" && prefs.autoSkipIntro) || (isCredits && prefs.autoSkipCredits)
 
         if (auto && id !in skipped && id !in autoCancelled && ui.canAdvance) {
@@ -241,7 +244,7 @@ class MarkersController(
                 hideSkip()
             } else {
                 skipPrompt.text = countdownText
-                skipPrompt.visibility = View.VISIBLE
+                show(skipPrompt)
             }
             return
         }
@@ -254,7 +257,7 @@ class MarkersController(
         val label = if (isCredits) "Skip Credits" else "Skip Intro"
         // The remote's "· OK" hint means nothing on touch.
         skipPrompt.text = if (isTouch) label else "$label  ·  OK"
-        skipPrompt.visibility = View.VISIBLE
+        show(skipPrompt)
     }
 
     private fun updateUpNext(pos: Long, dur: Long, markers: List<PlexMarker>) {
@@ -269,19 +272,16 @@ class MarkersController(
         // Look the next episode up a little before it's needed, so the card is ready.
         if (pos >= start - PREFETCH_LEAD_MS) ensureNext()
 
-        val next = nextMeta
+        val next = next
         if (pos < start || next == null) {
             hideUpNext()
             return
         }
 
         if (upNextCard.visibility != View.VISIBLE) {
-            upNextTitle.text = listOfNotNull(
-                listOfNotNull(next.parentIndex?.let { "S$it" }, next.index?.let { "E$it" }).joinToString(" ").ifBlank { null },
-                next.title
-            ).joinToString(" · ")
-            upNextArt.loadPlexImage(ui.playbackServer, next.thumb ?: next.grandparentThumb, 320, 180, crossfade = false)
-            upNextCard.visibility = View.VISIBLE
+            upNextTitle.text = listOf(ItemTitle.numbers(next.seasonIndex, next.episodeIndex), next.title).filter { it.isNotBlank() }.joinToString(" · ")
+            upNextArt.loadPlexImage(ui.playbackServer, next.thumb ?: nowPlaying.meta?.grandparentThumb, 320, 180, crossfade = false)
+            show(upNextCard)
         }
         val secondsLeft = ((dur - pos) / 1000L).coerceAtLeast(0L)
         upNextLabel.text = countdownText?.takeIf { countdownId != null } ?: "Up next in ${secondsLeft}s"
@@ -302,9 +302,8 @@ class MarkersController(
         nextLookupStarted = true
         scope.launch {
             try {
-                val nextKey = nextEpisodes.nextFor(server, key) ?: return@launch
-                val m = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, nextKey) }
-                if (itemKey == key) nextMeta = m
+                val episode = nextEpisodes.nextFor(server, key)
+                if (itemKey == key) next = episode
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {
@@ -320,13 +319,19 @@ class MarkersController(
         ui.playNext()
     }
 
+    /** There was no next episode after all: this item keeps its prompts. */
+    fun onNoNextEpisode() {
+        advancing = false
+        next = null
+    }
+
     private fun resetFor(key: String?) {
         itemKey = key
         skipped.clear()
         dismissed = false
         advancing = false
         nextLookupStarted = false
-        nextMeta = null
+        next = null
         activeMarker = null
         countdownId = null
         countdownText = null
@@ -339,6 +344,10 @@ class MarkersController(
         m.final || (dur > 0 && m.endMs >= dur - 120_000L)
 
     private fun markerId(m: PlexMarker) = "${m.type}:${m.startMs}"
+
+    private fun show(prompt: View) {
+        if (!promptsHidden) prompt.visibility = View.VISIBLE
+    }
 
     private fun hideSkip() = hide(skipPrompt)
 

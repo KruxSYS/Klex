@@ -18,6 +18,7 @@ import androidx.paging.LoadState
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.LibraryQuery
 import com.kruxsys.klex.MediaPagingAdapter
 import com.kruxsys.klex.PlexGenre
@@ -308,7 +309,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // Continue Watching resumes straight away; everything else opens its details.
         val resumable = RESUME_HUBS.containsMatchIn(row.id) && (item.type == "movie" || item.type == "episode")
         if (resumable) {
-            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId)
+            browseHost.playPartlyWatched(item.title, item.ratingKey, item.viewOffsetMs.takeIf { it > 0L }, continueWatching = true, serverId = item.serverId, about = ItemTitle.of(item))
         } else {
             browseHost.openDetails(item)
         }

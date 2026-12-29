@@ -2,7 +2,7 @@
 <!--
   Player controls (PlayerControlView custom layout). Auto-hides; nothing here stays over the video.
   Bottom row focus chain: rew <-> play/pause <-> ffwd <-> next <-> tracks <-> room <-> stop.
-  Adding or removing a button means fixing nextFocusLeft/Right on its neighbours.
+  LEFT / RIGHT between the buttons is set in code from the ones on screen (updateTransport in PlexLibraryActivity).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -166,8 +166,6 @@
                 android:id="@id/exo_rew"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Skip back"
-                android:nextFocusLeft="@id/player_stop"
-                android:nextFocusRight="@id/exo_play_pause"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_replay" />
 
@@ -178,26 +176,21 @@
                 android:layout_height="64dp"
                 android:layout_marginHorizontal="12dp"
                 android:contentDescription="Play or pause"
-                android:nextFocusLeft="@id/exo_rew"
-                android:nextFocusRight="@id/exo_ffwd"
                 android:nextFocusUp="@id/exo_progress" />
 
             <ImageButton
                 android:id="@id/exo_ffwd"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Skip forward"
-                android:nextFocusLeft="@id/exo_play_pause"
-                android:nextFocusRight="@id/player_next"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_forward" />
 
             <ImageButton
                 android:id="@+id/player_next"
+                android:visibility="gone"
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Next episode"
-                android:nextFocusLeft="@id/exo_ffwd"
-                android:nextFocusRight="@id/player_tracks"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_media_next" />
 
@@ -210,8 +203,6 @@
                 android:id="@+id/player_tracks"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Playback settings: quality, audio and subtitles"
-                android:nextFocusLeft="@id/player_next"
-                android:nextFocusRight="@id/player_room"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_settings" />
 
@@ -220,8 +211,6 @@
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Watch together"
-                android:nextFocusLeft="@id/player_tracks"
-                android:nextFocusRight="@id/player_stop"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_people" />
 
@@ -230,8 +219,6 @@
                 style="@style/Widget.Plex.PlayerButton"
                 android:layout_marginStart="12dp"
                 android:contentDescription="Stop"
-                android:nextFocusLeft="@id/player_room"
-                android:nextFocusRight="@id/exo_rew"
                 android:nextFocusUp="@id/exo_progress"
                 android:src="@drawable/ic_stop_24" />
         </LinearLayout>

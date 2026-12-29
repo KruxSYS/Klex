@@ -231,8 +231,18 @@
             android:focusable="true"
             android:focusableInTouchMode="true"
             app:controller_layout_id="@layout/player_controller"
-            app:show_buffering="when_playing"
+            app:show_buffering="never"
             app:use_controller="true" />
+
+        <!-- The stream stalled (DelayedSpinner). Around the Play button on touch, alone in the middle on a TV. -->
+        <ProgressBar
+            android:id="@+id/playerSpinner"
+            android:layout_width="@dimen/player_stall_spinner_size"
+            android:layout_height="@dimen/player_stall_spinner_size"
+            android:layout_gravity="center"
+            android:contentDescription="@string/player_loading"
+            android:indeterminate="true"
+            android:visibility="invisible" />
 
         <include layout="@layout/view_player_skipbar" />
 

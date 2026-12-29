@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.PlexDetails
 import com.kruxsys.klex.PlexDetailsParser
 import com.kruxsys.klex.PlexEpisode
@@ -633,7 +634,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             b.clickOnDpadCenter()
             b.applyFocusScale(1.04f)
         }
-        v.findViewById<View>(R.id.btnTrailer).setOnClickListener { trailer()?.let { play(it.item.ratingKey, 0L) } }
+        v.findViewById<View>(R.id.btnTrailer).setOnClickListener { trailer()?.let { play(it.item.ratingKey, 0L, extraTitle(it.item)) } }
         v.findViewById<View>(R.id.btnWatched).setOnClickListener { toggleWatched() }
         v.findViewById<View>(R.id.btnDownload).setOnClickListener { onDownloadClicked() }
         v.findViewById<View>(R.id.btnSources).apply {
@@ -863,23 +864,23 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 val resume = resumePoint(next.viewOffsetMs, next.durationMs)
                 primary.visibility = View.VISIBLE
                 primary.text = if (resume != null) "Resume $code" else "Play $code"
-                primary.setOnClickListener { play(next.ratingKey, resume ?: 0L) }
+                primary.setOnClickListener { play(next.ratingKey, resume ?: 0L, titleOf(next)) }
                 secondary.visibility = if (resume != null) View.VISIBLE else View.GONE
                 secondary.text = "From start"
-                secondary.setOnClickListener { play(next.ratingKey, 0L) }
+                secondary.setOnClickListener { play(next.ratingKey, 0L, titleOf(next)) }
             }
         } else {
             val resume = resumePoint(d.viewOffsetMs, d.durationMs)
             primary.visibility = View.VISIBLE
             if (resume != null) {
                 primary.text = "Resume from ${formatClock(resume)}"
-                primary.setOnClickListener { play(d.ratingKey, resume) }
+                primary.setOnClickListener { play(d.ratingKey, resume, ItemTitle.of(d)) }
                 secondary.visibility = View.VISIBLE
                 secondary.text = "Play from start"
-                secondary.setOnClickListener { play(d.ratingKey, 0L) }
+                secondary.setOnClickListener { play(d.ratingKey, 0L, ItemTitle.of(d)) }
             } else {
                 primary.text = "Play"
-                primary.setOnClickListener { play(d.ratingKey, 0L) }
+                primary.setOnClickListener { play(d.ratingKey, 0L, ItemTitle.of(d)) }
                 secondary.visibility = View.GONE
             }
         }
@@ -1043,7 +1044,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     }
 
     private fun onRowItemClicked(row: HubRow, item: PlexItem) {
-        if (row.id == EXTRAS_ROW) play(item.ratingKey, 0L) else browseHost.openDetails(item)
+        if (row.id == EXTRAS_ROW) play(item.ratingKey, 0L, extraTitle(item)) else browseHost.openDetails(item)
     }
 
     // ------------------- episodes -------------------
@@ -1080,18 +1081,23 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     private fun onEpisodeClicked(e: PlexEpisode) {
         val resume = resumePoint(e.viewOffsetMs, e.durationMs)
         if (resume == null || browseHost.isRoomClient) {
-            play(e.ratingKey, 0L)
+            play(e.ratingKey, 0L, titleOf(e))
             return
         }
         // Settings > Partly watched titles decides: ask (the default for episodes), resume or start over.
-        browseHost.playPartlyWatched(e.title, e.ratingKey, resume, continueWatching = false) { play(e.ratingKey, it) }
+        browseHost.playPartlyWatched(e.title, e.ratingKey, resume, continueWatching = false) { play(e.ratingKey, it, titleOf(e)) }
     }
 
-    private fun play(ratingKey: String, startMs: Long) {
+    private fun titleOf(e: PlexEpisode) = ItemTitle.of(e, details?.title)
+
+    /** A trailer or another extra: its own title over its still. */
+    private fun extraTitle(item: PlexItem) = ItemTitle(item.title, details?.title.orEmpty(), item.thumb)
+
+    private fun play(ratingKey: String, startMs: Long, about: ItemTitle) {
         pendingFocusEpisode = null
         // A merged movie plays the chosen copy (it reports to that copy's server).
         val copy = activeCopy?.takeIf { !isShow && ratingKey == key && it != pageCopy }
-        if (copy != null) browseHost.play(copy.key, startMs, copy.serverId)
-        else browseHost.play(ratingKey, startMs, pageServer?.clientIdentifier)
+        if (copy != null) browseHost.play(copy.key, startMs, copy.serverId, about.copy(art = null)) // the artwork is this page's server's
+        else browseHost.play(ratingKey, startMs, pageServer?.clientIdentifier, about)
     }
 }

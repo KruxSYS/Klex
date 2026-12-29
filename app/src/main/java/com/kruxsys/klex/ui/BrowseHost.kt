@@ -11,6 +11,7 @@ import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.downloads.DownloadController
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.seerr.SeerrApi
 import com.kruxsys.klex.sources.SourceState
 import com.kruxsys.klex.sync.HostRow
@@ -57,9 +58,9 @@ interface BrowseHost {
 
     /**
      * Play [ratingKey] from [startPosMs] (no prompt; the caller already chose resume or start), on the server
-     * [serverId] (a [PlexItem.serverId]); null = the current server.
+     * [serverId] (a [PlexItem.serverId]); null = the current server. [about] names it while it loads.
      */
-    fun play(ratingKey: String, startPosMs: Long, serverId: String? = null)
+    fun play(ratingKey: String, startPosMs: Long, serverId: String? = null, about: ItemTitle? = null)
 
     /** The server an item (or a section, a copy) belongs to: its [PlexItem.serverId], else the current one. */
     fun serverById(id: String?): PlexServer?

@@ -196,6 +196,7 @@
 
             <ImageButton
                 android:id="@+id/player_next"
+                android:visibility="gone"
                 style="@style/Widget.Plex.PlayerButton"
                 android:contentDescription="Next episode"
                 android:src="@drawable/ic_media_next" />

@@ -1,16 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Over the picture and the controls while nothing plays (PlayerCover): what went wrong and what to do about it.
-     It takes every touch, so nothing behind it reacts. -->
+<!-- Over the picture and the controls while nothing plays (PlayerCover): what is loading, or what went wrong and what
+     to do about it. It takes every touch, so nothing behind it reacts. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/playerCover"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/scrim"
     android:clickable="true"
     android:descendantFocusability="afterDescendants"
     android:focusable="false"
     android:visibility="gone">
+
+    <ImageView
+        android:id="@+id/playerCoverArt"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/scrim" />
+
+    <LinearLayout
+        android:id="@+id/playerLoading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:layout_marginHorizontal="@dimen/screen_padding_h"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/playerLoadingTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxWidth="@dimen/player_problem_width"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.Plex.Display"
+            tools:text="Harbour Lights" />
+
+        <TextView
+            android:id="@+id/playerLoadingSubtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxWidth="@dimen/player_problem_width"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Plex.Body"
+            tools:text="S1 E2  ·  The Tide" />
+
+        <!-- Always takes its space, so the title doesn't move when it appears (DelayedSpinner). -->
+        <ProgressBar
+            android:id="@+id/playerLoadingSpinner"
+            android:layout_width="@dimen/player_spinner_size"
+            android:layout_height="@dimen/player_spinner_size"
+            android:layout_marginTop="24dp"
+            android:contentDescription="@string/player_loading"
+            android:indeterminate="true"
+            android:visibility="invisible" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/playerProblem"
@@ -19,7 +75,8 @@
         android:layout_gravity="center"
         android:layout_marginHorizontal="@dimen/screen_padding_h"
         android:gravity="center_horizontal"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/playerProblemTitle"
@@ -77,4 +134,25 @@
                 android:text="@string/player_error_back" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- Touch only: a way out while it loads (a remote has BACK). Padded for the bars by the activity. -->
+    <FrameLayout
+        android:id="@+id/playerLoadingTop"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:padding="4dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/playerLoadingBack"
+            android:layout_width="@dimen/player_button_size"
+            android:layout_height="@dimen/player_button_size"
+            android:background="@drawable/btn_round"
+            android:clickable="true"
+            android:contentDescription="@string/player_error_back"
+            android:focusable="true"
+            android:padding="@dimen/player_button_padding"
+            android:src="@drawable/ic_arrow_back" />
+    </FrameLayout>
 </FrameLayout>

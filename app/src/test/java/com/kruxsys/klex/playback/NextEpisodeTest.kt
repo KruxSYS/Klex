@@ -3,7 +3,7 @@ package com.kruxsys.klex.playback
 import com.kruxsys.klex.PlexEpisode
 import com.kruxsys.klex.PlexPlaybackMeta
 import com.kruxsys.klex.PlexSeason
-import com.kruxsys.klex.playback.NextEpisodeResolver.Companion.nextEpisodeKey
+import com.kruxsys.klex.playback.NextEpisodeResolver.Companion.nextEpisode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -31,7 +31,7 @@ class NextEpisodeTest {
     )
 
     private fun next(m: PlexPlaybackMeta) =
-        nextEpisodeKey(m, { episodes[it].orEmpty() }, { seasons })
+        nextEpisode(m, { episodes[it].orEmpty() }, { seasons })?.ratingKey
 
     @Test
     fun nextInSameSeason() = assertEquals("102", next(meta("101", 1, 1)))

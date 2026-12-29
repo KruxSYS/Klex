@@ -73,6 +73,10 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.playback.DelayedSpinner
+import com.kruxsys.klex.playback.EndOfItem
+import com.kruxsys.klex.playback.FocusChain
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.playback.MarkersController
 import com.kruxsys.klex.playback.NextEpisodeResolver
 import com.kruxsys.klex.playback.NowPlaying
@@ -177,6 +181,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         private const val OFFLINE_META_TIMEOUT_MS = 6_000L
         /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
         private const val SKIP_THUMB_MS = 1200L
+        /** Playing this long without a picture: there is none to wait for. */
+        private const val NO_PICTURE_MS = 2_000L
         /** The host's connection dot on the room timeline line. */
 
         private const val DEST_SEARCH = "search"
@@ -333,7 +339,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private var lastSkipAtUptime = 0L
     private lateinit var nextEpisodes: NextEpisodeResolver
     private val nowPlaying = NowPlaying()
-    private var nextInProgress = false
     /** The server the playing item is on: ours when playing locally, the host's when following. */
     private var playingServer: PlexServer? = null
 
@@ -431,7 +436,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playback.onUnplayable = { showPlaybackProblem(PlaybackErrors.unplayable(it)) }
         playback.onConnectionLost = { showPlaybackProblem(PlaybackErrors.CONNECTION_LOST) }
         playback.onLoading = ::onStreamLoading
-        nextEpisodes = NextEpisodeResolver(api, lifecycleScope)
+        nextEpisodes = NextEpisodeResolver(api, lifecycleScope).apply { onResolved = ::updateTransport }
         downloads = DownloadController(this, lifecycleScope, this, ::playDownload, onQueued = ::followDownloads)
         socket = SyncSocket({ prefs.syncServerUrl }, lifecycleScope, this) {
             // The first frame of every connection: the sign-ins of every source (one source: the same frame
@@ -455,10 +460,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerCover = PlayerCover(
             root = playerContainer,
             isTouch = DeviceProfile.isTouch(this),
-            onRetry = { playback.retry() },
+            onRetry = ::retryPlayback,
             onSettings = { showTracks() },
-            onBack = ::leaveAfterProblem
+            onBack = ::leaveCover
         )
+        spinner = DelayedSpinner(findViewById(R.id.playerSpinner))
         skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
         seekThumbs = SeekThumbnails(this, lifecycleScope)
         seekThumbView = findViewById(R.id.seekThumb)
@@ -468,14 +474,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             nowPlaying = nowPlaying,
             prefs = prefs,
             nextEpisodes = nextEpisodes,
-            api = api,
             root = playerContainer,
             ui = object : MarkersController.Ui {
                 override val isPlayerVisible get() = this@PlexLibraryActivity.isPlayerVisible
                 override val canAdvance get() = session.mode != SyncMode.CLIENT
                 override val playbackServer get() = playingServer
                 override fun playNext() {
-                    playingServer?.let { playNextEpisodeIfAvailable(it) }
+                    playingServer?.let { playNextEpisode(it) }
                 }
                 override fun showMessage(text: String) = this@PlexLibraryActivity.showMessage(text)
                 override fun focusControls() {
@@ -531,6 +536,11 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         hostSync.resumeLoopsIfNeeded()
         clientSync.resumeLoopsIfNeeded()
 
+        // Paused by leaving: say so, with the controls, instead of a still picture.
+        if (isPlayerVisible && !playerCover.isLoading && !playerCover.isShowingProblem && !player.playWhenReady) {
+            playerView.post { if (isPlayerVisible) showControls() }
+        }
+
         updates.onStart()
     }
 
@@ -538,7 +548,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         super.onResume()
         // Touch: back from another app or the shade, the player is full screen again.
         touchControls?.let { if (isPlayerVisible && !inPip) it.enterImmersive() }
+        // It ended in the small window, or on the way there: now there is a screen to go back to.
+        root.post { if (isInFront && isPlayerVisible && player.playbackState == Player.STATE_ENDED) onItemEnded() }
     }
+
+    /** Klex is what the viewer sees, full size: not in a small window, nor on its way there or to the background. */
+    private val isInFront: Boolean get() = !inPip && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -588,8 +603,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         // ✅ Keep the player alive. Just pause + detach from the view.
         try {
-            player.pause()
-            player.playWhenReady = false
+            playback.pauseForBackground()
             // Detach view to avoid surface issues on TV backgrounding
             playerView.player = null
         } catch (_: Throwable) {}
@@ -676,6 +690,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (DeviceProfile.isTouch(this)) {
                 findViewById<View?>(R.id.skipBar)?.let { padForBars(it, chrome, top = false) }
                 findViewById<View?>(R.id.touchScrubBar)?.let { padForBars(it, chrome, top = false) }
+                findViewById<View?>(R.id.playerLoadingTop)?.let { padForBars(it, chrome, bottom = false) }
             }
             insets
         }
@@ -870,23 +885,27 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlayerVisible) playback.reportTimelineNow()
                 updateKeepScreenOn()
+                if (isPlaying) revealWithoutPicture()
+            }
+
+            override fun onRenderedFirstFrame() {
+                // While another item is being fetched, this is still the old one's picture.
+                if (startJob?.isActive != true) onPictureUp()
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                     clientSync.onLocalPlayWhenReadyChanged(playWhenReady)
                 }
+                updateSpinner()
+                refreshPipParams()
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (isPlayerVisible) playback.reportTimelineNow()
-                // Clients follow the host to the next item; they never advance on their own.
-                if (playbackState == Player.STATE_ENDED && session.mode != SyncMode.CLIENT &&
-                    prefs.autoPlayNext && !markers.isUpNextDismissed
-                ) {
-                    val srv = playingServer
-                    if (srv != null && nowPlaying.isEpisode) playNextEpisodeIfAvailable(srv)
-                }
+                updateSpinner()
+                refreshPipParams()
+                if (playbackState == Player.STATE_ENDED && isPlayerVisible) onItemEnded()
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -936,6 +955,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         playerView.controllerAutoShow = false
         playerView.useController = true
+        // ✅ Another track or quality restarts the stream: its last picture stays up meanwhile instead of a black screen.
+        // A new item is covered (PlayerCover), so its predecessor's picture is never seen.
+        playerView.setKeepContentOnPlayerReset(true)
     }
 
     /**
@@ -1038,15 +1060,38 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         currentFocus?.let { if (isDescendant(it, playerContainer)) it.clearFocus() }
     }
 
-    /** The custom transport buttons in tv_controller.xml (their focus chain is defined there). */
+    private val transportButtons = listOf(
+        androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_play_pause, androidx.media3.ui.R.id.exo_ffwd,
+        R.id.player_next, R.id.player_tracks, R.id.player_room, R.id.player_stop
+    )
+
+    /**
+     * Next only when there is an episode to go to and it's this viewer's choice (a room's viewer follows the host),
+     * then LEFT / RIGHT over the buttons that are on screen.
+     */
+    private fun updateTransport() {
+        val next = playerView.findViewById<View?>(R.id.player_next) ?: return
+        val server = playingServer
+        val meta = nowPlaying.meta
+        val follows = session.mode == SyncMode.CLIENT
+        // A viewer who left the room goes on alone.
+        if (!follows && server != null && meta != null) nextEpisodes.prefetch(server, meta)
+        val hadFocus = next.hasFocus()
+        next.isVisible = !follows && server != null && nextEpisodes.knownNext(nowPlaying.ratingKey) != null
+        val buttons = transportButtons.mapNotNull { playerView.findViewById<View?>(it) }.filter { it.isVisible }
+        val chain = FocusChain.of(buttons.map { it.id })
+        for (button in buttons) {
+            val to = chain.getValue(button.id)
+            button.nextFocusLeftId = to.left
+            button.nextFocusRightId = to.right
+        }
+        if (hadFocus && !next.isVisible) focusPlayerControlsNow()
+    }
+
     private fun wireControllerButtons() {
         playerView.findViewById<View?>(R.id.player_next)?.asTvButton {
-            if (session.mode == SyncMode.CLIENT) {
-                showMessage("The host controls what plays")
-                return@asTvButton
-            }
             val srv = playingServer ?: return@asTvButton
-            playNextEpisodeIfAvailable(srv)
+            playNextEpisode(srv)
         }
         playerView.findViewById<View?>(R.id.player_tracks)?.asTvButton { showTracks() }
         playerView.findViewById<View?>(R.id.player_room)?.asTvButton { showRoomPanel() }
@@ -1057,21 +1102,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val m = nowPlaying.meta
         val title = playerView.findViewById<TextView?>(R.id.player_title) ?: return
         val subtitle = playerView.findViewById<TextView?>(R.id.player_subtitle) ?: return
-        if (m == null) {
-            title.text = ""
-            subtitle.text = ""
-            return
-        }
-        if (nowPlaying.isEpisode) {
-            title.text = m.grandparentTitle ?: m.title
-            subtitle.text = listOfNotNull(
-                listOfNotNull(m.parentIndex?.let { "S$it" }, m.index?.let { "E$it" }).joinToString(" ").ifBlank { null },
-                m.title
-            ).joinToString("  ·  ")
-        } else {
-            title.text = m.title
-            subtitle.text = listOfNotNull(m.year?.toString(), m.durationMs?.let { formatRuntime(it) }).joinToString("  ·  ")
-        }
+        val name = m?.let(ItemTitle::of)
+        title.text = name?.title.orEmpty()
+        subtitle.text = name?.subtitle.orEmpty()
+        updateTransport()
     }
 
     private fun updateTimeLeft(positionMs: Long) {
@@ -1187,7 +1221,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     return@showOptionsLater
                 }
                 if (e.ratingKey == playing) return@showOptionsLater
-                playEpisodeFromPlayer(srv, e.ratingKey, if (e.progress != null) e.viewOffsetMs else 0L)
+                switchToItem(srv, e.ratingKey, if (e.progress != null) e.viewOffsetMs else 0L, ItemTitle.of(e, nowPlaying.meta?.grandparentTitle))
             }
         }
     }
@@ -1226,23 +1260,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             showOptionsLater(parent, "Seasons", options) { i ->
                 seasons.getOrNull(i)?.let { showEpisodeOptions(it.ratingKey, showKey) }
-            }
-        }
-    }
-
-    private fun playEpisodeFromPlayer(server: PlexServer, ratingKey: String, startPosMs: Long) {
-        if (nextInProgress) return
-        nextInProgress = true
-        lifecycleScope.launch {
-            try {
-                switchToItem(server, ratingKey, startPosMs)
-            } catch (c: CancellationException) {
-                throw c
-            } catch (t: Throwable) {
-                Log.e(TAG, "Episode switch failed", t)
-                showMessage("Couldn't play: ${t.message ?: "error"}")
-            } finally {
-                nextInProgress = false
             }
         }
     }
@@ -1697,7 +1714,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         )
     }
 
+    // ------------------- what covers the picture: loading and errors -------------------
+
     private lateinit var playerCover: PlayerCover
+    private lateinit var spinner: DelayedSpinner
+
+    /** The current item has shown a picture, so a restart of its stream keeps that one up instead of the loading view. */
+    private var pictureShown = false
 
     /**
      * Playback stopped and it's up to the viewer: say why, with Try again and Back, until something loads or the
@@ -1709,17 +1732,49 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             return
         }
         skipBar.hideNow()
+        spinner.hideNow()
         touchSeekOverlay?.hideAll()
         seekThumbView.visibility = View.GONE
         touchControls?.hideNow() ?: hideControllerNow()
-        playerCover.showProblem(problem, inRoom = session.mode == SyncMode.CLIENT, takeFocus = !isPanelVisible)
+        playerCover.showProblem(problem, overPicture = pictureShown, inRoom = session.mode == SyncMode.CLIENT, takeFocus = !isPanelVisible)
     }
 
-    /** A stream is loading (Try again, another track or item): the problem is over, the controls come back. */
+    /** Try again: the item when it couldn't be opened, else its stream. */
+    private fun retryPlayback() {
+        val start = retryStart
+        if (start != null) start() else playback.retry()
+    }
+
+    /** A stream is loading: a new item is already covered; another track, quality or a retry goes on over its last picture. */
     private fun onStreamLoading() {
-        if (!playerCover.isShowingProblem) return
-        playerCover.hide()
         if (!isPlayerVisible) return
+        updateSpinner()
+        if (!playerCover.isShowingProblem) return
+        if (!pictureShown) {
+            nowPlaying.meta?.let { playerCover.showLoading(ItemTitle.of(it), playingServer) }
+            return
+        }
+        playerCover.hide()
+        showControls()
+    }
+
+    /** The first picture of an item (or its sound, when there is none): the loading view goes, the controls come. */
+    private fun onPictureUp() {
+        pictureShown = true
+        refreshPipParams()
+        if (!isPlayerVisible || !playerCover.isLoading) return
+        playerCover.lift(after = { if (isPlayerVisible) showControls() })
+    }
+
+    /** ✅ Something plays but no picture came: music, or a decoder that never says so. Never hide it behind the loading view. */
+    private fun revealWithoutPicture() {
+        if (!playerCover.isLoading) return
+        playerView.postDelayed({ if (player.isPlaying && startJob?.isActive != true) onPictureUp() }, NO_PICTURE_MS)
+    }
+
+    /** The controls, with the focus on Play on a TV. Nothing in a picture-in-picture window. */
+    private fun showControls() {
+        if (inPip) return
         touchControls?.let {
             it.show()
             return
@@ -1728,8 +1783,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (!isPanelVisible) playerView.post { focusPlayerControlsNow() }
     }
 
-    /** Back on the error view closes the player; a room's viewer leaves the room (its next sync would reopen it). */
-    private fun leaveAfterProblem() {
+    /** A stall, or a new stream for the item on screen. The loading and error views speak for themselves. */
+    private fun updateSpinner() {
+        if (!isPlayerVisible || playerCover.isLoading || playerCover.isShowingProblem) {
+            spinner.hideNow()
+            return
+        }
+        spinner.set(playback.isAwaitingStream || (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady))
+    }
+
+    /** Back on the loading or error view closes the player; a room's viewer leaves the room (its next sync would reopen it). */
+    private fun leaveCover() {
         if (session.mode == SyncMode.CLIENT) stopEverythingFromUi() else stopPlayerOverlay(sendStop = true)
     }
 
@@ -1737,7 +1801,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun holdControllerOpen(hold: Boolean) {
         if (!isPlayerVisible) return
         playerView.controllerShowTimeoutMs = if (hold) 0 else controllerTimeoutMs
-        if (hold && !playerCover.isShowingProblem) playerView.showController()
+        if (hold && !playerCover.isShowingProblem && !playerCover.isLoading) playerView.showController()
         // The panel's open state is read when the timer restarts (a panel holds the controls up).
         touchControls?.let { c -> playerView.post { c.reevaluate(restart = true) } }
     }
@@ -2301,9 +2365,17 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         enterPipIfPlaying()
     }
 
+    /**
+     * Something plays, or is about to go on after a skip or a stall. ✅ Never without a player: the setting stayed on
+     * after it closed, and leaving Klex put the browse screen in a small window.
+     */
+    private val mayEnterPip: Boolean
+        get() = ::playback.isInitialized && isPlayerVisible && pictureShown && !playerCover.isShowingProblem &&
+            player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+
     private fun enterPipIfPlaying() {
         if (DeviceProfile.isTv(this) || inPip) return
-        if (!isPlayerVisible || !::playback.isInitialized || !player.isPlaying) return
+        if (!mayEnterPip) return
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         try {
             enterPictureInPictureMode(pipParams())
@@ -2326,7 +2398,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             Rational(16, 9)
         }
         builder.setAspectRatio(ratio)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) builder.setAutoEnterEnabled(mayEnterPip)
         return builder.build()
     }
 
@@ -2345,6 +2417,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         playerCover.small = isInPictureInPictureMode
         // Nothing but the video in a PiP window: no controls, no panels, no message toasts.
         playerView.useController = !isInPictureInPictureMode
+        markers.promptsHidden = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             hideControllerNow()
             if (isOptionsVisible) hidePanel()
@@ -2729,7 +2802,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     // Playback
     // =====================================================================================
 
-    override fun play(ratingKey: String, startPosMs: Long, serverId: String?) {
+    override fun play(ratingKey: String, startPosMs: Long, serverId: String?, about: ItemTitle?) {
         if (isRoomClient) {
             showMessage("You're in a room: the host picks what plays")
             return
@@ -2742,17 +2815,54 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             showMessage("This room plays from $name. Pick its copy under Available on, or stop hosting to play from ${srv.name}")
             return
         }
-        lifecycleScope.launch {
+        startItem(srv, about) {
+            val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(srv.baseUrl, srv.accessToken, ratingKey) }
+            startPlayback(srv, meta, ratingKey, meta.type, startPosMs)
+        }
+    }
+
+    // ------------------- starting an item -------------------
+
+    /** From pressing Play until the item's stream loads. One at a time: a newer start replaces it, closing the player ends it. */
+    private var startJob: Job? = null
+
+    /** What Try again does while the item itself hasn't been opened. */
+    private var retryStart: (() -> Unit)? = null
+
+    /**
+     * Opens the player on the loading view at once, then runs [open]. ✅ It used to wait for the server on the browse
+     * screen: nothing showed that Play was pressed, a second press started it twice, and a late reply opened the
+     * player over whatever screen was up by then.
+     */
+    private fun startItem(server: PlexServer?, about: ItemTitle?, open: suspend () -> Unit) {
+        startJob?.cancel()
+        retryStart = null
+        if (nowPlaying.ratingKey != null) player.pause()
+        coverForNewItem(about ?: ItemTitle(""), server)
+        openPlayer()
+        startJob = lifecycleScope.launch {
             try {
-                val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(srv.baseUrl, srv.accessToken, ratingKey) }
-                startPlayback(srv, meta, ratingKey, meta.type, startPosMs)
+                open()
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                Log.e(TAG, "Play failed", t)
-                showMessage("Couldn't play: ${t.message ?: "error"}")
+                Log.e(TAG, "Couldn't open the title", t)
+                retryStart = { startItem(server, about, open) }
+                showPlaybackProblem(PlaybackErrors.notOpened(t))
             }
         }
+    }
+
+    /** The loading view, over everything the last item left on screen. */
+    private fun coverForNewItem(about: ItemTitle, server: PlexServer?) {
+        pictureShown = false
+        spinner.hideNow()
+        skipBar.hideNow()
+        touchSeekOverlay?.hideAll()
+        seekThumbJob?.cancel()
+        seekThumbView.visibility = View.GONE
+        touchControls?.hideNow() ?: hideControllerNow()
+        playerCover.showLoading(about, server)
     }
 
     /** Local playback (not following a host), from [startPosMs]; a downloaded copy plays when there is one. */
@@ -2761,13 +2871,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         val local = localCopyFor(server, meta)
         val uri = if (local != null) playback.localFor(server, meta, local) else playback.streamFor(server, meta).first
-        playingServer = server
         nowPlaying.set(ratingKey, meta, type)
-        seekThumbs.load(server, meta)
-        nextEpisodes.prefetch(server, meta)
-        playback.startTimeline(server, meta)
-        trackLocalProgress(local?.id, offline = false)
-        showLoadedItem(uri, startPosMs)
+        beginItem(server, meta, uri, startPosMs, playWhenReady = true, localId = local?.id)
     }
 
     /**
@@ -2783,10 +2888,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun startOfflinePlayback(meta: PlexPlaybackMeta, local: LocalSource, startPosMs: Long) {
         if (isFinishing || isDestroyed) return
         val uri = playback.localFor(null, meta, local)
-        playingServer = null
         nowPlaying.set(meta.ratingKey, meta, meta.type)
-        trackLocalProgress(local.id, offline = true)
-        showLoadedItem(uri, startPosMs)
+        beginItem(null, meta, uri, startPosMs, playWhenReady = true, localId = local.id)
     }
 
     override fun playDownload(id: String, startMs: Long) {
@@ -2796,7 +2899,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
         val engine = KlexDownloads.get(this)
         val r = engine.store.get(id) ?: return
-        lifecycleScope.launch {
+        startItem(null, ItemTitle.of(r)) {
             // Its server reachable: the normal path (the copy still plays, and Plex hears about it).
             val server = servers.firstOrNull { it.clientIdentifier == r.serverId }?.takeIf { !isOffline }
             val fresh = server?.let { s ->
@@ -2806,7 +2909,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             if (server != null && fresh != null && fresh.partId == r.partId) {
                 startPlayback(server, fresh, r.ratingKey, fresh.type, startMs)
-                return@launch
+                return@startItem
             }
             val stored = withContext(Dispatchers.IO) {
                 runCatching {
@@ -2815,8 +2918,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
             val local = engine.localSource(r.serverId, r.ratingKey, null)
             if (stored == null || local == null) {
+                stopPlayerOverlay(sendStop = false)
                 showMessage("This download isn't finished yet")
-                return@launch
+                return@startItem
             }
             startOfflinePlayback(stored, local, startMs)
         }
@@ -2847,7 +2951,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val id = localProgressId ?: return
         val engine = KlexDownloads.peek() ?: return
         val offline = localProgressOffline
-        val pos = player.currentPosition
+        val pos = playback.positionMs
         val dur = player.duration.takeIf { it > 0 && it != C.TIME_UNSET }
         if (final) {
             localProgressJob?.cancel()
@@ -2872,20 +2976,30 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lifecycleScope.launch(Dispatchers.IO) { ProgressSync.flush(engine, plex, clientId, targets) }
     }
 
-    /** The player for a loaded item: controls, prompts, header, room timeline. */
-    private fun showLoadedItem(uri: android.net.Uri, startPosMs: Long) {
-        playerView.useController = true
-        playerView.controllerAutoShow = false
+    /**
+     * The one way an item starts, whoever picked it: the viewer, Up Next, a download or the host of a room.
+     * ✅ A room's viewer had a copy of this without the resets, and went on saving progress to the last download.
+     */
+    private fun beginItem(server: PlexServer?, meta: PlexPlaybackMeta, uri: android.net.Uri, startPosMs: Long, playWhenReady: Boolean, localId: String?) {
+        retryStart = null
+        playingServer = server
+        if (server != null) seekThumbs.load(server, meta)
+        trackLocalProgress(localId, offline = server == null)
+
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.onNewItem()
         playerGestures?.reset()
+        coverForNewItem(ItemTitle.of(meta), server)
+        openPlayer()
+        updateHeader()
 
-        playback.load(uri, startPosMs, playWhenReady = true)
+        // ✅ The reply can arrive after the viewer left the app: it waits there, paused.
+        playback.load(uri, startPosMs, playWhenReady && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        // ✅ After load, which knows the start position: before it, the first report said 0:00.
+        if (server != null) playback.startTimeline(server, meta)
 
-        showPlayerUi()
         hostSync.onPlaybackStarted()
         markers.start()
-        updateHeader()
         updateRoomTimeline(markers = true)
     }
 
@@ -2900,49 +3014,71 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     ) {
         if (isFinishing || isDestroyed) return
 
+        startJob?.cancel()
         val (uri, _) = playback.streamFor(server, meta)
-        playingServer = server
-        playback.startTimeline(server, meta)
         nowPlaying.set(ratingKey, meta, type)
-        seekThumbs.load(server, meta)
         clientSync.prepareForSyncedItem()
-
-        playback.load(uri, startPosMs, startPlaying)
-
-        showPlayerUi()
-        markers.start()
-        updateHeader()
+        beginItem(server, meta, uri, startPosMs, startPlaying, localId = null)
     }
 
-    private fun playNextEpisodeIfAvailable(server: PlexServer) {
-        if (nextInProgress) return
-        val cur = nowPlaying.ratingKey ?: return
+    /** Something played to its end. */
+    private fun onItemEnded() {
+        val server = playingServer
+        val mayPlayNext = server != null && nowPlaying.isEpisode && prefs.autoPlayNext && !markers.isUpNextDismissed
+        when (EndOfItem.decide(followsHost = session.mode == SyncMode.CLIENT, inFront = isInFront, mayPlayNext = mayPlayNext)) {
+            EndOfItem.STAY -> Unit
+            EndOfItem.NEXT_EPISODE -> server?.let { playNextEpisode(it, atEnd = true) }
+            EndOfItem.CLOSE -> stopPlayerOverlay(sendStop = true)
+        }
+    }
+
+    /** Next, Up Next and the end of an episode. [atEnd]: this one is over, so without a next one the player closes. */
+    private fun playNextEpisode(server: PlexServer, atEnd: Boolean = false) {
+        if (startJob?.isActive == true) return
+        val current = nowPlaying.ratingKey ?: return
         if (!nowPlaying.isEpisode) {
             showMessage("Next is for episodes only")
             return
         }
-
-        nextInProgress = true
-        lifecycleScope.launch {
-            try {
-                val nextKey = nextEpisodes.nextFor(server, cur)
-                if (nextKey.isNullOrBlank()) {
-                    // IMPORTANT: do NOT stop/hide the player here
-                    showMessage("No next episode found")
-                    return@launch
-                }
-
-                switchToItem(server, nextKey, 0L)
-                showMessage("Playing next episode")
+        val show = nowPlaying.meta?.grandparentTitle
+        startJob = lifecycleScope.launch {
+            val next = try {
+                nextEpisodes.nextFor(server, current)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                Log.e(TAG, "Next episode failed", t)
-                showMessage("Next failed: ${t.message ?: "error"}")
-            } finally {
-                nextInProgress = false
+                Log.e(TAG, "Couldn't find the next episode", t)
+                markers.onNoNextEpisode()
+                player.pause()
+                retryStart = { playNextEpisode(server, atEnd) }
+                showPlaybackProblem(PlaybackErrors.notOpened(t))
+                return@launch
+            }
+            startJob = null
+            when {
+                next != null -> switchToItem(server, next.ratingKey, 0L, ItemTitle.of(next, show))
+                atEnd && isInFront -> stopPlayerOverlay(sendStop = true)
+                else -> {
+                    markers.onNoNextEpisode()
+                    if (!atEnd) showMessage("This is the last episode")
+                }
             }
         }
+    }
+
+    /** Replace what's playing with [ratingKey], keeping the player up (next episode, Episodes list). */
+    private fun switchToItem(server: PlexServer, ratingKey: String, startPosMs: Long, about: ItemTitle?) = startItem(server, about) {
+        val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, ratingKey) }
+        // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
+        saveLocalProgress(final = true)
+        clientSync.applyingRemoteFor(1500)
+        clientSync.resetSpeed()
+        // ✅ Close out the item being left (state=stopped at its position, transcoder released),
+        // as stopPlayerOverlay does. Without it Plex kept a phantom session for the old episode
+        // and its resume point was whatever the last 5 s tick had sent.
+        playback.stopTimeline(sendStop = true)
+        playback.stopAndClear()
+        startPlayback(server, meta, ratingKey, meta.type, startPosMs)
     }
 
     // ------------------- scrubbing thumbnails -------------------
@@ -2996,22 +3132,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
-    /** Replace what's playing with [ratingKey], keeping the player up (next episode, Episodes list). */
-    private suspend fun switchToItem(server: PlexServer, ratingKey: String, startPosMs: Long) {
-        val meta = withContext(Dispatchers.IO) { api.fetchPlaybackMeta(server.baseUrl, server.accessToken, ratingKey) }
-        // IMPORTANT: keep the player visible; don't call stopPlayerOverlay()
-        saveLocalProgress(final = true)
-        clientSync.applyingRemoteFor(1500)
-        clientSync.resetSpeed()
-        // ✅ Close out the item being left (state=stopped at its position, transcoder released),
-        // as stopPlayerOverlay does. Without it Plex kept a phantom session for the old episode
-        // and its resume point was whatever the last 5 s tick had sent.
-        playback.stopTimeline(sendStop = true)
-        playback.stopAndClear()
-        startPlayback(server, meta, ratingKey, meta.type, startPosMs)
-    }
-
-    /** Bring the player up over the screens. */
     /**
      * A phone watches video sideways. Tablets and TVs are left alone, and the browse screens get the
      * orientation back when the player closes.
@@ -3025,34 +3145,30 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
     }
 
-    private fun showPlayerUi() {
+    /** Bring the player up over the screens. The controls come with the first picture ([onPictureUp]). */
+    private fun openPlayer() {
+        playerView.useController = !inPip
+        playerView.controllerAutoShow = false
         if (isPanelVisible) hidePanel()
+        if (isPlayerVisible) return
         navRail.close()
-        if (!isPlayerVisible) focusBeforePlayer = (lastContentFocus?.get() ?: currentFocus)?.let { WeakReference(it) }
+        focusBeforePlayer = (lastContentFocus?.get() ?: currentFocus)?.let { WeakReference(it) }
 
         playerContainer.visibility = View.VISIBLE
         playerContainer.bringToFront()
         applyFocusBlocking()
         applyPlayerOrientation(playing = true)
-        refreshPipParams()
-
-        touchControls?.let { controls ->
-            // Touch: full screen, the controls fade in, and nothing takes focus.
-            controls.enterImmersive()
-            playerView.post { controls.show() }
-            return
-        }
-        playerView.post {
-            playerView.requestFocus()
-            playerView.showController()
-            focusPlayerControlsNow()
-        }
+        // Touch: full screen, and nothing takes focus.
+        touchControls?.enterImmersive() ?: playerView.post { if (isPlayerVisible && playerCover.isLoading) playerCover.takeFocus() }
     }
 
     override fun stopPlayerForRemote() = stopPlayerOverlay(sendStop = false)
 
     /** Close the player. [sendStop] reports a deliberate stop to Plex and, when hosting, to the room. */
     private fun stopPlayerOverlay(sendStop: Boolean) {
+        startJob?.cancel()
+        startJob = null
+        retryStart = null
         saveLocalProgress(final = true)
         applyPlayerOrientation(playing = false)
         val lastKey = nowPlaying.ratingKey
@@ -3081,6 +3197,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val wasVisible = isPlayerVisible
         playerContainer.visibility = View.GONE
         playerCover.hide()
+        spinner.hideNow()
+        pictureShown = false
+        refreshPipParams()
         playerView.controllerShowTimeoutMs = controllerTimeoutMs
         touchControls?.let {
             it.scrubbing = false
@@ -3094,6 +3213,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
         nowPlaying.clear()
         playingServer = null
+        nextEpisodes.clear()
         session.peers.clear()
 
         if (!wasVisible) return
@@ -3133,9 +3253,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun stopEverythingFromUi() {
-        if (isPlayerVisible) {
-            stopPlayerOverlay(sendStop = session.mode == SyncMode.HOST && socket.isOpen)
-        }
+        // ✅ Always a deliberate stop: only a host's was reported, so watching alone the server kept a point up to
+        // 5 s back, or none, after the Stop button. (The room hears of it from a host only: broadcastStop.)
+        if (isPlayerVisible) stopPlayerOverlay(sendStop = true)
         if (session.mode == SyncMode.CLIENT) disconnectSync()
     }
 
@@ -3150,8 +3270,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
     private fun handlePlayerBack() {
-        if (playerCover.isShowingProblem) {
-            leaveAfterProblem()
+        if (playerCover.isShowingProblem || (playerCover.isLoading && session.mode != SyncMode.CLIENT)) {
+            leaveCover()
             return
         }
 
@@ -3544,6 +3664,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun notifySyncScreen() {
+        if (isPlayerVisible) updateTransport()
         (currentScreen() as? SyncAwareScreen)?.onSyncChanged()
     }
 
@@ -3584,9 +3705,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // Its buttons have the focus; Play on the remote means Try again.
             val play = keyCode == KeyEvent.KEYCODE_MEDIA_PLAY || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
             if (!play) return super.dispatchKeyEvent(event)
-            if (isDown && event.repeatCount == 0) playback.retry()
+            if (isDown && event.repeatCount == 0) retryPlayback()
             return true
         }
+
+        // Nothing to control yet; BACK (OnBackPressedCallback) stops it.
+        if (playerCover.isLoading) return isDpadKey(keyCode) || isMediaKey(keyCode) || super.dispatchKeyEvent(event)
 
         // ✅ Media keys act on the first press. The player applies them and a client's change is sent
         // once, from onPlayWhenReadyChanged. Only D-pad keys are spent on revealing hidden controls.
@@ -3721,8 +3845,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun focusPlayerControlsNow() {
         // ✅ Touch: nothing in the player takes focus from code either (see clearTouchModeFocus).
         if (touchControls != null) return
-        if (playerCover.isShowingProblem) {
-            playerCover.requestFocus()
+        if (playerCover.isShowingProblem || playerCover.isLoading) {
+            playerCover.takeFocus()
             return
         }
         val target = playerView.findViewById<View?>(androidx.media3.ui.R.id.exo_play_pause)

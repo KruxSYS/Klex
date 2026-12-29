@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The player's own text. -->
 <resources>
+    <string name="player_loading">Loading</string>
     <string name="player_try_again">Try again</string>
     <string name="player_error_settings">Playback settings</string>
     <string name="player_error_back">Back</string>

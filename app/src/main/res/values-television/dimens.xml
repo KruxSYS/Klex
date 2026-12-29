@@ -109,4 +109,5 @@
     <dimen name="player_prompt_margin_bottom">190dp</dimen>
     <!-- The title of an error over the player stays on one line. -->
     <dimen name="player_problem_width">760dp</dimen>
+    <dimen name="player_stall_spinner_size">56dp</dimen>
 </resources>

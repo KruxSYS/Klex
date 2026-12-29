@@ -100,7 +100,7 @@ class HostSyncController(
         // ✅ Intent, like the web host (!video.paused): a host that is only rebuffering (e.g. after
         // switching audio) must not pause the whole room.
         val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
-        val posBucket = player.currentPosition / 1000L // 1s buckets
+        val posBucket = playback.positionMs / 1000L // 1s buckets
 
         if (rk == lastSentRatingKey && playing == lastSentPlaying && posBucket == lastSentPosBucket) return
         // Only record what actually goes out, or a state skipped here would count as sent.
@@ -115,7 +115,7 @@ class HostSyncController(
                 server = server,
                 media = media,
                 playing = playing,
-                posMs = player.currentPosition,
+                posMs = playback.positionMs,
                 durMs = player.duration
             )
         )
