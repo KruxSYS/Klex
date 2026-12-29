@@ -20,6 +20,7 @@ import com.kruxsys.klex.PlexThumbs
 import com.kruxsys.klex.playback.DirectPlay
 import com.kruxsys.klex.playback.PlaybackController
 import com.kruxsys.klex.plexHeaders
+import com.kruxsys.klex.sources.plexApiFor
 import com.kruxsys.klex.ui.BrowseHost
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.common.formatClock
@@ -146,7 +147,7 @@ class DownloadController(
             keys.map { key ->
                 async(Dispatchers.IO) {
                     gate.withPermit {
-                        val xml = (host.api as? com.kruxsys.klex.PlexApi ?: error("Downloads are for Plex servers"))
+                        val xml = (host.api.plexApiFor(server) ?: error("Downloads are for Plex servers"))
                             .fetchPlaybackMetaXml(server.baseUrl, server.accessToken, key)
                         // ✅ The kept copy never carries the token (Plex doesn't echo it, but make sure).
                         val clean = DownloadSecrets.scrub(xml, server.accessToken)

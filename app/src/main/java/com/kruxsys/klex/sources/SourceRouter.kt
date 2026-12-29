@@ -2,6 +2,7 @@ package com.kruxsys.klex.sources
 
 import com.kruxsys.klex.LibraryApi
 import com.kruxsys.klex.LibraryQuery
+import com.kruxsys.klex.PlexApi
 import com.kruxsys.klex.PlexApi.PlexPage
 import com.kruxsys.klex.PlexDetails
 import com.kruxsys.klex.PlexEpisode
@@ -49,6 +50,9 @@ class SourceRouter : LibraryApi {
 
     /** Jellyfin's / Emby's api for [server] (PlaybackInfo, reports); null for Plex. */
     fun mediaBrowserApi(server: PlexServer): JellyfinApi? = apiFor(server) as? JellyfinApi
+
+    /** Plex's own api for [server], for the calls only Plex has; null for Jellyfin / Emby. */
+    fun plexApi(server: PlexServer): PlexApi? = apiFor(server) as? PlexApi
 
     private fun key(baseUrl: String) = baseUrl.trim().trimEnd('/').lowercase()
 
@@ -115,3 +119,11 @@ class SourceRouter : LibraryApi {
     override fun fetchActorItems(serverBaseUrl: String, serverToken: String, sectionId: String, actorId: String, size: Int) =
         route(serverBaseUrl).let { (a, id) -> a.fetchActorItems(serverBaseUrl, serverToken, sectionId, actorId, size).stamp(id) }
 }
+
+/**
+ * Plex's own api for [server] behind this [LibraryApi]; null when the server isn't Plex.
+ * ✅ Never cast a [LibraryApi] to [PlexApi]: since 2.7.0 the screens and the player hold a [SourceRouter],
+ * so the cast is always null. That stopped every download from 2.7.0 to 2.7.2 without a compile error.
+ */
+fun LibraryApi.plexApiFor(server: PlexServer): PlexApi? =
+    if (this is SourceRouter) plexApi(server) else this as? PlexApi
