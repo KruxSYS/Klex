@@ -8,7 +8,11 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -70,7 +74,41 @@ class PlexApiThroughRouterTest {
         assertNull(router(PlexApi("account-token", "client-1")).plexApiFor(jf))
     }
 
+    /** A converted stream's track selection (PartSelection): only the tracks that change are named. */
+    @Test fun theTrackSelectionReachesPlexThroughTheRouter() {
+        val api = router(PlexApi("account-token", "client-1")).plexApiFor(plexServer)!!
+        api.setPartStreams(plexServer.baseUrl, plexServer.accessToken, "6", "13", "0")
+        api.setPartStreams(plexServer.baseUrl, plexServer.accessToken, "6", null, "0")
+        assertEquals(
+            listOf(
+                "PUT /library/parts/6?allParts=1&audioStreamID=13&subtitleStreamID=0 token=server-token",
+                "PUT /library/parts/6?allParts=1&subtitleStreamID=0 token=server-token"
+            ),
+            requests
+        )
+    }
+
+    /** Playback waits for the selection, so a server that doesn't answer may only hold it up briefly. */
+    @Test fun aSilentServerDoesNotHoldPlaybackUp() {
+        ServerSocket(0, 5, InetAddress.getLoopbackAddress()).use { silent ->
+            val api = PlexApi("account-token", "client-1")
+            val started = System.nanoTime()
+            assertThrows(IOException::class.java) { api.setPartStreams("http://127.0.0.1:${silent.localPort}", "t", "6", "13", "0", timeoutMs = 300L) }
+            assertTrue(System.nanoTime() - started < 2_500_000_000L)
+        }
+    }
+
+    /** The compiler accepts the cast, so the source is checked: only [plexApiFor] and the router may do it. */
+    @Test fun nothingCastsTheSharedApiToPlex() {
+        val root = File("src/main/java")
+        assertTrue(root.isDirectory)
+        val casts = root.walkTopDown().filter { it.extension == "kt" && it.name != "SourceRouter.kt" }
+            .flatMap { f -> f.readLines().mapIndexedNotNull { i, l -> "${f.name}:${i + 1}".takeIf { CAST.containsMatchIn(l) } } }.toList()
+        assertEquals(emptyList<String>(), casts)
+    }
+
     private companion object {
         const val BODY = "<MediaContainer size=\"1\"/>"
+        val CAST = Regex("""\bapi as\?? (com\.kruxsys\.klex\.)?PlexApi\b""")
     }
 }

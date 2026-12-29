@@ -1090,7 +1090,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val audio = meta.streams.filter { it.streamType == PlexStream.AUDIO }
         val subs = meta.streams.filter { it.streamType == PlexStream.SUBTITLE }
         val currentAudio = audio.firstOrNull { it.id == playback.audioStreamId }
-        val currentSub = subs.firstOrNull { it.id == playback.subtitleChoice.streamId }
+        val currentSub = subs.firstOrNull { it.id == playback.shownSubtitleId }
         val rows = buildList<Pair<PanelOption, () -> Unit>> {
             val qualityNote = if (playback.cappedByMobile()) {
                 playback.effectiveQuality().label + " · held down on mobile data · " + playback.streamDescription()
@@ -1478,7 +1478,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun showSubtitleOptions(meta: PlexPlaybackMeta, subs: List<PlexStream>) {
-        val currentId = playback.subtitleChoice.streamId
+        val currentId = playback.shownSubtitleId
         val options = listOf(PanelOption("Off", checked = currentId == null)) +
                 subs.map { s -> PanelOption(s.label, subtitleNote(s), checked = s.id == currentId) }
 

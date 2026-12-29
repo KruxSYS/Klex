@@ -542,14 +542,16 @@ class PlexApi(
 
     /**
      * Tell Plex which audio/subtitle streams are selected for a part; the transcoder then uses them.
-     * The same call Plex's own clients make. A [subtitleStreamId] of "0" turns subtitles off.
+     * The same call Plex's own clients make. A [subtitleStreamId] of "0" turns subtitles off; null leaves a
+     * track as it is. Blocking, for [timeoutMs] at most: playback waits for it.
      */
     fun setPartStreams(
         serverBaseUrl: String,
         serverToken: String,
         partId: String,
         audioStreamId: String?,
-        subtitleStreamId: String?
+        subtitleStreamId: String?,
+        timeoutMs: Long = 3_000L
     ) {
         val params = buildString {
             append("allParts=1")
@@ -562,7 +564,9 @@ class PlexApi(
             .put(ByteArray(0).toRequestBody())
             .build()
 
-        http.newCall(req).execute().use { resp ->
+        val call = http.newCall(req)
+        call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        call.execute().use { resp ->
             if (!resp.isSuccessful) throw HttpStatusException(resp.code, "HTTP ${resp.code} setting streams for part $partId")
         }
     }

@@ -6,6 +6,7 @@ import android.os.Build
 import java.net.URLEncoder
 import java.net.HttpURLConnection
 import java.net.URL
+import com.kruxsys.klex.playback.PartSelection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,7 +75,9 @@ object PlexPlayback {
         val generalCode: Int? = null,
         val transcodeCode: Int? = null,
         /** Plex's explanation: `transcodeDecisionText`, else `generalDecisionText`. */
-        val reasonText: String? = null
+        val reasonText: String? = null,
+        /** The subtitle Plex draws into the picture, whatever was asked for (see [PartSelection]). */
+        val burnedSubtitleId: String? = null
     )
 
     /**
@@ -84,6 +87,12 @@ object PlexPlayback {
      */
     /** The decision URL for a universal transcode start URL (`start.m3u8` or `start.mpd`). */
     fun decisionUrl(startUrl: String): String = startUrl.replace(Regex("""/start\.(m3u8|mpd)\?"""), "/decision?")
+
+    /** The id of the subtitle a decision reply says will be burned in, or null. */
+    fun burnedSubtitleId(decisionXml: String): String? =
+        Regex("""<Stream\b[^>]*>""").findAll(decisionXml).map { it.value }
+            .firstOrNull { """ streamType="3"""" in it && """ decision="burn"""" in it }
+            ?.let { Regex(""" id="([^"]*)"""").find(it)?.groupValues?.get(1) }
 
     fun requestDecision(startUrl: Uri, clientId: String): TranscodeDecision {
         // start.m3u8 (HLS) or start.mpd (DASH, TrueHD passthrough): the same session's decision.
@@ -117,7 +126,8 @@ object PlexPlayback {
                     attr("audioDecision") ?: streamDecision(2),
                     generalCode = attr("generalDecisionCode")?.toIntOrNull(),
                     transcodeCode = attr("transcodeDecisionCode")?.toIntOrNull(),
-                    reasonText = attr("transcodeDecisionText") ?: attr("generalDecisionText")
+                    reasonText = attr("transcodeDecisionText") ?: attr("generalDecisionText"),
+                    burnedSubtitleId = burnedSubtitleId(body)
                 )
                 if (code in 200..299 && decision.videoDecision == null && decision.audioDecision == null) {
                     android.util.Log.i("PlexPlayback", "Decision without track decisions: " + body.substringAfter("<Media", body).take(600))

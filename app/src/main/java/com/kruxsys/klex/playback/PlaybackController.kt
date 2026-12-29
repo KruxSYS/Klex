@@ -52,8 +52,10 @@ import com.kruxsys.klex.jellyfin.JellyfinReports
 import com.kruxsys.klex.jellyfin.MbDialect
 import com.kruxsys.klex.sources.ServerDirectory
 import com.kruxsys.klex.sources.SourceRouter
+import com.kruxsys.klex.sources.plexApiFor
 import com.kruxsys.klex.link.LinkHttp
 import com.kruxsys.klex.ui.common.ErrorText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.SupervisorJob
 import com.kruxsys.klex.PlexPlayback
 import com.kruxsys.klex.PlexPlaybackMeta
@@ -62,9 +64,13 @@ import com.kruxsys.klex.PlexStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -345,6 +351,19 @@ class PlaybackController(
     private var directPlayBlocker: String? = null
     private var transcodeDecision: PlexPlayback.TranscodeDecision? = null
 
+    /** What Plex has saved as selected on the current file; null = not known (read again when needed). */
+    @Volatile private var savedSelection: PartSelection.Saved? = null
+
+    /** One selection request at a time, so an older load's can't arrive after a newer one's. */
+    private val selectionLock = Mutex()
+
+    /**
+     * The subtitle on screen: the viewer's choice, or with subtitles off one that Plex still burns in (its saved
+     * selection couldn't be changed). ✅ "Off" must not read as the current choice then, and has to be pickable.
+     */
+    val shownSubtitleId: String?
+        get() = subtitleChoice.streamId ?: transcodeDecision?.burnedSubtitleId?.takeIf { !isDirectPlay && !isLocal }
+
     /** How Plex delivers the current stream: HLS, or DASH for TrueHD passthrough ([TrueHdDelivery]). */
     private var streamProtocol = TrueHdDelivery.HLS
     private var directPlayFailedFor: String? = null
@@ -377,6 +396,7 @@ class PlaybackController(
     fun streamFor(server: PlexServer, meta: PlexPlaybackMeta): Pair<Uri, String> {
         localSource = null
         beginItem(meta) { subtitleChoiceFor(it, server) }
+        savedSelection = PartSelection.saved(meta.streams)
         currentServer = server
         currentMeta = meta
         return buildStreamUri(server, meta)
@@ -390,6 +410,7 @@ class PlaybackController(
     fun localFor(server: PlexServer?, meta: PlexPlaybackMeta, local: LocalSource): Uri {
         localSource = local
         beginItem(meta) { localSubtitleChoice(it, local) }
+        savedSelection = null // the details may be the ones saved with the download
         currentServer = server
         currentMeta = meta
         isDirectPlay = true
@@ -640,23 +661,17 @@ class PlaybackController(
                 loadJellyfin(server, startPosMs, playWhenReady, wantDirect = direct, subtitleDelay = subtitleDelay)
                 return@launch
             }
-            val partId = currentMeta?.partId
+            val convertedMeta = currentMeta
             val audioId = audioStreamId
-            // ✅ While transcoding, only a subtitle Plex should burn is saved on the part: the Android profile
-            // burns whatever is selected there, so a sidecar the player also showed came out twice, and the
-            // burn forced a video re-encode.
-            val subtitleId = (if (direct) subtitleChoice else subtitleChoice as? SubtitleChoice.Burn)?.streamId ?: "0"
+            // Only a subtitle Plex should draw: a sidecar the player shows as well would come out twice.
+            val burnId = (subtitleChoice as? SubtitleChoice.Burn)?.streamId
             val decision = withContext(Dispatchers.IO) {
-                // ✅ Plex burns whichever subtitle is stored as selected on the part, even with
-                // subtitles=none, so the selection is saved first (as webui does before every start).
-                if (local == null && server != null && partId != null) {
-                    try {
-                        (api as? PlexApi)?.setPartStreams(server.baseUrl, server.accessToken, partId, audioId, subtitleId)
-                    } catch (t: Throwable) {
-                        Log.w("PlexPlayback", "Part stream selection failed; relying on transcode params", t)
-                    }
+                if (direct || local != null) null
+                else {
+                    // ✅ Before the decision: Plex fixes the tracks there, from what is saved on the file.
+                    if (server != null && convertedMeta != null) saveSelection(server, convertedMeta, audioId, burnId)
+                    PlexPlayback.requestDecision(uri, clientId)
                 }
-                if (direct || local != null) null else PlexPlayback.requestDecision(uri, clientId)
             }
             val item = buildMediaItem(uri, sidecar, subtitleDelay, ratingKey, local?.id)
             if (decision != null) {
@@ -704,6 +719,31 @@ class PlaybackController(
             else player.setMediaItem(item, startPosMs)
             player.prepare()
             player.playWhenReady = playWhenReady
+        }
+    }
+
+    /**
+     * Point Plex at the tracks of a stream it is about to convert ([PartSelection]). Playback starts anyway when
+     * this fails; [shownSubtitleId] then tells what Plex made of it.
+     */
+    private suspend fun saveSelection(server: PlexServer, meta: PlexPlaybackMeta, audioId: String?, burnId: String?) {
+        val partId = meta.partId ?: return
+        val plex = api.plexApiFor(server) ?: return
+        selectionLock.withLock {
+            currentCoroutineContext().ensureActive() // a newer load took over while this one waited
+            try {
+                val saved = savedSelection
+                    ?: PartSelection.saved(plex.fetchPlaybackMeta(server.baseUrl, server.accessToken, meta.ratingKey).streams)
+                val update = PartSelection.update(converting = true, saved, audioId, burnId)
+                if (update != null) plex.setPartStreams(server.baseUrl, server.accessToken, partId, update.audioStreamId, update.subtitleStreamId)
+                if (currentMeta === meta) savedSelection = update?.let { PartSelection.after(saved, it) } ?: saved
+                Log.i("PlexPlayback", "Track selection of ${meta.ratingKey}: ${update ?: "already right"}")
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                // ✅ Only the kind of failure: the message can hold the server's address.
+                Log.w("PlexPlayback", "Track selection of ${meta.ratingKey} not saved (${(t as? PlexApi.HttpStatusException)?.code ?: t.javaClass.simpleName}); starting anyway")
+            }
         }
     }
 
@@ -869,6 +909,7 @@ class PlaybackController(
      */
     fun changeTracks(audioStreamId: String? = this.audioStreamId, choice: SubtitleChoice = subtitleChoice) {
         val newSession = audioStreamId != this.audioStreamId ||
+                shownSubtitleId != subtitleChoice.streamId || // a subtitle Plex burns in although it is off
                 choice is SubtitleChoice.Burn || subtitleChoice is SubtitleChoice.Burn
         val wasDirect = isDirectPlay
         val oldSidecar = attachedSidecar()

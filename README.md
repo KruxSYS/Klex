@@ -76,6 +76,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
   - direct play when the device can decode the file, otherwise a Plex transcode that copies HEVC/AC3 where it can
   - quality tiers up to 4K, HDR on or off, audio passthrough (see [Dolby Vision, HDR and Atmos](#dolby-vision-hdr-and-atmos))
   - subtitle size, style and sync, audio sync, volume and vocal boost, night mode
+  - when Plex converts a title, the audio track and subtitle you use in Klex are saved for it in your Plex account, so your other Plex apps start with them too
   - chapters, preview thumbnails, Skip Intro/Credits, and Up Next
 - **Downloads:** save a movie or episode (the original file, its text subtitles and poster) and watch it with no network. The Downloads screen shows the space used and free, statistics, and every download with its state, and deletes one, a show, a season, the watched ones or all of them. Details has a Download button (a show downloads an episode, a season or its unwatched episodes). With no network the app still opens, on Downloads.
 - **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. TVs, phones and the [web player](#web-player) can share a room. See [Watch parties](#watch-parties-sync).
