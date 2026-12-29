@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.NotificationUtil
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
@@ -21,8 +22,12 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadata
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.offline.DefaultDownloadIndex
+import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
@@ -34,6 +39,7 @@ import com.kruxsys.klex.AuthActivity
 import com.kruxsys.klex.PlexClientId
 import com.kruxsys.klex.R
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
@@ -74,6 +80,9 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
     /** Last progress sample per download, for the speed. */
     private val samples = HashMap<String, Triple<Long, Long, Long?>>()
 
+    /** Each file's size as its server last gave it (download threads). */
+    private val serverSizes = ConcurrentHashMap<String, Long>()
+
     /** Set by the app: fetches a finished download's missing poster or subtitles. */
     var onCompleted: ((DownloadRecord) -> Unit)? = null
 
@@ -104,7 +113,20 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
             // The token travels only in this request's header; the URI Media3 stores stays klex://.
             spec.withUri(Uri.parse(resolved)).withAdditionalHeaders(mapOf("X-Plex-Token" to server.accessToken))
         }
-        manager = DownloadManager(appContext, database, cache, upstream, Executors.newFixedThreadPool(3))
+        val sizes = DataSource.Factory { FileSizeNotingSource(upstream.createDataSource()) { id, size -> serverSizes[id] = size } }
+        val toCache = CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(sizes)
+        val downloaders = DefaultDownloaderFactory(toCache, Executors.newFixedThreadPool(3))
+        manager = DownloadManager(appContext, DefaultDownloadIndex(database)) { request ->
+            val key = request.id // also the cache key
+            WholeFileDownloader(
+                create = { downloaders.createDownloader(request) },
+                received = { cache.getCachedBytes(key, 0, C.LENGTH_UNSET.toLong()) },
+                expected = { DownloadLength.expected(store.get(key)?.sizeBytes ?: 0L, serverSizes[key]) },
+                forgetLength = {
+                    cache.applyContentMetadataMutations(key, ContentMetadataMutations().remove(ContentMetadata.KEY_CONTENT_LENGTH))
+                }
+            )
+        }
         manager.maxParallelDownloads = prefs.downloadParallel
         manager.requirements = requirements(prefs)
         loadKnown()
@@ -149,7 +171,7 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
             }
             Download.STATE_COMPLETED -> {
                 val r = store.update(id) { r ->
-                    val size = maxOf(r.sizeBytes, download.bytesDownloaded)
+                    val size = download.bytesDownloaded // checked against the server (WholeFileDownloader)
                     if (!r.counted) prefs.downloadedBytesTotal = prefs.downloadedBytesTotal + size
                     r.copy(counted = true, failure = null, sizeBytes = size)
                 }
@@ -202,10 +224,13 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
             val d = current[r.id] ?: known[r.id]
             val speed = d?.takeIf { it.state == Download.STATE_DOWNLOADING }?.let { speedOf(r.id, it.bytesDownloaded, now) }
             val status = if (d == null) DownloadStatus.of(DownloadStatus.STATE_MISSING, 0, -1f, 0, null, r.failure)
-            else DownloadStatus.of(d.state, d.stopReason, d.percentDownloaded, notMet, speed, r.failure)
+            else DownloadStatus.of(d.state, d.stopReason, d.percentDownloaded, notMet, speed, r.failure, isShort(d, r))
             DownloadEntry(r, status, d?.bytesDownloaded ?: 0L)
         }
     }
+
+    /** Finished by a Klex before 2.8 with part of the file missing. */
+    private fun isShort(d: Download, r: DownloadRecord) = d.state == Download.STATE_COMPLETED && d.bytesDownloaded < r.sizeBytes
 
     private fun speedOf(id: String, bytes: Long, now: Long): Long? {
         val last = samples[id]
@@ -237,7 +262,8 @@ class KlexDownloads private constructor(context: Context, val root: File, val ro
     fun localSource(serverId: String, ratingKey: String, partId: String?): LocalSource? {
         val id = idFor(serverId, ratingKey)
         val r = store.get(id) ?: return null
-        if (download(id)?.state != Download.STATE_COMPLETED) return null
+        val d = download(id) ?: return null
+        if (d.state != Download.STATE_COMPLETED || isShort(d, r)) return null
         if (partId != null && partId != r.partId) return null
         val dir = File(store.itemDir(id), DownloadUrls.SUBS_DIR)
         val subs = r.subtitles.mapNotNull { s -> File(dir, s.file).takeIf { it.isFile }?.let { s.streamId to it } }.toMap()

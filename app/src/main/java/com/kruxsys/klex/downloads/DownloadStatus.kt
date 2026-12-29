@@ -32,6 +32,7 @@ sealed interface DownloadStatus {
         /**
          * From Media3's [Download] state, stop reason and percent (C.PERCENTAGE_UNSET = -1), the requirements
          * not met right now (a [Requirements] bit set), the measured speed and the saved failure reason.
+         * [short]: Media3 calls it finished, but part of the file is missing.
          */
         fun of(
             state: Int,
@@ -39,11 +40,12 @@ sealed interface DownloadStatus {
             percent: Float,
             notMetRequirements: Int,
             bytesPerSec: Long?,
-            failure: String?
+            failure: String?,
+            short: Boolean = false
         ): DownloadStatus {
             val pct = percent.takeIf { it >= 0f }
             return when (state) {
-                Download.STATE_COMPLETED -> Done
+                Download.STATE_COMPLETED -> if (short) Failed(DownloadErrors.CUT_SHORT) else Done
                 Download.STATE_FAILED -> Failed(failure ?: "Download failed")
                 Download.STATE_REMOVING -> Removing
                 // Klex only stops a download for one reason (the viewer paused it); any other reads the same.

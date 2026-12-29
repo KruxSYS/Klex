@@ -14,6 +14,7 @@ class DownloadAuthException(message: String) : IOException(message)
 /** A failed download's reason, in words. Pure. */
 object DownloadErrors {
     const val SIGN_IN = "Sign in again or server unavailable"
+    const val CUT_SHORT = "Part of the file is missing. Retry to get the rest"
 
     @OptIn(UnstableApi::class)
     fun reason(t: Throwable?): String {
@@ -23,6 +24,7 @@ object DownloadErrors {
         while (c != null && depth < 8) {
             when (c) {
                 is DownloadAuthException -> return c.message ?: SIGN_IN
+                is ShortDownloadException -> return CUT_SHORT
                 is HttpDataSource.InvalidResponseCodeException -> return httpReason(c.responseCode)
                 is UnknownHostException, is ConnectException -> return "Server unavailable"
                 is SocketTimeoutException -> return "Network timed out"
