@@ -30,6 +30,25 @@ class SubtitleShiftTest {
         assertEquals("02:00:00,150 --> 02:00:01,250", out[5])
     }
 
+    /** ✅ Files saved as "Unicode" on Windows: the shifted copy lost its cues. */
+    @Test
+    fun utf16FilesMoveToo() {
+        val windows = srt.replace("\n", "\r\n").replace("Bye", "Žluťoučký kůň")
+        val expected = SubtitleShift.shiftText(windows, 250, vtt = false)
+        for (bytes in listOf(
+            byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + windows.toByteArray(Charsets.UTF_16LE),
+            byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + windows.toByteArray(Charsets.UTF_16BE)
+        )) assertEquals(expected, String(SubtitleShift.shiftBytes(bytes, 250, vtt = false), Charsets.UTF_8))
+    }
+
+    @Test
+    fun otherEncodingsAreKeptAsTheyAre() {
+        for (charset in listOf(Charsets.UTF_8, Charsets.ISO_8859_1)) {
+            val bytes = srt.replace("Bye", "Café").toByteArray(charset)
+            assertEquals("Café", String(SubtitleShift.shiftBytes(bytes, 250, vtt = false), charset).lines()[6])
+        }
+    }
+
     @Test
     fun earlierShiftClampsAtZero() {
         val out = SubtitleShift.shiftText(srt, -2000, vtt = false).lines()

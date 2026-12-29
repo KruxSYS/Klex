@@ -41,10 +41,8 @@ object SubtitleShift {
             if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
             resp.body.bytes()
         }
-        // Latin-1 maps every byte to one char and back, so the text keeps whatever encoding it had.
-        val shifted = shiftText(String(bytes, Charsets.ISO_8859_1), offsetMs, extension == "vtt")
         val tmp = File(dir, target.name + ".part")
-        tmp.writeBytes(shifted.toByteArray(Charsets.ISO_8859_1))
+        tmp.writeBytes(shiftBytes(bytes, offsetMs, extension == "vtt"))
         if (!tmp.renameTo(target)) throw IllegalStateException("couldn't save")
         prune(dir, keep = target)
         return target
@@ -57,6 +55,15 @@ object SubtitleShift {
     }
 
     private const val KEEP_FILES = 40
+
+    /** [shiftText] on a whole file, whatever its encoding. */
+    fun shiftBytes(bytes: ByteArray, offsetMs: Int, vtt: Boolean): ByteArray {
+        val utf16 = bytes.size >= 2 && ((bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte()) || (bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+        // ✅ Two bytes a character: read as one, no time was found and every line end tore a cue apart. The copy is UTF-8.
+        if (utf16) return shiftText(String(bytes, Charsets.UTF_16), offsetMs, vtt).toByteArray(Charsets.UTF_8)
+        // Latin-1 maps every byte to one char and back, so the text keeps whatever encoding it had.
+        return shiftText(String(bytes, Charsets.ISO_8859_1), offsetMs, vtt).toByteArray(Charsets.ISO_8859_1)
+    }
 
     /** Every cue timing line ("-->") of an srt/vtt [text] moved by [offsetMs]; other lines unchanged. */
     fun shiftText(text: String, offsetMs: Int, vtt: Boolean): String =
