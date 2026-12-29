@@ -152,10 +152,14 @@ object DirectPlay {
         else -> true
     }
 
+    /** What the current audio output takes; no routed device and no spatializer layouts, i.e. the default route. */
+    private fun outputCapabilities(context: Context): AudioCapabilities =
+        AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null, emptyList())
+
     /** Whether this device may pass TrueHD through as it is (passthrough on and the output takes it). */
     fun canPassTrueHd(context: Context, passthrough: Boolean): Boolean {
         if (!passthrough) return false
-        return AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null).supportsEncoding(C.ENCODING_DOLBY_TRUEHD)
+        return outputCapabilities(context).supportsEncoding(C.ENCODING_DOLBY_TRUEHD)
     }
 
     /** [transcodeProfileExtra] from the device's answers; pure, so the exact strings are tested. */
@@ -242,7 +246,7 @@ object DirectPlay {
         val known = AUDIO[codec] ?: return false
         if (hasDecoder(known.mime)) return true
         return passthrough && known.passthrough != C.ENCODING_INVALID &&
-                AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null).supportsEncoding(known.passthrough)
+                outputCapabilities(context).supportsEncoding(known.passthrough)
     }
 
     private fun hasDecoder(mime: String): Boolean = decodersFor(mime).isNotEmpty()

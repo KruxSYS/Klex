@@ -5,8 +5,8 @@ import java.util.Locale
 /**
  * How Plex delivers a stream it makes for us, when the chosen audio is TrueHD that may go out untouched.
  *
- * ✅ Plex's HLS is MPEG-TS, and Plex will copy TrueHD into it (stream type 0x83), but Media3 1.9.2's TS reader
- * (`DefaultTsPayloadReaderFactory`) has no TrueHD stream type: that HLS plays without sound. Plex's DASH puts
+ * ✅ Plex's HLS is MPEG-TS, and Plex will copy TrueHD into it (stream type 0x83), but Media3's TS reader
+ * (`DefaultTsPayloadReaderFactory`, still so in 1.11.2) has no TrueHD stream type: that HLS plays without sound. Plex's DASH puts
  * TrueHD in fragmented MP4 (`mlpa` + `dmlp`), which Media3 reads (checked against PMS 1.43.6: decision
  * `audio decision="copy"`, `container="mp4" protocol="dash"`). The Android profile has no DASH conversion
  * profile ("No conversion profile found for protocol dash", 4005), so one is added for this case only.

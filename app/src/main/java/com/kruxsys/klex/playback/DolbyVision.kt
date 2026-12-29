@@ -7,7 +7,7 @@ import java.util.Locale
  * from the device's facts and used both by [DirectPlay.blocker] (Plex, Jellyfin and downloads all share it)
  * and by the player's video renderer, so the two can never disagree.
  *
- * Media3 1.9.2 falls back to the plain HEVC decoder for profiles 4 and 8 (`MediaCodecUtil
+ * Media3 (still so in 1.11.2) falls back to the plain HEVC decoder for profiles 4 and 8 (`MediaCodecUtil
  * .getAlternativeCodecMimeType`), but not for 7: without a DV decoder that takes it, a P7 file had no decoder
  * at all. The base layer is ordinary HEVC Main 10 HDR10 (the enhancement layer and RPU travel in NAL unit
  * types an HEVC decoder skips), so it can be shown as HDR10 — the same thing Plex's own conversion keeps.
