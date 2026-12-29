@@ -1153,6 +1153,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val name = m?.let(ItemTitle::of)
         title.text = name?.title.orEmpty()
         subtitle.text = name?.subtitle.orEmpty()
+        playerView.findViewById<KlexTimeBar?>(androidx.media3.ui.R.id.exo_progress)?.titleDurationMs = m?.durationMs ?: 0L
         updateTransport()
     }
 

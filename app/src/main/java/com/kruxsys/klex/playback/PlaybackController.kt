@@ -130,8 +130,10 @@ class PlaybackController(
 
     /**
      * The player as the player view sees it: its ⏪ / ⏩ buttons and the remote's rewind / fast-forward keys
-     * skip by the Settings amounts (ExoPlayer's own increments are fixed when it's built). Events, commands
-     * and everything else pass straight through to [player].
+     * skip by the Settings amounts (ExoPlayer's own increments are fixed when it's built).
+     * ✅ While a stream is awaited [player] is empty; here it reads as loading at the place it will start from, so the
+     * controls don't flicker to ▶ and grey skip buttons, and a skip in that moment moves the start. Everything else
+     * passes straight through.
      */
     val viewPlayer: Player = object : ForwardingPlayer(player) {
         override fun getSeekBackIncrement(): Long = prefs.skipBackSec * 1000L
@@ -145,6 +147,21 @@ class PlaybackController(
             val end = duration
             seekTo(if (end != C.TIME_UNSET) target.coerceAtMost(end) else target)
         }
+
+        override fun seekTo(positionMs: Long) {
+            if (awaitingStream) pendingStartMs = positionMs
+            super.seekTo(positionMs)
+        }
+
+        override fun getPlaybackState(): Int =
+            if (awaitingStream) Player.STATE_BUFFERING else super.getPlaybackState()
+
+        override fun getCurrentPosition(): Long = if (awaitingStream) pendingStartMs else super.getCurrentPosition()
+
+        override fun getContentPosition(): Long = if (awaitingStream) pendingStartMs else super.getContentPosition()
+
+        override fun isCommandAvailable(command: Int): Boolean =
+            super.isCommandAvailable(command) || (currentMeta != null && command in SEEK_COMMANDS)
     }
 
     private var currentSpeed = 1f
@@ -760,8 +777,8 @@ class PlaybackController(
                 .build()
             // ✅ Only a downloaded copy gets its own source (the download cache, read-only); streams go through
             // the player's factory exactly as before.
-            if (local != null) player.setMediaSource(localMediaSources.createMediaSource(item), startPosMs)
-            else player.setMediaItem(item, startPosMs)
+            if (local != null) player.setMediaSource(localMediaSources.createMediaSource(item), pendingStartMs)
+            else player.setMediaItem(item, pendingStartMs)
             awaitingStream = false
             player.prepare()
             player.playWhenReady = pendingPlayWhenReady
@@ -875,7 +892,7 @@ class PlaybackController(
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, textDisabled)
             .build()
-        player.setMediaItem(item, startPosMs)
+        player.setMediaItem(item, pendingStartMs)
         awaitingStream = false
         player.prepare()
         player.playWhenReady = pendingPlayWhenReady
@@ -1063,6 +1080,11 @@ class PlaybackController(
                 stall.onProgress()
         })
         player.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // ✅ Paused or played while the stream is awaited: the stream starts that way. It used to be forgotten.
+                if (awaitingStream && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) pendingPlayWhenReady = playWhenReady
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> if (!isLocal) watchConnection()
@@ -1554,6 +1576,8 @@ class PlaybackController(
 
     companion object {
         private const val STALL_CHECK_MS = 500L
+        /** Every title can be skipped through; Media3 only says so once the stream has been opened. */
+        private val SEEK_COMMANDS = setOf(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
         /** A Jellyfin item's stream before PlaybackInfo has given its URL. */
         private const val JELLYFIN_SCHEME = "jellyfin"
 

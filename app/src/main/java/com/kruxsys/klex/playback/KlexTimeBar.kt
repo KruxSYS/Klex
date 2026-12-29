@@ -96,9 +96,22 @@ class KlexTimeBar @JvmOverloads constructor(context: Context, attrs: AttributeSe
         invalidate()
     }
 
+    /**
+     * The title's length as the server gives it. ✅ It stands in until the player has opened the stream and knows
+     * better: the bar used to go blank for a moment at every change of quality or track.
+     */
+    var titleDurationMs = 0L
+        set(value) {
+            if (field == value) return
+            val standsIn = durationMs == field
+            field = value
+            if (standsIn) setDuration(0L)
+        }
+
     override fun setDuration(duration: Long) {
-        super.setDuration(duration)
-        durationMs = duration.coerceAtLeast(0L)
+        val length = if (duration > 0L) duration else titleDurationMs
+        super.setDuration(length)
+        durationMs = length
         invalidate()
     }
 
