@@ -231,6 +231,12 @@ class PlaybackController(
 
                     override fun supportsFormat(format: Format): Boolean =
                         getFormatSupport(format) != AudioSink.SINK_FORMAT_UNSUPPORTED
+
+                    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+                        // Which speaker each channel is for; the processors only get the number of channels.
+                        audioEffects.channelMask = audioSinkConfig.format.channelMask.takeIf { it != Format.NO_VALUE }
+                        super.configure(audioSinkConfig)
+                    }
                 }
             }
 

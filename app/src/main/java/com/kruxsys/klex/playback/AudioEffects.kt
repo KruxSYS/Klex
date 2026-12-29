@@ -55,6 +55,10 @@ class AudioEffectsProcessor : BaseAudioProcessor() {
     private val speech = Peaking()
     private var appliedVocal = -1
     private var frame = FloatArray(8)
+
+    /** The decoder's channel mask for the audio being configured; the mix takes it over with the format. */
+    @Volatile var channelMask: Int? = null
+    private var mix = StereoMix.of(2, null)
     private val mixed = FloatArray(2)
 
     override fun onConfigure(format: AudioFormat): AudioFormat {
@@ -109,6 +113,7 @@ class AudioEffectsProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush(streamMetadata: AudioProcessor.StreamMetadata) {
+        mix = StereoMix.of(inputAudioFormat.channelCount, channelMask)
         speech.reset()
         appliedVocal = -1
     }
@@ -120,7 +125,7 @@ class AudioEffectsProcessor : BaseAudioProcessor() {
 
     /**
      * Stereo: lift the speech band of what both speakers share (where dialogue sits) and pull the sides
-     * back a little. 5.1/7.1: raise the centre channel. Mono: lift the speech band.
+     * back a little. More channels: raise the centre one, if there is one. Mono: lift the speech band.
      */
     private fun boostSpeech(f: FloatArray, channels: Int, level: Int) {
         when (channels) {
@@ -131,22 +136,16 @@ class AudioEffectsProcessor : BaseAudioProcessor() {
                 f[0] = mid + side
                 f[1] = mid - side
             }
-            else -> f[2] *= CENTRE_GAIN[level]
+            else -> if (mix.centre >= 0) f[mix.centre] *= CENTRE_GAIN[level]
         }
     }
 
-    /** ITU-style fold-down; channel order is Android's (FL FR FC LFE BL BR SL SR). The LFE is left out. */
     private fun downmix(f: FloatArray, channels: Int) {
-        val k = 0.7071f
-        val l: Float
-        val r: Float
-        when (channels) {
-            3 -> { l = f[0] + k * f[2]; r = f[1] + k * f[2] }                                              // L R C
-            4 -> { l = f[0] + k * f[2]; r = f[1] + k * f[3] }                                              // FL FR BL BR
-            5 -> { l = f[0] + k * f[2] + k * f[3]; r = f[1] + k * f[2] + k * f[4] }                        // FL FR FC BL BR
-            6 -> { l = f[0] + k * f[2] + k * f[4]; r = f[1] + k * f[2] + k * f[5] }                        // 5.1
-            7 -> { l = f[0] + k * f[2] + k * f[5] + 0.5f * f[4]; r = f[1] + k * f[2] + k * f[6] + 0.5f * f[4] } // 6.1: BC then SL SR
-            else -> { l = f[0] + k * f[2] + k * f[4] + k * f[6]; r = f[1] + k * f[2] + k * f[5] + k * f[7] }  // 7.1
+        var l = 0f
+        var r = 0f
+        for (c in 0 until channels) {
+            l += mix.left[c] * f[c]
+            r += mix.right[c] * f[c]
         }
         mixed[0] = l * DOWNMIX_SCALE
         mixed[1] = r * DOWNMIX_SCALE
