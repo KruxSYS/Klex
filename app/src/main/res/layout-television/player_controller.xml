@@ -33,6 +33,7 @@
 
             <TextView
                 android:id="@+id/player_title"
+                style="@style/Widget.Klex.PlayerText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
@@ -41,6 +42,7 @@
 
             <TextView
                 android:id="@+id/player_subtitle"
+                style="@style/Widget.Klex.PlayerText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
@@ -51,12 +53,26 @@
             <!-- Settings > Show stream info (not an exo_* id: Media3 would look it up and cast it) -->
             <TextView
                 android:id="@+id/player_stream_info"
+                style="@style/Widget.Klex.PlayerText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="@style/TextAppearance.Plex.Subtitle"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/player_stream_detail"
+                style="@style/Widget.Klex.PlayerText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
-                android:singleLine="true"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="2"
                 android:textAppearance="@style/TextAppearance.Plex.Caption"
+                android:textColor="@color/text_secondary"
                 android:visibility="gone" />
         </LinearLayout>
 
@@ -69,12 +85,14 @@
 
             <TextView
                 android:id="@+id/player_clock"
+                style="@style/Widget.Klex.PlayerText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textAppearance="@style/TextAppearance.Plex.Title" />
 
             <TextView
                 android:id="@+id/player_ends_at"
+                style="@style/Widget.Klex.PlayerText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"

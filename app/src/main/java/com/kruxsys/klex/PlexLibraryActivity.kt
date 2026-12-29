@@ -59,7 +59,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.PlaybackException
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.ConnectionAwareScreen
@@ -100,6 +99,7 @@ import com.kruxsys.klex.playback.touch.TouchSeekOverlay
 import com.kruxsys.klex.playback.NightMode
 import com.kruxsys.klex.playback.PictureFit
 import com.kruxsys.klex.playback.SeekThumbnails
+import com.kruxsys.klex.playback.StreamInfo
 import com.kruxsys.klex.playback.SubtitleShift
 import com.kruxsys.klex.playback.SubtitleStyles
 import com.kruxsys.klex.playback.SubtitleSizes
@@ -2814,46 +2814,39 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    /** Settings > Show stream info: a line under the title while the controls are up. */
+    /** Settings > Show stream info: under the title while the controls are up, plain words first, then the detail. */
     private fun updateStreamInfo() {
-        val info = playerView.findViewById<TextView?>(R.id.player_stream_info) ?: return
-        if (!prefs.showStreamInfo) {
-            info.visibility = View.GONE
-            return
+        val plain = playerView.findViewById<TextView?>(R.id.player_stream_info) ?: return
+        val detail = playerView.findViewById<TextView?>(R.id.player_stream_detail) ?: return
+        val video = player.videoFormat
+        plain.isVisible = prefs.showStreamInfo && nowPlaying.meta != null
+        detail.isVisible = plain.isVisible && video != null
+        if (!plain.isVisible) return
+
+        // What actually reaches the screen, so HDR off can be checked.
+        val hdr = when {
+            playback.dvBaseLayer -> "HDR10"
+            video?.sampleMimeType == androidx.media3.common.MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"
+            video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_ST2084 -> "HDR10"
+            video?.colorInfo?.colorTransfer == C.COLOR_TRANSFER_HLG -> "HLG"
+            else -> null
         }
-        val video = player.videoFormat?.let { v ->
-            listOfNotNull(
-                "${v.width}×${v.height}".takeIf { v.width > 0 && v.height > 0 },
-                v.codecs ?: v.sampleMimeType?.substringAfter('/'),
-                v.frameRate.takeIf { it > 0f }?.let { "%.3g fps".format(it) },
-                v.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
-                // What actually reaches the screen, so HDR off can be checked.
-                v.colorInfo?.colorTransfer?.let { transfer ->
-                    when (transfer) {
-                        C.COLOR_TRANSFER_ST2084 -> "HDR10"
-                        C.COLOR_TRANSFER_HLG -> "HLG"
-                        Format.NO_VALUE -> null
-                        else -> "SDR"
-                    }
-                },
-                "Dolby Vision 7 → HDR10 base layer".takeIf { playback.dvBaseLayer }
-            ).joinToString(" ")
+        val audio = player.audioFormat
+        // "Atmos" only while the original Atmos track plays (direct play, or copied by the server).
+        val stream = playback.playingAudioStream()
+        val atmos = AudioLabels.streamInfoAtmos(stream?.atmos == true, stream?.codec, audio?.sampleMimeType, playback.playsOriginal)
+        plain.text = listOfNotNull(
+            playback.streamDescription(),
+            video?.let { StreamInfo.picture(it.width, it.height, hdr, fileIsHdr = nowPlaying.meta?.isHdr == true) },
+            audio?.let { StreamInfo.sound(it.sampleMimeType, it.channelCount, atmos) }
+        ).joinToString(" · ")
+        if (video != null) {
+            detail.text = StreamInfo.technical(
+                video.width, video.height, video.codecs ?: video.sampleMimeType, video.frameRate, video.bitrate,
+                audio?.sampleMimeType, audio?.channelCount ?: 0, player.videoDecoderCounters?.droppedBufferCount,
+                playback.streamNotes() + "base layer of Dolby Vision 7".takeIf { playback.dvBaseLayer }
+            )
         }
-        val audio = player.audioFormat?.let { a ->
-            // "Atmos" only while the original Atmos track plays (direct play, or copied by the server).
-            val stream = playback.playingAudioStream()
-            val atmos = AudioLabels.streamInfoAtmos(stream?.atmos == true, stream?.codec, a.sampleMimeType, playback.playsOriginal)
-            listOfNotNull(
-                a.sampleMimeType?.substringAfter('/'),
-                "${a.channelCount} ch".takeIf { a.channelCount > 0 },
-                "Atmos".takeIf { atmos }
-            ).joinToString(" ")
-        }
-        val dropped = player.videoDecoderCounters?.droppedBufferCount?.let { "$it dropped" }
-        info.text = listOfNotNull(playback.streamDescription(), video, audio, dropped)
-            .filter { it.isNotBlank() }
-            .joinToString("  ·  ")
-        info.visibility = View.VISIBLE
     }
 
     // =====================================================================================

@@ -382,7 +382,7 @@ class PlaybackController(
     private var directPlayFailedFor: String? = null
 
     /** Why, for the stream info. */
-    private var directPlayFailure = "it failed on this device"
+    private var directPlayFailure = StreamInfo.FAILED
 
     /** The item whose DASH stream (TrueHD passthrough) failed: it streams as HLS until another item plays. */
     private var dashFailedFor: String? = null
@@ -571,30 +571,29 @@ class PlaybackController(
     private fun streamById(meta: PlexPlaybackMeta, id: String?): PlexStream? =
         id?.let { meta.streams.firstOrNull { s -> s.id == it } }
 
-    /** How the current item reaches the screen, for the playback settings. */
+    /** How the current item reaches the screen, in plain words, for the stream info and the Quality row. */
     fun streamDescription(): String {
-        if (isLocal) return "Downloaded copy (original file)"
-        if (isDirectPlay) return if (hdrOverrideFor == currentMeta?.ratingKey) "Direct play · HDR (Plex can't convert it)" else "Direct play"
-        if (currentServer?.isMediaBrowser == true) {
-            val product = if (currentServer?.isEmby == true) "Emby" else "Jellyfin"
-            return listOfNotNull(
-                if (jfTranscodeReasons?.contains("ContainerNotSupported") == true && jfTranscodeReasons?.contains("Codec") != true) "Direct stream" else "Transcode",
-                jfTranscodeReasons?.let { "$product: " + it.replace(",", ", ") },
-                directPlayBlocker?.let { "can't direct play: $it" }
-            ).joinToString(" · ")
+        val server = when {
+            currentServer?.isEmby == true -> "Emby"
+            currentServer?.isJellyfin == true -> "Jellyfin"
+            else -> "Plex"
         }
-        val d = transcodeDecision
-        return listOfNotNull(
-            when (d?.videoDecision) {
-                "copy", "directplay" -> "Direct stream"
-                "transcode" -> "Transcoding video"
-                else -> "Transcode"
-            },
-            "audio converted".takeIf { d?.audioDecision == "transcode" },
-            "TrueHD passed through (DASH)".takeIf { streamProtocol == TrueHdDelivery.DASH && d?.audioDecision == "copy" },
-            directPlayBlocker?.let { "can't direct play: $it" }
-        ).joinToString(" · ")
+        val how = StreamInfo.how(streamDelivery(), server, directPlayBlocker)
+        return if (isDirectPlay && hdrOverrideFor == currentMeta?.ratingKey) "$how with HDR, as $server can't convert it" else how
     }
+
+    private fun streamDelivery(): StreamInfo.Delivery = when {
+        isLocal -> StreamInfo.Delivery.DOWNLOADED
+        isDirectPlay -> StreamInfo.Delivery.ORIGINAL
+        currentServer?.isMediaBrowser == true -> StreamInfo.mediaBrowserDelivery(jfTranscodeReasons)
+        else -> StreamInfo.plexDelivery(transcodeDecision?.videoDecision, transcodeDecision?.audioDecision)
+    }
+
+    /** The rest of it, for the second line: how a server sends its stream, and Jellyfin's or Emby's own reasons. */
+    fun streamNotes(): List<String> = if (playsOriginal) emptyList() else listOfNotNull(
+        "DASH".takeIf { streamProtocol == TrueHdDelivery.DASH },
+        jfTranscodeReasons?.replace(",", ", ")
+    )
 
     /** The audio stream of the current item that plays (the one picked, else what the file marks). */
     fun playingAudioStream(): PlexStream? = currentMeta?.let { streamById(it, audioStreamId) ?: pickAudio(it) }
@@ -1024,7 +1023,7 @@ class PlaybackController(
             }
             ErrorRecovery.Action.CONVERT -> fallBackToTranscode(
                 error.errorCodeName,
-                if (cause == ErrorRecovery.Cause.SERVER) "the server didn't send the file" else "it failed on this device"
+                if (cause == ErrorRecovery.Cause.SERVER) StreamInfo.NOT_SENT else StreamInfo.FAILED
             )
         }
         return ErrorRecovery.notice(action, cause)
@@ -1037,7 +1036,7 @@ class PlaybackController(
     }
 
     /** [reason] for the log, [failure] for the stream info. */
-    private fun fallBackToTranscode(reason: String, failure: String = "it failed on this device") {
+    private fun fallBackToTranscode(reason: String, failure: String = StreamInfo.FAILED) {
         val meta = currentMeta ?: return
         Log.w("PlexPlayback", "Direct play of ${meta.ratingKey} failed ($reason); switching to the transcoder")
         directPlayFailedFor = meta.ratingKey

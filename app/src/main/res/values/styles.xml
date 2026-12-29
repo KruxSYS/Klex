@@ -176,4 +176,9 @@
         <item name="android:shadowColor">#CC000000</item>
         <item name="android:shadowRadius">6</item>
     </style>
+    <!-- Text straight on the picture: the scrim alone is not enough over a bright one -->
+    <style name="Widget.Klex.PlayerText" parent="">
+        <item name="android:shadowColor">@color/scrim</item>
+        <item name="android:shadowRadius">6</item>
+    </style>
 </resources>
