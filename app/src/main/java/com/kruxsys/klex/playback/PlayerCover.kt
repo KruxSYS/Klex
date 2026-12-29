@@ -96,7 +96,7 @@ class PlayerCover(
     fun lift(after: () -> Unit) {
         if (state == State.HIDDEN) return
         leave()
-        cover.animate().alpha(0f).setDuration(FADE_MS).withEndAction {
+        cover.animate().alpha(0f).setDuration(Fader.OUT_MS).withEndAction {
             if (state != State.HIDDEN) return@withEndAction
             gone()
             after()
@@ -160,7 +160,6 @@ class PlayerCover(
     }
 
     private companion object {
-        const val FADE_MS = 200L
         const val ART_WIDTH = 1280
         const val ART_HEIGHT = 720
     }

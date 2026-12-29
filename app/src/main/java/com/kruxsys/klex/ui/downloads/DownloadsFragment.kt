@@ -354,7 +354,6 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
                 is DownloadRow.Heading -> (v as TextView).text = row.text
                 is DownloadRow.Season -> (v as TextView).text = "   " + row.label
                 is DownloadRow.Show -> {
-                    v.findViewById<TextView>(R.id.optionCheck).text = ""
                     v.findViewById<TextView>(R.id.optionLabel).text = row.title
                     v.findViewById<TextView>(R.id.optionSub).apply {
                         text = "${DownloadFormat.count(row.episodes, "episode")} · ${DownloadFormat.size(row.bytes)} · OK to delete the show or a season"

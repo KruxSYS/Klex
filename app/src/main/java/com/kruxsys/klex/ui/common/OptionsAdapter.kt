@@ -4,6 +4,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.R
 import com.kruxsys.klex.clickOnDpadCenter
@@ -18,7 +20,7 @@ class OptionsAdapter(
     class VH(parent: ViewGroup, header: Boolean) : RecyclerView.ViewHolder(
         LayoutInflater.from(parent.context).inflate(if (header) R.layout.row_section_header else R.layout.row_option, parent, false)
     ) {
-        val check: TextView? = itemView.findViewById(R.id.optionCheck)
+        val check: View? = itemView.findViewById(R.id.optionCheck)
         val label: TextView = itemView.findViewById(R.id.optionLabel)
         val sub: TextView? = itemView.findViewById(R.id.optionSub)
     }
@@ -59,9 +61,11 @@ class OptionsAdapter(
         val o = options[position]
         holder.label.text = o.label
         if (o.header) return
-        holder.check?.text = if (o.checked) "✓" else ""
+        holder.check?.isVisible = o.checked
+        // The tick is a picture: say it for a screen reader too.
+        ViewCompat.setStateDescription(holder.itemView, if (o.checked) holder.itemView.context.getString(R.string.option_selected) else null)
         holder.sub?.text = o.sub ?: ""
-        holder.sub?.visibility = if (o.sub.isNullOrBlank()) View.GONE else View.VISIBLE
+        holder.sub?.isVisible = !o.sub.isNullOrBlank()
         holder.itemView.isActivated = o.checked
     }
 

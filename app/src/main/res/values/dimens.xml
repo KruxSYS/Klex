@@ -51,9 +51,9 @@
     <dimen name="button_height">48dp</dimen>
     <dimen name="dialog_button_gap">12dp</dimen>
     <dimen name="chip_height">40dp</dimen>
-    <!-- Interim: the option list becomes a bottom sheet on touch (Phase 2). Until then it must at
-         least fit a phone, where the TV's 420dp is wider than the screen. -->
-    <dimen name="side_panel_width">320dp</dimen>
+    <!-- A phone on its side; upright the panels are a sheet (options) or the whole width (room) -->
+    <dimen name="side_panel_width">360dp</dimen>
+    <dimen name="sheet_top_margin">72dp</dimen>
 
     <!-- Touch app bar (the menu button's row). Gone on TV, which navigates with the D-pad. -->
     <dimen name="app_bar_height">56dp</dimen>

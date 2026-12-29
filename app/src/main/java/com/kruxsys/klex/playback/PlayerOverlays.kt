@@ -23,16 +23,8 @@ class PlayerOverlays(root: ViewGroup) {
         elevation = 40 * resources.displayMetrics.density
     }
 
-    private val hideMessage = Runnable {
-        messageTv.animate()
-            .alpha(0f)
-            .setDuration(450)
-            .withEndAction {
-                messageTv.visibility = View.GONE
-                messageTv.alpha = 1f
-            }
-            .start()
-    }
+    private val message = Fader(messageTv)
+    private val hideMessage = Runnable { message.hide() }
 
     init {
         val lp = FrameLayout.LayoutParams(
@@ -49,12 +41,8 @@ class PlayerOverlays(root: ViewGroup) {
         // ✅ The hide is posted on the view itself, not a lifecycle-cancelled job: onStop used to
         // cancel it and leave the message up for good.
         messageTv.removeCallbacks(hideMessage)
-        // A fade still running from the previous message would otherwise hide this one early.
-        messageTv.animate().cancel()
-
         messageTv.text = if (!fromName.isNullOrBlank()) "$fromName: $text" else text
-        messageTv.alpha = 1f
-        messageTv.visibility = View.VISIBLE
+        message.show()
         messageTv.bringToFront()
         messageTv.postDelayed(hideMessage, MESSAGE_VISIBLE_MS)
     }

@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.media3.common.util.UnstableApi
 import com.kruxsys.klex.R
+import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.playback.KlexTimeBar
 import com.kruxsys.klex.ui.common.formatClock
 
@@ -35,7 +36,7 @@ class TouchSeekOverlay(container: ViewGroup, index: Int) {
     private val fadeSides = Runnable {
         for (v in listOf(left, right)) {
             if (v.visibility == View.VISIBLE) {
-                v.animate().alpha(0f).setDuration(FADE_MS).withEndAction { v.visibility = View.GONE }.start()
+                v.animate().alpha(0f).setDuration(Fader.OUT_MS).withEndAction { v.visibility = View.GONE }.start()
             }
         }
     }
@@ -89,6 +90,5 @@ class TouchSeekOverlay(container: ViewGroup, index: Int) {
 
     private companion object {
         const val SEEK_VISIBLE_MS = 700L
-        const val FADE_MS = 200L
     }
 }

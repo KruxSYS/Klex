@@ -31,21 +31,18 @@ class SkipBarOverlay(private val root: View, private val player: Player) {
         }
     }
 
-    private val fade = Runnable {
-        root.animate().alpha(0f).setDuration(FADE_MS).withEndAction { hideNow() }.start()
-    }
+    private val bar = Fader(root)
+    private val fade = Runnable { bar.hide(then = ::reset) }
 
     /** A skip just moved playback by [movedMs] (negative = back). */
     fun onSkip(movedMs: Long, chapterStartsMs: List<Long>) {
         timeBar.chapterStartsMs = chapterStartsMs
-        if (root.visibility != View.VISIBLE) totalMs = 0L
+        if (!bar.isShown) totalMs = 0L
         totalMs += movedMs
         delta.text = SeekLabels.delta(totalMs)
 
-        root.animate().cancel()
-        root.alpha = 1f
-        root.visibility = View.VISIBLE
         update()
+        bar.show()
 
         root.removeCallbacks(tick)
         root.postDelayed(tick, TICK_MS)
@@ -55,11 +52,13 @@ class SkipBarOverlay(private val root: View, private val player: Player) {
 
     /** Gone at once, e.g. when the full controls come up. */
     fun hideNow() {
+        bar.hideNow()
+        reset()
+    }
+
+    private fun reset() {
         root.removeCallbacks(tick)
         root.removeCallbacks(fade)
-        root.animate().cancel()
-        root.visibility = View.GONE
-        root.alpha = 1f
         totalMs = 0L
     }
 
@@ -74,7 +73,6 @@ class SkipBarOverlay(private val root: View, private val player: Player) {
 
     private companion object {
         const val VISIBLE_MS = 1500L
-        const val FADE_MS = 250L
         const val TICK_MS = 250L
     }
 }

@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.BackAwareEditText
 import com.kruxsys.klex.R
+import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.sync.PeerRow
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import kotlin.math.abs
@@ -65,7 +66,9 @@ class RoomPanel(
 
     private val adapter = OptionsAdapter(emptyList()) { i -> rows.getOrNull(i)?.let(::onRow) }
 
-    val isVisible: Boolean get() = panel.visibility == View.VISIBLE
+    private val fader = Fader(panel)
+
+    val isVisible: Boolean get() = fader.isShown
     val isTyping: Boolean get() = input.visibility == View.VISIBLE
 
     init {
@@ -85,7 +88,7 @@ class RoomPanel(
 
     fun show(snapshot: RoomSnapshot) {
         render(snapshot)
-        panel.visibility = View.VISIBLE
+        fader.show()
         panel.bringToFront()
         focusFirstRow()
     }
@@ -102,7 +105,7 @@ class RoomPanel(
 
     fun hide() {
         closeInput(refocus = false)
-        panel.visibility = View.GONE
+        fader.hide()
     }
 
     /** Close the message field if it's open; returns whether it was. */

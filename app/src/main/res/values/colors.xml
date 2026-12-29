@@ -64,7 +64,6 @@
     <color name="overlay_surface">#E6111620</color>
     <color name="prompt_surface">#F21A212C</color>
     <color name="seek_thumb_stroke">#E6FFFFFF</color>
-    <color name="panel_surface">#F2111620</color>
     <color name="overlay_text">#FFE8ECF2</color>
     <!-- Room status on the time bar: live / reconnecting -->
     <color name="room_live">#FF6FDC95</color>

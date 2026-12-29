@@ -27,4 +27,6 @@
     <string name="downloads_watched_mark">✓ Watched</string>
     <string name="details_download">Download</string>
     <string name="library_random">Random</string>
+    <!-- A ticked row in a list of choices, for a screen reader -->
+    <string name="option_selected">Selected</string>
 </resources>

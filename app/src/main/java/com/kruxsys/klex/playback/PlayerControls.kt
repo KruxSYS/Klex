@@ -1,4 +1,4 @@
-package com.kruxsys.klex.playback.touch
+package com.kruxsys.klex.playback
 
 import android.view.View
 import android.view.Window
@@ -8,27 +8,31 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
+import com.kruxsys.klex.playback.touch.ControlsAutoHide
+import com.kruxsys.klex.playback.touch.PlayState
 
 /**
- * Showing and hiding the player's controls on a phone or tablet (TOUCH ONLY; a TV never builds one).
+ * Showing and hiding the player's controls, on a TV and on touch.
  *
- * ✅ Media3's own timer is off on touch (the activity hands it a timeout of 0): it hid the controls while
- * paused (controllerAutoShow is off for the remote) and during the first buffering, and popped them away
- * with no fade. This owns the timer instead, with [ControlsAutoHide] deciding when to hold, and fades
- * the controller in (150 ms) and out (200 ms, then hideController()).
+ * ✅ Media3's own timer is off (the player view gets a timeout of 0): it popped the controls away with no fade, and on
+ * touch it hid them while paused and during the first buffering. This owns the timer, with [ControlsAutoHide] deciding
+ * when to hold, and the fades ([Fader]'s times).
  *
- * It also keeps the system bars out of the picture while the player is up (immersive, bars come back for a
+ * On touch it also keeps the system bars out of the picture while the player is up (immersive, bars come back for a
  * moment with an edge swipe).
  */
 @UnstableApi
-class TouchControls(
+class PlayerControls(
     private val window: Window,
     private val playerView: PlayerView,
     private val player: Player,
-    /** Settings › Controls hide after, in effect on touch. */
+    private val isTouch: Boolean,
+    /** Settings › Controls hide after, in effect. */
     private val timeoutMs: () -> Long,
     private val errorHold: () -> Boolean,
-    private val panelOpen: () -> Boolean
+    private val panelOpen: () -> Boolean,
+    /** They came or started to go. */
+    private val onShownChanged: (Boolean) -> Unit
 ) {
     private val controller: View?
         get() = playerView.findViewById(androidx.media3.ui.R.id.exo_controller)
@@ -36,28 +40,43 @@ class TouchControls(
     /** Whether the current item has reached READY once (buffering before that keeps the controls up). */
     private var readyOnce = false
 
-    /** A finger on the time bar, or scrubbing the video. */
+    /** A finger or the remote on the time bar, or scrubbing the video. */
     var scrubbing = false
         set(value) {
             field = value
             reevaluate(restart = true)
         }
 
+    /** A panel is open over the player: the controls leave the picture, but stay in place for the focus to return to. */
+    var behindPanel = false
+        set(value) {
+            if (field == value) return
+            field = value
+            fade()
+            report()
+            reevaluate(restart = true)
+        }
+
     private var fadingOut = false
+    private var reported = false
 
     /** Whether the hide timer is running. */
     private var hidePending = false
 
     private val hideRunnable = Runnable {
         hidePending = false
-        fadeOut()
+        hide()
     }
 
-    /** Shown and not on its way out. */
+    init {
+        playerView.controllerShowTimeoutMs = 0
+    }
+
+    /** Up and not on their way out. ✅ Keys and taps go by this: during the fade the controls count as hidden. */
     val isShown: Boolean
         get() = controller?.visibility == View.VISIBLE && !fadingOut
 
-    fun toggle() = if (isShown) fadeOut() else show()
+    fun toggle() = if (isShown) hide() else show()
 
     /** Put the controls back to [visible] at once (a double-tap undoing the first tap's toggle). */
     fun restore(visible: Boolean) {
@@ -71,35 +90,68 @@ class TouchControls(
     }
 
     fun show() {
-        cancelFadeOut()
-        if (controller?.visibility != View.VISIBLE) controller?.alpha = 0f
+        fadingOut = false
+        val c = controller ?: return
+        if (c.visibility != View.VISIBLE) c.alpha = 0f
         playerView.showController()
+        fade()
+        report()
         reevaluate(restart = true)
+    }
+
+    fun hide() {
+        val c = controller ?: return
+        if (c.visibility != View.VISIBLE || fadingOut) return
+        cancelTimer()
+        fadingOut = true
+        report()
+        fade()
     }
 
     fun hideNow() {
         cancelTimer()
-        controller?.animate()?.cancel()
         fadingOut = false
+        controller?.animate()?.cancel()
         playerView.hideController()
         controller?.alpha = 1f
+        report()
     }
 
-    /** From the PlayerView's visibility listener: fade in what just appeared, start the timer. */
+    /** From the PlayerView's visibility listener: it may show or hide them itself. */
     fun onControllerVisibility(visibility: Int) {
-        val c = controller ?: return
         if (visibility == View.VISIBLE) {
-            if (!fadingOut && c.alpha < 1f) c.animate().alpha(1f).setDuration(FADE_IN_MS).start()
+            fade()
             reevaluate(restart = true)
         } else {
             cancelTimer()
-            c.animate().cancel()
-            c.alpha = 1f
             fadingOut = false
+            controller?.animate()?.cancel()
+            controller?.alpha = 1f
         }
+        report()
     }
 
-    /** Any touch on the screen while the player is up: the controls stay a full timeout from now. */
+    private fun fade() {
+        val c = controller ?: return
+        if (c.visibility != View.VISIBLE) return
+        val to = if (fadingOut || behindPanel) 0f else 1f
+        c.animate().cancel()
+        c.animate().alpha(to).setDuration(if (to == 1f) Fader.IN_MS else Fader.OUT_MS).withEndAction {
+            if (!fadingOut) return@withEndAction
+            fadingOut = false
+            playerView.hideController()
+            c.alpha = 1f
+        }.start()
+    }
+
+    private fun report() {
+        val shown = isShown && !behindPanel
+        if (shown == reported) return
+        reported = shown
+        onShownChanged(shown)
+    }
+
+    /** Any touch or key while the player is up: the controls stay a full timeout from now. */
     fun onUserInteraction() {
         if (isShown) reevaluate(restart = true)
     }
@@ -125,7 +177,8 @@ class TouchControls(
             return
         }
         if (ControlsAutoHide.shouldHold(
-                playWhenReady = player.playWhenReady,
+                // A paused picture on a TV is left alone after a while; on touch the controls are the way to go on.
+                playWhenReady = player.playWhenReady || !isTouch,
                 state = playState(player.playbackState),
                 readyOnce = readyOnce,
                 errorHold = errorHold(),
@@ -152,30 +205,11 @@ class TouchControls(
         controller?.animate()?.cancel()
     }
 
-    private fun fadeOut() {
-        val c = controller ?: return
-        if (c.visibility != View.VISIBLE || fadingOut) return
-        cancelTimer()
-        fadingOut = true
-        c.animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
-            if (!fadingOut) return@withEndAction
-            fadingOut = false
-            playerView.hideController()
-            c.alpha = 1f
-        }.start()
-    }
-
-    private fun cancelFadeOut() {
-        if (!fadingOut) return
-        fadingOut = false
-        controller?.animate()?.cancel()
-        controller?.alpha = 1f
-    }
-
-    // ------------------------------------------------------------------ immersive
+    // ------------------------------------------------------------------ immersive (touch)
 
     /** Bars out of the picture while the player is up; an edge swipe shows them for a moment. */
     fun enterImmersive() {
+        if (!isTouch) return
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
@@ -183,6 +217,7 @@ class TouchControls(
     }
 
     fun exitImmersive() {
+        if (!isTouch) return
         WindowCompat.getInsetsController(window, window.decorView).show(WindowInsetsCompat.Type.systemBars())
     }
 
@@ -191,10 +226,5 @@ class TouchControls(
         Player.STATE_READY -> PlayState.READY
         Player.STATE_ENDED -> PlayState.ENDED
         else -> PlayState.IDLE
-    }
-
-    private companion object {
-        const val FADE_IN_MS = 150L
-        const val FADE_OUT_MS = 200L
     }
 }
