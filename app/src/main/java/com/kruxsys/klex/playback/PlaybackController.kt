@@ -1341,13 +1341,14 @@ class PlaybackController(
         timelineSendJob = null
     }
 
-    fun stopTimeline(sendStop: Boolean) {
+    /** The item is being left, whoever decided it: report where it stopped, and release the server's transcoder. */
+    fun stopTimeline() {
         timelineJob?.cancel()
         timelineJob = null
 
         // ✅ The final report runs on a scope that outlives this screen. It used to be queued and
         // then cancelled straight away, so Plex never saved where playback stopped.
-        if (sendStop) sendStoppedTimeline()
+        sendStoppedTimeline()
 
         timelineSendJob?.cancel()
         timelineSendJob = null
@@ -1360,10 +1361,7 @@ class PlaybackController(
         val token = timelineToken
         val ratingKey = timelineRatingKey
         if (jellyfin != null) {
-            // Jellyfin: end the conversion (the Stopped report above already did when it was sent).
-            val session = jfPlaySessionId
-            val server = currentServer
-            if (!sendStop && session != null && server != null) stopJellyfinEncoding(server, session)
+            // Jellyfin: the Stopped report above ended the conversion.
             jfPlaySessionId = null
             jfSessionItem = null
             jfStartedItem = null

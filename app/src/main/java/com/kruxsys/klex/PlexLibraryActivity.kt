@@ -619,7 +619,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             markers.stop()
             disconnectSync()
             // Report "stopped" if we're being destroyed mid-playback, so the resume point is saved.
-            playback.stopTimeline(sendStop = isPlayerVisible)
+            playback.stopTimeline()
             playerView.player = null
             playback.release()
             socket.release()
@@ -3076,7 +3076,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // ✅ Close out the item being left (state=stopped at its position, transcoder released),
         // as stopPlayerOverlay does. Without it Plex kept a phantom session for the old episode
         // and its resume point was whatever the last 5 s tick had sent.
-        playback.stopTimeline(sendStop = true)
+        playback.stopTimeline()
         playback.stopAndClear()
         startPlayback(server, meta, ratingKey, meta.type, startPosMs)
     }
@@ -3164,7 +3164,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun stopPlayerForRemote() = stopPlayerOverlay(sendStop = false)
 
-    /** Close the player. [sendStop] reports a deliberate stop to Plex and, when hosting, to the room. */
+    /** Close the player. [sendStop]: this viewer's own decision, so a host's room hears of it. */
     private fun stopPlayerOverlay(sendStop: Boolean) {
         startJob?.cancel()
         startJob = null
@@ -3173,7 +3173,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         applyPlayerOrientation(playing = false)
         val lastKey = nowPlaying.ratingKey
         clientSync.resetSpeed()
-        playback.stopTimeline(sendStop = sendStop)
+        // ✅ Also when the host or a lost room ended it: this viewer's own server kept a point seconds old, and the session.
+        playback.stopTimeline()
         if (sendStop) hostSync.broadcastStop()
 
         markers.stop()
@@ -3253,8 +3254,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     }
 
     private fun stopEverythingFromUi() {
-        // ✅ Always a deliberate stop: only a host's was reported, so watching alone the server kept a point up to
-        // 5 s back, or none, after the Stop button. (The room hears of it from a host only: broadcastStop.)
         if (isPlayerVisible) stopPlayerOverlay(sendStop = true)
         if (session.mode == SyncMode.CLIENT) disconnectSync()
     }
@@ -3418,7 +3417,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun onNotify(msg: JSONObject) {
         val text = msg.optString("text").ifBlank { msg.optString("message").ifBlank { "(message)" } }
         val from = msg.optJSONObject("from") ?: msg.optJSONObject("by")
-        val name = from?.str("name")
+        // "Alice pressed pause" names Alice already.
+        val name = from?.str("name")?.takeUnless { text.startsWith("$it ") }
         // Settings can keep chat off the video; it's still recorded for the room panel.
         if (prefs.showRoomChat || !isPlayerVisible) overlays.showMessage(text, name)
         // The server echoes our own messages back, so this also records what we sent.
@@ -3508,6 +3508,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun clientForceDisconnect(reason: String) {
         Log.d(SyncProtocol.TAG, "clientForceDisconnect: $reason")
+        rooms = rooms.filter { it.key != session.roomKey }
         stopPlaybackBecauseWsDisconnected(reason)
         disconnectSync()
     }

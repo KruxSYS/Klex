@@ -55,11 +55,20 @@ class SyncFragment : Fragment(), SyncAwareScreen {
         rooms.itemAnimator = null
 
         render()
-        if (browseHost.syncStatus.mode == "none") browseHost.refreshRooms()
+        shownMode = browseHost.syncStatus.mode
+        if (shownMode == "none") browseHost.refreshRooms()
     }
 
+    private var shownMode = "none"
+
     override fun onSyncChanged() {
-        if (view != null) render()
+        if (view == null) return
+        val mode = browseHost.syncStatus.mode
+        val left = mode == "none" && shownMode != "none"
+        shownMode = mode
+        render()
+        // ✅ Out of a room: the list is from before it, and still offered the room that had just closed.
+        if (left) browseHost.refreshRooms()
     }
 
     private fun render() {
