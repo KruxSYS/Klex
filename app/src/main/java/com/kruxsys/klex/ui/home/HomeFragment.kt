@@ -180,7 +180,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         heroSummary.visibility = if (item.summary.isNullOrBlank()) View.GONE else View.VISIBLE
         val playable = item.type == "movie" || isEpisode
         heroPlay.visibility = if (playable) View.VISIBLE else View.GONE
-        heroPlay.text = if (playable && item.viewOffsetMs > 0L) "▶  Resume" else "▶  Play"
+        heroPlay.text = if (playable && item.viewOffsetMs > 0L) "Resume" else "Play"
         // One fixed-size backdrop per settled focus, cached by Coil; the same art isn't reloaded.
         if (!sameArt || heroBackdrop.drawable == null) {
             heroBackdrop.loadPlexImage(ServerDirectory.forItem(item, browseHost.server), heroArt(item), HERO_ART_W, HERO_ART_H)

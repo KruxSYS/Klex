@@ -89,18 +89,18 @@ object DownloadFormat {
         is DownloadStatus.Downloading -> "Downloading" + (s.percent?.let { " " + percent(it) } ?: "")
         is DownloadStatus.Paused -> "Paused" + (s.percent?.let { " " + percent(it) } ?: "")
         is DownloadStatus.Failed -> "Download failed"
-        DownloadStatus.Done -> "Downloaded ✓"
+        DownloadStatus.Done -> "Downloaded"
         DownloadStatus.Removing -> "Deleting…"
     }
 
     /** The short badge on an episode card, or null when it isn't downloaded. */
     fun badge(s: DownloadStatus?): String? = when (s) {
         null, DownloadStatus.Removing -> null
-        DownloadStatus.Done -> "Downloaded ✓"
-        is DownloadStatus.Downloading -> "↓ " + (s.percent?.let(::percent) ?: "…")
-        is DownloadStatus.Paused -> "↓ Paused"
-        is DownloadStatus.Failed -> "↓ Failed"
-        DownloadStatus.Queued, is DownloadStatus.Waiting -> "↓ Queued"
+        DownloadStatus.Done -> "Downloaded"
+        is DownloadStatus.Downloading -> "Downloading" + (s.percent?.let { " " + percent(it) } ?: "")
+        is DownloadStatus.Paused -> "Download paused"
+        is DownloadStatus.Failed -> "Download failed"
+        DownloadStatus.Queued, is DownloadStatus.Waiting -> "Download queued"
     }
 
     /** The Downloads screen's figures, label and value; one that is nothing to speak of reads "0", never blank. */

@@ -10,8 +10,8 @@ class DetailsFormatTest {
 
     @Test
     fun ratingLabelsBySource() {
-        assertEquals("🍅 87%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.ripe", 8.7, "critic")))
-        assertEquals("🍅 35%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.rotten", 3.5, "critic")))
+        assertEquals("Critics 87%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.ripe", 8.7, "critic")))
+        assertEquals("Critics 35%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.rotten", 3.5, "critic")))
         assertEquals("Audience 91%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.upright", 9.1, "audience")))
         assertEquals("Audience 40%", DetailsFormat.ratingLabel(PlexRating("rottentomatoes://image.rating.spilled", 4.0, "audience")))
         assertEquals("IMDb 6.4", DetailsFormat.ratingLabel(PlexRating("imdb://image.rating", 6.4, "audience")))
@@ -27,7 +27,7 @@ class DetailsFormatTest {
             PlexRating("rottentomatoes://image.rating.upright", 6.7, "audience"),
             PlexRating("themoviedb://image.rating", 6.6, "audience")
         )
-        assertEquals(listOf("🍅 76%", "IMDb 6.4", "Audience 67%"), DetailsFormat.ratingLabels(ratings))
+        assertEquals(listOf("Critics 76%", "IMDb 6.4", "Audience 67%"), DetailsFormat.ratingLabels(ratings))
     }
 
     @Test

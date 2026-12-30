@@ -11,12 +11,12 @@ object DetailsFormat {
     const val SEP = "  ·  "
     const val MAX_RATINGS = 3
 
-    /** "🍅 87%", "Audience 91%", "IMDb 7.8", "TMDB 78%", or "★ 7.8" for an unknown source. */
+    /** "Critics 87%", "Audience 91%", "IMDb 7.8", "TMDB 78%", or "★ 7.8" for an unknown source. */
     fun ratingLabel(r: PlexRating): String {
         val image = r.image.orEmpty().lowercase()
         return when (PlexDetailsParser.ratingSource(r.image)) {
             "rottentomatoes" -> if (r.type == "critic" || image.contains(".ripe") || image.contains(".rotten")) {
-                "🍅 ${percent(r.value)}"
+                "Critics ${percent(r.value)}"
             } else {
                 "Audience ${percent(r.value)}"
             }

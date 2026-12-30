@@ -1011,7 +1011,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         }
     }
 
-    /** Movie: its state ("Downloading 42%", "Downloaded ✓"). Show: the selected season's count. */
+    /** Movie: its state ("Downloading 42%", "Downloaded"). Show: the selected season's count. */
     private fun bindDownloadButton(button: TextView, d: PlexDetails) {
         // Downloads are for Plex servers only: no button (so no focus stop) with Jellyfin.
         if (pageServer?.isPlex != true || (d.isShow && episodeAdapter.itemCount == 0)) {
@@ -1029,6 +1029,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 else -> getString(R.string.details_download) + "…"
             }
         }
+        val allDone = if (d.isShow) episodeAdapter.episodes.all { downloadStatuses[it.ratingKey] == DownloadStatus.Done }
+        else downloadStatuses[d.ratingKey] == DownloadStatus.Done
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(if (allDone) R.drawable.ic_check else R.drawable.ic_download, 0, 0, 0)
     }
 
     private fun onDownloadClicked() {

@@ -1,6 +1,7 @@
 package com.kruxsys.klex.ui
 
 import android.content.Context
+import android.text.SpannableStringBuilder
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -12,6 +13,8 @@ import com.kruxsys.klex.R
 import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.sync.PeerRow
 import com.kruxsys.klex.ui.common.OptionsAdapter
+import com.kruxsys.klex.ui.common.PeerState
+import com.kruxsys.klex.ui.common.append
 import kotlin.math.abs
 
 /** Snapshot of a room for [RoomPanel]. */
@@ -126,7 +129,7 @@ class RoomPanel(
 
         peersHeader.visibility = if (inRoom) View.VISIBLE else View.GONE
         peers.visibility = if (inRoom) View.VISIBLE else View.GONE
-        peers.text = if (s.peers.isEmpty()) "Nobody else yet" else s.peers.joinToString("\n") { peerLine(it, s) }
+        peers.text = if (s.peers.isEmpty()) "Nobody else yet" else s.peers.joinTo(SpannableStringBuilder(), "\n") { peerLine(it, s) }
 
         chatHeader.visibility = if (inRoom) View.VISIBLE else View.GONE
         chat.visibility = if (inRoom) View.VISIBLE else View.GONE
@@ -147,12 +150,7 @@ class RoomPanel(
         }
     }
 
-    private fun peerLine(p: PeerRow, s: RoomSnapshot): String {
-        val icon = when {
-            p.playbackState == "buffering" -> "⏳"
-            p.playing -> "▶"
-            else -> "❚❚"
-        }
+    private fun peerLine(p: PeerRow, s: RoomSnapshot): CharSequence {
         val who = buildString {
             append(p.name)
             if (p.role == "host") append(" (host)")
@@ -161,7 +159,7 @@ class RoomPanel(
         val ref = s.referencePosMs
         val drift = if (p.role != "host" && ref != null) p.posMs - ref else null
         val driftText = drift?.takeIf { abs(it) >= 500 }?.let { "  %+.1fs".format(it / 1000.0) } ?: ""
-        return "$icon  $who$driftText"
+        return SpannableStringBuilder().append(peers.context, PeerState.of(p)).append("  $who$driftText")
     }
 
     private fun onRow(row: Row) {

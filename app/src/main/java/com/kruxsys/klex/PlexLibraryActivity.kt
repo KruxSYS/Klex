@@ -133,6 +133,8 @@ import com.kruxsys.klex.ui.ScreenEdge
 import com.kruxsys.klex.ui.ServerAwareScreen
 import com.kruxsys.klex.ui.SyncStatus
 import com.kruxsys.klex.ui.common.OptionsAdapter
+import com.kruxsys.klex.ui.common.PeerState
+import com.kruxsys.klex.ui.common.append
 import com.kruxsys.klex.ui.details.DetailsFragment
 import com.kruxsys.klex.ui.home.HomeFragment
 import com.kruxsys.klex.ui.library.LibraryFragment
@@ -1732,12 +1734,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (others.isNotEmpty()) text.append("\n")
         }
         // One device per line.
-        text.append(others.joinToString("\n") { p ->
-            val icon = when {
-                p.playbackState == "buffering" -> "⏳"
-                p.playing -> "▶"
-                else -> "❚❚"
-            }
+        others.joinTo(text, "\n") { p ->
             val who = if (p.role == "host") "${p.name} (host)" else p.name
             val offSec = (p.posMs - me) / 1000L
             val drift = when {
@@ -1745,8 +1742,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 offSec < 0L -> "  −${-offSec}s"
                 else -> ""
             }
-            "$icon $who ${formatClock(p.posMs)}$drift"
-        })
+            SpannableStringBuilder().append(this, PeerState.of(p)).append(" $who ${formatClock(p.posMs)}$drift")
+        }
         line.text = text
         line.visibility = View.VISIBLE
     }
@@ -2046,7 +2043,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val pick = found.firstOrNull { it.clientIdentifier == prefs.lastServerId } ?: found.first()
                 loadSections(pick, openHome = currentTopId == DEST_HOME && states.values.none { it.ready })
                 // The menu is hidden, so say once how to reach it. Touch has the app bar button in view.
-                if (DeviceProfile.isTv(this@PlexLibraryActivity) && prefs.takeMenuHint()) showMessage("Press ◀ or BACK for the menu")
+                if (DeviceProfile.isTv(this@PlexLibraryActivity) && prefs.takeMenuHint()) showMessage("Press LEFT or BACK for the menu")
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {

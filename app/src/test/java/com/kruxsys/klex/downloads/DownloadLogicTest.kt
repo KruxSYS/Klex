@@ -78,10 +78,10 @@ class DownloadFormatTest {
         assertEquals("Downloaded", DownloadFormat.statusLine(DownloadStatus.Done))
         assertEquals("Download", DownloadFormat.buttonLabel(null))
         assertEquals("Downloading 42%", DownloadFormat.buttonLabel(DownloadStatus.Downloading(42f, null)))
-        assertEquals("Downloaded ✓", DownloadFormat.buttonLabel(DownloadStatus.Done))
+        assertEquals("Downloaded", DownloadFormat.buttonLabel(DownloadStatus.Done))
         assertEquals("Queued", DownloadFormat.buttonLabel(DownloadStatus.Waiting("Waiting for Wi-Fi or Ethernet")))
         assertNull(DownloadFormat.badge(null))
-        assertEquals("↓ 42%", DownloadFormat.badge(DownloadStatus.Downloading(42f, null)))
+        assertEquals("Downloading 42%", DownloadFormat.badge(DownloadStatus.Downloading(42f, null)))
     }
 }
 

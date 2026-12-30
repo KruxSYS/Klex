@@ -83,7 +83,9 @@
                     style="@style/Widget.Plex.Button.Primary"
                     android:layout_width="wrap_content"
                     android:layout_marginEnd="12dp"
+                    android:drawableStart="@drawable/ic_play"
                     android:drawablePadding="8dp"
+                    android:drawableTint="@color/btn_primary_text"
                     android:text="Play" />
 
                 <TextView
