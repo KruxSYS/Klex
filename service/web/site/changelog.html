@@ -20,6 +20,7 @@
   <nav class="toc versions" aria-label="Versions">
     <h2>Versions</h2>
     <ol>
+      <li><a href="#v2.8.0">2.8.0</a></li>
       <li><a href="#v2.7.2">2.7.2</a></li>
       <li><a href="#v2.7.1">2.7.1</a></li>
       <li><a href="#v2.7.0">2.7.0</a></li>
@@ -42,6 +43,39 @@
   <article class="prose">
     <h1>Changelog</h1>
     <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+
+    <h2 id="v2.8.0">2.8.0 <small>· RELEASE_DATE</small></h2>
+    <p>A new player, fixes for downloads and track choices, and a tidier app on TV, phone and tablet.</p>
+    <h3>Fixed since 2.7.0</h3>
+    <ul>
+      <li><strong>Downloads from Plex start again.</strong> Since 2.7.0 they never did.</li>
+      <li><strong>Your audio and subtitle choice counts again when Plex converts a title.</strong> Plex only follows the choice saved in your Plex account, so Klex saves it there: your other Plex apps see the same choice for that title.</li>
+    </ul>
+    <h3>The player</h3>
+    <ul>
+      <li><strong>New controls</strong> on every device: the title, the clock and when the title ends at the top, a slim time bar with gaps for the chapters, and a button each for Subtitles and Audio. The skip buttons show the seconds you chose, and Next is only there when there is a next episode.</li>
+      <li>The player opens the moment you press Play, with the title and its picture while it loads. Back cancels.</li>
+      <li>At the end of a movie or a last episode the player closes and you are back where you started it.</li>
+      <li>When something can't be played it says why, with <em>Try again</em> and <em>Back</em>. A lost connection is called that, and playback goes on by itself if the server is back in time.</li>
+      <li>Holding left or right on the time bar moves faster the longer you hold.</li>
+      <li>Settings and track lists open beside the picture, and the controls, lists and prompts fade instead of popping up.</li>
+      <li>Stream info says in plain words what is playing and why, for example that Plex converts the sound.</li>
+      <li>Closing the player while a title is still loading no longer loses your place.</li>
+      <li>On phones and tablets: media keys work, leaving Klex opens the small window only while something plays, and that window has no buttons in the way.</li>
+      <li>10-bit video on a device that can't show it is converted at once instead of failing first. Stereo mixes surround sound by speaker, so voices keep their place.</li>
+    </ul>
+    <h3>The rest of the app</h3>
+    <ul>
+      <li><strong>Phones and tablets:</strong> the big picture on Home and Discover scrolls away with the rows, pages have a back arrow, buttons that don't fit go on a second line, forms stay above the keyboard, and every screen fits when you turn the phone. Slide a finger along A–Z to pick a letter.</li>
+      <li><strong>TV:</strong> the open menu is easier to read and shows when it has more rows. Right no longer jumps to another row at the end of a line, and left opens the menu from every first card.</li>
+      <li>Search shows episodes with their own picture, and moves to the results as soon as they are there.</li>
+      <li>Sign-in is one step at a time: Back goes one step back, and a late answer never lands on another screen.</li>
+      <li>On and off in Settings are switches.</li>
+      <li>When a screen can't load it says so and offers Retry, instead of looking empty.</li>
+      <li>A movie on several servers shows the progress of the copy you watched last, and a person has one card in Cast &amp; Crew, whatever they did.</li>
+      <li>A download that was cut short is finished instead of being listed as downloaded.</li>
+      <li>Activity opens a title on the right server when you have several.</li>
+    </ul>
 
     <h2 id="v2.7.2">2.7.2 <small>· 28 December 2026</small></h2>
     <ul>

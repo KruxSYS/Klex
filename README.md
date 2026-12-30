@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.7.2-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.7.2">
+  <img src="https://img.shields.io/badge/version-2.8.0-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.8.0">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -372,6 +372,10 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
+
+**2.8.0, what was and wasn't tested.**
+- *Tested:* TESTS JVM tests. DEVICE_CHECKS
+- *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. NOT_VERIFIED
 
 **2.7.2, what was and wasn't tested.**
 - *Tested:* 477 JVM tests, including `RandomPickTest`; on a phone emulator against the mock library, Random opened a different movie each time and Back returned to the library.

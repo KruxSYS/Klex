@@ -14,11 +14,11 @@ android {
         applicationId = "com.kruxsys.klex"
         minSdk = 28
         targetSdk = 36
-        // TEST ONLY, opt-in: -PklexVersionCode=18 -PklexVersionName=2.7.3-test builds a higher-numbered copy for
+        // TEST ONLY, opt-in: -PklexVersionCode=19 -PklexVersionName=2.8.1-test builds a higher-numbered copy for
         // checking the in-app updater against a local feed. Never publish such a build.
-        versionCode = providers.gradleProperty("klexVersionCode").orNull?.toIntOrNull() ?: 17
+        versionCode = providers.gradleProperty("klexVersionCode").orNull?.toIntOrNull() ?: 18
         versionName = providers.gradleProperty("klexVersionName").orNull
-            ?.takeIf { Regex("""[0-9A-Za-z.\-]{1,32}""").matches(it) } ?: "2.7.2"
+            ?.takeIf { Regex("""[0-9A-Za-z.\-]{1,32}""").matches(it) } ?: "2.8.0"
 
         // The watch-party server a fresh install starts with (Settings › Watch party can change it):
         // the public Klex server. KRUXSYS_SYNC_URL (in ~/.gradle/gradle.properties or -P) overrides it
