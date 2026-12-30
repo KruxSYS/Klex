@@ -20,6 +20,9 @@ object SeerrFormat {
 
     const val CAST_MAX = 20
 
+    /** Seerr's own words for an error; the app's stand-in for a silent one already names it ("Seerr error (HTTP 502)"). */
+    fun errorLine(message: String?): String = message.orEmpty().let { if (it.startsWith("Seerr")) it else "Seerr said: $it" }
+
     /** A card's caption: "2023 · Movie · ★ 7.4", or in [short] "2023 · ★ 7.4" ("Movie" when that says nothing). */
     fun caption(year: Int?, isMovie: Boolean, vote: Double?, short: Boolean = false): String {
         val kind = if (isMovie) "Movie" else "Series"
@@ -50,14 +53,14 @@ object SeerrFormat {
         else -> "$n Seasons"
     }
 
-    /** "Rotten Tomatoes 93% · Audience 88% · IMDb 7.8"; null when there's nothing. */
+    /** "Critics 93%   Audience 88%   IMDb 7.8", worded as on Details; null when there's nothing. */
     fun ratingsLine(r: SeerrRatings?): String? {
         if (r == null || r.isEmpty) return null
         return listOfNotNull(
-            r.rtCritics?.let { "Rotten Tomatoes $it%" },
+            r.rtCritics?.let { "Critics $it%" },
             r.rtAudience?.let { "Audience $it%" },
             r.imdb?.let { String.format(Locale.US, "IMDb %.1f", it) }
-        ).joinToString(" · ")
+        ).joinToString("   ")
     }
 
     /** "Genres · Director … · Starring …" lines for the header, each only when known. */

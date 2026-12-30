@@ -298,7 +298,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             } catch (e: SeerrNotLinkedException) {
                 showUnlinked()
             } catch (e: SeerrException) {
-                showLoadError("Seerr said: ${e.message}")
+                showLoadError(SeerrFormat.errorLine(e.message))
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
                 showLoadError("Couldn't reach Seerr (${ErrorText.describe(t)})")

@@ -15,6 +15,8 @@ class SeerrFormatTest {
     fun captionAndMetaLine() {
         assertEquals("2023 · Movie · ★ 7.4", SeerrFormat.caption(2023, true, 7.44))
         assertEquals("Series", SeerrFormat.caption(null, false, 0.0))
+        assertEquals("Seerr error (HTTP 502)", SeerrFormat.errorLine("Seerr error (HTTP 502)"))
+        assertEquals("Seerr said: No quota left", SeerrFormat.errorLine("No quota left"))
         assertEquals("2023 · ★ 7.4", SeerrFormat.caption(2023, true, 7.44, short = true))
         assertEquals("Series", SeerrFormat.caption(null, false, 0.0, short = true))
         assertEquals("2023 · 2h 6m · ★ 7.4 · R", SeerrFormat.metaLine(2023, true, 126, null, 7.4, "R"))
@@ -76,7 +78,7 @@ class SeerrFormatTest {
         assertEquals(93, combined.rtCritics)
         assertEquals(88, combined.rtAudience)
         assertEquals(7.8, combined.imdb!!, 0.001)
-        assertEquals("Rotten Tomatoes 93% · Audience 88% · IMDb 7.8", SeerrFormat.ratingsLine(combined))
+        assertEquals("Critics 93%   Audience 88%   IMDb 7.8", SeerrFormat.ratingsLine(combined))
 
         val rt = SeerrFormat.ratings(fixture("ratings_rt.json"))!!
         assertEquals(0, rt.rtCritics)

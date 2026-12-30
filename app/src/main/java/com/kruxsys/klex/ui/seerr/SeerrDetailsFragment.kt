@@ -1,65 +1,81 @@
 package com.kruxsys.klex.ui.seerr
 
-import android.os.Bundle
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
+import android.os.Bundle
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.annotation.DrawableRes
 import androidx.core.net.toUri
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.kruxsys.klex.playback.ItemTitle
+import androidx.recyclerview.widget.LinearLayoutManager
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.R
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
+import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.loadUrlImage
+import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.seerr.RequestStatus
 import com.kruxsys.klex.seerr.SeerrApi
 import com.kruxsys.klex.seerr.SeerrDetails
-import com.kruxsys.klex.seerr.SeerrFormat
-import com.kruxsys.klex.seerr.SeerrRatings
 import com.kruxsys.klex.seerr.SeerrException
+import com.kruxsys.klex.seerr.SeerrFormat
 import com.kruxsys.klex.seerr.SeerrNotAUserException
 import com.kruxsys.klex.seerr.SeerrQuota
 import com.kruxsys.klex.seerr.SeerrQuotaPart
+import com.kruxsys.klex.seerr.SeerrRatings
 import com.kruxsys.klex.seerr.SeerrRequest
 import com.kruxsys.klex.seerr.SeerrSeason
 import com.kruxsys.klex.seerr.SeerrSettings
 import com.kruxsys.klex.seerr.SeerrUser
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.ChecklistRow
+import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.PanelOption
+import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
+import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.PageScrollView
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
-import com.kruxsys.klex.ui.common.playPartlyWatched
-import com.kruxsys.klex.ui.details.PersonAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
+import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.formatRuntime
+import com.kruxsys.klex.ui.common.playPartlyWatched
+import com.kruxsys.klex.ui.common.startOnPersonKeyline
+import com.kruxsys.klex.ui.details.PersonAdapter
+import java.time.LocalDate
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.util.Locale
 
 /**
  * A Seerr title: what it is, where it stands (on Plex, requested, by whom), and what you can do —
  * Request (a show's seasons are ticked in the side panel), Watch on Plex once it's there, and cancel your
  * own pending request; a request manager can approve or decline here as well. A series also lists its
  * seasons and episodes, each marked on Plex / not on Plex / not aired yet (SeerrSeasonsSection).
- * BACK steps out one level: episode -> season chips -> buttons -> leave.
+ * BACK steps out one level: episode -> season chips -> buttons -> leave; cast -> buttons.
  */
-class SeerrDetailsFragment : Fragment(), BackAwareScreen {
+class SeerrDetailsFragment : Fragment(), BackAwareScreen, ResizeAwareScreen, PageScreen {
+
+    override val barTitle: CharSequence? get() = details?.title?.title
+    override val showsBarTitle: Boolean get() = headingGone
 
     companion object {
         private const val ARG_TYPE = "mediaType"
@@ -76,19 +92,22 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private val seerr get() = browseHost.seerr
 
     private lateinit var backdrop: ImageView
+    private lateinit var page: PageScrollView
+    private lateinit var loading: StatusView
     private lateinit var title: TextView
     private lateinit var meta: TextView
     private lateinit var summary: TextView
     private lateinit var ratingsView: TextView
     private lateinit var tagline: TextView
     private lateinit var credits: TextView
-    private lateinit var castTitle: TextView
+    private lateinit var castBlock: View
     private lateinit var castRow: SelectedFocusRecyclerView
     private lateinit var castAdapter: PersonAdapter
     private var ratings: SeerrRatings? = null
     private lateinit var buttons: List<TextView>
     private lateinit var note: TextView
     private lateinit var status: TextView
+    private lateinit var seasonsPane: View
     private lateinit var seasonsSection: SeerrSeasonsSection
 
     private var details: SeerrDetails? = null
@@ -98,24 +117,52 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     /** The show's episodes on Plex, by season and episode number; null when it isn't on Plex or Plex didn't answer. */
     private var plexEpisodes: Map<Int, Map<Int, PlexItem>>? = null
     private var busy = false
+    /** The heading has scrolled away: the app bar holds the title. */
+    private var headingGone = false
+    private var landscape = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
-        inflater.inflate(R.layout.fragment_seerr_details, container, false)
+        FrameLayout(requireContext())
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        build()
+        load(focus = true)
+    }
+
+    private fun isLandscape() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** ✅ The activity isn't recreated when a phone is turned, so the page takes the other layout here. */
+    override fun onScreenResized() {
+        if (view == null || isLandscape() == landscape) return
+        val season = seasonsSection.stop()
+        build(season)
+        if (details == null) return
+        render(focus = false)
+        page.post { onPageScrolled() }
+    }
+
+    /** The page's views for the screen as it is now; [season] is the one that was open. */
+    private fun build(season: Int? = null) {
+        landscape = isLandscape()
+        val root = requireView() as FrameLayout
+        root.removeAllViews()
+        val view = layoutInflater.inflate(R.layout.fragment_seerr_details, root, true)
         backdrop = view.findViewById(R.id.backdrop)
+        page = view.findViewById(R.id.seerrPage)
+        loading = view.findViewById(R.id.seerrLoading)
         title = view.findViewById(R.id.seerrTitle)
         meta = view.findViewById(R.id.seerrMeta)
         summary = view.findViewById(R.id.seerrSummary)
         ratingsView = view.findViewById(R.id.seerrRatings)
         tagline = view.findViewById(R.id.seerrTagline)
         credits = view.findViewById(R.id.seerrCredits)
-        castTitle = view.findViewById(R.id.seerrCastTitle)
+        castBlock = view.findViewById(R.id.seerrCastBlock)
         castRow = view.findViewById(R.id.seerrCast)
         castAdapter = PersonAdapter(server = { browseHost.server }) { person -> browseHost.openPersonSearch(person.name, null) }
         castRow.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         castRow.itemAnimator = null
         castRow.adapter = castAdapter
+        castRow.startOnPersonKeyline()
         buttons = listOf(R.id.seerrAction1, R.id.seerrAction2, R.id.seerrAction3, R.id.seerrAction4).map { view.findViewById(it) }
         note = view.findViewById(R.id.seerrNote)
         status = view.findViewById(R.id.seerrStatus)
@@ -123,8 +170,9 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
             b.clickOnDpadCenter()
             b.applyFocusScale(1.04f)
         }
+        seasonsPane = view.findViewById(R.id.seerrSeasonsPane)
         seasonsSection = SeerrSeasonsSection(
-            pane = view.findViewById(R.id.seerrSeasonsPane),
+            pane = seasonsPane,
             summary = view.findViewById(R.id.seerrSeasonSummary),
             chips = view.findViewById<SelectedFocusRecyclerView>(R.id.seerrSeasonChips),
             episodes = view.findViewById<SelectedFocusRecyclerView>(R.id.seerrEpisodes),
@@ -132,25 +180,61 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
             seerr = seerr,
             scope = viewLifecycleOwner.lifecycleScope,
             onOpenOnPlex = { browseHost.openDetails(it) },
-            onMessage = { browseHost.showMessage(it) }
+            onMessage = { browseHost.showMessage(it) },
+            startSeason = season
         )
-        status.text = "Loading…"
-        load(focus = true)
+        if (landscape) page.innerList = seasonsPane
+        val dim = view.findViewById<View>(R.id.pageDim)
+        page.setOnScrollChangeListener { _: NestedScrollView, _, y, _, _ ->
+            dim.alpha = (y.toFloat() / title.bottom.coerceAtLeast(1)).coerceIn(0f, 1f)
+            onPageScrolled()
+        }
+        page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> page.post(::fitToPage) }
     }
 
-    /** From an episode to the season chips, from the chips to the buttons; then the screen closes. */
+    private fun onPageScrolled() {
+        val gone = page.scrollY > title.bottom - title.height / 3
+        if (gone == headingGone) return
+        headingGone = gone
+        browseHost.barChanged()
+    }
+
+    /**
+     * After a layout: the seasons pane reaches down to where the cast heading shows, and DOWN from the last line
+     * of buttons goes to the cast (Android took the nearest episode, off to the side).
+     */
+    private fun fitToPage() {
+        if (view == null || page.height == 0) return
+        if (landscape) {
+            val peek = if (castBlock.isVisible) resources.getDimensionPixelSize(R.dimen.seerr_cast_peek) else 0
+            val height = maxOf(page.height - peek, resources.getDimensionPixelSize(R.dimen.seerr_pane_min_height))
+            if (seasonsPane.layoutParams.height != height) seasonsPane.updateLayoutParams { this.height = height }
+        }
+        val shown = buttons.filter { it.isVisible }
+        val lastLine = shown.maxOfOrNull { it.top }
+        for (b in shown) b.nextFocusDownId = if (landscape && castBlock.isVisible && b.top == lastLine) R.id.seerrCast else View.NO_ID
+    }
+
+    /** From an episode to the season chips, from the chips or the cast to the buttons; then the screen closes. */
     override fun onBackPressed(): Boolean {
         val focus = view?.findFocus() ?: return false
         return when {
             seasonsSection.hasFocusInEpisodes(focus) -> seasonsSection.focusChips()
-            seasonsSection.hasFocusInChips(focus) -> buttons.firstOrNull { it.visibility == View.VISIBLE }?.requestFocus() == true
+            seasonsSection.hasFocusInChips(focus) || castRow.hasFocus() -> buttons.firstOrNull { it.isVisible }?.requestFocus() == true
             else -> false
         }
+    }
+
+    /** Back from the link screen, opened from the error: try the new account. */
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden && view != null && details == null) load(focus = true)
     }
 
     // ------------------- loading -------------------
 
     private fun load(focus: Boolean) {
+        if (details == null) loading.text = "Loading…"
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) {
@@ -174,12 +258,19 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
             } catch (c: CancellationException) {
                 throw c
             } catch (e: SeerrNotAUserException) {
-                status.text = e.message
+                showLoadError(e.message.orEmpty(), getString(R.string.link_change)) { browseHost.openLink(LinkService.SEERR) }
+            } catch (e: SeerrException) {
+                showLoadError(SeerrFormat.errorLine(e.message), getString(R.string.status_retry)) { load(focus) }
             } catch (t: Throwable) {
                 Log.w(TAG, "Seerr details failed", t)
-                status.text = "Couldn't load this from Seerr: ${t.message ?: "error"}"
+                showLoadError("Couldn't load this from Seerr (${ErrorText.describe(t)})", getString(R.string.status_retry)) { load(focus) }
             }
         }
+    }
+
+    /** With nothing to show yet, the error and its button take the page; a page that is up stays. */
+    private fun showLoadError(message: String, button: String, action: () -> Unit) {
+        if (details != null) browseHost.showMessage(message) else loading.showAction(message, button, action = action)
     }
 
     /** Rotten Tomatoes / IMDb, after the page is up; a failure only leaves the line out. */
@@ -232,6 +323,11 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
     private fun render(focus: Boolean) {
         val d = details ?: return
         val t = d.title
+        loading.text = ""
+        page.isVisible = true
+        browseHost.barChanged()
+        // The episodes stand on the picture's bright side
+        if (landscape && !isMovie) backdrop.alpha = 0.35f
         backdrop.loadUrlImage(SeerrApi.backdropUrl(t.backdropPath) ?: SeerrApi.posterUrl(t.posterPath))
         title.text = t.title
         meta.text = SeerrFormat.metaLine(t.year, isMovie, d.runtimeMin, shownSeasons(d).count { it.number > 0 }, t.voteAverage, d.certification)
@@ -246,8 +342,7 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         if (castAdapter.itemCount == 0 && d.cast.isNotEmpty()) {
             castAdapter.submit(d.cast.map { PlexPerson(id = null, name = it.name, role = it.role, thumb = SeerrApi.profileUrl(it.profilePath)) })
         }
-        castTitle.visibility = if (d.cast.isEmpty()) View.GONE else View.VISIBLE
-        castRow.visibility = castTitle.visibility
+        castBlock.isVisible = d.cast.isNotEmpty()
 
         if (!isMovie) {
             val requested = requestedSeasons(d)
@@ -261,10 +356,9 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
             val a = actions.getOrNull(i)
             b.visibility = if (a != null) View.VISIBLE else View.GONE
             if (a == null) return@forEachIndexed
-            b.text = a.first
-            b.setOnClickListener { if (!busy) a.second() }
-            // The first action is the primary one, whichever it is.
-            b.setBackgroundResource(if (i == 0) R.drawable.btn_primary else R.drawable.btn_secondary)
+            b.text = a.label
+            b.setCompoundDrawablesRelativeWithIntrinsicBounds(a.icon, 0, 0, 0)
+            b.setOnClickListener { if (!busy) a.run() }
         }
         note.text = noteText(d).orEmpty()
         note.visibility = if (note.text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -297,31 +391,33 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen {
         for (r in d.requests.sortedByDescending { it.createdAt }.take(4)) add(requestLine(r))
     }
 
+    /** "Season 2 requested by Carol · Nov 21 · waiting for approval" */
     private fun requestLine(r: SeerrRequest): String = listOfNotNull(
-        if (isMovie) "Requested" else SeerrCards.seasonsLabel(r.seasons) ?: "Requested",
-        r.requestedByName?.let { "by ${if (r.requestedById == me?.id) "you" else it}" },
-        r.createdAt?.let(SeerrCards::ago)
-    ).joinToString(" ") + " · " + SeerrCards.requestStatusText(r)
+        (if (isMovie) null else SeerrCards.seasonsLabel(r.seasons))?.let { "$it requested" } ?: "Requested",
+        r.requestedByName?.let { " by ${if (r.requestedById == me?.id) "you" else it}" }
+    ).joinToString("") + " · " + listOfNotNull(r.createdAt?.let(SeerrCards::ago), SeerrCards.requestStatusText(r)).joinToString(" · ")
 
-    /** The buttons, in order: what fits the title's state first. */
-    private fun actions(d: SeerrDetails): List<Pair<String, () -> Unit>> {
+    private class Action(val label: String, @DrawableRes val icon: Int = 0, val run: () -> Unit)
+
+    /** The buttons, in order: what fits the title's state first (the first one is the primary button). */
+    private fun actions(d: SeerrDetails): List<Action> {
         val user = me ?: return emptyList()
         val s = seerr.statusOf(d.title)
         // Seerr's ratingKey is a Plex one: "Play on Plex" only while a Plex server is browsed.
         val watch = d.title.ratingKey?.takeIf { browseHost.server?.isPlex == true && (s == MediaStatus.AVAILABLE || s == MediaStatus.PARTIALLY_AVAILABLE) }
-            ?.let { key -> (if (isMovie) "▶  Play on Plex" else "Watch on Plex") to { watchOnPlex(key) } }
-        val trailer = d.trailerUrl?.let { url -> "Trailer" to { openTrailer(url) } }
+            ?.let { key -> Action(if (isMovie) "Play on Plex" else "Watch on Plex", R.drawable.ic_play) { watchOnPlex(key) } }
+        val trailer = d.trailerUrl?.let { url -> Action(getString(R.string.details_trailer)) { openTrailer(url) } }
         val request = if (!user.canRequest(isMovie)) null else when {
-            isMovie -> if (movieRequestable(d)) "Request" to ::requestMovie else null
-            requestableSeasons(d).isNotEmpty() -> (if (d.requests.isEmpty() && s != MediaStatus.PARTIALLY_AVAILABLE) "Request" else "Request more") to ::requestSeasons
+            isMovie -> if (movieRequestable(d)) Action("Request", run = ::requestMovie) else null
+            requestableSeasons(d).isNotEmpty() -> Action(if (d.requests.isEmpty() && s != MediaStatus.PARTIALLY_AVAILABLE) "Request" else "Request more", run = ::requestSeasons)
             else -> null
         }
         val manageable = manageableRequests(d)
         val manage = when {
             manageable.isEmpty() -> null
-            user.canManageRequests && manageable.any { it.status == RequestStatus.PENDING } -> "Approve or decline" to ::manageRequests
-            user.canManageRequests -> "Manage requests" to ::manageRequests
-            else -> "Cancel request" to ::manageRequests
+            user.canManageRequests && manageable.any { it.status == RequestStatus.PENDING } -> Action("Approve or decline", run = ::manageRequests)
+            user.canManageRequests -> Action("Manage requests", run = ::manageRequests)
+            else -> Action("Cancel request", run = ::manageRequests)
         }
         val ordered = if (s == MediaStatus.AVAILABLE) listOf(watch, request, manage) else listOf(request, watch, manage)
         return (ordered + trailer).filterNotNull()

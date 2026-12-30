@@ -171,7 +171,11 @@ data class PanelOption(
     val checked: Boolean = false,
     val header: Boolean = false,
     /** A setting that is on or off, shown as a switch; null for any other row. */
-    val switch: Boolean? = null
+    val switch: Boolean? = null,
+    /** A tick that isn't a choice (an episode that is there): the row looks like the others. */
+    val ticked: Boolean = false,
+    /** More about it under [sub], in full. */
+    val note: String? = null
 )
 
 /** A row of [BrowseHost.showChecklist]; [sub] says why a row that isn't [enabled] can't be ticked. */

@@ -1,16 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  A Seerr title in PORTRAIT (phone and tablet); a TV is always landscape and never gets here.
-  The backdrop is a banner and everything stacks under it in one scroll: the title, full-width
-  buttons (one per line, so their labels never get cut short), then a series' seasons and episodes.
-  The episode list doesn't scroll by itself; it's laid out in full inside the page's scroll.
-  Same ids as layout/.
+  A Seerr title in PORTRAIT (phone and tablet); a TV is always landscape and never gets here. Built like
+  Details: the backdrop is a banner the page scrolls over. Under the title and its buttons come a series'
+  seasons and episodes, laid out in full (the page scrolls, not the list), then the cast.
+  Same ids as layout/, without seerrEpisodeInfo: a tapped episode's summary opens in its row.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:orientation="vertical">
+    android:background="@color/bg">
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -30,197 +28,45 @@
             android:background="@drawable/scrim_bottom" />
     </FrameLayout>
 
-    <androidx.core.widget.NestedScrollView
+    <View
+        android:id="@+id/pageDim"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:scrollbars="none">
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:background="@color/bg_scrim_mid" />
+
+    <com.kruxsys.klex.ui.common.PageScrollView
+        android:id="@+id/seerrPage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scrollbars="none"
+        android:visibility="invisible">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
             android:orientation="vertical"
-            android:paddingHorizontal="@dimen/screen_padding_h"
-            android:paddingTop="@dimen/screen_padding_v"
-            android:paddingBottom="@dimen/screen_padding_v">
+            android:paddingBottom="@dimen/details_page_bottom">
 
-            <TextView
-                android:id="@+id/seerrTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textAppearance="@style/TextAppearance.Plex.Display" />
-
-            <TextView
-                android:id="@+id/seerrMeta"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
-
-            <TextView
-
-                android:id="@+id/seerrRatings"
-
-                android:layout_width="wrap_content"
-
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="6dp"
-
-                android:maxWidth="640dp"
-
-                android:textAppearance="@style/TextAppearance.Plex.Meta"
-
-                android:visibility="gone" />
-
-
-            <TextView
-
-                android:id="@+id/seerrTagline"
-
-                android:layout_width="wrap_content"
-
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="12dp"
-
-                android:maxWidth="640dp"
-
-                android:textAppearance="@style/TextAppearance.Plex.Body"
-
-                android:textStyle="italic"
-
-                android:visibility="gone" />
-
-
-            <TextView
-                android:id="@+id/seerrSummary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:textAppearance="@style/TextAppearance.Plex.Body" />
-
-
-            <TextView
-
-                android:id="@+id/seerrCredits"
-
-                android:layout_width="wrap_content"
-
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="10dp"
-
-                android:lineSpacingExtra="2dp"
-
-                android:maxWidth="640dp"
-
-                android:textAppearance="@style/TextAppearance.Plex.Meta"
-
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/seerrActions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical">
-
-                <TextView
-                    android:id="@+id/seerrAction1"
-                    style="@style/Widget.Plex.Button.Primary"
-                    android:layout_width="match_parent"
-                    android:layout_marginTop="8dp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/seerrAction2"
-                    style="@style/Widget.Plex.Button"
-                    android:layout_width="match_parent"
-                    android:layout_marginTop="8dp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/seerrAction3"
-                    style="@style/Widget.Plex.Button"
-                    android:layout_width="match_parent"
-                    android:layout_marginTop="8dp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/seerrAction4"
-                    style="@style/Widget.Plex.Button"
-                    android:layout_width="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/seerrNote"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textAppearance="@style/TextAppearance.Plex.Caption"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/seerrStatus"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:lineSpacingExtra="4dp"
-                android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
-
-
-            <!-- Cast: round person cards (OK searches Plex for that person). -->
-
-            <TextView
-
-                android:id="@+id/seerrCastTitle"
-
-                android:layout_width="wrap_content"
-
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="20dp"
-
-                android:text="@string/details_cast"
-
-                android:textAppearance="@style/TextAppearance.Plex.RowTitle"
-
-                android:visibility="gone" />
-
-
-            <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
-
-                android:id="@+id/seerrCast"
-
-                android:layout_width="match_parent"
-
-                android:layout_height="wrap_content"
-
-                android:layout_marginTop="8dp"
-
-                android:clipChildren="false"
-
-                android:clipToPadding="false"
-
-                android:visibility="gone" />
+            <include layout="@layout/view_seerr_header" />
 
             <LinearLayout
                 android:id="@+id/seerrSeasonsPane"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:orientation="vertical"
+                android:paddingStart="@dimen/content_padding_start"
+                android:paddingTop="24dp"
                 android:visibility="gone">
 
                 <TextView
                     android:id="@+id/seerrSeasonSummary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/screen_padding_h"
                     android:textAppearance="@style/TextAppearance.Plex.Title" />
 
                 <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
@@ -229,23 +75,26 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:clipToPadding="false"
-                    android:paddingVertical="4dp" />
+                    android:paddingVertical="4dp"
+                    android:paddingEnd="@dimen/screen_padding_h" />
 
-                <TextView
-                    android:id="@+id/seerrEpisodeInfo"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textAppearance="@style/TextAppearance.Plex.Body"
-                    android:visibility="gone" />
-
+                <!-- The rows' own padding hangs over, so their text stands on the edge line -->
                 <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
                     android:id="@+id/seerrEpisodes"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="-16dp"
                     android:layout_marginTop="6dp"
                     android:nestedScrollingEnabled="false" />
             </LinearLayout>
+
+            <include layout="@layout/view_seerr_cast" />
         </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
-</LinearLayout>
+    </com.kruxsys.klex.ui.common.PageScrollView>
+
+    <com.kruxsys.klex.ui.common.StatusView
+        android:id="@+id/seerrLoading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center" />
+</FrameLayout>

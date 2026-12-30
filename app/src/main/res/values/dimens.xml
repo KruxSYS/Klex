@@ -145,6 +145,9 @@
     <dimen name="details_header_top">@dimen/screen_padding_v</dimen>
     <dimen name="details_header_bottom">16dp</dimen>
     <dimen name="details_page_bottom">48dp</dimen>
+    <!-- A Seerr series' episodes beside the text: at least this tall, else down to where the cast heading shows -->
+    <dimen name="seerr_pane_min_height">280dp</dimen>
+    <dimen name="seerr_cast_peek">60dp</dimen>
     <!-- Focused rows line up just under the compact title -->
     <dimen name="details_keyline">48dp</dimen>
     <dimen name="details_compact_bar_height">58dp</dimen>

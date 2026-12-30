@@ -46,6 +46,16 @@
             android:textColor="@color/list_row_sub"
             android:textDirection="locale"
             android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/optionNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:duplicateParentState="true"
+            android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:textColor="@color/list_row_text"
+            android:visibility="gone" />
     </LinearLayout>
 
     <!-- At the end, so labels start where the panel's title does whether anything is ticked or not. -->

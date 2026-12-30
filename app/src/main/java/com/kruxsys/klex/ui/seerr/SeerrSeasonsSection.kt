@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -37,12 +38,15 @@ class SeerrSeasonsSection(
     private val summary: TextView,
     private val chips: SelectedFocusRecyclerView,
     private val episodes: SelectedFocusRecyclerView,
-    private val info: TextView,
+    /** Where the focused episode's summary goes; null (portrait): it opens in the episode's own row. */
+    private val info: TextView?,
     private val seerr: SeerrApi,
     private val scope: LifecycleCoroutineScope,
     /** An episode that's on Plex was picked: open it there. */
     private val onOpenOnPlex: (PlexItem) -> Unit,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    /** The season to open on, when the page had one open before. */
+    startSeason: Int? = null
 ) {
     /** A season as the section shows it; [requested] = in an active request. */
     class Season(val season: SeerrSeason, val requested: Boolean)
@@ -51,7 +55,9 @@ class SeerrSeasonsSection(
     private var seasons: List<Season> = emptyList()
     /** Plex episodes by season and episode number; null when unknown (not on Plex, or Plex didn't answer). */
     private var onPlex: Map<Int, Map<Int, PlexItem>>? = null
-    private var shownSeason: Int? = null
+    private var shownSeason: Int? = startSeason
+    /** The episode whose summary is open (its number). */
+    private var infoEpisode: Int? = null
     private var shownEpisodes: List<SeerrEpisode> = emptyList()
     private var loadJob: Job? = null
 
@@ -70,7 +76,11 @@ class SeerrSeasonsSection(
         episodes.onChildFocused = { p -> showInfo(shownEpisodes.getOrNull(p)) }
     }
 
-    val isShown: Boolean get() = pane.visibility == View.VISIBLE
+    /** The views are going away: stops loading and gives the season that was open. */
+    fun stop(): Int? {
+        loadJob?.cancel()
+        return shownSeason
+    }
 
     /** Show [list] (season 0 already left out unless allowed), with [plex] episodes when known. */
     fun bind(tmdbId: Int, list: List<Season>, plex: Map<Int, Map<Int, PlexItem>>?) {
@@ -84,7 +94,7 @@ class SeerrSeasonsSection(
         val keep = shownSeason?.takeIf { s -> list.any { it.season.number == s } }
         // Open on the first season with something missing (what you came to check), else the first.
         val start = keep ?: (list.firstOrNull { (plexCount(it) ?: 0) < it.season.episodeCount && it.season.status != MediaStatus.AVAILABLE } ?: list.first()).season.number
-        chipAdapter.submit(list.map(::chipLabel), list.indexOfFirst { it.season.number == start })
+        chipAdapter.submit(list.map(::chip), list.indexOfFirst { it.season.number == start })
         if (first || keep == null) {
             shownSeason = null
             select(list.indexOfFirst { it.season.number == start })
@@ -108,17 +118,20 @@ class SeerrSeasonsSection(
 
     private fun seasonName(n: Int) = if (n == 0) "Specials" else "Season $n"
 
-    private fun chipLabel(s: Season): String {
+    /** A season chip; [complete] (every episode on Plex) shows a tick. */
+    private class Chip(val label: String, val complete: Boolean = false)
+
+    private fun chip(s: Season): Chip {
         val name = seasonName(s.season.number)
         val have = plexCount(s)
         val total = s.season.episodeCount
         return when {
-            have != null && total > 0 && have >= total -> "$name ✓"
-            have != null && have > 0 -> "$name · $have/$total"
-            have == null && s.season.status == MediaStatus.AVAILABLE -> "$name ✓"
-            have == null && s.season.status == MediaStatus.PARTIALLY_AVAILABLE -> "$name · partly"
-            s.requested -> "$name · requested"
-            else -> name
+            have != null && total > 0 && have >= total -> Chip(name, complete = true)
+            have != null && have > 0 -> Chip("$name · $have/$total")
+            have == null && s.season.status == MediaStatus.AVAILABLE -> Chip(name, complete = true)
+            have == null && s.season.status == MediaStatus.PARTIALLY_AVAILABLE -> Chip("$name · partly")
+            s.requested -> Chip("$name · requested")
+            else -> Chip(name)
         }
     }
 
@@ -185,7 +198,7 @@ class SeerrSeasonsSection(
                 s.requested -> "Not on Plex yet · requested"
                 else -> "Not on Plex · aired ${format(date)}"
             }
-            PanelOption("${e.number}. ${e.name}", sub, checked = on == true)
+            PanelOption("${e.number}. ${e.name}", sub, ticked = on == true, note = e.overview?.takeIf { info == null && e.number == infoEpisode && it.isNotBlank() })
         })
     }
 
@@ -198,6 +211,7 @@ class SeerrSeasonsSection(
             return
         }
         showInfo(e)
+        if (info == null) renderEpisodes()
         val date = airDate(e)
         onMessage(
             when {
@@ -210,9 +224,10 @@ class SeerrSeasonsSection(
     }
 
     private fun showInfo(e: SeerrEpisode?) {
+        infoEpisode = e?.number
         val text = e?.overview?.takeIf { it.isNotBlank() }
-        info.text = text.orEmpty()
-        info.visibility = if (text != null) View.VISIBLE else View.GONE
+        info?.text = text.orEmpty()
+        info?.isVisible = text != null
     }
 
     private fun airDate(e: SeerrEpisode): LocalDate? = e.airDate?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
@@ -245,7 +260,7 @@ class SeerrSeasonsSection(
 
     /** Season chips: focusing or picking one shows its episodes. */
     private class ChipAdapter(private val onSelected: (Int) -> Unit) : RecyclerView.Adapter<ChipAdapter.VH>() {
-        private var labels: List<String> = emptyList()
+        private var chips: List<Chip> = emptyList()
         var selected = -1
             private set
 
@@ -255,8 +270,8 @@ class SeerrSeasonsSection(
             val chip = itemView as TextView
         }
 
-        fun submit(list: List<String>, selectedIndex: Int) {
-            labels = list
+        fun submit(list: List<Chip>, selectedIndex: Int) {
+            chips = list
             selected = selectedIndex
             @Suppress("NotifyDataSetChanged") // a handful of chips, fully replaced
             notifyDataSetChanged()
@@ -270,7 +285,7 @@ class SeerrSeasonsSection(
             notifyItemChanged(index)
         }
 
-        override fun getItemCount() = labels.size
+        override fun getItemCount() = chips.size
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VH(parent).apply {
             itemView.setOnFocusChangeListener { _, hasFocus ->
@@ -292,7 +307,15 @@ class SeerrSeasonsSection(
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
-            holder.chip.text = labels[position]
+            val c = chips[position]
+            holder.chip.text = c.label
+            holder.chip.contentDescription = if (c.complete) "${c.label}, all on Plex" else null
+            val tick = if (c.complete) holder.chip.context.getDrawable(R.drawable.ic_check)?.mutate() else null
+            val size = (holder.chip.textSize * 1.4f).toInt()
+            tick?.setBounds(0, 0, size, size)
+            tick?.setTintList(holder.chip.textColors)
+            holder.chip.compoundDrawablePadding = size / 3
+            holder.chip.setCompoundDrawablesRelative(null, null, tick, null)
             holder.chip.isActivated = position == selected
         }
     }

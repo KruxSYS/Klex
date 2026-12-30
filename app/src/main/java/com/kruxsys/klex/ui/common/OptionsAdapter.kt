@@ -23,6 +23,7 @@ class OptionsAdapter(
         val check: View? = itemView.findViewById(R.id.optionCheck)
         val label: TextView = itemView.findViewById(R.id.optionLabel)
         val sub: TextView? = itemView.findViewById(R.id.optionSub)
+        val note: TextView? = itemView.findViewById(R.id.optionNote)
         val switch: View? = itemView.findViewById(R.id.optionSwitch)
     }
 
@@ -62,7 +63,7 @@ class OptionsAdapter(
         val o = options[position]
         holder.label.text = o.label
         if (o.header) return
-        holder.check?.isVisible = o.checked
+        holder.check?.isVisible = o.checked || o.ticked
         holder.switch?.isVisible = o.switch != null
         // Its look comes from the row's state (duplicateParentState), which also turns it dark on a focused row.
         holder.itemView.isSelected = o.switch == true
@@ -75,6 +76,8 @@ class OptionsAdapter(
         ViewCompat.setStateDescription(holder.itemView, state?.let(holder.itemView.context::getString))
         holder.sub?.text = o.sub ?: ""
         holder.sub?.isVisible = !o.sub.isNullOrBlank()
+        holder.note?.text = o.note
+        holder.note?.isVisible = o.note != null
         holder.itemView.isActivated = o.checked
     }
 

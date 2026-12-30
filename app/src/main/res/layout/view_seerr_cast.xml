@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A Seerr title's cast, the last part of the page: round person cards (OK looks for that person on Plex). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/seerrCastBlock"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/content_padding_start"
+    android:paddingTop="20dp"
+    android:visibility="gone">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/details_cast"
+        android:textAppearance="@style/TextAppearance.Plex.RowTitle" />
+
+    <com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
+        android:id="@+id/seerrCast"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingEnd="@dimen/screen_padding_h" />
+</LinearLayout>
