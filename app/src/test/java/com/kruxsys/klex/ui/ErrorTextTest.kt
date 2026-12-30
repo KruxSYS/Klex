@@ -1,12 +1,17 @@
 package com.kruxsys.klex.ui
 
 import com.kruxsys.klex.ui.common.ErrorText
+import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.xml.sax.SAXException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
 
 class ErrorTextTest {
 
@@ -27,5 +32,20 @@ class ErrorTextTest {
         assertEquals("HTTP 502", ErrorText.describe(IOException("HTTP 502")))
         assertEquals("network error", ErrorText.describe(IOException("x".repeat(80))))
         assertEquals("IllegalStateException", ErrorText.describe(IllegalStateException()))
+    }
+
+    @Test
+    fun certificateProblemsAreInPlainWords() {
+        val refused = SSLHandshakeException("java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.")
+        refused.initCause(CertificateException("Trust anchor for certification path not found.", CertPathValidatorException("Trust anchor for certification path not found.")))
+        assertEquals("its security certificate isn't trusted", ErrorText.describe(refused))
+        assertEquals("its security certificate isn't trusted", ErrorText.describe(RuntimeException("load failed", refused)))
+        assertEquals("secure connection failed", ErrorText.describe(SSLHandshakeException("connection closed")))
+    }
+
+    @Test
+    fun parserErrorsAreInPlainWords() {
+        assertEquals("unexpected answer", ErrorText.describe(JSONException("Value <html> of type String cannot be converted")))
+        assertEquals("unexpected answer", ErrorText.describe(SAXException("Unexpected token")))
     }
 }
