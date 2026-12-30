@@ -168,6 +168,9 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** A movie: the copy Play uses (Settings › Preferred source, else the best quality; or the one picked). */
     private var activeCopy: Copy? = null
 
+    /** The copy that was played from this page: its progress is the one to show. */
+    private var playedCopy: Copy? = null
+
     private lateinit var backdrop: ImageView
     private lateinit var pageDim: View
     private lateinit var compactTitle: TextView
@@ -200,6 +203,13 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** Index of the last focused episode, for BACK from the rows. */
     private var lastEpisodeIndex = RecyclerView.NO_POSITION
     private var episodeInfoText: CharSequence = ""
+
+    /** The chosen season's episodes couldn't be loaded: what to say and what Retry does. */
+    private var seasonError: Pair<String, () -> Unit>? = null
+    private lateinit var seasonStatusRow: SingleViewAdapter
+
+    /** A merged movie's progress and play count, from the copy watched last; null = the page's own. */
+    private var mergedState: Pair<Long, Int>? = null
     private var wantPrimaryFocus = true
     private var compactShown = false
     private var watchedBusy = false
@@ -229,6 +239,11 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         )
         episodeAdapter.downloadBadge = { e -> if (pageServer?.isPlex != true) null else DownloadFormat.badge(downloadStatuses[e.ratingKey]) }
         infoRow = SingleViewAdapter(R.layout.item_details_episode_info, 3, onBind = { (it as TextView).text = episodeInfoText })
+        seasonStatusRow = SingleViewAdapter(R.layout.item_details_season_status, 6, onBind = { row ->
+            val status = row.findViewById<StatusView>(R.id.seasonStatus)
+            val error = seasonError
+            if (error == null) status.text = "" else status.showError(error.first, takeFocus = false) { error.second() }
+        })
         castAdapter = CastRowAdapter({ pageServer }, getString(R.string.details_cast), ::onPersonClicked)
         val cardSize = browseHost.prefs.cardSize
         rowsAdapter = HubRowAdapter(
@@ -250,7 +265,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         )
         page.layoutManager = pageLayout
         page.itemAnimator = null
-        page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, infoRow, castAdapter, rowsAdapter)
+        page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, seasonStatusRow, infoRow, castAdapter, rowsAdapter)
         page.addItemDecoration(EpisodeGridInset(resources.getDimensionPixelSize(R.dimen.screen_padding_h)) { pos ->
             pos >= gridStart() && pos < gridStart() + episodeAdapter.itemCount
         })
@@ -275,6 +290,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         if (isShow && lastRatingKey != null && extras.none { it.item.ratingKey == lastRatingKey }) {
             pendingFocusEpisode = lastRatingKey
         }
+        // ✅ A merged movie: from now on the copy that played has the newest progress, not the card it was opened from.
+        if (!isShow && extras.none { it.item.ratingKey == lastRatingKey }) playedCopy = activeCopy ?: pageCopy
         episodesBySeason.clear()
         load(initial = false)
     }
@@ -376,8 +393,19 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 val fetched = withContext(Dispatchers.IO) { api.fetchDetails(server.baseUrl, server.accessToken, key) }
                 // A merged movie shows the progress of the copy watched last (whichever server that was).
                 val args = requireArguments()
-                val d = if (!fetched.isShow && args.containsKey(ARG_STATE_OFFSET))
-                    fetched.copy(viewOffsetMs = args.getLong(ARG_STATE_OFFSET), viewCount = args.getInt(ARG_STATE_VIEWS)) else fetched
+                val played = playedCopy
+                if (played != null) {
+                    val state = if (played == pageCopy) fetched else fetchCopy(played)
+                    if (state != null && args.containsKey(ARG_COPY_KEYS)) {
+                        args.putLong(ARG_STATE_OFFSET, state.viewOffsetMs)
+                        args.putInt(ARG_STATE_VIEWS, state.viewCount)
+                    }
+                    if (state != null) mergedState = state.viewOffsetMs to state.viewCount
+                } else if (args.containsKey(ARG_STATE_OFFSET)) {
+                    mergedState = args.getLong(ARG_STATE_OFFSET) to args.getInt(ARG_STATE_VIEWS)
+                }
+                val merged = mergedState
+                val d = if (!fetched.isShow && merged != null) fetched.copy(viewOffsetMs = merged.first, viewCount = merged.second) else fetched
                 details = d
                 readCopyArgs()
                 if (!copiesLoaded) {
@@ -544,9 +572,33 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 throw c
             } catch (t: Throwable) {
                 Log.w(TAG, "Episodes of ${season.ratingKey} failed", t)
-                browseHost.showMessage("Couldn't load episodes")
+                // ✅ The season before used to stay on screen under this one's name.
+                if (chipAdapter.selectedIndex == index) showSeasonError(season, index, "Couldn't load the episodes: ${ErrorText.describe(t)}")
             }
         }
+    }
+
+    /** [season]'s episodes couldn't be loaded: say so in their place. The focus stays on the season. */
+    private fun showSeasonError(season: PlexSeason, index: Int, text: String) {
+        if (page.isComputingLayout) {
+            page.post { if (view != null) showSeasonError(season, index, text) }
+            return
+        }
+        episodeAdapter.submit(emptyList())
+        shownSeasonKey = null
+        lastEpisodeIndex = RecyclerView.NO_POSITION
+        nextEpisode = null
+        episodeInfoText = ""
+        infoRow.refresh()
+        headerAdapter.refresh()
+        seasonError = text to {
+            seasonError = null
+            focusSelectedSeason()
+            seasonStatusRow.setShown(false)
+            selectSeason(index, focusEpisodes = false, force = true)
+        }
+        seasonStatusRow.setShown(true)
+        seasonStatusRow.refresh()
     }
 
     private fun showEpisodes(seasonKey: String, eps: List<PlexEpisode>, focusEpisodes: Boolean) {
@@ -555,6 +607,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             page.post { if (view != null) showEpisodes(seasonKey, eps, focusEpisodes) }
             return
         }
+        seasonError = null
+        seasonStatusRow.setShown(false)
         if (seasonKey == shownSeasonKey) episodeAdapter.refresh(eps) else episodeAdapter.submit(eps)
         shownSeasonKey = seasonKey
         lastEpisodeIndex = RecyclerView.NO_POSITION
@@ -677,18 +731,19 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         }
     }
 
+    /** [c]'s own details, or null when its server doesn't answer in time. */
+    private suspend fun fetchCopy(c: Copy): PlexDetails? = withContext(Dispatchers.IO) {
+        val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@withContext null
+        withTimeoutOrNull(COPY_TIMEOUT_MS) { runCatching { browseHost.api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
+    }
+
     /** Every copy's details at once (each within [COPY_TIMEOUT_MS]); then a movie's default copy. */
     private fun loadCopies(page: PlexDetails) {
         copiesLoaded = true
-        val api = browseHost.api
         viewLifecycleOwner.lifecycleScope.launch {
             val got = withContext(Dispatchers.IO) {
                 otherCopies.map { c ->
-                    async {
-                        val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async null
-                        withTimeoutOrNull(COPY_TIMEOUT_MS) { runCatching { api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
-                            ?.let { c to it }
-                    }
+                    async { fetchCopy(c)?.let { c to it } }
                 }.awaitAll().filterNotNull().toMap()
             }
             copyDetails = got + (pageCopy to page)
@@ -1013,6 +1068,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                         }
                     }.awaitAll().filterNotNull()
                 }
+                playedCopy = null
+                mergedState = null
                 if (requireArguments().containsKey(ARG_STATE_OFFSET)) {
                     requireArguments().putLong(ARG_STATE_OFFSET, 0L)
                     requireArguments().putInt(ARG_STATE_VIEWS, if (watched) 1 else 0)
