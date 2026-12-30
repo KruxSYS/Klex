@@ -46,7 +46,8 @@
                 android:id="@+id/linkTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Plex.Display" />
+                android:textAppearance="@style/TextAppearance.Plex.Display"
+                android:visibility="@integer/page_title_visibility" />
 
             <TextView
                 android:id="@+id/linkIntro"

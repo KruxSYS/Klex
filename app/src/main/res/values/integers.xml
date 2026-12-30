@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- A screen's own heading: gone (2) on touch, where the app bar names the screen; visible (0) on TV. -->
+    <integer name="page_title_visibility">2</integer>
     <!-- Link screen: 1 = vertical (phone panel under the form), 0 = horizontal (beside it). -->
     <integer name="link_orientation">1</integer>
     <integer name="discover_hero_overview_lines">2</integer>

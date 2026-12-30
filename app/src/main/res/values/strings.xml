@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Klex</string>
     <string name="by_kruxsys">by KruxSYS</string>
+    <string name="app_bar_menu">Menu</string>
+    <string name="app_bar_back">Back</string>
+    <string name="settings_title">Settings</string>
+    <string name="sync_title">Watch together</string>
     <string name="status_retry">Retry</string>
     <string name="details_trailer">Trailer</string>
     <string name="details_room_note">You\'re in a room: the host picks what plays</string>

@@ -49,6 +49,7 @@
          screens so backdrops can bleed under it), elsewhere just the gutter. -->
     <dimen name="content_padding_start">@dimen/screen_padding_h</dimen>
     <dimen name="row_bleed">32dp</dimen>
+    <dimen name="settings_list_end">@dimen/screen_padding_h</dimen>
     <!-- Link screen (Seerr / Tautulli): the "Link from phone" panel -->
     <dimen name="link_phone_panel_width">340dp</dimen>
     <dimen name="link_phone_panel_gap">32dp</dimen>

@@ -29,7 +29,7 @@
                 android:layout_height="@dimen/app_bar_height"
                 android:background="@drawable/btn_round"
                 android:clickable="true"
-                android:contentDescription="Menu"
+                android:contentDescription="@string/app_bar_menu"
                 android:focusable="true"
                 android:padding="14dp"
                 android:src="@drawable/ic_menu" />

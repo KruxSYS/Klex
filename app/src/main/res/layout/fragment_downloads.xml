@@ -11,7 +11,8 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/downloads_title"
-        android:textAppearance="@style/TextAppearance.Plex.Display" />
+        android:textAppearance="@style/TextAppearance.Plex.Display"
+        android:visibility="@integer/page_title_visibility" />
 
     <FrameLayout
         android:layout_width="match_parent"

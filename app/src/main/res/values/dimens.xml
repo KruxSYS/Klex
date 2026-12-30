@@ -117,6 +117,9 @@
     <!-- How far a sideways row of cards runs past that line on the left (Keyline.kt): to the edge of the screen
          on touch; not at all on TV, where the menu's rail is there. -->
     <dimen name="row_bleed">16dp</dimen>
+    <!-- Under a screen's heading, which touch doesn't have -->
+    <dimen name="page_list_top">0dp</dimen>
+    <dimen name="settings_list_end">0dp</dimen>
     <!-- Accent resume bar along the bottom edge of a card -->
     <dimen name="card_progress_height">4dp</dimen>
     <!-- Home billboard: rows start at hero_height; the backdrop runs under their top -->

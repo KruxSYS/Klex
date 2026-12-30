@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The title kept at the top once the header has scrolled away (faded in by DetailsFragment). -->
+<!-- The title kept at the top once the header has scrolled away (faded in by DetailsFragment).
+     TV only: on touch the app bar holds it. -->
 <TextView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/compactTitle"
     android:layout_width="match_parent"
@@ -17,4 +18,5 @@
     android:paddingTop="@dimen/screen_padding_v"
     android:paddingEnd="@dimen/screen_padding_h"
     android:textAppearance="@style/TextAppearance.Plex.Display"
-    android:textSize="@dimen/text_display_collapsed" />
+    android:textSize="@dimen/text_display_collapsed"
+    android:visibility="@integer/page_title_visibility" />

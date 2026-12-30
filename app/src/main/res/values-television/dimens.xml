@@ -78,6 +78,8 @@
          screens so backdrops can bleed under it), elsewhere just the gutter. -->
     <dimen name="content_padding_start">104dp</dimen>
     <dimen name="row_bleed">0dp</dimen>
+    <dimen name="page_list_top">20dp</dimen>
+    <dimen name="settings_list_end">@dimen/screen_padding_h</dimen>
     <!-- Red resume bar along the bottom edge of a card -->
     <dimen name="card_progress_height">4dp</dimen>
     <!-- Home billboard: rows start at hero_height; the backdrop runs under their top -->

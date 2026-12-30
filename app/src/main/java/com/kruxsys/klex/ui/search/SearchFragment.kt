@@ -38,6 +38,7 @@ import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.tuneForCardGrid
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.BackAwareScreen
+import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.seerr.SeerrCards
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,10 @@ import kotlinx.coroutines.withContext
  * Server-side search across movie and TV libraries, as you type. Under the library's results, titles
  * Seerr knows that aren't on Plex yet ("Not in your library"), which open their Seerr page to request.
  */
-class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
+class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScreen {
+
+    /** Opened from a cast card: that person. */
+    override val barTitle: CharSequence? get() = arguments?.getString(ARG_PERSON)
 
     private lateinit var input: EditText
     private lateinit var results: RecyclerView

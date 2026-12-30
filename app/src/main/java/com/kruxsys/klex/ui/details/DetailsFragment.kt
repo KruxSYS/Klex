@@ -34,6 +34,7 @@ import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.PlaybackAwareScreen
+import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
@@ -75,7 +76,10 @@ import kotlinx.coroutines.withContext
  *
  * BACK steps out one level: rows → episodes (show) or Play → season chips → Play → leave.
  */
-class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, ResizeAwareScreen {
+class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, ResizeAwareScreen, PageScreen {
+
+    override val barTitle: CharSequence? get() = details?.title
+    override val showsBarTitle: Boolean get() = headingGone
 
     companion object {
         private const val TAG = "PlexDetails"
@@ -212,7 +216,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** A merged movie's progress and play count, from the copy watched last; null = the page's own. */
     private var mergedState: Pair<Long, Int>? = null
     private var wantPrimaryFocus = true
-    private var compactShown = false
+    /** The heading has scrolled away: compactTitle on TV and the app bar on touch hold the title. */
+    private var headingGone = false
     private var watchedBusy = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -380,9 +385,10 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val header = page.findViewHolderForAdapterPosition(0)?.itemView?.takeIf { headerAdapter.shown }
         val title = header?.findViewById<View>(R.id.detailsTitle)
         val collapsed = header == null || title == null || header.top + title.bottom < page.paddingTop + title.height / 3
-        if (collapsed != compactShown) {
-            compactShown = collapsed
+        if (collapsed != headingGone) {
+            headingGone = collapsed
             compactTitle.animate().alpha(if (collapsed) 1f else 0f).setDuration(150).start()
+            browseHost.barChanged()
         }
         pageDim.alpha = if (header == null) 1f else (-header.top.toFloat() / header.height.coerceAtLeast(1)).coerceIn(0f, 1f)
     }
@@ -419,6 +425,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 statusText = null
                 statusIsError = false
                 compactTitle.text = d.title
+                browseHost.barChanged()
                 if (initial) {
                     backdrop.loadPlexImage(pageServer, d.art ?: d.thumb, 1280, 720)
                     castAdapter.submit(castAndCrew(d))

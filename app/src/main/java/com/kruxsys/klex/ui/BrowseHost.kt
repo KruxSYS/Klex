@@ -35,6 +35,9 @@ interface BrowseHost {
     /** In a room as a client: the host picks what plays. */
     val isRoomClient: Boolean
 
+    /** The title a [PageScreen] shows in the touch bar changed. */
+    fun barChanged()
+
     fun openDetails(item: PlexItem)
     fun openLibrary(section: PlexSection)
 
@@ -211,6 +214,16 @@ interface SourcesAwareScreen {
 /** Screens that refresh when the sync state or room list changes. */
 interface SyncAwareScreen {
     fun onSyncChanged()
+}
+
+/**
+ * A page opened from another screen (Details, a Seerr title, a link form, a person). On touch the bar above it holds
+ * the way back and [barTitle], shown while [showsBarTitle]: a page with its own heading waits until that has
+ * scrolled away. Call [BrowseHost.barChanged] when either changes.
+ */
+interface PageScreen {
+    val barTitle: CharSequence?
+    val showsBarTitle: Boolean get() = true
 }
 
 /**

@@ -25,6 +25,7 @@ import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.LinkSpec
 import com.kruxsys.klex.link.Linker
 import com.kruxsys.klex.link.PhoneLinkServer
+import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.qrBitmap
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,9 @@ import kotlinx.coroutines.withContext
  * from a phone ([PhoneLinkServer]). Both paths go through the same [Linker], so they check the same way.
  * Pushed over the current screen like Details; a successful link returns to it.
  */
-class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
+class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener, PageScreen {
+
+    override val barTitle: CharSequence? get() = if (::spec.isInitialized) spec.title else null
 
     private lateinit var linker: Linker
     private lateinit var spec: LinkSpec
@@ -65,6 +68,7 @@ class LinkServiceFragment : Fragment(), PhoneLinkServer.Listener {
         val service = LinkService.of(arguments?.getString(ARG_SERVICE)) ?: LinkService.SEERR
         linker = browseHost.linker(service)
         spec = linker.spec
+        browseHost.barChanged()
         val current = linker.currentValues()
 
         view.findViewById<TextView>(R.id.linkTitle).text = spec.title

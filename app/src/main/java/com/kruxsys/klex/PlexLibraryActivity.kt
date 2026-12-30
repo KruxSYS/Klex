@@ -43,6 +43,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -122,6 +123,7 @@ import com.kruxsys.klex.sync.str
 import com.kruxsys.klex.ui.BrowseHost
 import com.kruxsys.klex.ui.ItemActionTarget
 import com.kruxsys.klex.ui.NavRail
+import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
@@ -183,6 +185,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How long a backgrounded phone keeps its sync room before leaving it. */
         private const val ROOM_HOLD_MS = 60_000L
         private const val SKIP_REPEAT_MS = 300L
+        private const val BAR_TITLE_FADE_MS = 150L
         /** How often a playing download's resume point is saved. */
         private const val LOCAL_PROGRESS_MS = 10_000L
         /** How long Play on a download waits for its server before playing it offline. */
@@ -217,6 +220,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private lateinit var browseColumn: View
     private lateinit var appBar: View
     private lateinit var appBarTitle: TextView
+    private lateinit var appBarButton: ImageView
+    /** The screen the bar's title belongs to. */
+    private var appBarScreen: Fragment? = null
     private lateinit var panelScrim: View
     private lateinit var panelScrimFader: Fader
     private val basePadding = HashMap<View, IntArray>()
@@ -656,6 +662,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         browseColumn = findViewById(R.id.browseColumn)
         appBar = findViewById(R.id.appBar)
         appBarTitle = findViewById(R.id.appBarTitle)
+        appBarButton = findViewById(R.id.menuButton)
         panelScrim = findViewById(R.id.panelScrim)
         panelScrimFader = Fader(panelScrim)
         setupTouchChrome()
@@ -743,7 +750,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
         if (DeviceProfile.isTv(this)) return
         appBar.visibility = View.VISIBLE
-        findViewById<View>(R.id.menuButton).setOnClickListener { navRail.focusSelected() }
+        appBarButton.setOnClickListener { if (onPushedPage) popDetails() else navRail.focusSelected() }
+        supportFragmentManager.addOnBackStackChangedListener { updateAppBar() }
 
         // ✅ With a bar above the screens, the content must clip. Every browse list sets
         // clipChildren=false so a focused card can zoom past its bounds, which on a TV was harmless
@@ -751,6 +759,34 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // Nothing zooms on touch, so clipping costs nothing.
         content.clipChildren = true
     }
+
+    private val onPushedPage: Boolean get() = supportFragmentManager.backStackEntryCount > 0
+
+    /**
+     * Touch: the bar above the screens. A top-level screen has the menu button and its name there (its own heading is
+     * left out, `page_title_visibility`); a page opened from it has a back arrow and its title ([PageScreen]).
+     */
+    private fun updateAppBar() {
+        if (!isTouch) return
+        val pushed = onPushedPage
+        val screen = currentScreen()
+        appBarButton.setImageResource(if (pushed) R.drawable.ic_arrow_back else R.drawable.ic_menu)
+        appBarButton.contentDescription = getString(if (pushed) R.string.app_bar_back else R.string.app_bar_menu)
+        val page = screen as? PageScreen
+        val title = if (pushed) page?.barTitle else navRail.labelFor(currentTopId)
+        val shown = !title.isNullOrEmpty() && (!pushed || page?.showsBarTitle != false)
+        appBarTitle.animate().cancel()
+        if (!title.isNullOrEmpty()) appBarTitle.text = title
+        // Another screen's title is simply replaced; only this page's own fades as its heading scrolls away.
+        if (screen === appBarScreen) {
+            appBarTitle.animate().alpha(if (shown) 1f else 0f).setDuration(BAR_TITLE_FADE_MS).start()
+        } else {
+            appBarScreen = screen
+            appBarTitle.alpha = if (shown) 1f else 0f
+        }
+    }
+
+    override fun barChanged() = updateAppBar()
 
     private fun setupRail() {
         navRail = NavRail(
@@ -2258,7 +2294,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         currentTopId = id
         lastContentFocus = null
         navRail.setSelected(id)
-        appBarTitle.text = navRail.labelFor(id) ?: ""
+        updateAppBar()
 
         if (focusContent) focusContentSoon()
     }

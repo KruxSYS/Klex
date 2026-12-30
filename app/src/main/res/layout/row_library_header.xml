@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Top of a library page on touch: title, item count and Random, then the filter chips, which scroll
+<!-- Top of a library page on touch: item count and Random, then the filter chips, which scroll
      sideways where they don't fit (a phone). Scrolls away with the content. TV: layout-television. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -14,27 +14,19 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- Weighted, so a long library name wraps instead of pushing Random off the line. -->
-        <LinearLayout
+        <!-- The app bar names the library. -->
+        <TextView
+            android:id="@+id/libraryTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/libraryCount"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/libraryTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textAppearance="@style/TextAppearance.Plex.Display" />
-
-            <TextView
-                android:id="@+id/libraryCount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:textAppearance="@style/TextAppearance.Plex.Caption" />
-        </LinearLayout>
+            android:textAppearance="@style/TextAppearance.Plex.Subtitle" />
 
         <!-- A random title of this library (within the filters) -->
         <TextView
