@@ -1,6 +1,7 @@
 package com.kruxsys.klex.ui.activity
 
 import android.os.Bundle
+import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.util.Log
 import android.view.LayoutInflater
@@ -11,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexClientId
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexServer
@@ -40,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -163,11 +166,13 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
                 browseHost.tautulli.fetch(token, withHistory = withHistory, withStats = withHistory)
             }
             reply = r
+            repliedAt = System.currentTimeMillis()
             if (r.history != null) {
                 history = r.history
                 historyLoadedAt = System.currentTimeMillis()
             }
             r.stats?.let { stats = it }
+            lost = null
             render(first)
         } catch (c: CancellationException) {
             throw c
@@ -181,12 +186,31 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
                 e.code == 401 || e.code == 403 -> "Activity is only for people who use this server.\n${e.message}"
                 else -> "Couldn't load activity: ${e.message}"
             }
-            status.showError(text, ::retry)
+            if (e.code != 401 && e.code != 403 && keepLastList()) return
+            reply = null
+            status.showError(text, retryAction = ::retry)
             adapter.submitList(emptyList())
         } catch (t: Throwable) {
             Log.w("PlexActivity", "Activity failed: ${t.javaClass.simpleName}")
-            if (reply == null) status.showError("Couldn't reach Tautulli (${ErrorText.describe(t)})", ::retry)
+            if (!keepLastList()) status.showError("Couldn't reach Tautulli (${ErrorText.describe(t)})", retryAction = ::retry)
         }
+    }
+
+    /** When the last good reply came, while newer polls fail. */
+    private var lost: String? = null
+    private var repliedAt = 0L
+
+    /**
+     * ✅ One failed poll used to empty the page and take the focus with it. The last list stays, and says how old it
+     * is; false when there is none yet.
+     */
+    private fun keepLastList(): Boolean {
+        if (reply == null) return false
+        if (lost == null) {
+            lost = "No answer from Tautulli since ${DateFormat.getTimeFormat(requireContext()).format(Date(repliedAt))}"
+            render(first = false)
+        }
+        return true
     }
 
     private fun render(first: Boolean) {
@@ -200,14 +224,14 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         if (sessions.isNotEmpty()) {
             val items = sessions.map { s ->
                 val who = when {
-                    s.machineId != null && s.machineId == myClientId -> "${s.user} (this TV)"
+                    s.machineId != null && s.machineId == myClientId -> "${s.user} (${if (DeviceProfile.isTouch(requireContext())) "this device" else "this TV"})"
                     r.callerId != null && s.userId == r.callerId -> "${s.user} (you)"
                     else -> s.user
                 }
                 val state = when (s.state) {
-                    "paused" -> "❚❚"
-                    "buffering" -> "⏳"
-                    else -> "▶"
+                    "paused" -> "Paused"
+                    "buffering" -> "Loading"
+                    else -> null
                 }
                 val item = PlexItem(
                     ratingKey = s.ratingKey!!,
@@ -224,7 +248,8 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
                     parentRatingKey = s.parentRatingKey,
                     grandparentRatingKey = s.grandparentRatingKey,
                     caption = listOfNotNull(
-                        "$state $who",
+                        state,
+                        who,
                         s.player ?: s.platform,
                         streamLabel(s)
                     ).joinToString(" · ")
@@ -272,10 +297,11 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
         }
 
         sessionByItem = byItem
+        lost?.let { note -> out.firstOrNull()?.let { out[0] = it.copy(title = "${it.title} · $note") } }
         adapter.submitList(out) {
             if (first) rows.post { focusFirstCard() }
         }
-        status.text = if (out.isEmpty()) "Nobody is watching right now" else ""
+        status.text = if (out.isEmpty()) lost ?: "Nobody is watching right now" else ""
     }
 
     private fun nowPlayingTitle(r: TautulliReply): String {
@@ -348,20 +374,21 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
     private fun play(s: TautulliSession, fromTheirPosition: Boolean) {
         val key = s.ratingKey ?: return
         if (!onTautulliServer()) return
-        browseHost.play(key, if (fromTheirPosition) s.positionNowMs() else 0L)
+        browseHost.play(key, if (fromTheirPosition) s.positionNowMs() else 0L, serverId = tautulliServer()?.clientIdentifier)
     }
 
     private fun openDetails(item: PlexItem) {
         if (!onTautulliServer()) return
-        browseHost.openDetails(item)
+        browseHost.openDetails(item.copy(serverId = tautulliServer()?.clientIdentifier))
     }
 
-    /** These ratingKeys belong to Tautulli's server: it must be the one being browsed. */
+    /**
+     * These ratingKeys belong to Tautulli's server, whichever is being browsed. ✅ With several sources they used to
+     * open on the current one, where the same key is another title.
+     */
     private fun onTautulliServer(): Boolean {
-        val id = reply?.serverId
-        if (id == null || browseHost.server?.clientIdentifier == id) return true
-        val name = tautulliServer()?.name ?: reply?.serverName ?: "the activity's server"
-        browseHost.showMessage("This is on $name: switch to it in the menu first")
+        if (tautulliServer() != null) return true
+        browseHost.showMessage("${reply?.serverName ?: "The server Tautulli watches"} isn't one of your Plex servers")
         return false
     }
 
