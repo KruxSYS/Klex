@@ -98,12 +98,12 @@
             android:textAppearance="@style/TextAppearance.Plex.Body"
             tools:text="Check your network and that the server is running, then try again." />
 
-        <LinearLayout
+        <com.kruxsys.klex.ui.common.WrapRow
             android:id="@+id/playerProblemButtons"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:orientation="horizontal">
+            android:gravity="center_horizontal">
 
             <TextView
                 android:id="@+id/playerRetry"
@@ -118,7 +118,6 @@
                 android:id="@+id/playerProblemSettings"
                 style="@style/Widget.Plex.Button"
                 android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
                 android:nextFocusUp="@id/playerProblemSettings"
                 android:nextFocusDown="@id/playerProblemSettings"
                 android:text="@string/player_error_settings" />
@@ -127,12 +126,11 @@
                 android:id="@+id/playerProblemBack"
                 style="@style/Widget.Plex.Button"
                 android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
                 android:nextFocusUp="@id/playerProblemBack"
                 android:nextFocusRight="@id/playerProblemBack"
                 android:nextFocusDown="@id/playerProblemBack"
                 android:text="@string/player_error_back" />
-        </LinearLayout>
+        </com.kruxsys.klex.ui.common.WrapRow>
     </LinearLayout>
 
     <!-- Touch only: a way out while it loads (a remote has BACK). Padded for the bars by the activity. -->

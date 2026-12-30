@@ -104,76 +104,60 @@
             android:textColor="@color/text_secondary" />
     </LinearLayout>
 
-    <HorizontalScrollView
-        android:id="@+id/detailsActionsScroll"
+    <!-- Goes on to a second line where the buttons don't fit (a phone, a title on several servers). -->
+    <com.kruxsys.klex.ui.common.WrapRow
+        android:id="@+id/detailsActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:fillViewport="false"
-        android:scrollbars="none">
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="4dp"
+        android:clipChildren="false">
 
-        <LinearLayout
-            android:id="@+id/detailsActions"
+        <TextView
+            android:id="@+id/btnPrimary"
+            style="@style/Widget.Plex.Button.Primary"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:orientation="horizontal"
-            android:paddingVertical="4dp">
+            android:drawableStart="@drawable/ic_play"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/btn_primary_text" />
 
-            <TextView
-                android:id="@+id/btnPrimary"
-                style="@style/Widget.Plex.Button.Primary"
-                android:layout_width="wrap_content"
-                android:drawableStart="@drawable/ic_play"
-                android:drawablePadding="8dp"
-                android:drawableTint="@color/btn_primary_text" />
+        <TextView
+            android:id="@+id/btnSecondary"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/btnSecondary"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:visibility="gone" />
+        <TextView
+            android:id="@+id/btnTrailer"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:text="@string/details_trailer"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/btnTrailer"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:text="@string/details_trailer"
-                android:visibility="gone" />
+        <TextView
+            android:id="@+id/btnDownload"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:drawableStart="@drawable/ic_download"
+            android:drawablePadding="8dp"
+            android:drawableTint="@color/btn_text"
+            android:text="@string/details_download"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/btnDownload"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:drawableStart="@drawable/ic_download"
-                android:drawablePadding="8dp"
-                android:drawableTint="@color/btn_text"
-                android:text="@string/details_download"
-                android:visibility="gone" />
+        <TextView
+            android:id="@+id/btnWatched"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:drawablePadding="8dp"
+            android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/btnWatched"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:drawablePadding="8dp"
-                android:visibility="gone" />
-
-            <!-- A title on several servers (merged libraries): which copy plays, and the others. -->
-            <TextView
-                android:id="@+id/btnSources"
-                style="@style/Widget.Plex.Button"
-                android:layout_width="wrap_content"
-                android:layout_marginStart="12dp"
-                android:visibility="gone" />
-        </LinearLayout>
-    </HorizontalScrollView>
+        <!-- A title on several servers (merged libraries): which copy plays, and the others. -->
+        <TextView
+            android:id="@+id/btnSources"
+            style="@style/Widget.Plex.Button"
+            android:layout_width="wrap_content"
+            android:visibility="gone" />
+    </com.kruxsys.klex.ui.common.WrapRow>
 
     <TextView
         android:id="@+id/detailsNote"

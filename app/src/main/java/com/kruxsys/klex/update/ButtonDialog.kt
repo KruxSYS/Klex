@@ -43,7 +43,7 @@ fun Activity.buttonDialog(
         ) as TextView
         v.id = View.generateViewId()
         v.text = b.label
-        if (i > 0) (v.layoutParams as LinearLayout.LayoutParams).marginStart = resources.getDimensionPixelSize(R.dimen.dialog_button_gap)
+        if (i > 0) (v.layoutParams as LinearLayout.LayoutParams).marginStart = resources.getDimensionPixelSize(R.dimen.button_gap)
         v.setOnClickListener {
             dialog.dismiss()
             b.action?.invoke()
@@ -72,7 +72,7 @@ private fun stack(row: LinearLayout, views: List<TextView>, buttons: List<Dialog
     row.orientation = LinearLayout.VERTICAL
     row.layoutParams = row.layoutParams.also { it.width = LinearLayout.LayoutParams.MATCH_PARENT }
     row.removeAllViews()
-    val gap = row.resources.getDimensionPixelSize(R.dimen.dialog_button_gap)
+    val gap = row.resources.getDimensionPixelSize(R.dimen.button_gap)
     views.sortedByDescending { buttons[views.indexOf(it)].primary }.forEachIndexed { i, v ->
         val lp = v.layoutParams as LinearLayout.LayoutParams
         lp.width = LinearLayout.LayoutParams.MATCH_PARENT

@@ -841,7 +841,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val summary = v.findViewById<TextView>(R.id.detailsSummary)
         val credits = v.findViewById<TextView>(R.id.detailsCredits)
         val status = v.findViewById<StatusView>(R.id.detailsStatus)
-        val actions = v.findViewById<View>(R.id.detailsActionsScroll)
+        val actions = v.findViewById<View>(R.id.detailsActions)
 
         val message = statusText
         if (statusIsError && message != null) {

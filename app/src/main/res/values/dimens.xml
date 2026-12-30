@@ -49,7 +49,7 @@
 
     <!-- Buttons, chips, panels -->
     <dimen name="button_height">48dp</dimen>
-    <dimen name="dialog_button_gap">12dp</dimen>
+    <dimen name="button_gap">12dp</dimen>
     <dimen name="chip_height">40dp</dimen>
     <!-- A phone on its side; upright the panels are a sheet (options) or the whole width (room) -->
     <dimen name="side_panel_width">360dp</dimen>
