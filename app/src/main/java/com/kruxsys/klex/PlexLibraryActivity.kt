@@ -22,6 +22,7 @@ import com.kruxsys.klex.seerr.SeerrLinker
 import com.kruxsys.klex.update.UpdateController
 import com.kruxsys.klex.update.UpdatePolicy
 import com.kruxsys.klex.ui.link.LinkServiceFragment
+import android.animation.ValueAnimator
 import android.graphics.Rect
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -40,6 +41,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.animation.AnimationUtils
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -2292,6 +2294,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (fm.backStackEntryCount > 0) fm.popBackStackImmediate(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
         detailsFocusStack.clear()
         fm.beginTransaction().replace(R.id.content, fragment, id).commitNow()
+        fadeIn(fragment.view)
         currentTopId = id
         lastContentFocus = null
         navRail.setSelected(id)
@@ -2363,12 +2366,24 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         LinkService.JELLYFIN_SIGN_IN, LinkService.EMBY_SIGN_IN -> error("not a linked service: $service")
     }
 
+    /**
+     * The one way screens change: the new one fades in. A view animation, which leaves the view itself visible and
+     * focusable from the start; none with Android's "remove animations".
+     */
+    private fun screenAnim(): Int = if (ValueAnimator.areAnimatorsEnabled()) R.anim.screen_in else 0
+
+    private fun fadeIn(screen: View?) {
+        val anim = screenAnim()
+        if (screen != null && anim != 0) screen.startAnimation(AnimationUtils.loadAnimation(this, anim))
+    }
+
     /** A details screen over the current one (hidden, not removed), on the back stack; BACK returns focus where it was. */
     private fun pushDetails(fragment: Fragment) {
         val fm = supportFragmentManager
         detailsFocusStack.addLast(currentFocus?.let { WeakReference(it) })
         val current = fm.findFragmentById(R.id.content)
         fm.beginTransaction()
+            .setCustomAnimations(screenAnim(), 0)
             .apply { if (current != null) hide(current) }
             .add(R.id.content, fragment)
             .addToBackStack("details")
@@ -2384,6 +2399,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         val top = fm.findFragmentById(R.id.content)
         val under = fm.fragments.lastOrNull { it !== top && it.id == R.id.content && it.isHidden }
         under?.view?.visibility = View.VISIBLE
+        fadeIn(under?.view)
         if (back != null && back.isAttachedToWindow && back.isShown && back.requestFocus()) {
             fm.popBackStackImmediate()
             refreshIfStale(under)
