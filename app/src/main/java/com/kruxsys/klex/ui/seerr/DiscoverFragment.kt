@@ -258,8 +258,13 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 val (me, s) = withContext(Dispatchers.IO) { seerr.me() to seerr.settings() }
                 user = me
                 settings = s
-                coroutineScope {
+                val got = coroutineScope {
                     lists.map { list -> async { fetchPage(list) } }.awaitAll()
+                }
+                if (got.none { it } && lists.all { it.titles.isEmpty() }) {
+                    // ✅ It said "Nothing to show from Seerr", as if there were no films in the world.
+                    showLoadError("Seerr couldn't load its lists")
+                    return@launch
                 }
                 render()
                 loadRequests()
@@ -373,7 +378,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                status.text = "Search failed: ${t.message ?: "error"}"
+                Log.w(TAG, "Search failed", t)
+                status.showError("Couldn't search Seerr (${ErrorText.describe(t)})", takeFocus = false) { scheduleSearch(q, 0) }
             }
         }
     }
