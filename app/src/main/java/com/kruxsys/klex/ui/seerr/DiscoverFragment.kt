@@ -184,9 +184,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     private fun letHeroScroll() {
         heroArt.detach()
         hero.detach()
-        // A phone on its side has no height to spare for the picture: as tall as the text there
-        val least = if (resources.configuration.screenHeightDp < 600) 0 else resources.getDimensionPixelSize(R.dimen.discover_hero_height)
-        val top = HeroFrame(heroArt, hero, least)
+        val top = HeroFrame(heroArt, hero)
         // Room under the field for a list without the hero: search results
         rows.updatePadding(top = resources.getDimensionPixelSize(R.dimen.screen_padding_v))
         heroHeader = HeaderAdapter.scrollWith(rows, top, adapter)
@@ -578,8 +576,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         context?.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(input.windowToken, 0)
     }
 
-    /** [text] at the foot of [art]. ✅ The text sets the height, at [least] so tall: a frame would take the picture's. */
-    private class HeroFrame(art: View, private val text: View, private val least: Int) : FrameLayout(text.context) {
+    /** [text] at the foot of [art]. ✅ The text sets the height, within limits: a frame would take the picture's. */
+    private class HeroFrame(art: View, private val text: View) : FrameLayout(text.context) {
         init {
             addView(art, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             addView(text, LayoutParams(text.layoutParams as MarginLayoutParams).apply {
@@ -590,6 +588,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // ✅ Asked each time, a phone is turned while this stays: on its side it has no height to spare for the
+            // picture, which is only as tall as the text there.
+            val least = if (resources.configuration.screenHeightDp < 600) 0 else resources.getDimensionPixelSize(R.dimen.discover_hero_height)
             measureChildWithMargins(text, widthMeasureSpec, 0, MeasureSpec.UNSPECIFIED, 0)
             val margins = text.layoutParams as MarginLayoutParams
             val height = maxOf(least, text.measuredHeight + margins.topMargin + margins.bottomMargin)
