@@ -56,6 +56,19 @@ class MergedViewsTest {
     }
 
     @Test
+    fun homeThatDidNotLoadIsAnErrorNotEmpty() {
+        val lost = java.io.IOException("connection lost")
+        val some = Result.success(listOf(PlexItem(ratingKey = "1", title = "A", type = "movie")))
+        val none = Result.success(emptyList<PlexItem>())
+        val noHubs = Result.success(emptyList<PlexHub>())
+        assertEquals(lost, HomeRows.failure(none, Result.failure(lost)))
+        assertEquals(lost, HomeRows.failure(Result.failure(lost), Result.failure(lost)))
+        assertNull(HomeRows.failure(some, Result.failure(lost)))
+        assertNull(HomeRows.failure(Result.failure(lost), noHubs))
+        assertNull(HomeRows.failure(none, noHubs))
+    }
+
+    @Test
     fun mergedHomeRows() {
         val plexCw = listOf(
             m("1", "plex", "Alpha", offset = 10_000, viewed = 100),

@@ -24,6 +24,14 @@ object HomeRows {
     private val NEXT_UP = Regex("nextup", RegexOption.IGNORE_CASE)
     private val RECENT = Regex("recent", RegexOption.IGNORE_CASE)
 
+    /**
+     * What kept a source's Home from loading, or null when it loaded (it may still be empty). One part failing
+     * shows the other. ✅ Continue Watching can answer an empty list when it fails: with the hubs failed too,
+     * a dropped connection read "Nothing here yet".
+     */
+    fun failure(continueWatching: Result<List<PlexItem>>, hubs: Result<List<PlexHub>>): Throwable? =
+        hubs.exceptionOrNull()?.takeIf { continueWatching.getOrNull().isNullOrEmpty() }
+
     private fun idOf(h: PlexHub) = h.identifier.ifBlank { h.key ?: h.title }
 
     fun merged(sources: List<SourceHome>, pick: (List<PlexItem>) -> PlexItem, count: Int = 30): List<Row> {

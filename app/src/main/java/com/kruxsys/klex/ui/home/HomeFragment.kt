@@ -265,8 +265,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                     val hb = async { runCatching { api.fetchHomeHubs(server.baseUrl, server.accessToken) } }
                     val cwResult = cw.await()
                     val hbResult = hb.await()
-                    // ✅ One row failing still shows the other; both failing is an error, not "Nothing here yet".
-                    hbResult.exceptionOrNull()?.takeIf { cwResult.isFailure }?.let { throw it }
+                    HomeRows.failure(cwResult, hbResult)?.let { throw it }
                     cwResult.getOrDefault(emptyList()) to hbResult.getOrDefault(emptyList())
                 }
 
@@ -324,7 +323,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                             val hb = async { runCatching { api.fetchHomeHubs(srv.baseUrl, srv.accessToken) } }
                             val c = cw.await()
                             val h = hb.await()
-                            if (c.isFailure && h.isFailure) null
+                            if (HomeRows.failure(c, h) != null) null
                             else HomeRows.SourceHome(st.source.label, c.getOrDefault(emptyList()), h.getOrDefault(emptyList()))
                         }.also { if (it == null) Log.w("PlexHome", "Home of ${st.source.label} didn't load in time") } to st
                     }
@@ -333,6 +332,11 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
             failedHere = homes.filter { it.first == null }.map { it.second.source.label }
             showSourceErrors()
             val sources = homes.mapNotNull { it.first }
+            if (sources.isEmpty()) {
+                // The rows from before stay; the bar names the sources and has Retry.
+                if (adapter.itemCount == 0) status.showError("Couldn't load Home from any source") { load() } else status.text = ""
+                return@launch
+            }
             val pick: (List<PlexItem>) -> PlexItem = { CopyChooser.choose(it, preferred, order) }
             val rows = (if (merge) HomeRows.merged(sources, pick) else HomeRows.bySource(sources))
                 .map { HubRow(it.id, it.title, it.items, wide = true) }
@@ -343,9 +347,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
             adapter.submitList(rows) {
                 if (!quiet) rows.isNotEmpty().let { if (it) this@HomeFragment.rows.post { this@HomeFragment.rows.findViewHolderForAdapterPosition(0)?.itemView?.let { v -> focusFirstCard(v) } } }
             }
-            status.text = if (rows.isEmpty()) {
-                if (sources.isEmpty()) "Couldn't load Home from any source." else NOTHING_YET
-            } else ""
+            status.text = if (rows.isEmpty()) NOTHING_YET else ""
         }
     }
 
