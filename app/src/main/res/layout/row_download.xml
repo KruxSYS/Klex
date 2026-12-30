@@ -10,7 +10,8 @@
     android:focusableInTouchMode="@bool/focus_in_touch_mode"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingHorizontal="16dp"
+    android:paddingVertical="8dp">
 
     <ImageView
         android:id="@+id/downloadPoster"
@@ -75,7 +76,11 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
+        android:drawableStart="@drawable/ic_check"
+        android:drawablePadding="4dp"
+        android:drawableTint="@color/list_row_sub"
         android:duplicateParentState="true"
+        android:gravity="center_vertical"
         android:text="@string/downloads_watched_mark"
         android:textAppearance="@style/TextAppearance.Plex.Caption"
         android:textColor="@color/list_row_sub"

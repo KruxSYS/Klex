@@ -10,6 +10,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
@@ -40,6 +41,8 @@ import com.kruxsys.klex.ui.ConnectionAwareScreen
 import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.browseHost
+import com.kruxsys.klex.ui.common.LookAheadLayoutManager
+import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.details.SingleViewAdapter
 import kotlinx.coroutines.Job
@@ -59,7 +62,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, ConnectionAwareScreen {
 
-    private lateinit var list: RecyclerView
+    private lateinit var list: SelectedFocusRecyclerView
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var status: StatusView
     private lateinit var headerAdapter: SingleViewAdapter
@@ -71,6 +74,8 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
     private var stats: DownloadStats? = null
     private var tickJob: Job? = null
     private var initialFocusDone = false
+    /** The row (list position) that had the focus last; null for none, or the bulk actions. */
+    private var lastRow: Int? = null
     private val isTouch get() = DeviceProfile.isTouch(requireContext())
 
     private val onEngineChanged: () -> Unit = { if (view != null) refresh() }
@@ -81,9 +86,9 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         list = view.findViewById(R.id.downloadsList)
         status = view.findViewById(R.id.downloadsStatus)
-        headerAdapter = SingleViewAdapter(R.layout.item_downloads_header, VT_HEADER, onCreate = ::createHeader, onBind = ::bindHeader)
+        headerAdapter = SingleViewAdapter(R.layout.item_downloads_header, VT_HEADER, onBind = ::bindHeader)
         actionsAdapter = SingleViewAdapter(R.layout.item_downloads_actions, VT_ACTIONS, onCreate = ::createActions, onBind = {})
-        layoutManager = object : LinearLayoutManager(requireContext()) {
+        layoutManager = object : LookAheadLayoutManager(requireContext()) {
             // UP into the actions row brings the header and statistics back into view.
             override fun onRequestChildFocus(parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?): Boolean {
                 if (parent.getChildAdapterPosition(child) == 1) {
@@ -94,6 +99,12 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
             }
         }
         list.layoutManager = layoutManager
+        // ✅ Whatever puts focus into the list, it starts on a download: Android's own pick was the first button,
+        // Delete watched. After that it returns to the row it left.
+        list.selectedPosition = {
+            lastRow?.takeIf(::isFocusableRow) ?: (FIRST_ROW_POS until (list.adapter?.itemCount ?: 0)).firstOrNull(::isFocusableRow) ?: RecyclerView.NO_POSITION
+        }
+        list.onChildFocused = { p -> lastRow = p.takeIf { it >= FIRST_ROW_POS } }
         list.itemAnimator = null
         list.adapter = ConcatAdapter(headerAdapter, actionsAdapter, rowsAdapter)
         headerAdapter.setShown(true)
@@ -127,6 +138,8 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         stats = DownloadStats.of(entries, browseHost.prefs.downloadedBytesTotal)
         val empty = entries.isEmpty()
         actionsAdapter.setShown(!empty)
+        // ✅ With nothing in it to focus, a list takes the focus itself, where nobody can see it.
+        list.isFocusable = !empty
         headerAdapter.refresh()
         if (empty) {
             status.showAction(
@@ -200,8 +213,7 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         val total = list.adapter?.itemCount ?: 0
         val candidates = (pos until total) + (pos - 1 downTo FIRST_ROW_POS)
         for (p in candidates) {
-            val row = rowsAdapter.currentList.getOrNull(p - FIRST_ROW_POS) ?: continue
-            if (row is DownloadRow.Item || row is DownloadRow.Show) {
+            if (isFocusableRow(p)) {
                 layoutManager.scrollToPosition(p)
                 list.post { list.findViewHolderForAdapterPosition(p)?.itemView?.requestFocus() }
                 return
@@ -209,6 +221,9 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         }
         if (actionsAdapter.shown) focusActions() else status.requestFocus()
     }
+
+    private fun isFocusableRow(position: Int): Boolean =
+        rowsAdapter.currentList.getOrNull(position - FIRST_ROW_POS).let { it is DownloadRow.Item || it is DownloadRow.Show }
 
     private fun focusActions() {
         layoutManager.scrollToPositionWithOffset(0, 0)
@@ -232,20 +247,17 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
     // Header: usage + statistics
     // =====================================================================================
 
-    private val statViews = ArrayList<Pair<TextView, TextView>>()
-
-    private fun createHeader(v: View) {
-        val grid = v.findViewById<GridLayout>(R.id.downloadsStats)
-        val inflater = LayoutInflater.from(v.context)
-        statViews.clear()
-        repeat(STAT_LABELS.size) { i ->
+    private fun addFigures(grid: GridLayout, count: Int) {
+        val inflater = LayoutInflater.from(grid.context)
+        grid.removeAllViews()
+        repeat(count) {
             val tile = inflater.inflate(R.layout.item_download_stat, grid, false)
-            tile.findViewById<TextView>(R.id.statLabel).text = STAT_LABELS[i]
-            grid.addView(tile, GridLayout.LayoutParams(tile.layoutParams).apply {
+            grid.addView(tile, GridLayout.LayoutParams(tile.layoutParams as ViewGroup.MarginLayoutParams).apply {
                 width = 0
                 columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                // The last column's gap falls outside the grid, so its figures end on the page's right edge
+                (grid.layoutParams as ViewGroup.MarginLayoutParams).marginEnd = -marginEnd
             })
-            statViews += tile.findViewById<TextView>(R.id.statLabel) to tile.findViewById(R.id.statValue)
         }
     }
 
@@ -265,7 +277,7 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         val whole = if (limitGb > 0) limitGb * StorageLimit.GB else used + free
         bar.progress = if (whole > 0) ((used.toDouble() / whole) * 1000).toInt().coerceIn(0, 1000) else 0
         v.findViewById<TextView>(R.id.downloadsLocation).text =
-            "Saved in ${e.root.path} · kept by Clear cache, removed when Klex is uninstalled"
+            "Saved in Klex's own folder: Clear cache keeps them, uninstalling Klex deletes them"
         val note = listOfNotNull(
             "Offline – only downloads are available. Plex hears about what you watch once you're back online.".takeIf { browseHost.isOffline },
             "Your usual download folder isn't available right now; new downloads go to app storage.".takeIf { e.rootIsFallback }
@@ -274,19 +286,17 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
             text = note
             isVisible = note.isNotEmpty()
         }
-        val values = listOf(
-            s.movies.toString(),
-            s.episodes.toString(),
-            s.shows.toString(),
-            DownloadFormat.size(s.totalBytes),
-            s.completed.toString(),
-            s.downloading.toString(),
-            (s.queued + s.paused).toString() + if (s.paused > 0) " (${s.paused} paused)" else "",
-            s.failed.toString(),
-            "${s.watched} / ${s.unwatched}",
-            DownloadFormat.size(s.lifetimeBytes)
-        )
-        statViews.forEachIndexed { i, (_, value) -> value.text = values.getOrElse(i) { "" } }
+        val figures = DownloadFormat.figures(s)
+        val grid = v.findViewById<GridLayout>(R.id.downloadsStats)
+        // Nothing downloaded: eight zeros say less than the message below.
+        grid.isVisible = entries.isNotEmpty()
+        v.findViewById<View>(R.id.downloadsLocation).isVisible = entries.isNotEmpty()
+        if (grid.childCount != figures.size) addFigures(grid, figures.size)
+        figures.forEachIndexed { i, (label, value) ->
+            val tile = grid.getChildAt(i)
+            tile.findViewById<TextView>(R.id.statLabel).text = label
+            tile.findViewById<TextView>(R.id.statValue).text = value
+        }
     }
 
     private fun createActions(v: View) {
@@ -328,7 +338,8 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
 
     private inner class RowsAdapter : ListAdapter<DownloadRow, RecyclerView.ViewHolder>(DIFF) {
         override fun getItemViewType(position: Int): Int = when (getItem(position)) {
-            is DownloadRow.Heading, is DownloadRow.Season -> VT_HEADING
+            is DownloadRow.Heading -> VT_HEADING
+            is DownloadRow.Season -> VT_SEASON
             is DownloadRow.Show -> VT_SHOW
             is DownloadRow.Item -> VT_ITEM
         }
@@ -336,7 +347,14 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val inflater = LayoutInflater.from(parent.context)
             val v = when (viewType) {
-                VT_HEADING -> inflater.inflate(R.layout.row_section_header, parent, false)
+                VT_HEADING, VT_SEASON -> inflater.inflate(R.layout.row_section_header, parent, false).also {
+                    if (viewType == VT_SEASON) (it as TextView).apply {
+                        setTextAppearance(R.style.TextAppearance_Plex_Subtitle)
+                        isAllCaps = false
+                        letterSpacing = 0f
+                        updatePadding(top = paddingBottom)
+                    }
+                }
                 VT_SHOW -> inflater.inflate(R.layout.row_option, parent, false).also { it.clickOnDpadCenter() }
                 else -> inflater.inflate(R.layout.row_download, parent, false).also { it.clickOnDpadCenter() }
             }
@@ -352,11 +370,11 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
             val v = holder.itemView
             when (val row = getItem(position)) {
                 is DownloadRow.Heading -> (v as TextView).text = row.text
-                is DownloadRow.Season -> (v as TextView).text = "   " + row.label
+                is DownloadRow.Season -> (v as TextView).text = row.label
                 is DownloadRow.Show -> {
                     v.findViewById<TextView>(R.id.optionLabel).text = row.title
                     v.findViewById<TextView>(R.id.optionSub).apply {
-                        text = "${DownloadFormat.count(row.episodes, "episode")} · ${DownloadFormat.size(row.bytes)} · OK to delete the show or a season"
+                        text = "${DownloadFormat.count(row.episodes, "episode")} · ${DownloadFormat.size(row.bytes)}"
                         isVisible = true
                     }
                     v.setOnClickListener { onShowClicked(row) }
@@ -401,14 +419,10 @@ class DownloadsFragment : Fragment(), BackAwareScreen, PlaybackAwareScreen, Conn
         const val VT_HEADING = 902
         const val VT_SHOW = 903
         const val VT_ITEM = 904
+        const val VT_SEASON = 905
 
         /** Header and actions come first in the list. */
         const val FIRST_ROW_POS = 2
-
-        val STAT_LABELS = listOf(
-            "MOVIES", "EPISODES", "SHOWS", "TOTAL SIZE", "DOWNLOADED", "DOWNLOADING", "QUEUED", "FAILED",
-            "WATCHED / UNWATCHED", "DOWNLOADED TO DATE"
-        )
 
         val DIFF = object : DiffUtil.ItemCallback<DownloadRow>() {
             override fun areItemsTheSame(oldItem: DownloadRow, newItem: DownloadRow) = oldItem.key == newItem.key

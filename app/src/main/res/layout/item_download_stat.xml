@@ -1,26 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One statistic: a small label above its value. -->
+<!-- One figure of the Downloads screen: label and value on one line (phone; the tall one is for wider screens). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="0dp"
     android:layout_height="wrap_content"
-    android:layout_columnWeight="1"
-    android:layout_marginEnd="8dp"
-    android:layout_marginBottom="8dp"
-    android:background="@drawable/status_panel"
-    android:orientation="vertical"
-    android:padding="10dp">
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="6dp"
+    android:baselineAligned="true"
+    android:orientation="horizontal">
 
     <TextView
         android:id="@+id/statLabel"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:textAppearance="@style/TextAppearance.Plex.Overline" />
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:textAppearance="@style/TextAppearance.Plex.Caption" />
 
     <TextView
         android:id="@+id/statValue"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginStart="8dp"
+        android:singleLine="true"
         android:textAppearance="@style/TextAppearance.Plex.Body"
         android:textColor="@color/text_primary" />
 </LinearLayout>

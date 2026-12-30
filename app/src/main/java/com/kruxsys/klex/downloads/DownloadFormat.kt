@@ -103,6 +103,21 @@ object DownloadFormat {
         DownloadStatus.Queued, is DownloadStatus.Waiting -> "↓ Queued"
     }
 
+    /** The Downloads screen's figures, label and value; one that is nothing to speak of reads "0", never blank. */
+    fun figures(s: DownloadStats): List<Pair<String, String>> {
+        val waiting = s.queued + s.paused
+        return listOf(
+            "Movies" to s.movies.toString(),
+            "Episodes" to s.episodes.toString() + if (s.shows > 0) " · ${count(s.shows, "show")}" else "",
+            "Ready to watch" to s.completed.toString(),
+            "Watched" to "${s.watched} of ${s.watched + s.unwatched}",
+            "In progress" to if (waiting > 0) "${s.downloading} · $waiting waiting" else s.downloading.toString(),
+            "Failed" to s.failed.toString(),
+            "Total size" to size(s.totalBytes),
+            "Downloaded to date" to size(s.lifetimeBytes)
+        )
+    }
+
     /** "3 episodes", "1 movie". */
     fun count(n: Int, one: String, many: String = one + "s"): String = "$n ${if (n == 1) one else many}"
 }

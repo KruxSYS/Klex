@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="item_download_stat" type="layout">@layout/item_download_stat_tall</item>
+</resources>

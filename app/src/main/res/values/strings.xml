@@ -28,7 +28,7 @@
     <string name="downloads_delete_watched">Delete watched</string>
     <string name="downloads_clear_all">Clear all downloads</string>
     <string name="downloads_settings">Download settings</string>
-    <string name="downloads_watched_mark">✓ Watched</string>
+    <string name="downloads_watched_mark">Watched</string>
     <string name="details_download">Download</string>
     <string name="library_random">Random</string>
     <!-- A ticked row in a list of choices, for a screen reader -->

@@ -158,6 +158,14 @@ class DownloadStatsTest {
         assertEquals(2, s.watched)
         assertEquals(5, s.unwatched)
         assertEquals(9_000_000_000L, s.lifetimeBytes)
+        assertEquals(
+            listOf(
+                "Movies" to "2", "Episodes" to "5 · 2 shows", "Ready to watch" to "2", "Watched" to "2 of 7",
+                "In progress" to "1 · 3 waiting", "Failed" to "1",
+                "Total size" to DownloadFormat.size(s.totalBytes), "Downloaded to date" to DownloadFormat.size(s.lifetimeBytes)
+            ),
+            DownloadFormat.figures(s)
+        )
     }
 
     @Test
@@ -165,6 +173,9 @@ class DownloadStatsTest {
         val s = DownloadStats.of(emptyList(), 0L)
         assertEquals(0, s.movies + s.episodes + s.shows + s.completed)
         assertEquals(0L, s.totalBytes)
+        val figures = DownloadFormat.figures(s).toMap()
+        assertEquals("0", figures["Episodes"])
+        assertEquals("0", figures["In progress"])
     }
 
     @Test
