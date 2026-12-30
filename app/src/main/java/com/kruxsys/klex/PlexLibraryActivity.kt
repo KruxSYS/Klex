@@ -675,7 +675,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            for (v in listOf(browseColumn, railView)) padForBars(v, bars)
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            // ✅ The window is adjustNothing (below), so the screens make room for the keyboard themselves: it used
+            // to cover the field being typed in. A TV's results stay put behind it; only its link form moves.
+            val screenIme = if (isTouch || currentScreen() is LinkServiceFragment) ime.bottom else 0
+            padForBars(browseColumn, Insets.of(bars.left, bars.top, bars.right, maxOf(bars.bottom, screenIme)))
+            padForBars(railView, bars)
             // At the end of the screen: a cutout at the start isn't its concern.
             val panelLeft = if (panelsAtEnd) 0 else bars.left
             padForBars(sidePanel, Insets.of(panelLeft, bars.top, bars.right, bars.bottom), top = panelsAtEnd)
@@ -683,7 +688,6 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // ✅ The room panel holds the chat field. The window is adjustNothing so the soft keyboard
             // can never resize the player out from under the video, which means nothing moves the
             // field off the keyboard either - so the panel takes the IME's height as padding itself.
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             padForBars(roomPanelView, Insets.of(panelLeft, bars.top, bars.right, maxOf(bars.bottom, ime.bottom)))
             // The player keeps the whole screen, but its chrome must clear the bars.
             // ✅ Touch hides the bars while playing (immersive), so its chrome is padded as if they were
