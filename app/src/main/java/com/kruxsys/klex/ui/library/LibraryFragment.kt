@@ -540,6 +540,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         if (recompute) updateCurrentLetter()
     }
 
+    /** The A–Z pick being looked up. ✅ A newer pick replaces it: whichever answered last used to win. */
+    private var jumpJob: Job? = null
+
     private fun jumpToLetter(letter: String) {
         val server = libraryServer ?: return
         val q = query
@@ -548,7 +551,8 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // When the hold ends the grid decides again, so a letter with no titles shows where it landed.
         showLetter(letter.first())
         lockLetter(SystemClock.uptimeMillis() + JUMP_HOLD_MS)
-        viewLifecycleOwner.lifecycleScope.launch {
+        jumpJob?.cancel()
+        jumpJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val index = withContext(Dispatchers.IO) {
                     browseHost.api.findStartForLetter(
