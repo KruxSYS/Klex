@@ -2,11 +2,13 @@
 <!--
   A library page. Header, library hub rows and the poster grid are one scrolling list, so nothing
   can scroll over the title or filters. The A–Z strip is fixed on the right and always fits.
+  ✅ baselineAligned off: with it Android measures the whole list twice more, at a wrong width, on every layout.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:baselineAligned="false"
     android:orientation="horizontal">
 
     <FrameLayout
