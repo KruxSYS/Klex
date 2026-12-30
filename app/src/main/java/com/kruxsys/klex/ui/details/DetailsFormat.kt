@@ -30,6 +30,15 @@ object DetailsFormat {
     fun ratingLabels(ratings: List<PlexRating>, max: Int = MAX_RATINGS): List<String> =
         ratings.sortedBy { if (it.type == "critic") 0 else 1 }.map(::ratingLabel).distinct().take(max)
 
+    /**
+     * The people row: cast first, then directors and writers, labelled by job. ✅ One card per person: who wrote,
+     * directed and played in it stood there three times.
+     */
+    fun castAndCrew(cast: List<PlexPerson>, directors: List<PlexPerson>, writers: List<PlexPerson>): List<PlexPerson> =
+        (cast + directors.map { it.copy(role = "Director") } + writers.map { it.copy(role = "Writer") })
+            .groupBy { it.name }
+            .map { (_, same) -> same.first().copy(role = same.mapNotNull { it.role?.takeIf(String::isNotBlank) }.distinct().joinToString(" · ").ifEmpty { null }) }
+
     /** The viewer's own rating (Plex keeps 0..10, shown as 0..5 stars). */
     fun userRatingLabel(userRating: Double?): String? {
         val stars = userRating?.takeIf { it > 0 }?.let { it / 2.0 } ?: return null

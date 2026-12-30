@@ -428,7 +428,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 browseHost.barChanged()
                 if (initial) {
                     backdrop.loadPlexImage(pageServer, d.art ?: d.thumb, 1280, 720)
-                    castAdapter.submit(castAndCrew(d))
+                    castAdapter.submit(DetailsFormat.castAndCrew(d.roles, d.directors, d.writers))
                     loadExtras()
                     loadRelated()
                 }
@@ -461,10 +461,6 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             }
         }
     }
-
-    /** Cast first, then directors and writers (labelled by job). */
-    private fun castAndCrew(d: PlexDetails): List<PlexPerson> =
-        d.roles + d.directors.map { it.copy(role = "Director") } + d.writers.map { it.copy(role = "Writer") }
 
     private fun loadExtras() {
         val server = pageServer ?: return
@@ -1110,7 +1106,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     private fun onPersonClicked(p: PlexPerson) {
         // Only cast ids work with ?actor=; crew members are searched by name.
         // ✅ By value: a header reload (Mark watched, playback) replaces the details, not the cast row.
-        val isCast = details?.roles?.any { it.id == p.id && it.name == p.name && it.role == p.role } == true
+        val isCast = details?.roles?.any { it.id == p.id && it.name == p.name } == true
         browseHost.openPersonSearch(p.name, if (isCast) p.id else null, pageServer?.clientIdentifier)
     }
 

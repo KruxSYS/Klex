@@ -68,6 +68,18 @@ class DetailsFormatTest {
     }
 
     @Test
+    fun oneCardPerPerson() {
+        fun p(id: String?, name: String, role: String? = null) = PlexPerson(id, name, role, null)
+        val people = DetailsFormat.castAndCrew(
+            cast = listOf(p("1", "Ann", "Captain Rook"), p("2", "Ben", null)),
+            directors = listOf(p("9", "Ann"), p("8", "Cleo")),
+            writers = listOf(p("7", "Ann"), p("8", "Cleo"), p("6", "Dov"))
+        )
+        assertEquals(listOf("Ann" to "Captain Rook · Director · Writer", "Ben" to null, "Cleo" to "Director · Writer", "Dov" to "Writer"), people.map { it.name to it.role })
+        assertEquals("1", people[0].id) // the cast id: it finds their other titles
+    }
+
+    @Test
     fun timeLeft() {
         assertEquals("57m left", DetailsFormat.timeLeft(2_069_711L, 5_546_560L))
         assertEquals("1h 12m left", DetailsFormat.timeLeft(60_000L, 73 * 60_000L))
