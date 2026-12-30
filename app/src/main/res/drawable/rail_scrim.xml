@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Behind the expanded nav rail (TV): dark at the left edge, fading out over the screen -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <gradient
-        android:angle="0"
-        android:centerX="0.3"
-        android:centerColor="@color/bg_scrim_strong"
-        android:endColor="@color/bg_scrim_none"
-        android:startColor="@color/bg_scrim_full" />
-</shape>
+<!-- Behind the open nav rail (TV): solid under the labels, so the screen's text doesn't show through them, then
+     fading out over the rest of the screen -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="@dimen/rail_expanded"
+        android:gravity="start|fill_vertical">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/bg_scrim_full" />
+        </shape>
+    </item>
+    <item android:start="@dimen/rail_expanded">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:centerColor="@color/bg_scrim_mid"
+                android:centerX="0.4"
+                android:endColor="@color/bg_scrim_none"
+                android:startColor="@color/bg_scrim_full" />
+        </shape>
+    </item>
+</layer-list>

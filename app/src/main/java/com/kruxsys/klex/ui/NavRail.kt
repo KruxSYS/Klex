@@ -3,12 +3,15 @@ package com.kruxsys.klex.ui
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Canvas
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.core.graphics.withRotation
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.LookAheadLayoutManager
@@ -90,6 +93,7 @@ class NavRail(
         list.layoutManager = LookAheadLayoutManager(rail.context)
         list.adapter = adapter
         list.itemAnimator = null
+        if (tv) list.addItemDecoration(MoreRowsArrows())
         // Visual only: rows the list has scrolled partly out of view fade by how much is hidden.
         list.viewTreeObserver.addOnPreDrawListener {
             fadeEdgeRows()
@@ -153,6 +157,23 @@ class NavRail(
             val ramp = ((frac - FADE_FROM) / (1f - FADE_FROM)).coerceIn(0f, 1f)
             val a = if (frac >= 0.99f || c.hasFocus()) 1f else ramp * ramp
             if (c.alpha != a) c.alpha = a
+        }
+    }
+
+    /**
+     * TV: a small arrow at the end of the list that has more rows. ✅ With the rows ending at the screen's edge nothing
+     * said that Settings was below it. Drawn here: requiresFadingEdge doesn't draw on the SHIELD.
+     */
+    private inner class MoreRowsArrows : RecyclerView.ItemDecoration() {
+        private val arrow = AppCompatResources.getDrawable(list.context, R.drawable.ic_expand_more)!!.mutate()
+        private val size = list.resources.getDimensionPixelSize(R.dimen.rail_more_arrow)
+
+        override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            // Under the icons, in the gap the cut row leaves (it has faded out, see fadeEdgeRows)
+            val left = (collapsedWidth - size) / 2
+            arrow.setBounds(left, parent.height - size, left + size, parent.height)
+            if (parent.canScrollVertically(1)) arrow.draw(c)
+            if (parent.canScrollVertically(-1)) c.withRotation(180f, left + size / 2f, parent.height / 2f) { arrow.draw(this) }
         }
     }
 
