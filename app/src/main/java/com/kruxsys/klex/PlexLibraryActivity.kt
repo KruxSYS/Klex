@@ -228,6 +228,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private lateinit var panelScrim: View
     private lateinit var panelScrimFader: Fader
     private val basePadding = HashMap<View, IntArray>()
+
+    /** How far the status bar reaches down; messages stay below it. */
+    private var barsTop = 0
     private var inPip = false
 
     /**
@@ -472,7 +475,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             onRemoteStop = { stopPlayerOverlay(sendStop = false) }
         )
         clientSync = ClientSyncController(lifecycleScope, session, socket, playback, nowPlaying, api, this)
-        overlays = PlayerOverlays(root)
+        overlays = PlayerOverlays(root) { barsTop + if (isPlayerVisible || !appBar.isVisible) 0 else appBar.height }
         playerCover = PlayerCover(
             root = playerContainer,
             isTouch = isTouch,
@@ -712,6 +715,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             } else {
                 bars
             }
+            barsTop = chrome.top
             playerView.findViewById<View?>(R.id.controller_header)?.let { padForBars(it, chrome, bottom = false) }
             playerView.findViewById<View?>(R.id.controller_panel)?.let { padForBars(it, chrome, top = false) }
             if (isTouch) {

@@ -5,10 +5,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.core.view.updateLayoutParams
 import com.kruxsys.klex.R
 
 /** The brief message toast shown over everything (room messages, sync notices, hints). */
-class PlayerOverlays(root: ViewGroup) {
+class PlayerOverlays(root: ViewGroup, /** What the message must stay below, px: the status bar, a cutout, the app bar */ private val topInset: () -> Int) {
 
     private val messageTv: TextView = TextView(root.context).apply {
         visibility = View.GONE
@@ -32,15 +33,19 @@ class PlayerOverlays(root: ViewGroup) {
             FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            topMargin = (24 * root.context.resources.displayMetrics.density).toInt()
+            setMargins(dp(24), dp(24), dp(24), 0)
         }
         root.addView(messageTv, lp)
     }
+
+    private fun dp(value: Int) = (value * messageTv.resources.displayMetrics.density).toInt()
+
 
     fun showMessage(text: String, fromName: String? = null) {
         // ✅ The hide is posted on the view itself, not a lifecycle-cancelled job: onStop used to
         // cancel it and leave the message up for good.
         messageTv.removeCallbacks(hideMessage)
+        messageTv.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = maxOf(dp(24), topInset() + dp(8)) }
         messageTv.text = if (!fromName.isNullOrBlank()) "$fromName: $text" else text
         message.show()
         messageTv.bringToFront()
