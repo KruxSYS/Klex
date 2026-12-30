@@ -13,6 +13,7 @@ import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.CardAdapter
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
+import com.kruxsys.klex.ui.common.startOnKeyline
 
 /** One horizontal row on Home. */
 data class HubRow(val id: String, val title: String, val items: List<PlexItem>, val wide: Boolean)
@@ -44,6 +45,7 @@ class HubRowAdapter(
         init {
             items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
             items.itemAnimator = null
+            items.startOnKeyline()
             // ✅ Coming back to a row focuses the card you left, not the one nearest the row you came from.
             items.selectedPosition = { boundId?.let { focusedByRow[it] } ?: RecyclerView.NO_POSITION }
             items.onChildFocused = { position -> boundId?.let { focusedByRow[it] = position } }

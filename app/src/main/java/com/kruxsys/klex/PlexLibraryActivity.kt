@@ -22,6 +22,7 @@ import com.kruxsys.klex.seerr.SeerrLinker
 import com.kruxsys.klex.update.UpdateController
 import com.kruxsys.klex.update.UpdatePolicy
 import com.kruxsys.klex.ui.link.LinkServiceFragment
+import android.graphics.Rect
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.app.PictureInPictureParams
@@ -126,6 +127,7 @@ import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.RailItem
 import com.kruxsys.klex.ui.SyncAwareScreen
+import com.kruxsys.klex.ui.ScreenEdge
 import com.kruxsys.klex.ui.ServerAwareScreen
 import com.kruxsys.klex.ui.SyncStatus
 import com.kruxsys.klex.ui.common.OptionsAdapter
@@ -3848,7 +3850,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (focus == null || !isDescendant(focus, content)) return false
                 val next = focus.focusSearch(View.FOCUS_LEFT)
-                if (next != null && isDescendant(next, content)) return false
+                if (next != null && isDescendant(next, content) && isBeside(focus, next)) return false
                 navRail.focusSelected()
                 return true
             }
@@ -3861,6 +3863,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             }
         }
         return false
+    }
+
+    private fun isBeside(focus: View, next: View): Boolean {
+        val from = Rect().also { focus.getDrawingRect(it); content.offsetDescendantRectToMyCoords(focus, it) }
+        val to = Rect().also { next.getDrawingRect(it); content.offsetDescendantRectToMyCoords(next, it) }
+        return ScreenEdge.isBeside(from.left, from.top, from.bottom, to.right, to.top, to.bottom)
     }
 
     /**

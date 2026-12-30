@@ -42,6 +42,7 @@ import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.formatClock
 import com.kruxsys.klex.ui.common.formatRuntime
+import com.kruxsys.klex.ui.common.startOnKeyline
 import com.kruxsys.klex.ui.common.playPartlyWatched
 import com.kruxsys.klex.merge.CopyChooser
 import com.kruxsys.klex.merge.MediaMerge
@@ -266,7 +267,10 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         page.layoutManager = pageLayout
         page.itemAnimator = null
         page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, seasonStatusRow, infoRow, castAdapter, rowsAdapter)
-        page.addItemDecoration(EpisodeGridInset(resources.getDimensionPixelSize(R.dimen.screen_padding_h)) { pos ->
+        page.addItemDecoration(EpisodeGridInset(
+            stillPx = resources.getDimensionPixelSize(R.dimen.episode_still_inset),
+            endPx = resources.getDimensionPixelSize(R.dimen.screen_padding_h)
+        ) { pos ->
             pos >= gridStart() && pos < gridStart() + episodeAdapter.itemCount
         })
         // The header and chips keep their state when scrolled off; keep a few extra holders bound.
@@ -1110,6 +1114,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         val rv = v.findViewById<SelectedFocusRecyclerView>(R.id.seasonChips)
         rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
         rv.itemAnimator = null
+        rv.startOnKeyline(insetPx = 0, frame = v)
         // Entering the chips from Play or the episodes lands on the season being shown.
         rv.selectedPosition = { chipAdapter.selectedIndex }
     }

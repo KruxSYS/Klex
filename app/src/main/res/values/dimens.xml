@@ -29,6 +29,8 @@
 
     <!-- Episode grid: the narrowest card, and how many may sit in a row -->
     <dimen name="episode_card_min_width">150dp</dimen>
+    <!-- Where the still starts in its card or row: the focus ring's room, on TV plus the row's padding -->
+    <dimen name="episode_still_inset">5dp</dimen>
     <integer name="episode_columns_min">2</integer>
     <integer name="episode_columns_max">3</integer>
 
@@ -112,6 +114,9 @@
     <!-- Where screens start their content: on TV clear of the collapsed rail (which sits over the
          screens so backdrops can bleed under it), elsewhere just the gutter. -->
     <dimen name="content_padding_start">@dimen/screen_padding_h</dimen>
+    <!-- How far a sideways row of cards runs past that line on the left (Keyline.kt): to the edge of the screen
+         on touch; not at all on TV, where the menu's rail is there. -->
+    <dimen name="row_bleed">16dp</dimen>
     <!-- Accent resume bar along the bottom edge of a card -->
     <dimen name="card_progress_height">4dp</dimen>
     <!-- Home billboard: rows start at hero_height; the backdrop runs under their top -->
@@ -130,9 +135,6 @@
     <dimen name="profile_size">96dp</dimen>
     <dimen name="profile_gap">8dp</dimen>
     <dimen name="profile_initial">40sp</dimen>
-    <!-- ✅ The hero's text and buttons start a little right of the first card in the rows (rows padding +
-         hubItems' 4dp), so LEFT from that card finds no button "to the left" and opens the rail. -->
-    <dimen name="hero_text_start">28dp</dimen>
 
     <!-- Details page -->
     <dimen name="details_header_top">@dimen/screen_padding_v</dimen>

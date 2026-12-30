@@ -28,6 +28,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.GridOnKeyline
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.seerr.MediaStatus
@@ -77,6 +78,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         results.layoutManager = layoutManager
         results.itemAnimator = null
         results.tuneForCardGrid()
+        results.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { !isHeading(it) })
         val size = browseHost.prefs.cardSize
         results.doOnLayout { applyColumns() }
         adapter = CardAdapter(
@@ -102,12 +104,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         results.adapter = ConcatAdapter(adapter, episodesHeader, episodeAdapter, seerrHeader, seerrAdapter)
         // The headings span the grid.
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int {
-                val episodesAt = adapter.itemCount
-                val seerrAt = episodesAt + episodesHeader.itemCount + episodeAdapter.itemCount
-                val heading = (episodesHeader.shown && position == episodesAt) || (seerrHeader.shown && position == seerrAt)
-                return if (heading) layoutManager.spanCount else 1
-            }
+            override fun getSpanSize(position: Int): Int = if (isHeading(position)) layoutManager.spanCount else 1
         }
 
         status.text = if (browseHost.isOffline) OfflineText.MESSAGE else "Type to search your libraries"
@@ -333,6 +330,12 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
     override fun onScreenResized() {
         if (view == null) return
         applyColumns()
+    }
+
+    private fun isHeading(position: Int): Boolean {
+        val episodesAt = adapter.itemCount
+        val seerrAt = episodesAt + episodesHeader.itemCount + episodeAdapter.itemCount
+        return (episodesHeader.shown && position == episodesAt) || (seerrHeader.shown && position == seerrAt)
     }
 
     private fun applyColumns() {

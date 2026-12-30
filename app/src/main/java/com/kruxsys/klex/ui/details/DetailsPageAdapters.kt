@@ -19,6 +19,7 @@ import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.ui.common.CARD_FOCUS_SCALE
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.TvGridLayoutManager
+import com.kruxsys.klex.ui.common.startOnPersonKeyline
 
 /**
  * One page item made from [layout] (the header, the season chips row, the episode info line), shown
@@ -89,6 +90,7 @@ class CastRowAdapter(
         init {
             items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
             items.itemAnimator = null
+            items.startOnPersonKeyline()
             items.adapter = cards
             items.selectedPosition = { focusedPosition }
             items.onChildFocused = { focusedPosition = it }
@@ -242,8 +244,12 @@ class DetailsPageLayoutManager(
     }
 }
 
-/** Insets the episode grid on the right by [endPx] while keeping its cells the same width. */
+/**
+ * Puts the episode grid's pictures, [stillPx] into their cells, on the page's left edge line and keeps the grid
+ * [endPx] clear of the right edge, with cells of one width.
+ */
 class EpisodeGridInset(
+    private val stillPx: Int,
     private val endPx: Int,
     private val isEpisode: (Int) -> Boolean
 ) : RecyclerView.ItemDecoration() {
@@ -252,8 +258,10 @@ class EpisodeGridInset(
         if (pos == RecyclerView.NO_POSITION || !isEpisode(pos)) return
         val lp = view.layoutParams as? GridLayoutManager.LayoutParams ?: return
         val spans = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: 1
-        // Cell i's content runs from i*(W-E)/S to (i+1)*(W-E)/S: every cell loses E/S.
-        outRect.left = -endPx * lp.spanIndex / spans
-        outRect.right = endPx * (lp.spanIndex + 1) / spans
+        // Of a list W wide, the cells share W-lost, starting stillPx to the left of it: cell i from
+        // i*(W-lost)/S - stillPx to (i+1)*(W-lost)/S - stillPx.
+        val lost = endPx - stillPx
+        outRect.left = -stillPx - lost * lp.spanIndex / spans
+        outRect.right = stillPx + lost * (lp.spanIndex + 1) / spans
     }
 }

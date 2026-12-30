@@ -28,6 +28,7 @@
 
     <!-- Episode grid -->
     <dimen name="episode_card_min_width">160dp</dimen>
+    <dimen name="episode_still_inset">11dp</dimen>
     <integer name="episode_columns_min">1</integer>
     <integer name="episode_columns_max">1</integer>
 
@@ -76,6 +77,7 @@
     <!-- Where screens start their content: on TV clear of the collapsed rail (which sits over the
          screens so backdrops can bleed under it), elsewhere just the gutter. -->
     <dimen name="content_padding_start">104dp</dimen>
+    <dimen name="row_bleed">0dp</dimen>
     <!-- Red resume bar along the bottom edge of a card -->
     <dimen name="card_progress_height">4dp</dimen>
     <!-- Home billboard: rows start at hero_height; the backdrop runs under their top -->
@@ -92,9 +94,6 @@
     <dimen name="profile_size">136dp</dimen>
     <dimen name="profile_gap">14dp</dimen>
     <dimen name="profile_initial">56sp</dimen>
-    <!-- ✅ The hero's text and buttons start a little right of the first card in the rows (rows padding +
-         hubItems' 4dp), so LEFT from that card finds no button "to the left" and opens the rail. -->
-    <dimen name="hero_text_start">112dp</dimen>
 
     <dimen name="details_header_bottom">28dp</dimen>
     <dimen name="details_page_bottom">120dp</dimen>

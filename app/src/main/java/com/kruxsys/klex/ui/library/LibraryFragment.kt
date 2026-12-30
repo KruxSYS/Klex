@@ -32,6 +32,7 @@ import com.kruxsys.klex.ui.PanelOption
 import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
+import com.kruxsys.klex.ui.common.GridOnKeyline
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.CardSizes
@@ -173,6 +174,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         list.adapter = ConcatAdapter(header, hubs, grid)
         list.itemAnimator = null
         list.tuneForCardGrid()
+        list.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { it >= rowsAboveGrid })
         list.doOnLayout { layoutManager.spanCount = columnsFor(cardSize) }
 
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
