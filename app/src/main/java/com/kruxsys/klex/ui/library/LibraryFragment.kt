@@ -25,6 +25,7 @@ import com.kruxsys.klex.PlexGenre
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexRepository
 import com.kruxsys.klex.DeviceProfile
+import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.R
 import com.kruxsys.klex.clickOnDpadCenter
@@ -95,7 +96,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private val libraryServer get() = browseHost.serverById(requireArguments().getString(ARG_SERVER))
 
     private lateinit var list: RecyclerView
-    private lateinit var alphaStrip: LinearLayout
+    private lateinit var alphaStrip: LetterStrip
     /** Touch only: the floating back-to-top button. */
     private lateinit var backToTop: View
     private var backToTopShown = false
@@ -208,6 +209,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
 
         observeLoadState()
         buildAlphaStrip()
+        if (DeviceProfile.isTouch(requireContext())) letLettersSlide(view.findViewById(R.id.letterBubble))
         renderFilters()
         loadHubs()
         loadPaged()
@@ -475,8 +477,22 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
                 clickOnDpadCenter()
             }
             letterViews.add(tv)
-            alphaStrip.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            alphaStrip.addView(tv, LinearLayout.LayoutParams(resources.getDimensionPixelSize(R.dimen.alpha_strip_width), 0, 1f))
         }
+    }
+
+    /** Touch: a finger on the strip shows the letter beside it, large, and the jump follows when it lifts. */
+    private fun letLettersSlide(bubble: TextView) {
+        val fader = Fader(bubble)
+        alphaStrip.onSlide = { index, y ->
+            if (index == null) fader.hide() else {
+                bubble.text = LETTERS[index]
+                // The list's frame and the strip share a top
+                bubble.translationY = (y - bubble.layoutParams.height / 2f).coerceIn(0f, (alphaStrip.height - bubble.layoutParams.height).toFloat().coerceAtLeast(0f))
+                fader.show()
+            }
+        }
+        alphaStrip.onPicked = { index -> jumpToLetter(LETTERS[index]) }
     }
 
     // ------------------- current letter -------------------

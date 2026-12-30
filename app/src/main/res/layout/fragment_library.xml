@@ -52,15 +52,30 @@
             android:src="@drawable/ic_arrow_upward"
             app:tint="@color/back_to_top_icon"
             android:visibility="gone" />
+
+        <!-- Touch only: the letter under a finger sliding along the A–Z strip, beside it -->
+        <TextView
+            android:id="@+id/letterBubble"
+            android:layout_width="@dimen/letter_bubble_size"
+            android:layout_height="@dimen/letter_bubble_size"
+            android:layout_gravity="top|end"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_back_to_top"
+            android:elevation="8dp"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:textAppearance="@style/TextAppearance.Plex.Display"
+            android:textColor="@color/text_on_accent"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- A–Z strip: 27 equal-weight letters, so it always fits the screen height -->
-    <LinearLayout
+    <com.kruxsys.klex.ui.library.LetterStrip
         android:id="@+id/alphaStrip"
-        android:layout_width="@dimen/alpha_strip_width"
+        android:layout_width="wrap_content"
         android:layout_height="match_parent"
-        android:layout_marginEnd="@dimen/alpha_strip_margin_end"
         android:orientation="vertical"
         android:paddingTop="@dimen/screen_padding_v"
+        android:paddingEnd="@dimen/alpha_strip_margin_end"
         android:paddingBottom="@dimen/screen_padding_v" />
 </LinearLayout>

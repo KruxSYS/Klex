@@ -71,6 +71,10 @@ object LibraryScroll {
         return anchor + rowsAboveGrid in firstVisible..maxOf(firstVisible, lastVisible)
     }
 
+    /** The letter (index) at [y] on a strip of [count] equal letters starting at [top], [height] tall in all; the nearest past its ends. */
+    fun letterAt(y: Float, top: Int, height: Int, count: Int): Int? =
+        if (height <= 0 || count <= 0) null else ((y - top) * count / height).toInt().coerceIn(0, count - 1)
+
     /**
      * The touch back-to-top arrow: shown once the grid's first row has scrolled off the top (the
      * header and hub rows are long gone by then). Never on TV, where BACK does the job.

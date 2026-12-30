@@ -42,6 +42,7 @@
     <!-- Buttons, chips, panels -->
     <dimen name="button_height">48dp</dimen>
     <dimen name="chip_height">40dp</dimen>
+    <dimen name="chip_inset">0dp</dimen>
     <dimen name="side_panel_width">420dp</dimen>
 
     <!-- Transport bar icon buttons -->

@@ -12,6 +12,17 @@ import java.io.ByteArrayInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
 class LibraryScrollTest {
+    @Test
+    fun aFingerOnTheStripPicksTheLetterUnderIt() {
+        fun at(y: Float) = LibraryScroll.letterAt(y, top = 12, height = 270, count = 27)
+        assertEquals(0, at(12f))
+        assertEquals(1, at(22.5f))
+        assertEquals(26, at(281f))
+        assertEquals(0, at(-40f))   // slid off its top
+        assertEquals(26, at(900f))  // and its bottom
+        assertNull(LibraryScroll.letterAt(5f, top = 0, height = 0, count = 27)) // not laid out
+    }
+
 
     private fun item(title: String, titleSort: String? = null) =
         PlexItem(ratingKey = "1", title = title, type = "movie", titleSort = titleSort)
