@@ -486,7 +486,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             onBack = ::leaveCover
         )
         spinner = DelayedSpinner(findViewById(R.id.playerSpinner))
-        skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
+        skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer, onShownChanged = ::placePrompts)
         seekThumbs = SeekThumbnails(this, lifecycleScope)
         seekThumbView = findViewById(R.id.seekThumb)
         seekThumb = Fader(seekThumbView)
@@ -2845,14 +2845,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         placePrompts()
     }
 
-    /** Skip Intro and Up Next stand in the corner, or over the time bar while the controls are up. */
+    /** Skip Intro and Up Next stand in the corner, or over the time bar while there is one (controls or skip bar). */
     private fun placePrompts() {
         if (!::markers.isInitialized) return
         val up = controls.isShown && !controls.behindPanel
         val panel = playerView.findViewById<View?>(R.id.controller_panel)
         val prompts = playerContainer.findViewById<View?>(R.id.playerPrompts)
-        val raise = if (!up || panel == null || prompts == null) 0
-        else panel.height - panel.paddingTop + resources.getDimensionPixelSize(R.dimen.player_prompt_gap) - prompts.paddingBottom
+        val covered = when {
+            up && panel != null -> panel.height - panel.paddingTop
+            !up && skipBar.isShown -> skipBar.rowHeight
+            else -> 0
+        }
+        val raise = if (covered == 0 || prompts == null) 0
+        else covered + resources.getDimensionPixelSize(R.dimen.player_prompt_gap) - prompts.paddingBottom
         markers.onControls(up, raise.coerceAtLeast(0))
     }
 
