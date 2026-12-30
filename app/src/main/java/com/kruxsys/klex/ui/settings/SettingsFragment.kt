@@ -240,7 +240,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         }
 
         header("About & troubleshooting")
-        switch(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
+        switch(Id.STREAM_INFO, "Show stream info with the controls", "What plays and why, resolution, codecs, dropped frames", p.showStreamInfo)
         row(Id.RESET, "Reset settings", "Back to the defaults, including audio sync saved per title. Keeps you signed in")
         row(Id.ABOUT, getString(R.string.app_name) + " by KruxSYS", "Version ${appVersion()} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
 

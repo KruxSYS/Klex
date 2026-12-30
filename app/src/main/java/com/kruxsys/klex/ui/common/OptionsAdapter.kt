@@ -78,6 +78,9 @@ class OptionsAdapter(
         holder.sub?.isVisible = !o.sub.isNullOrBlank()
         holder.note?.text = o.note
         holder.note?.isVisible = o.note != null
+        // ✅ A TextView given a text of the same height doesn't ask to be measured again, and in a row reused with
+        // less room (a switch, a tick) it then came out with the height of its old text: the second line was cut off.
+        for (text in listOf(holder.label, holder.sub, holder.note)) text?.requestLayout()
         holder.itemView.isActivated = o.checked
     }
 
