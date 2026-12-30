@@ -5,7 +5,6 @@ import android.graphics.Rect
 import android.view.FocusFinder
 import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.ui.ScreenEdge
 
@@ -24,7 +23,7 @@ open class TvGridLayoutManager(
     private val gridStart: () -> Int = { 0 },
     /** Adapter position just past the last grid cell; full-width items after it use the normal search. */
     private val gridEnd: (() -> Int)? = null
-) : GridLayoutManager(context, spanCount) {
+) : FittedGridLayoutManager(context, spanCount) {
 
     /**
      * ✅ D-pad only. The extra screen above and below exists so focus search finds a real row; touch

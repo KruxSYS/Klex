@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Details, landscape (TV and touch): a fixed backdrop behind one vertical page (detailsPage) holding
+  Details: a fixed backdrop behind one vertical page (detailsPage) holding
   the header, the season chips, the episodes and the Cast / Extras / related rows. Scrolling into the
   rows moves the header away; compactBar then keeps the title at the top (it is never focusable).
 -->
@@ -10,24 +10,8 @@
     android:background="@color/bg"
     android:clipChildren="false">
 
-    <ImageView
-        android:id="@+id/backdrop"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0.9"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/scrim_left" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="260dp"
-        android:layout_gravity="bottom"
-        android:background="@drawable/scrim_bottom" />
+    <!-- Swapped when the screen is turned (DetailsFragment.onScreenResized) -->
+    <include layout="@layout/view_details_backdrop" />
 
     <!-- Darkens the backdrop as the page scrolls into the rows -->
     <View

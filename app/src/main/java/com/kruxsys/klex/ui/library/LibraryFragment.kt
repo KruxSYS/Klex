@@ -11,7 +11,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
-import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
@@ -117,7 +116,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     private var jumpTarget: Int? = null
     private var jumpHoldUntil = 0L
     private lateinit var status: StatusView
-    private lateinit var layoutManager: GridLayoutManager
+    private lateinit var layoutManager: TvGridLayoutManager
     private lateinit var header: HeaderAdapter
     private lateinit var hubs: HubRowAdapter
     private lateinit var grid: MediaPagingAdapter
@@ -176,7 +175,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         list.itemAnimator = null
         list.tuneForCardGrid()
         list.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { it >= rowsAboveGrid })
-        list.doOnLayout { layoutManager.spanCount = columnsFor(cardSize) }
+        layoutManager.fit = { layoutManager.spanCount = columnsFor(cardSize) }
 
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
@@ -403,7 +402,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
 
     // ------------------- card size -------------------
 
-    private fun columnsFor(size: Int): Int = CardSizes.columns(resources, list.width - list.paddingStart - list.paddingEnd, size)
+    private fun columnsFor(size: Int): Int = CardSizes.columns(resources, layoutManager.width - list.paddingStart - list.paddingEnd, size)
 
     private fun onSizeClick() {
         val prefs = browseHost.prefs
@@ -419,11 +418,9 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         }
     }
 
-    /** The window changed shape: the column count and the A-Z strip both follow the new size. */
+    /** The window changed shape: the A–Z strip may have room now, or none (the columns follow by themselves). */
     override fun onScreenResized() {
-        if (view == null) return
-        applyCardSize()
-        renderFilters()
+        if (view != null) renderFilters()
     }
 
     /** Re-lay the grid and rows at the new size; the header (and the focused chip) stays bound. */

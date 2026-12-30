@@ -1,0 +1,52 @@
+package com.kruxsys.klex.ui.common
+
+import android.content.Context
+import android.view.View
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.DeviceProfile
+
+/**
+ * A grid whose columns follow its width: [fit] sets them as soon as the width is known, and again when a phone is
+ * turned or its window resized. ✅ That happens inside the layout itself. The screens did it from
+ * onConfigurationChanged, where the list still has the old width, so the columns were always those of the way the
+ * phone was held before; and one layout with the wrong number of them loses the place in the list.
+ */
+open class FittedGridLayoutManager(context: Context, spanCount: Int) : GridLayoutManager(context, spanCount) {
+
+    /**
+     * Takes the width from [getWidth], not from the list, which may not have it yet. Runs during a layout: it may
+     * change [getSpanCount], but not the adapter.
+     */
+    var fit: (() -> Unit)? = null
+
+    private val resizes = DeviceProfile.isTouch(context)
+    private var fittedWidth = 0
+
+    /** The cells' insets may depend on the columns, and are only worked out again when asked. */
+    private val realign = View.OnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (oldRight > oldLeft && right - left != oldRight - oldLeft) v.post {
+            if (v.isAttachedToWindow) (v as RecyclerView).invalidateItemDecorations()
+        }
+    }
+
+    override fun onAttachedToWindow(view: RecyclerView) {
+        super.onAttachedToWindow(view)
+        if (resizes) view.addOnLayoutChangeListener(realign)
+    }
+
+    override fun onDetachedFromWindow(view: RecyclerView, recycler: RecyclerView.Recycler) {
+        super.onDetachedFromWindow(view, recycler)
+        view.removeOnLayoutChangeListener(realign)
+    }
+
+    override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        // ✅ Also runs while the list is only being measured, sometimes for another width: nothing here may ask for
+        // a new layout, or the two widths take turns forever.
+        if (width > 0 && width != fittedWidth && (fittedWidth == 0 || resizes)) {
+            fittedWidth = width
+            fit?.invoke()
+        }
+        super.onLayoutChildren(recycler, state)
+    }
+}

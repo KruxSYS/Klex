@@ -13,7 +13,6 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.content.getSystemService
-import androidx.core.view.doOnLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -37,7 +36,7 @@ import com.kruxsys.klex.ui.common.CardAdapter
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.tuneForCardGrid
 import com.kruxsys.klex.ui.common.rightOnTheSameLine
-import com.kruxsys.klex.ui.ResizeAwareScreen
+import com.kruxsys.klex.ui.common.FittedGridLayoutManager
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.seerr.SeerrCards
@@ -54,7 +53,7 @@ import kotlinx.coroutines.withContext
  * Server-side search across movie and TV libraries, as you type. Under the library's results, titles
  * Seerr knows that aren't on Plex yet ("Not in your library"), which open their Seerr page to request.
  */
-class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScreen {
+class SearchFragment : Fragment(), BackAwareScreen, PageScreen {
 
     /** Opened from a cast card: that person. */
     override val barTitle: CharSequence? get() = arguments?.getString(ARG_PERSON)
@@ -69,10 +68,11 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
     private lateinit var seerrAdapter: CardAdapter
     private var searchJob: Job? = null
     private var lastQuery = ""
-    private lateinit var layoutManager: GridLayoutManager
+    private lateinit var layoutManager: FittedGridLayoutManager
     private var posterColumns = 1
     private var episodeColumns = 1
     private var episodeScale = 1f
+    private var shownEpisodeScale = 1f
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_search, container, false)
@@ -82,7 +82,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         results = view.findViewById(R.id.results)
         status = view.findViewById(R.id.searchStatus)
 
-        layoutManager = object : GridLayoutManager(requireContext(), 5) {
+        layoutManager = object : FittedGridLayoutManager(requireContext(), 5) {
             override fun onInterceptFocusSearch(focused: View, direction: Int): View? =
                 if (direction == View.FOCUS_RIGHT) rightOnTheSameLine(focused) else null
         }
@@ -91,7 +91,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         results.tuneForCardGrid()
         results.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { !isHeading(it) })
         val size = browseHost.prefs.cardSize
-        results.doOnLayout { applyColumns() }
+        layoutManager.fit = ::applyColumns
         adapter = CardAdapter(
             wide = false,
             server = { browseHost.server },
@@ -343,12 +343,6 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         }
     }
 
-    /** The window changed shape: the results grid fits a different number of columns. */
-    override fun onScreenResized() {
-        if (view == null) return
-        applyColumns()
-    }
-
     private fun isHeading(position: Int): Boolean {
         val episodesAt = adapter.itemCount
         val seerrAt = episodesAt + episodesHeader.itemCount + episodeAdapter.itemCount
@@ -356,14 +350,17 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
     }
 
     private fun applyColumns() {
-        val space = results.width - results.paddingStart - results.paddingEnd
+        val space = layoutManager.width - results.paddingStart - results.paddingEnd
         if (space <= 0) return
         val size = browseHost.prefs.cardSize
         posterColumns = CardSizes.columns(resources, space, size)
         val (columns, scale) = CardSizes.wideColumns(resources, space, size)
         episodeColumns = columns
-        if (scale != episodeScale) {
-            episodeScale = scale
+        episodeScale = scale
+        // Not now, the list is laying out; and by the scale it ends up with (see FittedGridLayoutManager)
+        if (scale != shownEpisodeScale) results.post {
+            if (shownEpisodeScale == episodeScale) return@post
+            shownEpisodeScale = episodeScale
             episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
         }
         layoutManager.spanCount = posterColumns * episodeColumns

@@ -9,7 +9,7 @@ import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.os.bundleOf
-import androidx.core.view.doOnLayout
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -283,7 +283,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         page.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = updateScrollChrome()
         })
-        page.doOnLayout { applyEpisodeColumns() }
+        pageLayout.fit = ::applyEpisodeColumns
 
         headerAdapter.setShown(true)
         pendingFocusEpisode = requireArguments().getString(ARG_EPISODE)
@@ -346,8 +346,21 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     }
 
     override fun onScreenResized() {
-        if (view == null) return
-        applyEpisodeColumns()
+        val root = view as? ViewGroup ?: return
+        // ✅ The activity isn't recreated when a phone is turned, and the portrait page kept its picture band and the
+        // gap above the title: Play was off the first screen. Only those two differ, so the page keeps its place.
+        val old = root.findViewById<View>(R.id.backdropLayer)
+        val at = root.indexOfChild(old)
+        root.removeView(old)
+        root.addView(layoutInflater.inflate(R.layout.view_details_backdrop, root, false), at)
+        backdrop = root.findViewById(R.id.backdrop)
+        showBackdrop()
+        headerAdapter.notifyItemChanged(0)
+    }
+
+    private fun showBackdrop() {
+        val d = details ?: return
+        backdrop.loadPlexImage(pageServer, d.art ?: d.thumb, 1280, 720)
     }
 
     // ------------------- page structure -------------------
@@ -372,7 +385,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     private fun applyEpisodeColumns() {
         val card = resources.getDimensionPixelSize(R.dimen.episode_card_min_width) +
                 resources.getDimensionPixelSize(R.dimen.item_gap)
-        val space = page.width - page.paddingStart - resources.getDimensionPixelSize(R.dimen.screen_padding_h)
+        val space = pageLayout.width - page.paddingStart - resources.getDimensionPixelSize(R.dimen.screen_padding_h)
         if (space <= 0) return
         val min = resources.getInteger(R.integer.episode_columns_min)
         val max = resources.getInteger(R.integer.episode_columns_max)
@@ -427,7 +440,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
                 compactTitle.text = d.title
                 browseHost.barChanged()
                 if (initial) {
-                    backdrop.loadPlexImage(pageServer, d.art ?: d.thumb, 1280, 720)
+                    showBackdrop()
                     castAdapter.submit(DetailsFormat.castAndCrew(d.roles, d.directors, d.writers))
                     loadExtras()
                     loadRelated()
@@ -840,6 +853,8 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     /** Renders the header from the fragment's state; called on bind and to update it in place. */
     private fun bindHeader(v: View) {
+        // Upright it leaves the banner above it
+        v.updatePaddingRelative(top = resources.getDimensionPixelSize(R.dimen.details_header_top))
         val d = details
         val title = v.findViewById<TextView>(R.id.detailsTitle)
         val meta = v.findViewById<TextView>(R.id.detailsMeta)

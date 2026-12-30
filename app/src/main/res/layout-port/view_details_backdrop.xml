@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Details' backdrop in PORTRAIT (phone and tablet; a TV is always landscape): a banner across the top. The page
+  scrolls over it: its header starts details_header_top further down.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/backdropLayer"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/details_banner_height">
+
+    <ImageView
+        android:id="@+id/backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.6"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/scrim_bottom" />
+</FrameLayout>
