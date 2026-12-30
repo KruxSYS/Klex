@@ -18,4 +18,11 @@ class ScreenEdgeTest {
     @Test fun `a row below that starts a little further left is not`() = assertFalse(beside(186, 400..520, 1920, 700..900))
 
     @Test fun `a row above that touches this one is not`() = assertFalse(beside(186, 700..900, 1920, 400..700))
+
+    @Test fun `cards of one row share a line, the row above does not`() {
+        assertTrue(ScreenEdge.onSameLine(600, 800, 600, 800))
+        assertTrue(ScreenEdge.onSameLine(108, 146, 129, 147)) // a filter chip and a letter of the A-Z strip
+        assertFalse(ScreenEdge.onSameLine(600, 800, 360, 560))
+        assertFalse(ScreenEdge.onSameLine(600, 800, 400, 600)) // only touching
+    }
 }

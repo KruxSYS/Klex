@@ -2,9 +2,12 @@ package com.kruxsys.klex.ui.common
 
 import android.content.Context
 import android.graphics.Rect
+import android.view.FocusFinder
 import android.view.View
+import android.view.ViewGroup
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.ui.ScreenEdge
 
 /**
  * A grid for the D-pad: Up/Down move by exactly one row, in the same column.
@@ -67,6 +70,7 @@ open class TvGridLayoutManager(
     }
 
     override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+        if (direction == View.FOCUS_RIGHT) return rightOnTheSameLine(focused)
         if (direction != View.FOCUS_DOWN && direction != View.FOCUS_UP) return null
         val item = findContainingItemView(focused) ?: return null
         val first = gridStart()
@@ -88,4 +92,26 @@ open class TvGridLayoutManager(
             findViewByPosition(first + gridPos - spanCount)
         }
     }
+}
+
+/**
+ * Where RIGHT goes from [focused] in a grid, when that isn't simply the next view (null: the normal search is right).
+ * ✅ From the last card of a short row, or the last filter chip, Android found the nearest view further right on any
+ * line and jumped up or down a row. RIGHT keeps to its line: what stands beside the grid there (the A–Z strip), else
+ * the focus stays where it is.
+ */
+fun RecyclerView.LayoutManager.rightOnTheSameLine(focused: View): View? {
+    val list = findContainingItemView(focused)?.parent as? RecyclerView ?: return null
+    val finder = FocusFinder.getInstance()
+    val next = finder.findNextFocus(list, focused, View.FOCUS_RIGHT) ?: return null
+    if (onSameLine(focused, next)) return null
+    val root = list.rootView as? ViewGroup ?: return focused
+    return finder.findNextFocus(root, focused, View.FOCUS_RIGHT)
+        ?.takeIf { list.findContainingItemView(it) == null && onSameLine(focused, it) } ?: focused
+}
+
+private fun onSameLine(a: View, b: View): Boolean {
+    val at = IntArray(2).also(a::getLocationInWindow)[1]
+    val other = IntArray(2).also(b::getLocationInWindow)[1]
+    return ScreenEdge.onSameLine(at, at + a.height, other, other + b.height)
 }
