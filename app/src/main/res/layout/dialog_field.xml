@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The text box of an inputDialog (update/ButtonDialog.kt), styled like the forms' fields. -->
+<EditText xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="52dp"
+    android:background="@drawable/search_field"
+    android:imeOptions="actionDone|flagNoExtractUi"
+    android:importantForAutofill="no"
+    android:inputType="text"
+    android:paddingHorizontal="16dp"
+    android:singleLine="true"
+    android:textColor="@color/text_primary"
+    android:textColorHint="@color/text_muted"
+    android:textSize="18sp" />

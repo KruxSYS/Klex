@@ -1,12 +1,12 @@
 package com.kruxsys.klex
 
+import android.app.Activity
 import android.content.Context
 import android.text.InputFilter
 import android.text.InputType
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.FrameLayout
-import androidx.appcompat.app.AlertDialog
+import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.update.InputButton
+import com.kruxsys.klex.update.inputDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,26 +25,18 @@ object HomeUserSwitch {
         prefs.homeUserId?.let { it == user.id } ?: user.admin
 
     /** A number pad for [user]'s PIN; [onPin] gets what was typed (nothing on cancel). */
-    fun askPin(context: Context, user: HomeUser, onPin: (String) -> Unit) {
-        val input = EditText(context).apply {
+    fun askPin(activity: Activity, user: HomeUser, onPin: (String) -> Unit) {
+        activity.inputDialog(
+            "PIN for ${user.title}", null,
+            listOf(
+                InputButton("Cancel"),
+                InputButton("OK", primary = true) { typed -> typed.trim().takeIf { it.isNotEmpty() }?.let(onPin) }
+            )
+        ) {
             hint = "PIN"
-            isSingleLine = true
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             filters = arrayOf(InputFilter.LengthFilter(4))
-            imeOptions = EditorInfo.IME_ACTION_DONE
-        }
-        val pad = (20 * context.resources.displayMetrics.density).toInt()
-        val frame = FrameLayout(context).apply {
-            setPadding(pad, pad / 2, pad, 0)
-            addView(input)
-        }
-        AlertDialog.Builder(context)
-            .setTitle("PIN for ${user.title}")
-            .setView(frame)
-            .setPositiveButton("OK") { _, _ -> input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onPin) }
-            .setNegativeButton("Cancel", null)
-            .show()
-        input.requestFocus()
+        }.show()
     }
 
     /** Switch to [user] and save the new token; null on success, else a message to show. */
@@ -57,7 +49,7 @@ object HomeUserSwitch {
         } catch (_: PlexHome.WrongPinException) {
             return "Wrong PIN for ${user.title}"
         } catch (t: Throwable) {
-            return "Couldn't switch user: ${t.message ?: "error"}"
+            return "Couldn't switch user: ${ErrorText.describe(t)}"
         }
         // The owner's token is kept aside the first time, so switching back always works.
         if (prefs.accountToken == null) prefs.accountToken = accountToken

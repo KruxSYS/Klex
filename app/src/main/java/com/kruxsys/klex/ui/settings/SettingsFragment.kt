@@ -6,6 +6,7 @@ import com.kruxsys.klex.link.LinkService
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
+import android.text.InputType
 import android.text.format.Formatter
 import androidx.lifecycle.lifecycleScope
 import com.kruxsys.klex.AppCache
@@ -13,10 +14,6 @@ import kotlinx.coroutines.launch
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
-import android.widget.FrameLayout
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -42,6 +39,9 @@ import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.OptionsAdapter
+import com.kruxsys.klex.update.ButtonDialog
+import com.kruxsys.klex.update.InputButton
+import com.kruxsys.klex.update.inputDialog
 import java.util.Locale
 
 /** App-wide settings in sections: remote & player, playback, audio & subtitles, watch party, account, about. */
@@ -630,86 +630,59 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
 
     /** Settings › Watch party › Sync server: a ws:// or wss:// address (F21). */
     private fun editSyncServer() {
-        val context = requireContext()
         val p = browseHost.prefs
-        val input = EditText(context).apply {
-            setText(p.syncServerUrl)
+        val buttons = mutableListOf(InputButton("Cancel"))
+        if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) buttons += InputButton("Use default") {
+            p.resetSyncServerUrl()
+            browseHost.settingsChanged()
+            if (view != null) render()
+        }
+        buttons += InputButton("Save", primary = true) { typed ->
+            val url = SyncUrl.normalise(typed)
+            if (url == null) {
+                browseHost.showMessage("That isn't a ws:// or wss:// address")
+                return@InputButton
+            }
+            p.syncServerUrl = url
+            browseHost.settingsChanged()
+            if (view != null) render()
+        }
+        textDialog?.dismiss()
+        textDialog = requireActivity().inputDialog(
+            "Sync server", "The watch-party server rooms are hosted on. Changing it leaves the room you're in.", buttons
+        ) {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             hint = "wss://sync.example.com"
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setSelection(text.length)
-        }
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val frame = FrameLayout(context).apply {
-            setPadding(pad, pad / 2, pad, 0)
-            addView(input)
-        }
-        roomNameDialog?.dismiss()
-        roomNameDialog = AlertDialog.Builder(context)
-            .setTitle("Sync server")
-            .setMessage("The watch-party server rooms are hosted on. Changing it leaves the room you're in.")
-            .setView(frame)
-            .setPositiveButton("Save") { _, _ ->
-                val url = SyncUrl.normalise(input.text.toString())
-                if (url == null) {
-                    browseHost.showMessage("That isn't a ws:// or wss:// address")
-                    return@setPositiveButton
-                }
-                p.syncServerUrl = url
-                browseHost.settingsChanged()
-                if (view != null) render()
-            }
-            .apply {
-                if (BuildConfig.SYNC_SERVER_URL.isNotBlank()) setNeutralButton("Use default") { _, _ ->
-                    p.resetSyncServerUrl()
-                    browseHost.settingsChanged()
-                    if (view != null) render()
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-        input.requestFocus()
+            setText(p.syncServerUrl)
+        }.also { it.show() }
     }
 
     private fun editRoomName() {
-        val context = requireContext()
-        val input = EditText(context).apply {
-            setText(browseHost.prefs.roomName.orEmpty())
+        fun save(name: String?) {
+            browseHost.prefs.roomName = name
+            if (view != null) render()
+        }
+        textDialog?.dismiss()
+        textDialog = requireActivity().inputDialog(
+            "Name shown in rooms", null,
+            listOf(
+                InputButton("Cancel"),
+                InputButton("Use device name") { save(null) },
+                InputButton("Save", primary = true) { typed -> save(typed.trim().ifBlank { null }) }
+            )
+        ) {
             hint = Build.MODEL
-            isSingleLine = true
             filters = arrayOf(InputFilter.LengthFilter(32))
-            imeOptions = EditorInfo.IME_ACTION_DONE
-            setSelection(text.length)
-        }
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val frame = FrameLayout(context).apply {
-            setPadding(pad, pad / 2, pad, 0)
-            addView(input)
-        }
-        roomNameDialog?.dismiss()
-        roomNameDialog = AlertDialog.Builder(context)
-            .setTitle("Name shown in rooms")
-            .setView(frame)
-            .setPositiveButton("Save") { _, _ ->
-                browseHost.prefs.roomName = input.text.toString().trim().ifBlank { null }
-                if (view != null) render()
-            }
-            .setNeutralButton("Use device name") { _, _ ->
-                browseHost.prefs.roomName = null
-                if (view != null) render()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-        input.requestFocus()
+            setText(browseHost.prefs.roomName.orEmpty())
+        }.also { it.show() }
     }
 
-    /** The room-name dialog, dismissed with the view (it outlived it, leaking its window). */
-    private var roomNameDialog: AlertDialog? = null
+    /** The dialog for a text setting, dismissed with the view (it outlived it, leaking its window). */
+    private var textDialog: ButtonDialog? = null
 
     override fun onDestroyView() {
-        roomNameDialog?.dismiss()
-        roomNameDialog = null
+        textDialog?.dismiss()
+        textDialog = null
         super.onDestroyView()
     }
 
