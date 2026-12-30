@@ -36,6 +36,7 @@ import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardAdapter
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.tuneForCardGrid
+import com.kruxsys.klex.ui.common.rightOnTheSameLine
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.PageScreen
@@ -69,6 +70,9 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
     private var searchJob: Job? = null
     private var lastQuery = ""
     private lateinit var layoutManager: GridLayoutManager
+    private var posterColumns = 1
+    private var episodeColumns = 1
+    private var episodeScale = 1f
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_search, container, false)
@@ -78,7 +82,10 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         results = view.findViewById(R.id.results)
         status = view.findViewById(R.id.searchStatus)
 
-        layoutManager = GridLayoutManager(requireContext(), 5)
+        layoutManager = object : GridLayoutManager(requireContext(), 5) {
+            override fun onInterceptFocusSearch(focused: View, direction: Int): View? =
+                if (direction == View.FOCUS_RIGHT) rightOnTheSameLine(focused) else null
+        }
         results.layoutManager = layoutManager
         results.itemAnimator = null
         results.tuneForCardGrid()
@@ -93,10 +100,10 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         )
         episodesHeader = HeaderAdapter("Episodes")
         episodeAdapter = CardAdapter(
-            wide = false,
+            wide = true,
             server = { browseHost.server },
             onClick = { browseHost.openDetails(it) },
-            scale = { CardSizes.scale(size) }
+            scale = { episodeScale }
         )
         seerrHeader = HeaderAdapter("Not in your library · request it")
         seerrAdapter = CardAdapter(
@@ -106,9 +113,13 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
             scale = { CardSizes.scale(size) }
         )
         results.adapter = ConcatAdapter(adapter, episodesHeader, episodeAdapter, seerrHeader, seerrAdapter)
-        // The headings span the grid.
+        // Posters and the wider episode stills share the grid: its spans divide by both. Headings take a whole line.
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int = if (isHeading(position)) layoutManager.spanCount else 1
+            override fun getSpanSize(position: Int): Int = when {
+                isHeading(position) -> layoutManager.spanCount
+                position >= adapter.itemCount && position < adapter.itemCount + episodesHeader.itemCount + episodeAdapter.itemCount -> posterColumns
+                else -> episodeColumns
+            }
         }
 
         status.text = if (browseHost.isOffline) OfflineText.MESSAGE else "Type to search your libraries"
@@ -155,7 +166,9 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
         if (DeviceProfile.isTouch(requireContext())) return false
         val focus = view?.findFocus() ?: return false
         val item = results.findContainingItemView(focus) ?: return false
-        if (results.getChildAdapterPosition(item) < layoutManager.spanCount) return false
+        // On the first line of cards (under the heading when only episodes matched) BACK goes on.
+        val line = layoutManager.spanSizeLookup.getSpanGroupIndex(results.getChildAdapterPosition(item), layoutManager.spanCount)
+        if (line <= if (isHeading(0)) 1 else 0) return false
         results.scrollToPosition(0)
         results.removeCallbacks(focusFirstResult)
         results.post(focusFirstResult)
@@ -345,7 +358,17 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen, PageScree
     private fun applyColumns() {
         val space = results.width - results.paddingStart - results.paddingEnd
         if (space <= 0) return
-        layoutManager.spanCount = CardSizes.columns(resources, space, browseHost.prefs.cardSize)
+        val size = browseHost.prefs.cardSize
+        posterColumns = CardSizes.columns(resources, space, size)
+        val (columns, scale) = CardSizes.wideColumns(resources, space, size)
+        episodeColumns = columns
+        if (scale != episodeScale) {
+            episodeScale = scale
+            episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
+        }
+        layoutManager.spanCount = posterColumns * episodeColumns
+        layoutManager.spanSizeLookup.invalidateSpanIndexCache()
+        layoutManager.spanSizeLookup.invalidateSpanGroupIndexCache()
     }
 
     private fun hideKeyboard() {

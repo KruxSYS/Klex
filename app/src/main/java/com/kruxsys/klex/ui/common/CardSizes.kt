@@ -21,4 +21,15 @@ object CardSizes {
                 res.getDimensionPixelSize(R.dimen.item_gap)
         return (widthPx / card).toInt().coerceAtLeast(2)
     }
+
+    /** Columns of wide (16:9) cards in [widthPx] at size [index], and the scale that makes them fit there. */
+    fun wideColumns(res: Resources, widthPx: Int, index: Int): Pair<Int, Float> = fit(
+        widthPx, res.getDimensionPixelSize(R.dimen.card_wide_width), res.getDimensionPixelSize(R.dimen.item_gap), scale(index)
+    )
+
+    /** At least two columns: on a phone, where one card and a half fit, both get a little smaller. */
+    fun fit(widthPx: Int, cardPx: Int, gapPx: Int, scale: Float): Pair<Int, Float> {
+        val columns = (widthPx / (cardPx * scale + gapPx)).toInt().coerceAtLeast(2)
+        return columns to minOf(scale, (widthPx.toFloat() / columns - gapPx) / cardPx)
+    }
 }
