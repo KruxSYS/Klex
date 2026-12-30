@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexConnections
@@ -38,6 +37,7 @@ import com.kruxsys.klex.ui.ServerAwareScreen
 import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardSizes
+import com.kruxsys.klex.ui.common.LookAheadLayoutManager
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import com.kruxsys.klex.update.ButtonDialog
 import com.kruxsys.klex.update.InputButton
@@ -80,7 +80,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val list = view.findViewById<RecyclerView>(R.id.settingsList)
         adapter = OptionsAdapter(emptyList(), ::onPick)
-        list.layoutManager = LinearLayoutManager(requireContext())
+        list.layoutManager = LookAheadLayoutManager(requireContext())
         list.adapter = adapter
         list.itemAnimator = null
         render()
@@ -99,7 +99,9 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         val p = browseHost.prefs
         val list = mutableListOf<Pair<Id?, PanelOption>>()
         fun header(title: String) = list.add(null to PanelOption(title, header = true))
-        fun row(id: Id, label: String, sub: String? = null, checked: Boolean = false) = list.add(id to PanelOption(label, sub, checked))
+        fun row(id: Id, label: String, sub: String? = null) = list.add(id to PanelOption(label, sub))
+        fun switch(id: Id, label: String, sub: String, on: Boolean) = list.add(id to PanelOption(label, sub, switch = on))
+        val touch = DeviceProfile.isTouch(requireContext())
         val sourceIndex = HashMap<Int, String>()
         val hasPlex = browseHost.hasPlex
 
@@ -107,17 +109,17 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         row(Id.CARD_SIZE, "Card size", CardSizes.label(p.cardSize) + " · smaller fits more per row; a library can pick its own next to Genre")
 
         header("Remote & player")
-        row(Id.SKIP_BACK, "Skip back", "${p.skipBackSec} seconds · LEFT while playing, ⏪ and the rewind key")
-        row(Id.SKIP_FORWARD, "Skip forward", "${p.skipForwardSec} seconds · RIGHT while playing, ⏩ and the fast-forward key")
+        row(Id.SKIP_BACK, "Skip back", "${p.skipBackSec} seconds · " + if (touch) "the skip button, or a double tap on the left" else "LEFT while playing, the skip button and the rewind key")
+        row(Id.SKIP_FORWARD, "Skip forward", "${p.skipForwardSec} seconds · " + if (touch) "the skip button, or a double tap on the right" else "RIGHT while playing, the skip button and the fast-forward key")
         row(Id.CONTROLS_HIDE, "Controls hide after", "${controlsHideInEffect()} seconds")
         row(Id.PICTURE_FIT, "Picture", PictureFit.label(p.pictureFit) + " · also changeable while playing")
         row(Id.NIGHT_MODE, "Night mode", NightMode.label(p.nightDimPercent) + " · darkens the picture, not subtitles · also changeable while playing")
-        row(Id.SCREENSAVER, "Allow the screensaver when not playing", "Off keeps the screen on while the app is open", p.allowScreensaver)
+        switch(Id.SCREENSAVER, "Allow the screensaver when not playing", "Off keeps the screen on while the app is open", p.allowScreensaver)
 
         header("Playback")
         row(Id.DEFAULT_QUALITY, "Default quality", Qualities.byId(p.qualityId).label + " · can also be changed while playing")
         // Only a device that can leave Wi-Fi has mobile data to limit.
-        if (DeviceProfile.isTouch(requireContext())) {
+        if (touch) {
             row(
                 Id.MOBILE_QUALITY, "Mobile data quality",
                 if (p.limitOnMobile) {
@@ -127,11 +129,11 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
                 }
             )
         }
-        row(Id.DIRECT_PLAY, "Allow direct play", "Play the file itself when this device can (Original / Auto quality)", p.allowDirectPlay)
+        switch(Id.DIRECT_PLAY, "Allow direct play", "Play the file itself when this device can (Original / Auto quality)", p.allowDirectPlay)
         row(Id.RESUME, "Partly watched titles", RESUME_MODES.firstOrNull { it.first == p.resumeMode }?.second ?: RESUME_MODES.first().second)
-        row(Id.AUTO_NEXT, "Play next episode automatically", "When an episode ends (host or on your own)", p.autoPlayNext)
-        row(Id.SKIP_INTRO, "Skip intros automatically", "When Plex has intro markers", p.autoSkipIntro)
-        row(Id.SKIP_CREDITS, "Skip credits automatically", "Rolls on to the next episode when enabled above", p.autoSkipCredits)
+        switch(Id.AUTO_NEXT, "Play next episode automatically", "When an episode ends (host or on your own)", p.autoPlayNext)
+        switch(Id.SKIP_INTRO, "Skip intros automatically", "When Plex has intro markers", p.autoSkipIntro)
+        switch(Id.SKIP_CREDITS, "Skip credits automatically", "Rolls on to the next episode when enabled above", p.autoSkipCredits)
         row(
             Id.PLAYBACK_BUFFER, "Playback buffer",
             (if (p.largePlaybackBuffer) "Large · up to 60 s ahead, keeps 15 s for skipping back" else "Standard · up to 20 s ahead") +
@@ -140,12 +142,12 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
 
         header("Audio & subtitles")
         row(Id.AUDIO_LANGUAGE, "Preferred audio language", (p.audioLanguage?.let(::languageLabel) ?: "Any") + " · also remembered when you pick audio")
-        row(Id.SUBTITLES_ON, "Subtitles on by default", "In the preferred subtitle language when the file has it", p.subtitlesOn)
+        switch(Id.SUBTITLES_ON, "Subtitles on by default", "In the preferred subtitle language when the file has it", p.subtitlesOn)
         row(Id.SUBTITLE_LANGUAGE, "Preferred subtitle language", p.subtitleLanguage?.let(::languageLabel) ?: "Any")
         row(Id.SUBTITLE_SIZE, "Subtitle size", SubtitleSizes.LABELS[p.subtitleSize.coerceIn(0, SubtitleSizes.LABELS.lastIndex)])
         row(Id.SUBTITLE_STYLE, "Subtitle style", SubtitleStyles.label(p.subtitleStyle) + " · not for subtitles Plex burns into the picture")
         if (p.subtitleStyle > 0) row(Id.SUBTITLE_COLOR, "Subtitle colour", SubtitleStyles.colorLabel(p.subtitleColor))
-        row(
+        switch(
             Id.PASSTHROUGH, "Audio passthrough",
             "Dolby/DTS sent untouched to a receiver. Volume can't be changed on this device while it plays",
             p.audioPassthrough
@@ -161,18 +163,18 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
             p.syncServerUrl.ifBlank { null }?.let { "$it · the server rooms are hosted on" } ?: "None set · needed to host or join rooms"
         )
         row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
-        row(
+        switch(
             Id.ROOM_TIMELINE, "Show the room on the timeline",
             "With the controls up: everyone's position as markers (host white, others lavender) and their times",
             p.showRoomTimeline
         )
-        row(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
+        switch(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
 
         // Downloads are a Plex feature: only with a Plex source (Plex downloads stay on the device otherwise).
         if (hasPlex) {
             header("Downloads")
             row(Id.DOWNLOAD_LIMIT, "Storage limit", StorageLimit.label(p.downloadLimitGb) + " · new downloads that would go over it are refused")
-            row(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
+            switch(Id.DOWNLOAD_UNMETERED, "Download on Wi-Fi or Ethernet only", "Off also downloads on mobile data", p.downloadUnmeteredOnly)
             row(Id.DOWNLOAD_PARALLEL, "Parallel downloads", "${p.downloadParallel} at a time")
             row(Id.DOWNLOAD_LOCATION, "Storage location", downloadLocation())
             row(Id.DOWNLOAD_MANAGE, "Manage downloads", "Space used, statistics, and deleting downloads")
@@ -187,7 +189,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         for (st in states) {
             val status = when {
                 st.loading -> "Connecting…"
-                st.error != null -> "Can't reach it · OK to retry"
+                st.error != null -> if (touch) "Can't reach it · tap to try again" else "Can't reach it · OK to try again"
                 else -> "${st.sections.size} ${if (st.sections.size == 1) "library" else "libraries"}"
             }
             val who = if (st.source.isPlex) (p.homeUserTitle ?: "Plex account") else st.source.userName?.let { "signed in as $it" }
@@ -197,7 +199,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         }
         row(Id.ADD_SOURCE, "Add a source", "Plex, Jellyfin or Emby · their libraries show together")
         if (states.size >= 2) {
-            row(
+            switch(
                 Id.MERGE, "Merge libraries",
                 if (p.mergeLibraries) "One Movies and one TV Shows for every source; a title on several shows once"
                 else "Off · each source's libraries listed under its name",
@@ -211,7 +213,7 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
             header("Plex")
             row(Id.SERVER, "Plex server", browseHost.servers.firstOrNull { it.isPlex && it.clientIdentifier == browseHost.prefs.lastServerId }?.name ?: "Not connected")
             row(Id.SERVER_ENDPOINT, "Server connection", endpointSummary())
-            row(
+            switch(
                 Id.SECURE_ONLY, "Secure connections only",
                 if (p.secureConnectionsOnly) "Only https to Plex servers · your Plex token never travels unencrypted"
                 else "Off · plain http is used when no https connection answers",
@@ -231,14 +233,14 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         val updates = browseHost.updates
         row(Id.UPDATE_VERSION, getString(R.string.update_version_label), getString(R.string.update_version_value, appVersion(), appVersionCode()))
         if (updates.enabled) {
-            row(Id.UPDATE_AUTO, getString(R.string.update_auto_label), getString(R.string.update_auto_sub), p.autoUpdateCheck)
+            switch(Id.UPDATE_AUTO, getString(R.string.update_auto_label), getString(R.string.update_auto_sub), p.autoUpdateCheck)
             row(Id.UPDATE_CHECK, getString(R.string.update_check_label), updates.lastStatus ?: lastCheckedText())
         } else {
             row(Id.UPDATE_CHECK, getString(R.string.update_off_label), getString(R.string.update_off_sub))
         }
 
         header("About & troubleshooting")
-        row(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
+        switch(Id.STREAM_INFO, "Show stream info with the controls", "Direct play or transcode, resolution, codecs, dropped frames", p.showStreamInfo)
         row(Id.RESET, "Reset settings", "Back to the defaults, including audio sync saved per title. Keeps you signed in")
         row(Id.ABOUT, getString(R.string.app_name) + " by KruxSYS", "Version ${appVersion()} · ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
 
@@ -504,9 +506,8 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
     /** Where downloads are kept (read-only) and the space left there. */
     private fun downloadLocation(): String {
         val engine = KlexDownloads.peek()
-        val path = engine?.root?.path ?: browseHost.prefs.downloadRoot ?: return "Chosen at the first download · app storage, removed on uninstall"
         val free = engine?.let { " · ${DownloadFormat.size(it.freeBytes())} free" }.orEmpty()
-        return path + free
+        return "Klex's own folder on this device$free · uninstalling Klex deletes it"
     }
 
     private fun pick(title: String, labels: List<String>, current: Int, notes: List<String?> = emptyList(), save: (Int) -> Unit) {

@@ -11,7 +11,7 @@ import com.kruxsys.klex.R
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.ui.PanelOption
 
-/** Rows of a side-panel list; a checked option shows a tick. Header options are section titles focus skips. */
+/** Rows of a side-panel list; a checked option shows a tick, an on/off setting a switch. Header options are section titles focus skips. */
 class OptionsAdapter(
     private var options: List<PanelOption>,
     private val onPick: (Int) -> Unit
@@ -23,6 +23,7 @@ class OptionsAdapter(
         val check: View? = itemView.findViewById(R.id.optionCheck)
         val label: TextView = itemView.findViewById(R.id.optionLabel)
         val sub: TextView? = itemView.findViewById(R.id.optionSub)
+        val switch: View? = itemView.findViewById(R.id.optionSwitch)
     }
 
     fun submit(newOptions: List<PanelOption>) {
@@ -62,8 +63,16 @@ class OptionsAdapter(
         holder.label.text = o.label
         if (o.header) return
         holder.check?.isVisible = o.checked
-        // The tick is a picture: say it for a screen reader too.
-        ViewCompat.setStateDescription(holder.itemView, if (o.checked) holder.itemView.context.getString(R.string.option_selected) else null)
+        holder.switch?.isVisible = o.switch != null
+        // Its look comes from the row's state (duplicateParentState), which also turns it dark on a focused row.
+        holder.itemView.isSelected = o.switch == true
+        // Tick and switch are pictures: say them for a screen reader too.
+        val state = when {
+            o.switch != null -> if (o.switch) R.string.option_on else R.string.option_off
+            o.checked -> R.string.option_selected
+            else -> null
+        }
+        ViewCompat.setStateDescription(holder.itemView, state?.let(holder.itemView.context::getString))
         holder.sub?.text = o.sub ?: ""
         holder.sub?.isVisible = !o.sub.isNullOrBlank()
         holder.itemView.isActivated = o.checked

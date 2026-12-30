@@ -59,4 +59,15 @@
         android:src="@drawable/ic_check"
         android:visibility="gone"
         app:tint="@color/list_row_text" />
+
+    <!-- On or off: drawn from the row's own state (selected = on) -->
+    <ImageView
+        android:id="@+id/optionSwitch"
+        android:layout_width="40dp"
+        android:layout_height="22dp"
+        android:layout_marginStart="16dp"
+        android:contentDescription="@null"
+        android:duplicateParentState="true"
+        android:src="@drawable/option_switch"
+        android:visibility="gone" />
 </LinearLayout>

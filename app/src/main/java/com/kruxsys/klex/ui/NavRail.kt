@@ -3,16 +3,15 @@ package com.kruxsys.klex.ui
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.graphics.Rect
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.LookAheadLayoutManager
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.isTvDevice
 
@@ -88,16 +87,7 @@ class NavRail(
     }
 
     init {
-        list.layoutManager = object : LinearLayoutManager(rail.context) {
-            // ✅ One row of look-ahead: a focused row used to scroll flush to the edge, hiding that more
-            // rows (Watch together, Activity, Settings) follow. RecyclerView clamps the scroll at the ends.
-            override fun requestChildRectangleOnScreen(
-                parent: RecyclerView, child: View, rect: Rect, immediate: Boolean, focusedChildVisible: Boolean
-            ): Boolean {
-                val withNeighbours = Rect(rect).apply { top -= child.height; bottom += child.height }
-                return super.requestChildRectangleOnScreen(parent, child, withNeighbours, immediate, focusedChildVisible)
-            }
-        }
+        list.layoutManager = LookAheadLayoutManager(rail.context)
         list.adapter = adapter
         list.itemAnimator = null
         // Visual only: rows the list has scrolled partly out of view fade by how much is hidden.

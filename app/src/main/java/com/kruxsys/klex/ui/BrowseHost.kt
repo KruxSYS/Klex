@@ -164,7 +164,15 @@ data class ItemActionTarget(
 )
 
 /** A row in an options list; [header] makes it a section title that can't be picked or focused. */
-data class PanelOption(val label: String, val sub: String? = null, val checked: Boolean = false, val header: Boolean = false)
+data class PanelOption(
+    val label: String,
+    val sub: String? = null,
+    /** The current one of a list of choices. */
+    val checked: Boolean = false,
+    val header: Boolean = false,
+    /** A setting that is on or off, shown as a switch; null for any other row. */
+    val switch: Boolean? = null
+)
 
 /** A row of [BrowseHost.showChecklist]; [sub] says why a row that isn't [enabled] can't be ticked. */
 data class ChecklistRow(val label: String, val sub: String? = null, val enabled: Boolean = true)

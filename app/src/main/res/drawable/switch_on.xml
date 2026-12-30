@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- On; see option_switch.xml -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="22dp"
+    android:viewportWidth="40"
+    android:viewportHeight="22">
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M3,1h34a2,2 0 0 1 2,2v16a2,2 0 0 1 -2,2h-34a2,2 0 0 1 -2,-2v-16a2,2 0 0 1 2,-2z"
+        android:strokeWidth="1.5"
+        android:strokeColor="@color/accent" />
+    <path
+        android:fillColor="@color/text_on_accent"
+        android:pathData="M21,5h14a1,1 0 0 1 1,1v10a1,1 0 0 1 -1,1h-14a1,1 0 0 1 -1,-1v-10a1,1 0 0 1 1,-1z" />
+</vector>
