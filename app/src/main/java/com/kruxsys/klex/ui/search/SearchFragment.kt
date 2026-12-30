@@ -27,7 +27,9 @@ import com.kruxsys.klex.merge.MediaMerge
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.OfflineText
+import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.seerr.MediaStatus
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.CardAdapter
@@ -53,7 +55,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
 
     private lateinit var input: EditText
     private lateinit var results: RecyclerView
-    private lateinit var status: TextView
+    private lateinit var status: StatusView
     private lateinit var adapter: CardAdapter
     private lateinit var episodesHeader: HeaderAdapter
     private lateinit var episodeAdapter: CardAdapter
@@ -117,14 +119,14 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         })
 
         input.setOnEditorActionListener { _, actionId, event ->
-            val isSearch = actionId == EditorInfo.IME_ACTION_SEARCH ||
-                    (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
-            if (!isSearch) return@setOnEditorActionListener false
+            val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER || event?.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+            if (actionId != EditorInfo.IME_ACTION_SEARCH && !enter) return@setOnEditorActionListener false
+            // ✅ A real Enter key comes twice, down and up; letting the "up" through brought the keyboard back.
+            if (enter && event?.action != KeyEvent.ACTION_DOWN) return@setOnEditorActionListener true
+            // The results take over the remote as soon as they are there.
+            focusWhenShown = true
             scheduleSearch(input.text.toString(), 0)
             hideKeyboard()
-            // Hand the remote to the results once the keyboard has gone.
-            results.removeCallbacks(focusFirstResult)
-            results.postDelayed(focusFirstResult, 250)
             true
         }
 
@@ -159,6 +161,22 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         return true
     }
 
+    /**
+     * The next results take the focus from the field. ✅ That was a fixed 250 ms after the key: a slow server's results
+     * came later and the remote was left in the empty field.
+     */
+    private var focusWhenShown = false
+
+    private fun focusResultsIfWanted() {
+        if (!focusWhenShown) return
+        focusWhenShown = false
+        // Not from the menu, or wherever the viewer has gone meanwhile.
+        val focus = activity?.currentFocus
+        if (focus != null && focus !== input && focus.isShown) return
+        results.removeCallbacks(focusFirstResult)
+        results.post(focusFirstResult)
+    }
+
     private val focusFirstResult = Runnable {
         if (view == null) return@Runnable
         // The first card: position 0, or just past the Episodes heading when only episodes matched.
@@ -169,9 +187,10 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
     /** Movies and shows first, then the episodes under their own heading (SearchResults). */
     private fun showResults(found: List<PlexItem>) {
         val grouped = SearchResults.group(found)
-        adapter.submitList(grouped.titles)
         episodesHeader.shown = grouped.episodes.isNotEmpty()
-        episodeAdapter.submitList(grouped.episodes)
+        adapter.submitList(grouped.titles) {
+            episodeAdapter.submitList(grouped.episodes) { if (found.isNotEmpty()) focusResultsIfWanted() }
+        }
     }
 
     override fun onDestroyView() {
@@ -184,6 +203,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
         val q = raw.trim()
         if (q == lastQuery && debounceMs > 0) return
         lastQuery = q
+        if (debounceMs > 0) focusWhenShown = false // typing on
 
         searchJob?.cancel()
         if (q.isEmpty()) {
@@ -219,7 +239,9 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
                 throw c
             } catch (t: Throwable) {
                 failed = true
-                status.text = "Search failed: ${t.message ?: "error"}"
+                Log.w("PlexSearch", "Search failed", t)
+                status.showError("Couldn't search (${ErrorText.describe(t)})", takeFocus = focusWhenShown) { scheduleSearch(q, 0) }
+                focusWhenShown = false
             }
             val more = requestable.await()
             showSeerr(more.map { SeerrCards.item(it, seerr.statusOf(it)) })
@@ -253,6 +275,7 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
      */
     private fun showPerson(name: String, actorId: String?) {
         lastQuery = name
+        focusWhenShown = true
         input.setText(name)
         input.setSelection(name.length)
         // Actor ids belong to one server: the one the cast card came from.
@@ -278,14 +301,12 @@ class SearchFragment : Fragment(), ResizeAwareScreen, BackAwareScreen {
                 showResults(found)
                 status.text = "" // the field shows whose titles these are
             }
-            results.removeCallbacks(focusFirstResult)
-            results.postDelayed(focusFirstResult, 250)
         }
     }
 
     private fun showSeerr(items: List<PlexItem>) {
         seerrHeader.shown = items.isNotEmpty()
-        seerrAdapter.submitList(items)
+        seerrAdapter.submitList(items) { if (items.isNotEmpty() && adapter.itemCount + episodeAdapter.itemCount == 0) focusResultsIfWanted() }
     }
 
     /** The heading above the Seerr results; no row at all while there are none. */
