@@ -58,7 +58,6 @@
     <color name="player_scrim_mid">#8C0C1016</color>
     <color name="player_dim">#660C1016</color>
     <color name="fill_subtle">#33FFFFFF</color>
-    <color name="fill_faint">#26FFFFFF</color>
     <!-- Other devices on the time bar: lavender, apart from the cyan played bar -->
     <color name="room_peer">#FFC4B5FD</color>
     <color name="overlay_surface">#E6111620</color>
