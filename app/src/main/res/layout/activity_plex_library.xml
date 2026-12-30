@@ -21,6 +21,7 @@
             android:id="@+id/appBar"
             android:layout_width="match_parent"
             android:layout_height="@dimen/app_bar_height"
+            android:paddingStart="@dimen/app_bar_start"
             android:visibility="gone">
 
             <ImageView

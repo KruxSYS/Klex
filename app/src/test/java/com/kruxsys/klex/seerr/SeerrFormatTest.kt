@@ -15,6 +15,8 @@ class SeerrFormatTest {
     fun captionAndMetaLine() {
         assertEquals("2023 · Movie · ★ 7.4", SeerrFormat.caption(2023, true, 7.44))
         assertEquals("Series", SeerrFormat.caption(null, false, 0.0))
+        assertEquals("2023 · ★ 7.4", SeerrFormat.caption(2023, true, 7.44, short = true))
+        assertEquals("Series", SeerrFormat.caption(null, false, 0.0, short = true))
         assertEquals("2023 · 2h 6m · ★ 7.4 · R", SeerrFormat.metaLine(2023, true, 126, null, 7.4, "R"))
         assertEquals("2021 · 3 Seasons · TV-MA", SeerrFormat.metaLine(2021, false, 45, 3, 0.0, "TV-MA"))
         assertEquals("2020 · 1 Season", SeerrFormat.metaLine(2020, false, null, 1, null, null))

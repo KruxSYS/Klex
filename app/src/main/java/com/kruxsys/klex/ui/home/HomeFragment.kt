@@ -7,8 +7,11 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -30,12 +33,15 @@ import com.kruxsys.klex.ui.PlaybackAwareScreen
 import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.HeaderAdapter
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.downloads.DownloadStore
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.ui.common.playPartlyWatched
+import com.kruxsys.klex.ui.common.detach
+import com.kruxsys.klex.ui.details.DetailsFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -116,8 +122,8 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 parent, child, android.graphics.Rect(0, 0, child.width, child.height), immediate, focusedChildVisible
             )
         }
-        rows.adapter = adapter
         rows.itemAnimator = null
+        if (DeviceProfile.isTouch(requireContext())) letHeroScroll() else rows.adapter = adapter
 
         load()
     }
@@ -205,7 +211,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
             item.year?.toString(),
             item.contentRating,
             item.durationMs?.let { formatRuntime(it) },
-            item.viewOffsetMs.takeIf { it > 0L && item.durationMs != null }?.let { "${formatRuntime(item.durationMs!! - it)} left" }
+            DetailsFormat.timeLeft(item.viewOffsetMs, item.durationMs)
         ).joinToString(" · ")
     }
 
@@ -286,7 +292,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 adapter.submitList(out) {
                     if (!quiet) rows.post { rows.findViewHolderForAdapterPosition(0)?.itemView?.let { focusFirstCard(it) } }
                 }
-                status.text = if (out.isEmpty()) "Nothing here yet. Pick a library on the left." else ""
+                status.text = if (out.isEmpty()) NOTHING_YET else ""
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -338,7 +344,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 if (!quiet) rows.isNotEmpty().let { if (it) this@HomeFragment.rows.post { this@HomeFragment.rows.findViewHolderForAdapterPosition(0)?.itemView?.let { v -> focusFirstCard(v) } } }
             }
             status.text = if (rows.isEmpty()) {
-                if (sources.isEmpty()) "Couldn't load Home from any source." else "Nothing here yet. Pick a library on the left."
+                if (sources.isEmpty()) "Couldn't load Home from any source." else NOTHING_YET
             } else ""
         }
     }
@@ -352,32 +358,37 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         val names = (states.filter { it.error != null && !it.loading }.map { it.source.label } + failedHere).distinct()
         if (states.size < 2 || names.isEmpty()) {
             sourceErrors.visibility = View.GONE
-            if (resources.configuration.screenWidthDp < 600 && rows.paddingTop != 0) rows.setPadding(rows.paddingLeft, 0, rows.paddingRight, rows.paddingBottom)
             return
         }
         sourceErrorsText.text = "Can't reach ${names.joinToString(", ")}"
         sourceErrors.visibility = View.VISIBLE
-        placeSourceErrors()
     }
 
     /**
-     * TV: the bar sits in the hero's top-right corner, over the backdrop. A narrow (phone) screen has no
-     * room there (it covered the title): it goes at the top of the rows, which move down to make room.
+     * Touch: the hero and the bar of unreachable sources become the first item of the rows. On a phone the
+     * bar goes under the hero: over it, as on the wide screens, it covered the title.
      */
-    private fun placeSourceErrors() {
-        if (resources.configuration.screenWidthDp >= 600) return
-        val lp = sourceErrors.layoutParams as android.widget.FrameLayout.LayoutParams
-        val heroHeight = resources.getDimensionPixelSize(R.dimen.hero_height)
-        val gap = (8 * resources.displayMetrics.density).toInt()
-        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-        lp.topMargin = heroHeight + gap
-        lp.marginStart = resources.getDimensionPixelSize(R.dimen.content_padding_start)
-        sourceErrors.layoutParams = lp
-        sourceErrors.post {
-            if (view == null) return@post
-            val top = if (sourceErrors.visibility == View.VISIBLE) sourceErrors.height + 2 * gap else 0
-            rows.setPadding(rows.paddingLeft, top, rows.paddingRight, rows.paddingBottom)
+    private fun letHeroScroll() {
+        val res = resources
+        (rows.parent as View).updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = 0 }
+        val bar = sourceErrors.layoutParams as ViewGroup.MarginLayoutParams
+        hero.detach()
+        sourceErrors.detach()
+        // The picture runs on under the first row
+        val stage = FrameLayout(requireContext()).apply { clipChildren = false; addView(hero) }
+        val top = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            addView(stage, ViewGroup.LayoutParams.MATCH_PARENT, res.getDimensionPixelSize(R.dimen.hero_height))
         }
+        if (res.configuration.screenWidthDp >= 600) stage.addView(sourceErrors, bar) else {
+            val gap = (8 * res.displayMetrics.density).toInt()
+            top.addView(sourceErrors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = res.getDimensionPixelSize(R.dimen.content_padding_start)
+                setMargins(marginStart, gap, marginStart, 2 * gap)
+            })
+        }
+        HeaderAdapter.scrollWith(rows, top, adapter)
     }
 
     private fun retryFailedSources() {
@@ -406,6 +417,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         const val SOURCE_TIMEOUT_MS = 10_000L
         const val HERO_ART_W = 1280
         const val HERO_ART_H = 720
+        const val NOTHING_YET = "Nothing here yet. Pick a library from the menu."
         val BROWSABLE = setOf("movie", "show", "season", "episode")
     }
 }

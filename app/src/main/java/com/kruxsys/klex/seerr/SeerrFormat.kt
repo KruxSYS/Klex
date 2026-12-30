@@ -20,9 +20,11 @@ object SeerrFormat {
 
     const val CAST_MAX = 20
 
-    /** A card's caption: "2023 · Movie · ★ 7.4". */
-    fun caption(year: Int?, isMovie: Boolean, vote: Double?): String =
-        listOfNotNull(year?.toString(), if (isMovie) "Movie" else "Series", stars(vote)).joinToString(" · ")
+    /** A card's caption: "2023 · Movie · ★ 7.4", or in [short] "2023 · ★ 7.4" ("Movie" when that says nothing). */
+    fun caption(year: Int?, isMovie: Boolean, vote: Double?, short: Boolean = false): String {
+        val kind = if (isMovie) "Movie" else "Series"
+        return listOfNotNull(year?.toString(), kind.takeIf { !short }, stars(vote)).joinToString(" · ").ifEmpty { kind }
+    }
 
     /** The hero and header meta line: "2023 · 2h 6m · ★ 7.4 · PG-13" or "2021 · 3 Seasons · ★ 8.1 · TV-MA". */
     fun metaLine(year: Int?, isMovie: Boolean, runtimeMin: Int?, seasonCount: Int?, vote: Double?, certification: String?): String =

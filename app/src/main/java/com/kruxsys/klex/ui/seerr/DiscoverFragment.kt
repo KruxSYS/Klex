@@ -7,6 +7,7 @@ import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Log
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
@@ -14,13 +15,16 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.getSystemService
+import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.OfflineText
@@ -40,7 +44,9 @@ import com.kruxsys.klex.seerr.SeerrUser
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.HeaderAdapter
 import com.kruxsys.klex.ui.common.StatusView
+import com.kruxsys.klex.ui.common.detach
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.home.HubRow
 import com.kruxsys.klex.ui.home.HubRowAdapter
@@ -104,8 +110,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     private lateinit var heroTitle: TextView
     private lateinit var heroBadge: TextView
     private lateinit var heroMeta: TextView
-    private lateinit var heroGenres: TextView
     private lateinit var heroOverview: TextView
+    /** Touch: the hero as an item of [rows]; null on a TV, where it stays above them. */
+    private var heroHeader: HeaderAdapter? = null
     private val heroHandler = Handler(Looper.getMainLooper())
     private var pendingHero: Runnable? = null
     private var heroJob: Job? = null
@@ -128,7 +135,6 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         heroTitle = view.findViewById(R.id.discoverHeroTitle)
         heroBadge = view.findViewById(R.id.discoverHeroBadge)
         heroMeta = view.findViewById(R.id.discoverHeroMeta)
-        heroGenres = view.findViewById(R.id.discoverHeroGenres)
         heroOverview = view.findViewById(R.id.discoverHeroOverview)
         adapter = HubRowAdapter(
             server = { null },
@@ -150,8 +156,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
                 parent, child, android.graphics.Rect(0, 0, child.width, child.height), immediate, focusedChildVisible
             )
         }
-        rows.adapter = adapter
         rows.itemAnimator = null
+        if (DeviceProfile.isTouch(requireContext())) letHeroScroll() else rows.adapter = adapter
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -171,7 +177,23 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         load()
     }
 
+    /**
+     * Touch: the hero is the first item of the rows, its picture as tall as the item with the text at its foot.
+     * The search field stays above them.
+     */
+    private fun letHeroScroll() {
+        heroArt.detach()
+        hero.detach()
+        // A phone on its side has no height to spare for the picture: as tall as the text there
+        val least = if (resources.configuration.screenHeightDp < 600) 0 else resources.getDimensionPixelSize(R.dimen.discover_hero_height)
+        val top = HeroFrame(heroArt, hero, least)
+        // Room under the field for a list without the hero: search results
+        rows.updatePadding(top = resources.getDimensionPixelSize(R.dimen.screen_padding_v))
+        heroHeader = HeaderAdapter.scrollWith(rows, top, adapter)
+    }
+
     override fun onDestroyView() {
+        heroHeader = null
         pendingHero?.let(heroHandler::removeCallbacks)
         pendingHero = null
         heroJob?.cancel()
@@ -397,10 +419,10 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             if (shows.isNotEmpty()) out += HubRow("search:tv", "Series", shows.map(::card), wide = false)
         } else {
             if (pending.isNotEmpty()) {
-                out += HubRow("pending", "Waiting for your approval", pending.map { (r, t) -> SeerrCards.item(r, t, showWho = true) }, wide = false)
+                out += HubRow("pending", "Waiting for your approval", pending.map { (r, t) -> SeerrCards.item(r, t, showWho = true, short = narrow) }, wide = false)
             }
             if (mine.isNotEmpty()) {
-                out += HubRow("mine", "Your requests", mine.map { (r, t) -> SeerrCards.item(r, t, showWho = false) }, wide = false)
+                out += HubRow("mine", "Your requests", mine.map { (r, t) -> SeerrCards.item(r, t, showWho = false, short = narrow) }, wide = false)
             }
             val hideAvailable = settings?.hideAvailable == true
             for (list in lists) {
@@ -424,13 +446,22 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             focusOnLoad = false
             focusResults = false
         }
+        // Search results start right under the field on touch, not under a title from the other rows.
+        heroHeader?.shown = found == null && out.isNotEmpty()
         adapter.submitList(out) {
             if (focus) rows.post { focusFirstCard(force) }
         }
         if (found == null) status.text = if (out.isEmpty()) "Nothing to show from Seerr" else ""
     }
 
-    private fun card(t: SeerrTitle): PlexItem = SeerrCards.item(t, seerr.statusOf(t))
+    /** A phone, upright: its cards have room for a few words only. */
+    private val narrow get() = resources.configuration.screenWidthDp < 600
+
+    /** ✅ On a phone's narrow cards "2026 · Movie · ★ 7.8" lost its end, the rating: it goes without the kind. */
+    private fun card(t: SeerrTitle): PlexItem = SeerrCards.item(
+        t, seerr.statusOf(t),
+        caption = SeerrFormat.caption(t.year, t.isMovie, t.voteAverage, short = narrow)
+    )
 
     // ------------------- hero -------------------
 
@@ -487,7 +518,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     }
 
     private fun applyHeroDetails(t: SeerrTitle, d: SeerrDetails?) {
-        heroMeta.text = SeerrFormat.metaLine(
+        val meta = SeerrFormat.metaLine(
             year = t.year,
             isMovie = t.isMovie,
             runtimeMin = d?.runtimeMin,
@@ -495,8 +526,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             vote = t.voteAverage,
             certification = d?.certification
         ).ifBlank { if (t.isMovie) "Movie" else "Series" }
-        heroGenres.text = d?.genres?.take(4)?.joinToString(" · ").orEmpty()
-        heroGenres.visibility = if (heroGenres.text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        // ✅ The genres had a line of their own, which cost the summary its second one.
+        heroMeta.text = (listOf(meta) + d?.genres.orEmpty().take(HERO_GENRES)).joinToString(" · ")
         if (heroOverview.text.isNullOrEmpty()) heroOverview.text = d?.title?.overview.orEmpty()
     }
 
@@ -508,6 +539,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         if (view == null) return
         hero.visibility = View.INVISIBLE
         heroArt.visibility = View.INVISIBLE
+        heroHeader?.shown = false
     }
 
     private fun open(item: PlexItem) {
@@ -546,10 +578,30 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         context?.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(input.windowToken, 0)
     }
 
+    /** [text] at the foot of [art]. ✅ The text sets the height, at [least] so tall: a frame would take the picture's. */
+    private class HeroFrame(art: View, private val text: View, private val least: Int) : FrameLayout(text.context) {
+        init {
+            addView(art, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(text, LayoutParams(text.layoutParams as MarginLayoutParams).apply {
+                height = LayoutParams.WRAP_CONTENT
+                bottomMargin = topMargin
+                gravity = Gravity.BOTTOM
+            })
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            measureChildWithMargins(text, widthMeasureSpec, 0, MeasureSpec.UNSPECIFIED, 0)
+            val margins = text.layoutParams as MarginLayoutParams
+            val height = maxOf(least, text.measuredHeight + margins.topMargin + margins.bottomMargin)
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        }
+    }
+
     private companion object {
         const val TAG = "PlexSeerr"
         const val SEARCH_DEBOUNCE_MS = 400L
         const val HERO_DEBOUNCE_MS = 300L
         const val REQUESTS_SHOWN = 20
+        const val HERO_GENRES = 3
     }
 }

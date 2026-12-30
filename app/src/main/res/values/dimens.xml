@@ -59,6 +59,8 @@
 
     <!-- Touch app bar (the menu button's row). Gone on TV, which navigates with the D-pad. -->
     <dimen name="app_bar_height">56dp</dimen>
+    <!-- With this the bar's icon stands on the page's left edge (content_padding_start) -->
+    <dimen name="app_bar_start">0dp</dimen>
 
     <!-- Transport bar icon buttons -->
     <dimen name="player_button_size">48dp</dimen>
@@ -160,8 +162,8 @@
     <dimen name="link_qr_size">200dp</dimen>
     <!-- The link form's width; a phone narrower than this clamps it to the screen. -->
     <dimen name="link_form_min_width">560dp</dimen>
-    <!-- Discover: the focused title's text block between the search field and the rows -->
-    <dimen name="discover_hero_height">120dp</dimen>
+    <!-- Discover: the first title's picture, at least this tall, above the rows (it scrolls with them) -->
+    <dimen name="discover_hero_height">220dp</dimen>
     <!-- Sign-in QR (TV leaves room for the wordmark above it) -->
     <dimen name="auth_form_width">300dp</dimen>
     <dimen name="auth_text_width">300dp</dimen>

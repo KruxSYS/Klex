@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Discover (Seerr): a hero for the focused title over its TMDB backdrop, a search field and hub rows.
-  The hero follows card focus (DiscoverFragment, debounced) and never takes focus itself. One layout for
+  The hero follows card focus (DiscoverFragment, debounced) and never takes focus itself; on touch
+  it is moved into the rows and scrolls with them. One layout for
   every device: rows, cards and padding size themselves per bucket (values / -sw600dp / -television).
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -107,17 +108,10 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:maxLines="@integer/discover_hero_meta_lines"
                     android:textAppearance="@style/TextAppearance.Plex.Meta" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/discoverHeroGenres"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:singleLine="true"
-                android:textAppearance="@style/TextAppearance.Plex.Meta" />
 
             <TextView
                 android:id="@+id/discoverHeroOverview"

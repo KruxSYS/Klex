@@ -31,17 +31,18 @@ object SeerrCards {
             year = t.year,
             imageUrl = SeerrApi.posterUrl(t.posterPath) ?: "",
             caption = caption ?: SeerrFormat.caption(t.year, t.isMovie, t.voteAverage),
-            badge = badge,
+            // The whole "Partly available" doesn't fit a phone's card
+            badge = if (status == MediaStatus.PARTIALLY_AVAILABLE) "Partial" else badge,
             badgeColor = color
         )
     }
 
-    /** A request's card: the title with the request's state (and who asked, for [showWho]). */
-    fun item(r: SeerrRequest, t: SeerrTitle, showWho: Boolean): PlexItem {
+    /** A request's card: the title with the request's state (and who asked, for [showWho]); [short] on narrow cards. */
+    fun item(r: SeerrRequest, t: SeerrTitle, showWho: Boolean, short: Boolean): PlexItem {
         val (label, color) = requestBadge(r)
         val caption = listOfNotNull(
             if (showWho) r.requestedByName else null,
-            seasonsLabel(r.seasons).takeIf { r.mediaType == "tv" },
+            seasonsLabel(r.seasons, short).takeIf { r.mediaType == "tv" },
             r.createdAt?.let(::ago)
         ).joinToString(" · ")
         return item(t, caption = caption).copy(badge = label, badgeColor = color)
@@ -78,7 +79,7 @@ object SeerrCards {
         r.status == RequestStatus.DECLINED -> "Declined" to RED
         r.status == RequestStatus.FAILED -> "Failed" to RED
         r.status == RequestStatus.PENDING -> "Pending" to AMBER
-        r.mediaStatus == MediaStatus.PARTIALLY_AVAILABLE -> "Partly available" to GREEN
+        r.mediaStatus == MediaStatus.PARTIALLY_AVAILABLE -> "Partial" to GREEN
         else -> "Approved" to BLUE
     }
 
@@ -90,16 +91,17 @@ object SeerrCards {
         else -> "done"
     }
 
-    /** "Season 2" / "Seasons 1–3" / "Seasons 1, 3, 5". */
-    fun seasonsLabel(seasons: List<Int>): String? {
+    /** "Season 2" / "Seasons 1–3" / "Seasons 1, 3, 5"; in [short] "S2" / "S1–3" / "S1, 3, 5". */
+    fun seasonsLabel(seasons: List<Int>, short: Boolean = false): String? {
         if (seasons.isEmpty()) return null
-        if (seasons.size == 1) return "Season ${seasons[0]}"
         val contiguous = seasons.zipWithNext().all { (a, b) -> b == a + 1 }
-        return if (contiguous) "Seasons ${seasons.first()}–${seasons.last()}" else "Seasons ${seasons.joinToString(", ")}"
+        val numbers = if (contiguous && seasons.size > 1) "${seasons.first()}–${seasons.last()}" else seasons.joinToString(", ")
+        return (if (short) "S" else if (seasons.size == 1) "Season " else "Seasons ") + numbers
     }
 
     fun ago(iso: String): String? = runCatching {
         val ms = Instant.parse(iso).toEpochMilli()
-        DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+        // "5 min. ago", "Nov 21"; the year only when it isn't this one
+        DateUtils.getRelativeTimeSpanString(ms, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL).toString()
     }.getOrNull()
 }
