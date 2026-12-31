@@ -19,6 +19,7 @@ import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import com.kruxsys.klex.link.SecretStore
 import com.kruxsys.klex.seerr.SeerrLinker
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.update.UpdateController
 import com.kruxsys.klex.update.UpdatePolicy
 import com.kruxsys.klex.ui.link.LinkServiceFragment
@@ -44,6 +45,7 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -53,6 +55,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
@@ -76,7 +79,6 @@ import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.DelayedSpinner
 import com.kruxsys.klex.playback.EndOfItem
@@ -167,7 +169,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -193,7 +194,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How often a playing download's resume point is saved. */
         private const val LOCAL_PROGRESS_MS = 10_000L
         /** How long Play on a download waits for its server before playing it offline. */
-        private const val OFFLINE_META_TIMEOUT_MS = 6_000L
+        private const val OFFLINE_META_TIMEOUT_MS = 4_000L
         /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
         private const val SKIP_THUMB_MS = 1200L
         /** Playing this long without a picture: there is none to wait for. */
@@ -242,7 +243,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      */
     private val releaseRoomRunnable = Runnable {
         if (session.mode != SyncMode.NONE) {
-            stopPlaybackBecauseWsDisconnected("background")
+            stopPlaybackBecauseRoomEnded(getString(R.string.room_left_in_background))
             disconnectSync()
         }
     }
@@ -486,7 +487,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             onBack = ::leaveCover
         )
         spinner = DelayedSpinner(findViewById(R.id.playerSpinner))
-        skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer)
+        skipBar = SkipBarOverlay(findViewById(R.id.skipBar), viewPlayer, onShownChanged = ::placePrompts)
         seekThumbs = SeekThumbnails(this, lifecycleScope)
         seekThumbView = findViewById(R.id.seekThumb)
         seekThumb = Fader(seekThumbView)
@@ -615,7 +616,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     // Hold the room; the pause has already gone out (see above).
                     root.postDelayed(releaseRoomRunnable, ROOM_HOLD_MS)
                 } else {
-                    stopPlaybackBecauseWsDisconnected("background")
+                    stopPlaybackBecauseRoomEnded(getString(R.string.room_left_in_background))
                     disconnectSync()
                 }
             } else {
@@ -858,7 +859,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 pendingPanelParent = null
             }
         }
-        sidePanelList.layoutManager = LinearLayoutManager(this)
+        sidePanelList.layoutManager = ListLayoutManager(this)
         sidePanelList.adapter = panelAdapter
         sidePanelList.itemAnimator = null
     }
@@ -1073,7 +1074,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     controls.reevaluate(restart = true)
                 } else {
                     // Hidden: the progress-only bar, as a remote's LEFT / RIGHT shows on a TV.
-                    skipFromRemote(forward)
+                    // The amount stands on the side that was tapped.
+                    skipFromRemote(forward, showAmount = false)
                 }
             }
 
@@ -1706,27 +1708,26 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun updateRoomTimeline() {
         if (!::playback.isInitialized) return
         val line = playerView.findViewById<TextView?>(R.id.player_room_peers)
-        val others = if (prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible) {
-            session.peers.values.filter { it.id != session.selfId }
-        } else {
-            emptyList()
-        }
+        val shown = prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible
+        val live = socket.isOpen
+        // Without a connection everyone's place is out of date: a viewer saw the host fall behind by a second each second.
+        val others = if (shown && live) session.peers.values.filter { it.id != session.selfId } else emptyList()
         playerView.findViewById<KlexTimeBar?>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
             bar.chapterStartsMs = chapterStarts(player.duration)
             bar.people = others.map { KlexTimeBar.Person(it.posMs, isHost = it.role == "host") }
         }
 
         if (line == null) return
-        // A host always sees its own status first, so it can tell the room is live even with nobody watching.
-        val hosting = prefs.showRoomTimeline && session.mode == SyncMode.HOST && isPlayerVisible
-        if (others.isEmpty() && !hosting) {
+        // A host always sees its own status first, so it can tell the room is live even with nobody watching. A viewer
+        // sees it while the connection is gone.
+        val ownStatus = shown && (session.mode == SyncMode.HOST || !live)
+        if (others.isEmpty() && !ownStatus) {
             line.visibility = View.GONE
             return
         }
         val me = player.currentPosition
         val text = SpannableStringBuilder()
-        if (hosting) {
-            val live = socket.isOpen
+        if (ownStatus) {
             val dot = if (live) "●" else "○"
             text.append(dot, ForegroundColorSpan(getColor(if (live) R.color.room_live else R.color.room_offline)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append(
@@ -1997,9 +1998,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         setState(id) { it.copy(loading = true, error = null) }
         lifecycleScope.launch {
             try {
-                val list = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { mb.fetchSections(server.baseUrl, server.accessToken) }
-                } ?: throw java.io.IOException("timed out")
+                val list = withinOrNull(CONNECT_TIMEOUT_MS) { mb.fetchSections(server.baseUrl, server.accessToken) } ?: throw java.io.IOException("timed out")
                 setState(id) { it.copy(sections = list.map { s -> s.copy(serverId = id) }, loading = false, error = null) }
             } catch (c: CancellationException) {
                 throw c
@@ -2027,7 +2026,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val policy = prefs.connectionPolicy()
                 connectionPolicyInUse = policy
                 val blocked = java.util.Collections.synchronizedList(mutableListOf<String>())
-                val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { plex.fetchServers(policy, blocked) } }
+                val found = withinOrNull(CONNECT_TIMEOUT_MS) { plex.fetchServers(policy, blocked) }
                 if (found == null) {
                     plexFailed("No Plex server reachable. Check the network, then Retry.")
                     return@launch
@@ -2072,9 +2071,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lifecycleScope.launch {
             try {
                 // ✅ Race every connection at once instead of waiting out each dead one in turn.
-                val (updated, list) = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { plex.fetchSectionsWithFallback(target) }
-                } ?: throw java.io.IOException("timed out")
+                val (updated, list) = withinOrNull(CONNECT_TIMEOUT_MS) { plex.fetchSectionsWithFallback(target) } ?: throw java.io.IOException("timed out")
                 selectedServer = updated
                 pendingServer = null
                 prefs.lastServerId = updated.clientIdentifier
@@ -2695,6 +2692,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private var swallowingCenter = false
 
+    /** What had the focus when OK went down, until it is released. */
+    private var centerPressedOn: View? = null
+
     override fun swallowCenterUntilUp() {
         swallowingCenter = true
     }
@@ -2845,14 +2845,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         placePrompts()
     }
 
-    /** Skip Intro and Up Next stand in the corner, or over the time bar while the controls are up. */
+    /** Skip Intro and Up Next stand in the corner, or over the time bar while there is one (controls or skip bar). */
     private fun placePrompts() {
         if (!::markers.isInitialized) return
         val up = controls.isShown && !controls.behindPanel
         val panel = playerView.findViewById<View?>(R.id.controller_panel)
         val prompts = playerContainer.findViewById<View?>(R.id.playerPrompts)
-        val raise = if (!up || panel == null || prompts == null) 0
-        else panel.height - panel.paddingTop + resources.getDimensionPixelSize(R.dimen.player_prompt_gap) - prompts.paddingBottom
+        val covered = when {
+            up && panel != null -> panel.height - panel.paddingTop
+            !up && skipBar.isShown -> skipBar.rowHeight
+            else -> 0
+        }
+        val raise = if (covered == 0 || prompts == null) 0
+        else covered + resources.getDimensionPixelSize(R.dimen.player_prompt_gap) - prompts.paddingBottom
         markers.onControls(up, raise.coerceAtLeast(0))
     }
 
@@ -3014,8 +3019,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // Its server reachable: the normal path (the copy still plays, and Plex hears about it).
             val server = servers.firstOrNull { it.clientIdentifier == r.serverId }?.takeIf { !isOffline }
             val fresh = server?.let { s ->
-                withTimeoutOrNull(OFFLINE_META_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { runCatching { api.fetchPlaybackMeta(s.baseUrl, s.accessToken, r.ratingKey) }.getOrNull() }
+                withinOrNull(OFFLINE_META_TIMEOUT_MS) {
+                    runCatching { api.fetchPlaybackMeta(s.baseUrl, s.accessToken, r.ratingKey) }.getOrNull()
                 }
             }
             if (server != null && fresh != null && fresh.partId == r.partId) {
@@ -3242,16 +3247,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (!isPlayerVisible) return@launch
             seekThumbView.setImageBitmap(frame)
 
-            val barLoc = IntArray(2).also(bar::getLocationInWindow)
-            val parentLoc = IntArray(2).also(playerContainer::getLocationInWindow)
-            val w = seekThumbView.layoutParams.width
-            val h = seekThumbView.layoutParams.height
-            val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
-            val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
-            val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
-            val edge = resources.getDimensionPixelSize(R.dimen.player_edge)
-            seekThumbView.translationX = (centreX - w / 2f).coerceIn(edge.toFloat(), (playerContainer.width - w - edge).toFloat())
-            seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
+            // ✅ The skip bar has no place yet on its first skip: the picture stood at the top of the screen, cut off.
+            bar.doOnLayout {
+                val barLoc = IntArray(2).also(bar::getLocationInWindow)
+                val parentLoc = IntArray(2).also(playerContainer::getLocationInWindow)
+                val w = seekThumbView.layoutParams.width
+                val h = seekThumbView.layoutParams.height
+                val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
+                val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
+                val edge = resources.getDimensionPixelSize(R.dimen.player_edge)
+                seekThumbView.translationX = (centreX - w / 2f).coerceIn(edge.toFloat(), (playerContainer.width - w - edge).toFloat())
+                seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
+            }
             seekThumb.show()
             if (hideAfterMs > 0L) seekThumbView.postDelayed(hideSeekThumb, hideAfterMs)
         }
@@ -3381,13 +3389,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (session.mode == SyncMode.CLIENT) disconnectSync()
     }
 
-    private fun stopPlaybackBecauseWsDisconnected(reason: String) {
+    /** The room is over for this device: stop what it played and say why in [message]. */
+    private fun stopPlaybackBecauseRoomEnded(message: String) {
         if (isPlayerVisible) {
             clientSync.applyingRemoteFor(1200)
             clientSync.resetSpeed()
             stopPlayerOverlay(sendStop = false)
         }
-        showMessage("Sync disconnected ($reason)")
+        showMessage(message)
     }
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
@@ -3446,7 +3455,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // Browsing the room list: say the server is unreachable rather than "No rooms".
         val browsing = session.mode == SyncMode.NONE
         // A client whose room is gone has nothing left to follow.
-        if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseWsDisconnected(reason)
+        if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseRoomEnded(SyncErrors.roomEnded(reason))
         disconnectSync()
         if (browsing) {
             syncAuthError = SyncErrors.unreachable(prefs.syncServerUrl, reason)
@@ -3525,7 +3534,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 updateSyncUi()
                 hostSync.onJoined()
                 // The server can't hand a host its old room back, so this is a new key.
-                showMessage(if (wasReconnect) "Reconnected • new room ${key ?: ""}" else "Hosting room ${key ?: ""}")
+                showMessage(if (wasReconnect) "Reconnected · new room ${key ?: ""}" else "Hosting room ${key ?: ""}")
             }
             "client" -> {
                 session.mode = SyncMode.CLIENT
@@ -3566,7 +3575,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         if (session.mode == SyncMode.CLIENT && role == "host" && event == "leave") {
-            clientForceDisconnect("host disconnected")
+            clientForceDisconnect("HOST_DISCONNECTED", SyncErrors.message("HOST_DISCONNECTED"))
         }
     }
 
@@ -3620,8 +3629,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         if (session.mode == SyncMode.CLIENT && code in SyncProtocol.CLIENT_ROOM_END_CODES) {
-            showMessage(message)
-            clientForceDisconnect(code)
+            clientForceDisconnect(code, message)
             return
         }
 
@@ -3629,10 +3637,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (code in SyncProtocol.SESSION_REFUSED_CODES) disconnectSync()
     }
 
-    private fun clientForceDisconnect(reason: String) {
-        Log.d(SyncProtocol.TAG, "clientForceDisconnect: $reason")
+    private fun clientForceDisconnect(code: String, message: String) {
+        Log.d(SyncProtocol.TAG, "clientForceDisconnect: $code")
         rooms = rooms.filter { it.key != session.roomKey }
-        stopPlaybackBecauseWsDisconnected(reason)
+        stopPlaybackBecauseRoomEnded(message)
         disconnectSync()
     }
 
@@ -3758,18 +3766,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             SyncMode.HOST -> when {
                 socket.isOpen -> {
                     val c = session.clientCount
-                    "Hosting ${session.roomKey ?: "(creating…)"} • $c viewer${if (c == 1) "" else "s"}"
+                    "Hosting ${session.roomKey ?: "(creating…)"} · $c viewer${if (c == 1) "" else "s"}"
                 }
-                socket.isReconnecting -> "Hosting • Reconnecting…"
-                else -> "Hosting • Connecting…"
+                socket.isReconnecting -> "Hosting · Reconnecting…"
+                else -> "Hosting · Connecting…"
             }
             SyncMode.CLIENT -> when {
                 socket.isOpen -> {
                     val key = session.channelName ?: session.roomKey ?: "(joining…)"
                     val hostHasMedia = session.lastHostState?.let { SyncProtocol.extractRatingKey(it) } != null
-                    if (hostHasMedia) "In room $key" else "In room $key • Waiting for host…"
+                    if (hostHasMedia) "In room $key" else "In room $key · Waiting for host…"
                 }
-                socket.isReconnecting -> "In room ${session.roomKey ?: ""} • Reconnecting…"
+                socket.isReconnecting -> "In room ${session.roomKey ?: ""} · Reconnecting…"
                 else -> "Joining…"
             }
         }
@@ -3806,6 +3814,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // A fresh press means the release was missed; let it through.
             if (!(isDown && event.repeatCount == 0)) return true
             swallowingCenter = false
+        }
+
+        // ✅ An OK that opened a screen with a text field is released on that field, and a field opens the keyboard on
+        // the release alone: a cast member's titles came up behind it.
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (isDown && event.repeatCount == 0) {
+                centerPressedOn = currentFocus
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                val pressedOn = centerPressedOn
+                centerPressedOn = null
+                val focus = currentFocus
+                if (pressedOn != null && focus !== pressedOn && focus is EditText) return true
+            }
         }
 
         if (isPanelVisible) {
@@ -3928,13 +3949,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * A normal seek, like ⏪ / ⏩: the timeline reports it, and a room client's seek goes to the host as
      * before. The bar shows where it landed.
      */
-    private fun skipFromRemote(forward: Boolean) {
+    private fun skipFromRemote(forward: Boolean, showAmount: Boolean = true) {
         if (player.currentMediaItem == null) return
         // The bar takes the place of controls that are still fading out.
         if (!controls.isShown) controls.hideNow()
         val before = player.currentPosition
         if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
-        skipBar.onSkip(player.currentPosition - before, chapterStarts(player.duration))
+        skipBar.onSkip(player.currentPosition - before, chapterStarts(player.duration), showAmount)
         findViewById<View?>(R.id.skipBarTimeBar)?.let { bar -> showSeekThumb(bar, player.currentPosition, hideAfterMs = SKIP_THUMB_MS) }
     }
 

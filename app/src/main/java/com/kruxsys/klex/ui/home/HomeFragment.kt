@@ -11,10 +11,10 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.DeviceProfile
@@ -34,6 +34,7 @@ import com.kruxsys.klex.ui.SourcesAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.HeaderAdapter
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.downloads.DownloadStore
 import com.kruxsys.klex.ui.common.CardSizes
@@ -42,12 +43,12 @@ import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.ui.common.playPartlyWatched
 import com.kruxsys.klex.ui.common.detach
 import com.kruxsys.klex.ui.details.DetailsFormat
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,6 +62,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     private lateinit var rows: RecyclerView
     private lateinit var status: StatusView
     private lateinit var sourceErrors: View
+    private lateinit var heroInfo: TextView
     private lateinit var sourceErrorsText: TextView
     private lateinit var sourceErrorsRetry: TextView
     private lateinit var adapter: HubRowAdapter
@@ -89,13 +91,13 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         heroMeta = view.findViewById(R.id.heroMeta)
         heroSummary = view.findViewById(R.id.heroSummary)
         heroPlay = view.findViewById(R.id.heroPlay)
-        val heroInfo = view.findViewById<TextView>(R.id.heroInfo)
+        heroInfo = view.findViewById(R.id.heroInfo)
         sourceErrors = view.findViewById(R.id.sourceErrors)
         sourceErrorsText = view.findViewById(R.id.sourceErrorsText)
         sourceErrorsRetry = view.findViewById(R.id.sourceErrorsRetry)
         sourceErrorsRetry.clickOnDpadCenter()
         sourceErrorsRetry.setOnClickListener { retryFailedSources() }
-        heroInfo.nextFocusRightId = R.id.sourceErrorsRetry
+        showSourceBar(false)
         heroPlay.setOnClickListener { heroItem?.let { item -> heroRow?.let { row -> playFromHero(row, item) } } }
         heroInfo.setOnClickListener { heroItem?.let { browseHost.openDetails(it) } }
         for (b in listOf(heroPlay, heroInfo)) {
@@ -111,7 +113,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
         )
         // ✅ Focus brings the whole row into view, not just the focused card: going back up from a lower
         // row otherwise left the row's title above the clip at the hero's bottom edge.
-        rows.layoutManager = object : LinearLayoutManager(requireContext()) {
+        rows.layoutManager = object : ListLayoutManager(requireContext()) {
             override fun requestChildRectangleOnScreen(
                 parent: RecyclerView,
                 child: View,
@@ -244,7 +246,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 return
             }
         } else {
-            sourceErrors.visibility = View.GONE
+            showSourceBar(false)
         }
         val server = browseHost.server ?: run {
             val error = browseHost.connectionError
@@ -318,7 +320,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 ready.map { st ->
                     async {
                         val srv = st.server ?: return@async (null as HomeRows.SourceHome?) to st
-                        withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                        withinOrNull(SOURCE_TIMEOUT_MS) {
                             val cw = async { runCatching { api.fetchContinueWatching(srv.baseUrl, srv.accessToken) } }
                             val hb = async { runCatching { api.fetchHomeHubs(srv.baseUrl, srv.accessToken) } }
                             val c = cw.await()
@@ -354,16 +356,25 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
     /** Sources whose Home didn't load this time (in addition to those whose libraries didn't). */
     private var failedHere: List<String> = emptyList()
 
+    /**
+     * ✅ RIGHT from More Info goes to Retry only while the bar is there. A next-focus id is followed even into a hidden
+     * parent, and the focus was then on nothing you could see.
+     */
+    private fun showSourceBar(show: Boolean) {
+        sourceErrors.isVisible = show
+        heroInfo.nextFocusRightId = if (show) R.id.sourceErrorsRetry else R.id.heroInfo
+    }
+
     /** The error bar: every source that can't be reached, in a short line, with Retry. */
     private fun showSourceErrors() {
         val states = browseHost.sourceStates
         val names = (states.filter { it.error != null && !it.loading }.map { it.source.label } + failedHere).distinct()
         if (states.size < 2 || names.isEmpty()) {
-            sourceErrors.visibility = View.GONE
+            showSourceBar(false)
             return
         }
         sourceErrorsText.text = "Can't reach ${names.joinToString(", ")}"
-        sourceErrors.visibility = View.VISIBLE
+        showSourceBar(true)
     }
 
     /**

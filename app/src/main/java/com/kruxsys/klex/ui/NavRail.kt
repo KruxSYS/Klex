@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
@@ -146,6 +147,7 @@ class NavRail(
     /**
      * A row cut by the list's top (the divider) or bottom fades with the share of it that's hidden, so
      * no half icon or label shows. The focused row always stays opaque. Never touches focus or scroll.
+     * ✅ On TV it goes altogether: the arrow stands in its place (MoreRowsArrows), and was drawn over a pale icon.
      */
     private fun fadeEdgeRows() {
         val top = list.paddingTop
@@ -155,7 +157,7 @@ class NavRail(
             val shown = (minOf(c.bottom, bottom) - maxOf(c.top, top)).coerceAtLeast(0)
             val frac = if (c.height > 0) shown.toFloat() / c.height else 1f
             val ramp = ((frac - FADE_FROM) / (1f - FADE_FROM)).coerceIn(0f, 1f)
-            val a = if (frac >= 0.99f || c.hasFocus()) 1f else ramp * ramp
+            val a = if (frac >= 0.99f || c.hasFocus()) 1f else if (tv) 0f else ramp * ramp
             if (c.alpha != a) c.alpha = a
         }
     }
@@ -172,8 +174,15 @@ class NavRail(
             // Under the icons, in the gap the cut row leaves (it has faded out, see fadeEdgeRows)
             val left = (collapsedWidth - size) / 2
             arrow.setBounds(left, parent.height - size, left + size, parent.height)
-            if (parent.canScrollVertically(1)) arrow.draw(c)
-            if (parent.canScrollVertically(-1)) c.withRotation(180f, left + size / 2f, parent.height / 2f) { arrow.draw(this) }
+            if (hidesRow(parent, first = false)) arrow.draw(c)
+            if (hidesRow(parent, first = true)) c.withRotation(180f, left + size / 2f, parent.height / 2f) { arrow.draw(this) }
+        }
+
+        /** Whether there is a row past that end; the gap after the last one doesn't count. */
+        private fun hidesRow(parent: RecyclerView, first: Boolean): Boolean {
+            val row = parent.findViewHolderForAdapterPosition(if (first) 0 else items.lastIndex)?.itemView
+                ?: return items.isNotEmpty()
+            return if (first) row.top < parent.paddingTop else row.bottom > parent.height - parent.paddingBottom
         }
     }
 
@@ -311,6 +320,8 @@ class NavRail(
             scrim.animate().alpha(1f).setDuration(ANIM_MS).start()
             return
         }
+        // The keyboard of the screen below (Search) would stay up over the lower half of the menu.
+        rail.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(rail.windowToken, 0)
         rail.visibility = View.VISIBLE
         scrim.visibility = View.VISIBLE
         scrim.isClickable = true

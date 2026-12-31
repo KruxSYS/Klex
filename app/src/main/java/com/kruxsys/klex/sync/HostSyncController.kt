@@ -189,8 +189,11 @@ object HostPacing {
     const val RESUME_LEAD_MS = 3_000L
     const val MIN_CLIENT_BUFFER_MS = 4_000L
 
-    fun decide(hostPlaying: Boolean, pausedForCatchup: Boolean, hostPosMs: Long, clients: List<PeerRow>): Action {
+    fun decide(hostPlaying: Boolean, pausedForCatchup: Boolean, hostPosMs: Long, viewers: List<PeerRow>): Action {
         if (!hostPlaying && !pausedForCatchup) return Action.NONE
+
+        // ✅ A viewer that hasn't reported yet has no place to wait for: it counted as being at 0:00 and held the host.
+        val clients = viewers.filter { it.playbackState != "unknown" }
 
         // ✅ Nobody left to wait for: a host paused for catch-up resumes. This used to be an early
         // return on an empty roster, before this check, which left the host paused for good when

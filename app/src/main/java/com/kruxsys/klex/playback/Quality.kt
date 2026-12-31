@@ -128,7 +128,7 @@ object Qualities {
 
     private fun preset(id: String, height: Int, resolution: String, kbps: Int) = QualityOption(
         id = id,
-        label = "${resolutionLabel(height)} • ${bitrateLabel(kbps)}",
+        label = "${resolutionLabel(height)} · ${bitrateLabel(kbps)}",
         height = height,
         videoResolution = resolution,
         maxVideoBitrateKbps = kbps

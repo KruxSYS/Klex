@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.PlexServer
@@ -17,6 +16,7 @@ import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
 import com.kruxsys.klex.loadPlexImage
 import com.kruxsys.klex.ui.common.CARD_FOCUS_SCALE
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.TvGridLayoutManager
 import com.kruxsys.klex.ui.common.startOnPersonKeyline
@@ -88,7 +88,7 @@ class CastRowAdapter(
         val cards = PersonAdapter(server, onClick)
 
         init {
-            items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
+            items.layoutManager = RowLayoutManager(parent.context)
             items.itemAnimator = null
             items.startOnPersonKeyline()
             items.adapter = cards

@@ -1,7 +1,9 @@
 package com.kruxsys.klex.sync
 
+import java.io.EOFException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
@@ -75,6 +77,8 @@ object SyncErrors {
                 is SSLException -> return "TLS error with $host: ${e.message ?: e.javaClass.simpleName}"
                 is ConnectException, is NoRouteToHostException -> return "Connection to $host refused or unreachable"
                 is SocketTimeoutException -> return "Timed out reaching $host"
+                // ✅ Their own texts ("unexpected end of stream on http://…/...") used to reach the screen.
+                is SocketException, is EOFException -> return "The connection to $host was cut off"
             }
             e = e.cause
         }
@@ -84,6 +88,12 @@ object SyncErrors {
     /** A close frame's code and reason (4001–4003 end a room, 4008 = no auth in time, 4009 = rate limited). */
     fun describeClose(code: Int, reason: String?): String =
         "closed $code" + (reason?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
+
+    /** Why a viewer's room ended, from the socket's [reason] ("closed 4001 HOST_DISCONNECTED"). */
+    fun roomEnded(reason: String): String {
+        val code = reason.substringAfterLast(' ')
+        return if (code in SyncProtocol.CLIENT_ROOM_END_CODES) message(code) else "Lost the connection to the room."
+    }
 
     /** The Sync screen's "can't connect" line: the address tried and why it failed. */
     fun unreachable(url: String, reason: String?): String {

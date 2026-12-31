@@ -13,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.content.getSystemService
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -24,7 +25,6 @@ import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.merge.CopyChooser
 import com.kruxsys.klex.merge.MediaMerge
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.GridOnKeyline
@@ -40,6 +40,7 @@ import com.kruxsys.klex.ui.common.FittedGridLayoutManager
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.seerr.SeerrCards
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,6 +90,10 @@ class SearchFragment : Fragment(), BackAwareScreen, PageScreen {
         results.layoutManager = layoutManager
         results.itemAnimator = null
         results.tuneForCardGrid()
+        if (DeviceProfile.isTouch(requireContext())) {
+            // As wide as the search field; on a TV the last card needs the room to grow.
+            results.updatePaddingRelative(end = resources.getDimensionPixelSize(R.dimen.screen_padding_h))
+        }
         results.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { !isHeading(it) })
         val size = browseHost.prefs.cardSize
         layoutManager.fit = ::applyColumns
@@ -272,7 +277,7 @@ class SearchFragment : Fragment(), BackAwareScreen, PageScreen {
         val api = browseHost.api
         val results = servers.map { srv ->
             async {
-                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                withinOrNull(SOURCE_TIMEOUT_MS) {
                     runCatching { api.search(srv.baseUrl, srv.accessToken, q) }
                         .onFailure { Log.w("PlexSearch", "Search on ${srv.name} failed: ${it.message}") }
                         .getOrNull()

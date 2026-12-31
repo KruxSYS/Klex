@@ -46,6 +46,14 @@ class HostPacingTest {
         assertEquals(Action.RESUME, HostPacing.decide(false, true, 60_000, emptyList()))
     }
 
+    /** One that never reports (or not yet) is at 0:00 on the roster. */
+    @Test
+    fun doesNotWaitForAViewerThatHasNotReported() {
+        val silent = client(posMs = 0, bufferedMs = 0, state = "unknown")
+        assertEquals(Action.NONE, HostPacing.decide(true, false, 600_000, listOf(silent, client(599_500))))
+        assertEquals(Action.RESUME, HostPacing.decide(false, true, 600_000, listOf(silent, client(599_500))))
+    }
+
     @Test
     fun idleHostDoesNothing() {
         assertEquals(Action.NONE, HostPacing.decide(false, false, 60_000, listOf(client(0, state = "buffering"))))

@@ -17,9 +17,11 @@
     <string name="link_phone_waiting">Waiting for your phone · %1$d:%2$02d left</string>
     <string name="link_action">Link</string>
     <string name="link_change">Change Seerr link</string>
+    <string name="link_change_tautulli">Change Tautulli link</string>
     <string name="sync_server_missing">Set a sync server in Settings to host or join rooms.</string>
     <string name="sync_open_settings">Open Settings</string>
     <string name="sync_start_hosting">Start hosting</string>
+    <string name="room_left_in_background">You left the room, because Klex was in the background.</string>
     <string name="back_to_top">Back to top</string>
     <string name="download_channel_name">Downloads</string>
     <string name="download_channel_description">Progress of titles downloading for offline viewing</string>

@@ -13,9 +13,9 @@ import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.ItemTitle
+import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexDetails
 import com.kruxsys.klex.PlexDetailsParser
 import com.kruxsys.klex.PlexEpisode
@@ -38,6 +38,7 @@ import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
@@ -51,9 +52,9 @@ import com.kruxsys.klex.merge.MergeKeys
 import com.kruxsys.klex.sources.MergedLibraryApi
 import kotlinx.coroutines.coroutineScope
 import com.kruxsys.klex.merge.CopyLines
-import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.ui.home.HubRow
 import com.kruxsys.klex.ui.home.HubRowAdapter
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -274,7 +275,11 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, seasonStatusRow, infoRow, castAdapter, rowsAdapter)
         page.addItemDecoration(EpisodeGridInset(
             stillPx = resources.getDimensionPixelSize(R.dimen.episode_still_inset),
-            endPx = resources.getDimensionPixelSize(R.dimen.screen_padding_h)
+            // The last picture ends as far from the edge as the first one starts: a card on touch has room for the
+            // focus ring and the gap to the next card beside its picture (a TV row has neither).
+            endPx = resources.getDimensionPixelSize(R.dimen.screen_padding_h) - if (DeviceProfile.isTouch(requireContext())) {
+                resources.getDimensionPixelSize(R.dimen.episode_still_inset) + resources.getDimensionPixelSize(R.dimen.item_gap)
+            } else 0
         ) { pos ->
             pos >= gridStart() && pos < gridStart() + episodeAdapter.itemCount
         })
@@ -733,7 +738,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             val found = withContext(Dispatchers.IO) {
                 others.map { srv ->
                     async {
-                        withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                        withinOrNull(COPY_TIMEOUT_MS) {
                             runCatching { api.search(srv.baseUrl, srv.accessToken, page.title, 20) }.getOrNull()
                         }.orEmpty().firstOrNull { MergeKeys.same(me, it.copy(serverId = it.serverId ?: srv.clientIdentifier)) }
                             ?.let { Copy(it.serverId ?: srv.clientIdentifier, it.ratingKey) }
@@ -754,7 +759,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** [c]'s own details, or null when its server doesn't answer in time. */
     private suspend fun fetchCopy(c: Copy): PlexDetails? = withContext(Dispatchers.IO) {
         val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@withContext null
-        withTimeoutOrNull(COPY_TIMEOUT_MS) { runCatching { browseHost.api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
+        withinOrNull(COPY_TIMEOUT_MS) { runCatching { browseHost.api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
     }
 
     /** Every copy's details at once (each within [COPY_TIMEOUT_MS]); then a movie's default copy. */
@@ -782,7 +787,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         otherCopies.map { c ->
             async {
                 val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async null
-                withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                withinOrNull(COPY_TIMEOUT_MS) {
                     runCatching {
                         val seasons = copySeasons.getOrPut(c) { api.fetchSeasons(srv.baseUrl, srv.accessToken, c.key) }
                         val s = seasons.firstOrNull { it.index == index } ?: return@runCatching emptyList()
@@ -1133,7 +1138,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun setupChips(v: View) {
         val rv = v.findViewById<SelectedFocusRecyclerView>(R.id.seasonChips)
-        rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        rv.layoutManager = RowLayoutManager(requireContext())
         rv.itemAnimator = null
         rv.startOnKeyline(insetPx = 0, frame = v)
         // Entering the chips from Play or the episodes lands on the season being shown.

@@ -22,11 +22,11 @@ import androidx.core.content.getSystemService
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.loadUrlImage
 import com.kruxsys.klex.seerr.MediaStatus
@@ -145,7 +145,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         )
         // ✅ Focus brings the whole row (title and cards) into view, as on Home: the default scrolled only far
         // enough for the focused card, which left the row's title above the clip under the hero.
-        rows.layoutManager = object : LinearLayoutManager(requireContext()) {
+        rows.layoutManager = object : ListLayoutManager(requireContext()) {
             override fun requestChildRectangleOnScreen(
                 parent: RecyclerView,
                 child: View,
@@ -204,8 +204,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     /** Back from a title's page: requests may have changed (badges already follow SeerrApi.statusOf). */
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        // Back from the link screen with a new (or first) Seerr: start over against it.
-        if (!hidden && linkKey() != loadedFor) {
+        // Back from the link screen with a new (or first) Seerr: start over against it. ✅ Also when nothing had
+        // loaded: a new key for the same address looks the same, and the old error stayed.
+        if (!hidden && (linkKey() != loadedFor || (user == null && status.isShowingError))) {
             reset()
             load()
             return
@@ -296,7 +297,13 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             } catch (e: SeerrNotLinkedException) {
                 showUnlinked()
             } catch (e: SeerrException) {
-                showLoadError(SeerrFormat.errorLine(e.message))
+                if (e.code == 401 && browseHost.seerr.isLinked) {
+                    // Seerr refuses the link: trying again can't help.
+                    input.visibility = View.GONE
+                    status.showAction(SeerrFormat.errorLine(e.message), getString(R.string.link_change)) { browseHost.openLink(LinkService.SEERR) }
+                } else {
+                    showLoadError(SeerrFormat.errorLine(e.message))
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
                 showLoadError("Couldn't reach Seerr (${ErrorText.describe(t)})")
@@ -453,7 +460,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     }
 
     /** A phone, upright: its cards have room for a few words only. */
-    private val narrow get() = resources.configuration.screenWidthDp < 600
+    // A phone's cards are as narrow when it is held sideways.
+    private val narrow get() = DeviceProfile.isTouch(requireContext()) && resources.configuration.smallestScreenWidthDp < 600
 
     /** ✅ On a phone's narrow cards "2026 · Movie · ★ 7.8" lost its end, the rating: it goes without the kind. */
     private fun card(t: SeerrTitle): PlexItem = SeerrCards.item(

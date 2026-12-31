@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import com.kruxsys.klex.downloads.DownloadStore
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Build
@@ -35,6 +36,7 @@ import com.kruxsys.klex.link.MbSignIn
 import com.kruxsys.klex.link.MbSignInLinker
 import com.kruxsys.klex.link.PhoneLinkServer
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import kotlinx.coroutines.delay
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -45,9 +47,9 @@ import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.ui.common.qrBitmap
 import com.kruxsys.klex.ui.common.ProfileAdapter
@@ -466,7 +468,7 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
             newStep("Who's watching?", back = backToChoice())
-            userList.layoutManager = LinearLayoutManager(this@AuthActivity, LinearLayoutManager.HORIZONTAL, false)
+            userList.layoutManager = RowLayoutManager(this@AuthActivity)
             userList.adapter = ProfileAdapter(users) { i ->
                 val user = users[i]
                 if (user.protected) HomeUserSwitch.askPin(this@AuthActivity, user) { pin -> switchThenGo(prefs, user, pin) }
@@ -569,19 +571,7 @@ class AuthActivity : AppCompatActivity() {
             setOnClickListener { showJellyfinSignIn(dialect = MbDialect.EMBY) }
             clickOnDpadCenter()
         }
-        // Three choices don't fit side by side on a phone held upright: stack them.
-        (backendChoice as? LinearLayout)?.let { row ->
-            if (resources.configuration.screenWidthDp < 600) {
-                row.orientation = LinearLayout.VERTICAL
-                val gap = (12 * resources.displayMetrics.density).toInt()
-                for (i in 0 until row.childCount) {
-                    val lp = row.getChildAt(i).layoutParams as ViewGroup.MarginLayoutParams
-                    lp.marginStart = 0
-                    if (i > 0) lp.topMargin = gap
-                    row.getChildAt(i).layoutParams = lp
-                }
-            }
-        }
+        arrangeChoices()
         jfConnect.setOnClickListener { connectJellyfin() }
         jfConnect.clickOnDpadCenter()
         jfSignIn.setOnClickListener { signInWithPassword() }
@@ -608,6 +598,26 @@ class AuthActivity : AppCompatActivity() {
         for (field in listOf(jfUrl, jfUser, jfPassword)) {
             field.setOnFocusChangeListener { v, hasFocus -> if (!hasFocus) v.post { if (currentFocus !is EditText) hideKeyboard(v) } }
         }
+    }
+
+    /** Three choices don't fit side by side on a phone held upright: they are stacked there. */
+    private fun arrangeChoices() {
+        val row = backendChoice as? LinearLayout ?: return
+        val stacked = resources.configuration.screenWidthDp < 600
+        val gap = ((if (stacked) 12 else 20) * resources.displayMetrics.density).toInt()
+        row.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (i in 1 until row.childCount) {
+            row.getChildAt(i).updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                marginStart = if (stacked) 0 else gap
+                topMargin = if (stacked) gap else 0
+            }
+        }
+    }
+
+    /** ✅ Turning the phone keeps the step: starting over lost the typed address and the code being waited for. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        arrangeChoices()
     }
 
     private fun hideKeyboard(v: View) {
@@ -732,6 +742,7 @@ class AuthActivity : AppCompatActivity() {
             jfUrl.requestFocus()
             return
         }
+        hideKeyboard(jfUrl)
         val mine = ++attempt
         jfCredentials.visibility = View.GONE
         jfAlternative.visibility = View.GONE
@@ -855,6 +866,7 @@ class AuthActivity : AppCompatActivity() {
             jfUser.requestFocus()
             return
         }
+        hideKeyboard(jfPassword)
         val mine = ++attempt
         say("Signing in…")
         jfSignIn.isEnabled = false

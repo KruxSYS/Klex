@@ -5,8 +5,11 @@ import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.xml.sax.SAXException
+import java.io.EOFException
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.security.cert.CertPathValidatorException
@@ -47,5 +50,14 @@ class ErrorTextTest {
     fun parserErrorsAreInPlainWords() {
         assertEquals("unexpected answer", ErrorText.describe(JSONException("Value <html> of type String cannot be converted")))
         assertEquals("unexpected answer", ErrorText.describe(SAXException("Unexpected token")))
+    }
+
+    @Test
+    fun aCutConnectionIsInPlainWords() {
+        assertEquals("the connection was cut off", ErrorText.describe(SocketException("Connection reset")))
+        assertEquals("the connection was cut off", ErrorText.describe(IOException("unexpected end of stream", EOFException("\\n not found: limit=0 content=…"))))
+        // OkHttp's limit on a whole request, which closes the socket under it.
+        assertEquals("timed out", ErrorText.describe(InterruptedIOException("timeout").apply { initCause(SocketException("Socket closed")) }))
+        assertEquals("connection refused or no route", ErrorText.describe(ConnectException("refused")))
     }
 }

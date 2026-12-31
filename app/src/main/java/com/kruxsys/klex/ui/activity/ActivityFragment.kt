@@ -10,13 +10,13 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexClientId
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.tautulli.TautulliException
 import com.kruxsys.klex.tautulli.TautulliPlay
@@ -76,7 +76,7 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
             onItemClick = ::onItemClick,
             scale = { CardSizes.scale(browseHost.prefs.cardSize) }
         )
-        rows.layoutManager = LinearLayoutManager(requireContext())
+        rows.layoutManager = ListLayoutManager(requireContext())
         rows.adapter = adapter
         rows.itemAnimator = null
         status.text = "Loading…"
@@ -181,8 +181,14 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
             showUnlinked()
         } catch (e: TautulliException) {
             val proxy = browseHost.prefs.tautulliMode == TautulliClient.MODE_PROXY
+            if (e.code == 401 && !proxy) {
+                // Trying again can't help; a new key can.
+                reply = null
+                status.showAction(e.message.orEmpty(), getString(R.string.link_change_tautulli)) { browseHost.openLink(LinkService.TAUTULLI) }
+                adapter.submitList(emptyList())
+                return
+            }
             val text = when {
-                e.code == 401 && !proxy -> "${e.message}\nRelink Tautulli in Settings › Connected services."
                 e.code == 401 || e.code == 403 -> "Activity is only for people who use this server.\n${e.message}"
                 else -> "Couldn't load activity: ${e.message}"
             }

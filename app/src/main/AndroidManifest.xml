@@ -43,6 +43,7 @@
             android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustNothing"/>
         <activity android:name=".AuthActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

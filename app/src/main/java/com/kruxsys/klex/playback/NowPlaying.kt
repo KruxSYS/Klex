@@ -33,7 +33,7 @@ class NowPlaying {
         meta = null
     }
 
-    /** "Now Playing: Show • S01E02 • Episode" for episodes, "Now Playing: Title" otherwise. */
+    /** "Now Playing: Show · S01E02 · Episode" for episodes, "Now Playing: Title" otherwise. */
     fun line(): String {
         if (isEpisode) {
             val m = meta
@@ -46,7 +46,7 @@ class NowPlaying {
                 else -> null
             }
             val epTitle = m?.title ?: title ?: "(Unknown episode)"
-            return if (se != null) "Now Playing: $series • $se • $epTitle" else "Now Playing: $series • $epTitle"
+            return if (se != null) "Now Playing: $series · $se · $epTitle" else "Now Playing: $series · $epTitle"
         }
         return "Now Playing: ${title ?: "(Unknown)"}"
     }

@@ -6,12 +6,12 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.BackAwareEditText
 import com.kruxsys.klex.R
 import com.kruxsys.klex.playback.Fader
 import com.kruxsys.klex.sync.PeerRow
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OptionsAdapter
 import com.kruxsys.klex.ui.common.PeerState
 import com.kruxsys.klex.ui.common.append
@@ -75,7 +75,7 @@ class RoomPanel(
     val isTyping: Boolean get() = input.visibility == View.VISIBLE
 
     init {
-        list.layoutManager = LinearLayoutManager(context)
+        list.layoutManager = ListLayoutManager(context)
         list.adapter = adapter
         list.itemAnimator = null
 

@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
@@ -446,7 +447,12 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // Title sort is what the strip jumps within; show_alpha_strip drops it where the 27 letters
         // would be too small to hit (a phone in landscape).
         val room = resources.getBoolean(R.bool.show_alpha_strip)
-        alphaStrip.visibility = if (query.isTitleSort && room) View.VISIBLE else View.GONE
+        val strip = query.isTitleSort && room
+        alphaStrip.visibility = if (strip) View.VISIBLE else View.GONE
+        if (DeviceProfile.isTouch(requireContext())) {
+            // The strip is the margin while it is there.
+            list.updatePaddingRelative(end = resources.getDimensionPixelSize(if (strip) R.dimen.library_strip_gap else R.dimen.screen_padding_h))
+        }
         updateCurrentLetter()
     }
 
@@ -664,14 +670,17 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     /** Scroll to and focus grid item [pos] (a position within the grid, not the whole list). */
     private fun focusGridPosition(pos: Int) {
         val absolute = rowsAboveGrid + pos
+        // The first card right under the title and chips: show those too, not a sliver of them.
+        val top = if (pos == 0 && hubs.itemCount == 0) 0 else absolute
         // ✅ Hold the target while the pages around it load. A page landing above the target slides the
         // viewport up onto it; those rows then sit below the loaded window, Paging asks for another
         // page, and an A-Z jump walks the whole library back to 0 one request at a time. Re-pinning
         // after each page breaks that loop. Released as soon as the user scrolls, or after a moment.
-        jumpTarget = absolute
+        jumpTarget = top
         jumpHoldUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
         if (letterLockUntil != 0L) lockLetter(jumpHoldUntil)
-        layoutManager.scrollToPositionWithOffset(absolute, 0)
+        list.stopScroll()
+        layoutManager.scrollToPositionWithOffset(top, 0)
 
         // ✅ Touch stops here. Nothing in the grid is focusable in touch mode, so the retry below
         // always fell through to list.requestFocus(), and that reaches TvGridLayoutManager's
@@ -680,7 +689,10 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         if (DeviceProfile.isTouch(requireContext())) return
 
         fun tryFocus(attempt: Int) {
-            val vh = list.findViewHolderForAdapterPosition(absolute)
+            // ✅ Not before the list is laid out at its new place: focusing the item where it was before (below the
+            // screen, under rows that were just taken out) started a smooth scroll to there, and that went on after
+            // the jump. Sorting a library left the focus on a card above the screen.
+            val vh = if (list.isLayoutRequested) null else list.findViewHolderForAdapterPosition(absolute)
             when {
                 vh != null -> vh.itemView.requestFocus()
                 attempt < 10 -> list.postOnAnimation { tryFocus(attempt + 1) }

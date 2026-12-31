@@ -19,7 +19,6 @@ import androidx.core.view.updateLayoutParams
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexPerson
 import com.kruxsys.klex.R
@@ -50,6 +49,7 @@ import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.PageScrollView
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.formatRuntime
@@ -159,7 +159,7 @@ class SeerrDetailsFragment : Fragment(), BackAwareScreen, ResizeAwareScreen, Pag
         castBlock = view.findViewById(R.id.seerrCastBlock)
         castRow = view.findViewById(R.id.seerrCast)
         castAdapter = PersonAdapter(server = { browseHost.server }) { person -> browseHost.openPersonSearch(person.name, null) }
-        castRow.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        castRow.layoutManager = RowLayoutManager(requireContext())
         castRow.itemAnimator = null
         castRow.adapter = castAdapter
         castRow.startOnPersonKeyline()
