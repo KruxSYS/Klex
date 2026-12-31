@@ -54,7 +54,7 @@ class TautulliClient(private val prefs: AppPrefs, private val secrets: SecretSto
             fetchProxy(url, plexToken, listOfNotNull("activity", "history".takeIf { withHistory }, "stats".takeIf { withStats }))
         } else {
             val key = secrets.get(SecretStore.TAUTULLI_API_KEY)
-                ?: throw TautulliException(401, "The Tautulli API key is missing. Link Tautulli again in Settings › Connected services.")
+                ?: throw TautulliException(401, "The Tautulli API key is missing")
             fetchDirect(url, key, plexToken, withHistory, withStats)
         }
     }

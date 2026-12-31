@@ -181,8 +181,14 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
             showUnlinked()
         } catch (e: TautulliException) {
             val proxy = browseHost.prefs.tautulliMode == TautulliClient.MODE_PROXY
+            if (e.code == 401 && !proxy) {
+                // Trying again can't help; a new key can.
+                reply = null
+                status.showAction(e.message.orEmpty(), getString(R.string.link_change_tautulli)) { browseHost.openLink(LinkService.TAUTULLI) }
+                adapter.submitList(emptyList())
+                return
+            }
             val text = when {
-                e.code == 401 && !proxy -> "${e.message}\nRelink Tautulli in Settings › Connected services."
                 e.code == 401 || e.code == 403 -> "Activity is only for people who use this server.\n${e.message}"
                 else -> "Couldn't load activity: ${e.message}"
             }

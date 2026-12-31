@@ -204,8 +204,9 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     /** Back from a title's page: requests may have changed (badges already follow SeerrApi.statusOf). */
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
-        // Back from the link screen with a new (or first) Seerr: start over against it.
-        if (!hidden && linkKey() != loadedFor) {
+        // Back from the link screen with a new (or first) Seerr: start over against it. ✅ Also when nothing had
+        // loaded: a new key for the same address looks the same, and the old error stayed.
+        if (!hidden && (linkKey() != loadedFor || (user == null && status.isShowingError))) {
             reset()
             load()
             return
@@ -296,7 +297,13 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
             } catch (e: SeerrNotLinkedException) {
                 showUnlinked()
             } catch (e: SeerrException) {
-                showLoadError(SeerrFormat.errorLine(e.message))
+                if (e.code == 401 && browseHost.seerr.isLinked) {
+                    // Seerr refuses the link: trying again can't help.
+                    input.visibility = View.GONE
+                    status.showAction(SeerrFormat.errorLine(e.message), getString(R.string.link_change)) { browseHost.openLink(LinkService.SEERR) }
+                } else {
+                    showLoadError(SeerrFormat.errorLine(e.message))
+                }
             } catch (t: Throwable) {
                 Log.w(TAG, "Discover failed", t)
                 showLoadError("Couldn't reach Seerr (${ErrorText.describe(t)})")
