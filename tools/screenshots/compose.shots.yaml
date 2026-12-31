@@ -40,6 +40,8 @@ services:
       # TEST ONLY: host:port of a real (throwaway) Plex server that gets every *.plex.direct request instead.
       KLEX_MOCK_PMS_UPSTREAM: ${KLEX_MOCK_PMS_UPSTREAM:-}
       KLEX_MOCK_PMS_RESUME: ${KLEX_MOCK_PMS_RESUME:-}
+      # Rating keys of 4K HDR10 titles served as 1080p H.264 (player shots on an emulator: 101).
+      KLEX_MOCK_SDR: ${KLEX_MOCK_SDR:-}
     volumes:
       # Relative paths resolve from src/ (the first compose file's folder).
       - ./tools/screenshots:/rig:ro

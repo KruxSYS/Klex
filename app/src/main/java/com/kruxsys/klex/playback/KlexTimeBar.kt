@@ -200,7 +200,7 @@ class KlexTimeBar @JvmOverloads constructor(context: Context, attrs: AttributeSe
         // In a row of their own over the handle; the host last, so it's never covered.
         for (person in people.sortedBy { it.isHost }) {
             if (person.positionMs !in 0L..durationMs) continue
-            canvas.drawCircle(left + x(person.positionMs), middle - dp(11f) - dp(2f) - dot, dot, if (person.isHost) host else viewer)
+            canvas.drawCircle(left + x(person.positionMs), (middle - dp(11f) - dp(2f) - dot).coerceAtLeast(dot), dot, if (person.isHost) host else viewer)
         }
     }
 

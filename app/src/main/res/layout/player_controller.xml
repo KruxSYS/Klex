@@ -165,6 +165,7 @@
         <!-- In a room: the other devices and their times (Settings > Show the room on the timeline) -->
         <TextView
             android:id="@+id/player_room_peers"
+            style="@style/Widget.Klex.PlayerText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="6dp"
@@ -172,6 +173,7 @@
             android:lineSpacingExtra="2dp"
             android:maxLines="5"
             android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:textColor="@color/text_secondary"
             android:visibility="gone" />
 
         <LinearLayout

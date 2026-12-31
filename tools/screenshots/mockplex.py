@@ -38,6 +38,8 @@ PMS_UPSTREAM = os.environ.get("KLEX_MOCK_PMS_UPSTREAM", "").strip()
 # TEST ONLY, with PMS_UPSTREAM: "ratingKey:ms" adds a resume point to that item in the server's replies (an unclaimed
 # server has no user, so it keeps none), to start a real stream partway in.
 PMS_RESUME = os.environ.get("KLEX_MOCK_PMS_RESUME", "").strip()
+# Rating keys whose 4K HDR10 file is served as 1080p H.264: an emulator has no 10-bit decoder and the mock no transcoder.
+SDR = set(filter(None, os.environ.get("KLEX_MOCK_SDR", "").replace(" ", "").split(",")))
 SYNC_UPSTREAM = (os.environ.get("SYNC_UPSTREAM_HOST", "web"), int(os.environ.get("SYNC_UPSTREAM_PORT", "8080")))
 API_KEY = "goodkey"
 
@@ -200,7 +202,7 @@ def movie_xml(m, full=False, playable=False):
               duration=m["duration"], originallyAvailableAt=f'{m["year"]}-06-12', addedAt=m["addedAt"],
               audienceRatingImage="rottentomatoes://image.rating.upright", ratingImage="rottentomatoes://image.rating.ripe")
     body = (av_media_xml(rk, m["duration"]) if m.get("av") else
-            media_xml(rk, m["duration"], m["uhd"], "big.mp4" if rk == "122" else "clip.mp4"))
+            media_xml(rk, m["duration"], m["uhd"] and rk not in SDR, "big.mp4" if rk == "122" else "clip.mp4"))
     body += "".join(f'<Genre {a(id=genre_id(g), filter="genre=" + genre_id(g), tag=g)}/>' for g in m["genres"])
     if full or playable:
         body += ratings_xml(m["rating"]) + people_xml(m["cast"], C.DIRECTORS[m["director"]])

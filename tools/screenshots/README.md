@@ -57,6 +57,9 @@ reaches it). The screenshots are taken with `adb emu screenrecord screenshot`.
 
 ## Shot list (2.4.1)
 
+Player shots on an emulator: start `shotsproxy` with `KLEX_MOCK_SDR=101`. Velvet Static is a 4K HDR10 title, the emulator
+has no 10-bit decoder and the mock can't convert, so Klex 2.8.0 shows "The stream couldn't be read" otherwise.
+
 The 2.4.1 set was taken on the pipeline's Android TV emulator (`android-emulator start tv`: 1920×1080 at 320 dpi, the
 SHIELD's layout). The emulator reached the proxy through a relay on the worker (`<worker address on the android
 network>:8098` → `dind:8098`) and was driven with `TV_ADB='adb -s emulator-5556' SHOTS_HOST=<that address>:8098
@@ -69,7 +72,7 @@ how to get it, starting from Home after `shield.sh start`.
 | library / library-grid | Movies: chips + hub rows / poster grid + A–Z | menu › Movies; DOWN ×4 into the grid |
 | details-movie / details-rows | Ember Crown: header and cast / Extras + "More with" | OK on its card; DOWN ×2 |
 | details-show / details-episodes | The Cartographers: buttons + chips / episode list | menu › TV Shows › OK; DOWN ×4 |
-| player / player-settings | Velvet Static playing / the ⚙ panel | Resume on Home; reveal + RIGHT ×3 + OK in one burst (the controls hide between slow keys) |
+| player / player-settings | Velvet Static playing / the ⚙ panel | Resume on Home; reveal + RIGHT ×4 + OK in one burst (the controls hide between slow keys) |
 | sync-room | hosting, two viewers and a chat line | 👥 › Start hosting this, then `node rooms.mjs join ws://dind:8899/ <KEY>`, open the room panel |
 | sync-rooms | rooms + live channels on Alice's Plex | menu › Watch together › Refresh (`rooms.mjs setup` running) |
 | search | an actor's titles | OK on a cast card |

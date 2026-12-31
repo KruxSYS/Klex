@@ -51,6 +51,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * Continue Watching and the server's home hubs (On Deck, Recently Added per library, ...), under a
@@ -125,7 +126,12 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
             )
         }
         rows.itemAnimator = null
-        if (DeviceProfile.isTouch(requireContext())) letHeroScroll() else rows.adapter = adapter
+        if (DeviceProfile.isTouch(requireContext())) letHeroScroll() else {
+            rows.adapter = adapter
+            // Larger cards need the room, or the first row's titles are cut off at the bottom of the screen.
+            val taller = (CardSizes.scale(browseHost.prefs.cardSize) - 1f).coerceAtLeast(0f) * resources.getDimension(R.dimen.card_wide_height)
+            (rows.parent as View).updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin -= taller.roundToInt() }
+        }
 
         load()
     }
