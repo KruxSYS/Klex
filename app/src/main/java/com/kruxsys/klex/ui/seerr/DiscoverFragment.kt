@@ -460,7 +460,8 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
     }
 
     /** A phone, upright: its cards have room for a few words only. */
-    private val narrow get() = resources.configuration.screenWidthDp < 600
+    // A phone's cards are as narrow when it is held sideways.
+    private val narrow get() = DeviceProfile.isTouch(requireContext()) && resources.configuration.smallestScreenWidthDp < 600
 
     /** ✅ On a phone's narrow cards "2026 · Movie · ★ 7.8" lost its end, the rating: it goes without the kind. */
     private fun card(t: SeerrTitle): PlexItem = SeerrCards.item(
