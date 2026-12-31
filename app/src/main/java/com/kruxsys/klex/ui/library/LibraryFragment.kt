@@ -671,6 +671,7 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         jumpTarget = absolute
         jumpHoldUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
         if (letterLockUntil != 0L) lockLetter(jumpHoldUntil)
+        list.stopScroll()
         layoutManager.scrollToPositionWithOffset(absolute, 0)
 
         // ✅ Touch stops here. Nothing in the grid is focusable in touch mode, so the retry below
@@ -680,7 +681,10 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         if (DeviceProfile.isTouch(requireContext())) return
 
         fun tryFocus(attempt: Int) {
-            val vh = list.findViewHolderForAdapterPosition(absolute)
+            // ✅ Not before the list is laid out at its new place: focusing the item where it was before (below the
+            // screen, under rows that were just taken out) started a smooth scroll to there, and that went on after
+            // the jump. Sorting a library left the focus on a card above the screen.
+            val vh = if (list.isLayoutRequested) null else list.findViewHolderForAdapterPosition(absolute)
             when {
                 vh != null -> vh.itemView.requestFocus()
                 attempt < 10 -> list.postOnAnimation { tryFocus(attempt + 1) }
