@@ -52,6 +52,9 @@ open class FittedGridLayoutManager(context: Context, spanCount: Int) : GridLayou
      */
     override fun supportsPredictiveItemAnimations(): Boolean = false
 
+    override fun onAddFocusables(list: RecyclerView, views: ArrayList<View>, direction: Int, focusableMode: Int): Boolean =
+        isEmptyList || super.onAddFocusables(list, views, direction, focusableMode)
+
     override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
         // ✅ Also runs while the list is only being measured, sometimes for another width: nothing here may ask for
         // a new layout, or the two widths take turns forever.

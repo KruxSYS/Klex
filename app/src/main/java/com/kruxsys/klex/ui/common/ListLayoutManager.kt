@@ -1,6 +1,7 @@
 package com.kruxsys.klex.ui.common
 
 import android.content.Context
+import android.view.View
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -16,7 +17,16 @@ open class ListLayoutManager(context: Context, sideways: Boolean = false) :
         super.calculateExtraLayoutSpace(state, extraLayoutSpace)
         keepFocusLaidOut(extraLayoutSpace)
     }
+
+    override fun onAddFocusables(list: RecyclerView, views: ArrayList<View>, direction: Int, focusableMode: Int): Boolean =
+        isEmptyList || super.onAddFocusables(list, views, direction, focusableMode)
 }
+
+/**
+ * For onAddFocusables: true (nothing to add) while the list is empty.
+ * ✅ An empty list offers itself instead of its items, and the remote's focus went where nothing shows it.
+ */
+internal val LinearLayoutManager.isEmptyList: Boolean get() = itemCount == 0
 
 /** For calculateExtraLayoutSpace: as much room beyond the edges as the focused item needs to stay. */
 internal fun LinearLayoutManager.keepFocusLaidOut(extraLayoutSpace: IntArray) {
