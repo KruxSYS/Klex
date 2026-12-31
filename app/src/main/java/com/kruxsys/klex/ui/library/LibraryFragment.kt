@@ -664,15 +664,17 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
     /** Scroll to and focus grid item [pos] (a position within the grid, not the whole list). */
     private fun focusGridPosition(pos: Int) {
         val absolute = rowsAboveGrid + pos
+        // The first card right under the title and chips: show those too, not a sliver of them.
+        val top = if (pos == 0 && hubs.itemCount == 0) 0 else absolute
         // ✅ Hold the target while the pages around it load. A page landing above the target slides the
         // viewport up onto it; those rows then sit below the loaded window, Paging asks for another
         // page, and an A-Z jump walks the whole library back to 0 one request at a time. Re-pinning
         // after each page breaks that loop. Released as soon as the user scrolls, or after a moment.
-        jumpTarget = absolute
+        jumpTarget = top
         jumpHoldUntil = SystemClock.uptimeMillis() + JUMP_HOLD_MS
         if (letterLockUntil != 0L) lockLetter(jumpHoldUntil)
         list.stopScroll()
-        layoutManager.scrollToPositionWithOffset(absolute, 0)
+        layoutManager.scrollToPositionWithOffset(top, 0)
 
         // ✅ Touch stops here. Nothing in the grid is focusable in touch mode, so the retry below
         // always fell through to list.requestFocus(), and that reaches TvGridLayoutManager's
