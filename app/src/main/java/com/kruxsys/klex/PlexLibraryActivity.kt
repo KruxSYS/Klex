@@ -243,7 +243,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      */
     private val releaseRoomRunnable = Runnable {
         if (session.mode != SyncMode.NONE) {
-            stopPlaybackBecauseWsDisconnected("background")
+            stopPlaybackBecauseRoomEnded(getString(R.string.room_left_in_background))
             disconnectSync()
         }
     }
@@ -616,7 +616,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     // Hold the room; the pause has already gone out (see above).
                     root.postDelayed(releaseRoomRunnable, ROOM_HOLD_MS)
                 } else {
-                    stopPlaybackBecauseWsDisconnected("background")
+                    stopPlaybackBecauseRoomEnded(getString(R.string.room_left_in_background))
                     disconnectSync()
                 }
             } else {
@@ -3389,13 +3389,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (session.mode == SyncMode.CLIENT) disconnectSync()
     }
 
-    private fun stopPlaybackBecauseWsDisconnected(reason: String) {
+    /** The room is over for this device: stop what it played and say why in [message]. */
+    private fun stopPlaybackBecauseRoomEnded(message: String) {
         if (isPlayerVisible) {
             clientSync.applyingRemoteFor(1200)
             clientSync.resetSpeed()
             stopPlayerOverlay(sendStop = false)
         }
-        showMessage("Sync disconnected ($reason)")
+        showMessage(message)
     }
 
     /** BACK in the player: hide the controls, else stop. A client presses BACK twice to leave the room. */
@@ -3454,7 +3455,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         // Browsing the room list: say the server is unreachable rather than "No rooms".
         val browsing = session.mode == SyncMode.NONE
         // A client whose room is gone has nothing left to follow.
-        if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseWsDisconnected(reason)
+        if (session.mode == SyncMode.CLIENT) stopPlaybackBecauseRoomEnded(SyncErrors.roomEnded(reason))
         disconnectSync()
         if (browsing) {
             syncAuthError = SyncErrors.unreachable(prefs.syncServerUrl, reason)
@@ -3574,7 +3575,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         if (session.mode == SyncMode.CLIENT && role == "host" && event == "leave") {
-            clientForceDisconnect("host disconnected")
+            clientForceDisconnect("HOST_DISCONNECTED", SyncErrors.message("HOST_DISCONNECTED"))
         }
     }
 
@@ -3628,8 +3629,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         }
 
         if (session.mode == SyncMode.CLIENT && code in SyncProtocol.CLIENT_ROOM_END_CODES) {
-            showMessage(message)
-            clientForceDisconnect(code)
+            clientForceDisconnect(code, message)
             return
         }
 
@@ -3637,10 +3637,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         if (code in SyncProtocol.SESSION_REFUSED_CODES) disconnectSync()
     }
 
-    private fun clientForceDisconnect(reason: String) {
-        Log.d(SyncProtocol.TAG, "clientForceDisconnect: $reason")
+    private fun clientForceDisconnect(code: String, message: String) {
+        Log.d(SyncProtocol.TAG, "clientForceDisconnect: $code")
         rooms = rooms.filter { it.key != session.roomKey }
-        stopPlaybackBecauseWsDisconnected(reason)
+        stopPlaybackBecauseRoomEnded(message)
         disconnectSync()
     }
 

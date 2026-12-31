@@ -40,6 +40,14 @@ class SyncFailureTest {
     }
 
     @Test
+    fun aRoomThatEndedSaysWhy() {
+        assertEquals("The host left. The room is closed.", SyncErrors.roomEnded("closed 4001 HOST_DISCONNECTED"))
+        assertEquals("The room was closed.", SyncErrors.roomEnded("closed 4002 ROOM_CLOSED"))
+        assertEquals("Lost the connection to the room.", SyncErrors.roomEnded("closed 1006"))
+        assertEquals("Lost the connection to the room.", SyncErrors.roomEnded("Timed out reaching klex.example.com"))
+    }
+
+    @Test
     fun closesAndTheScreenLine() {
         assertEquals("closed 4008 AUTH_TIMEOUT", SyncErrors.describeClose(4008, "AUTH_TIMEOUT"))
         assertEquals("closed 1006", SyncErrors.describeClose(1006, " "))

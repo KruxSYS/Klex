@@ -89,6 +89,12 @@ object SyncErrors {
     fun describeClose(code: Int, reason: String?): String =
         "closed $code" + (reason?.trim()?.takeIf { it.isNotEmpty() }?.let { " $it" } ?: "")
 
+    /** Why a viewer's room ended, from the socket's [reason] ("closed 4001 HOST_DISCONNECTED"). */
+    fun roomEnded(reason: String): String {
+        val code = reason.substringAfterLast(' ')
+        return if (code in SyncProtocol.CLIENT_ROOM_END_CODES) message(code) else "Lost the connection to the room."
+    }
+
     /** The Sync screen's "can't connect" line: the address tried and why it failed. */
     fun unreachable(url: String, reason: String?): String {
         val why = reason?.trim()?.takeIf { it.isNotEmpty() }
