@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.7.2",
-  "versionCode": 17,
-  "file": "klex-2.7.2.apk",
-  "url": "/downloads/klex-2.7.2.apk",
+  "version": "2.8.0",
+  "versionCode": 18,
+  "file": "klex-2.8.0.apk",
+  "url": "/downloads/klex-2.8.0.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 21953253,
-  "sha256": "3a1271d8379b0c39a9f627d4776849d3713f7817f6e5e28e0c16dcd4a41292ee",
+  "sizeBytes": 22279526,
+  "sha256": "220492a05107d14366b0d1a5ac533221bb9784e177d0a5e0e7d3008b0522db99",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-28T23:22:30Z",
-  "notes": "Random: every library has a new Random button that opens a random title from it. Pick a genre or Unwatched first and it chooses among those. On phones, a library's filters now scroll sideways instead of being cut off."
+  "publishedAt": "2026-12-31T02:11:35Z",
+  "notes": "New player: clearer controls, chapters on the time bar, buttons for subtitles and audio, and Try again when something fails. Fixed: downloads from Plex start again, and your audio and subtitle choice counts when Plex converts (it is saved in your Plex account). Phones, tablets and TV: tidier screens, forms that stay above the keyboard, and focus that stays where you left it."
 }
