@@ -6,7 +6,7 @@
   FrameLayout), not pinned to the top left; the form is at least link_form_min_width wide, which
   a phone clamps to its own width, and its weight lets it give way when the phone panel needs room.
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.kruxsys.klex.ui.common.FormScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/linkScroll"
     android:layout_width="match_parent"
@@ -171,4 +171,4 @@
         </LinearLayout>
     </LinearLayout>
     </FrameLayout>
-</ScrollView>
+</com.kruxsys.klex.ui.common.FormScrollView>
