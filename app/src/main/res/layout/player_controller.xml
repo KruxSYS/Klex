@@ -114,40 +114,6 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Transport, centred where a thumb can reach it.
-         ✅ The header, this group and the bottom panel are clickable so a near-miss beside a button lands
-         on them and does nothing, instead of falling through to the video and hiding the controls.
-         ✅ Vertically centred: 2.3.0 raised it 36dp to clear lifted subtitles on a landscape phone, and
-         the operator found it sat too near the top. The time bar is 48dp tall to grab it easily. -->
-    <LinearLayout
-        android:id="@+id/controller_center"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:clickable="true"
-        android:focusable="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@id/exo_rew_with_amount"
-            style="@style/Widget.Plex.PlayerButton.Skip"
-            android:contentDescription="@string/player_skip_back"
-            android:foreground="@drawable/ic_skip_back" />
-
-        <ImageButton
-            android:id="@id/exo_play_pause"
-            style="@style/Widget.Plex.PlayerButton.Play"
-            android:layout_marginHorizontal="32dp"
-            android:contentDescription="@string/player_play_pause" />
-
-        <TextView
-            android:id="@id/exo_ffwd_with_amount"
-            style="@style/Widget.Plex.PlayerButton.Skip"
-            android:contentDescription="@string/player_skip_forward"
-            android:foreground="@drawable/ic_skip_forward" />
-    </LinearLayout>
-
     <!-- Scrub bar and actions. Padded for the gesture bar by the activity's inset listener. -->
     <LinearLayout
         android:id="@+id/controller_panel"
@@ -255,5 +221,41 @@
                 android:contentDescription="@string/player_room"
                 android:src="@drawable/ic_people" />
         </LinearLayout>
+    </LinearLayout>
+
+    <!-- Transport, centred where a thumb can reach it.
+         ✅ The header, this group and the bottom panel are clickable so a near-miss beside a button lands
+         on them and does nothing, instead of falling through to the video and hiding the controls.
+         ✅ Vertically centred: 2.3.0 raised it 36dp to clear lifted subtitles on a landscape phone, and
+         the operator found it sat too near the top. The time bar is 48dp tall to grab it easily.
+         ✅ Last, so it lies over the bottom panel: with three or more other people in the room the panel's list
+         reaches up to these buttons on a sideways phone, and the panel took their taps. -->
+    <LinearLayout
+        android:id="@+id/controller_center"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@id/exo_rew_with_amount"
+            style="@style/Widget.Plex.PlayerButton.Skip"
+            android:contentDescription="@string/player_skip_back"
+            android:foreground="@drawable/ic_skip_back" />
+
+        <ImageButton
+            android:id="@id/exo_play_pause"
+            style="@style/Widget.Plex.PlayerButton.Play"
+            android:layout_marginHorizontal="32dp"
+            android:contentDescription="@string/player_play_pause" />
+
+        <TextView
+            android:id="@id/exo_ffwd_with_amount"
+            style="@style/Widget.Plex.PlayerButton.Skip"
+            android:contentDescription="@string/player_skip_forward"
+            android:foreground="@drawable/ic_skip_forward" />
     </LinearLayout>
 </FrameLayout>
