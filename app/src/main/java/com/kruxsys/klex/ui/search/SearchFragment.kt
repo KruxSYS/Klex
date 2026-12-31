@@ -24,7 +24,6 @@ import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.merge.CopyChooser
 import com.kruxsys.klex.merge.MediaMerge
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.ErrorText
 import com.kruxsys.klex.ui.common.GridOnKeyline
@@ -40,6 +39,7 @@ import com.kruxsys.klex.ui.common.FittedGridLayoutManager
 import com.kruxsys.klex.ui.BackAwareScreen
 import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.seerr.SeerrCards
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -272,7 +272,7 @@ class SearchFragment : Fragment(), BackAwareScreen, PageScreen {
         val api = browseHost.api
         val results = servers.map { srv ->
             async {
-                withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                withinOrNull(SOURCE_TIMEOUT_MS) {
                     runCatching { api.search(srv.baseUrl, srv.accessToken, q) }
                         .onFailure { Log.w("PlexSearch", "Search on ${srv.name} failed: ${it.message}") }
                         .getOrNull()

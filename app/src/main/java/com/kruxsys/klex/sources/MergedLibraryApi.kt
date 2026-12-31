@@ -17,11 +17,11 @@ import com.kruxsys.klex.PlexSection
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.merge.MediaMerge
 import com.kruxsys.klex.merge.MergedLibrary
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The merged "Movies" and "TV Shows" libraries (2.7.0), behind the same [LibraryApi] calls the library
@@ -64,7 +64,7 @@ class MergedLibraryApi(
             val perLibrary = runBlocking(Dispatchers.IO) {
                 libs.map { (server, section) ->
                     async {
-                        val got = withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                        val got = withinOrNull(SOURCE_TIMEOUT_MS) {
                             runCatching { readLibrary(server, section, genre) }
                                 .onFailure { Log.w(TAG, "Merged $type: ${server.name} failed: ${it.message}") }
                                 .getOrNull()
@@ -107,7 +107,7 @@ class MergedLibraryApi(
     /** Genres of every source's libraries of this type, by name (the id is the name). */
     override fun fetchGenres(serverBaseUrl: String, serverToken: String, sectionKey: String): List<PlexGenre> = runBlocking(Dispatchers.IO) {
         libraries().filter { it.second.type == sectionKey }.map { (server, section) ->
-            async { withTimeoutOrNull(SOURCE_TIMEOUT_MS) { runCatching { real.fetchGenres(server.baseUrl, server.accessToken, section.key) }.getOrNull() }.orEmpty() }
+            async { withinOrNull(SOURCE_TIMEOUT_MS) { runCatching { real.fetchGenres(server.baseUrl, server.accessToken, section.key) }.getOrNull() }.orEmpty() }
         }.awaitAll().flatten().map { it.title.trim() }.filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }.map { PlexGenre(it, it) }
     }

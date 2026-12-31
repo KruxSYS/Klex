@@ -52,9 +52,9 @@ import com.kruxsys.klex.merge.MergeKeys
 import com.kruxsys.klex.sources.MergedLibraryApi
 import kotlinx.coroutines.coroutineScope
 import com.kruxsys.klex.merge.CopyLines
-import kotlinx.coroutines.withTimeoutOrNull
 import com.kruxsys.klex.ui.home.HubRow
 import com.kruxsys.klex.ui.home.HubRowAdapter
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -738,7 +738,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
             val found = withContext(Dispatchers.IO) {
                 others.map { srv ->
                     async {
-                        withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                        withinOrNull(COPY_TIMEOUT_MS) {
                             runCatching { api.search(srv.baseUrl, srv.accessToken, page.title, 20) }.getOrNull()
                         }.orEmpty().firstOrNull { MergeKeys.same(me, it.copy(serverId = it.serverId ?: srv.clientIdentifier)) }
                             ?.let { Copy(it.serverId ?: srv.clientIdentifier, it.ratingKey) }
@@ -759,7 +759,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
     /** [c]'s own details, or null when its server doesn't answer in time. */
     private suspend fun fetchCopy(c: Copy): PlexDetails? = withContext(Dispatchers.IO) {
         val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@withContext null
-        withTimeoutOrNull(COPY_TIMEOUT_MS) { runCatching { browseHost.api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
+        withinOrNull(COPY_TIMEOUT_MS) { runCatching { browseHost.api.fetchDetails(srv.baseUrl, srv.accessToken, c.key) }.getOrNull() }
     }
 
     /** Every copy's details at once (each within [COPY_TIMEOUT_MS]); then a movie's default copy. */
@@ -787,7 +787,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         otherCopies.map { c ->
             async {
                 val srv = browseHost.serverById(c.serverId)?.takeIf { it.clientIdentifier == c.serverId } ?: return@async null
-                withTimeoutOrNull(COPY_TIMEOUT_MS) {
+                withinOrNull(COPY_TIMEOUT_MS) {
                     runCatching {
                         val seasons = copySeasons.getOrPut(c) { api.fetchSeasons(srv.baseUrl, srv.accessToken, c.key) }
                         val s = seasons.firstOrNull { it.index == index } ?: return@runCatching emptyList()

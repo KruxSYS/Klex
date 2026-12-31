@@ -43,12 +43,12 @@ import com.kruxsys.klex.ui.common.formatRuntime
 import com.kruxsys.klex.ui.common.playPartlyWatched
 import com.kruxsys.klex.ui.common.detach
 import com.kruxsys.klex.ui.details.DetailsFormat
+import com.kruxsys.klex.withinOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -320,7 +320,7 @@ class HomeFragment : Fragment(), PlaybackAwareScreen, ConnectionAwareScreen, Bac
                 ready.map { st ->
                     async {
                         val srv = st.server ?: return@async (null as HomeRows.SourceHome?) to st
-                        withTimeoutOrNull(SOURCE_TIMEOUT_MS) {
+                        withinOrNull(SOURCE_TIMEOUT_MS) {
                             val cw = async { runCatching { api.fetchContinueWatching(srv.baseUrl, srv.accessToken) } }
                             val hb = async { runCatching { api.fetchHomeHubs(srv.baseUrl, srv.accessToken) } }
                             val c = cw.await()

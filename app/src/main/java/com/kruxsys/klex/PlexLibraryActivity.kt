@@ -168,7 +168,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -194,7 +193,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         /** How often a playing download's resume point is saved. */
         private const val LOCAL_PROGRESS_MS = 10_000L
         /** How long Play on a download waits for its server before playing it offline. */
-        private const val OFFLINE_META_TIMEOUT_MS = 6_000L
+        private const val OFFLINE_META_TIMEOUT_MS = 4_000L
         /** How long the preview image stays after a skip with the controls hidden (the bar fades at 1.5 s). */
         private const val SKIP_THUMB_MS = 1200L
         /** Playing this long without a picture: there is none to wait for. */
@@ -1999,9 +1998,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         setState(id) { it.copy(loading = true, error = null) }
         lifecycleScope.launch {
             try {
-                val list = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { mb.fetchSections(server.baseUrl, server.accessToken) }
-                } ?: throw java.io.IOException("timed out")
+                val list = withinOrNull(CONNECT_TIMEOUT_MS) { mb.fetchSections(server.baseUrl, server.accessToken) } ?: throw java.io.IOException("timed out")
                 setState(id) { it.copy(sections = list.map { s -> s.copy(serverId = id) }, loading = false, error = null) }
             } catch (c: CancellationException) {
                 throw c
@@ -2029,7 +2026,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val policy = prefs.connectionPolicy()
                 connectionPolicyInUse = policy
                 val blocked = java.util.Collections.synchronizedList(mutableListOf<String>())
-                val found = withTimeoutOrNull(CONNECT_TIMEOUT_MS) { withContext(Dispatchers.IO) { plex.fetchServers(policy, blocked) } }
+                val found = withinOrNull(CONNECT_TIMEOUT_MS) { plex.fetchServers(policy, blocked) }
                 if (found == null) {
                     plexFailed("No Plex server reachable. Check the network, then Retry.")
                     return@launch
@@ -2074,9 +2071,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         lifecycleScope.launch {
             try {
                 // ✅ Race every connection at once instead of waiting out each dead one in turn.
-                val (updated, list) = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { plex.fetchSectionsWithFallback(target) }
-                } ?: throw java.io.IOException("timed out")
+                val (updated, list) = withinOrNull(CONNECT_TIMEOUT_MS) { plex.fetchSectionsWithFallback(target) } ?: throw java.io.IOException("timed out")
                 selectedServer = updated
                 pendingServer = null
                 prefs.lastServerId = updated.clientIdentifier
@@ -3024,8 +3019,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // Its server reachable: the normal path (the copy still plays, and Plex hears about it).
             val server = servers.firstOrNull { it.clientIdentifier == r.serverId }?.takeIf { !isOffline }
             val fresh = server?.let { s ->
-                withTimeoutOrNull(OFFLINE_META_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) { runCatching { api.fetchPlaybackMeta(s.baseUrl, s.accessToken, r.ratingKey) }.getOrNull() }
+                withinOrNull(OFFLINE_META_TIMEOUT_MS) {
+                    runCatching { api.fetchPlaybackMeta(s.baseUrl, s.accessToken, r.ratingKey) }.getOrNull()
                 }
             }
             if (server != null && fresh != null && fresh.partId == r.partId) {
