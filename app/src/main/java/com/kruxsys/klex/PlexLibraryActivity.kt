@@ -45,6 +45,7 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -2696,6 +2697,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private var swallowingCenter = false
 
+    /** What had the focus when OK went down, until it is released. */
+    private var centerPressedOn: View? = null
+
     override fun swallowCenterUntilUp() {
         swallowingCenter = true
     }
@@ -3812,6 +3816,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             // A fresh press means the release was missed; let it through.
             if (!(isDown && event.repeatCount == 0)) return true
             swallowingCenter = false
+        }
+
+        // ✅ An OK that opened a screen with a text field is released on that field, and a field opens the keyboard on
+        // the release alone: a cast member's titles came up behind it.
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            if (isDown && event.repeatCount == 0) {
+                centerPressedOn = currentFocus
+            } else if (event.action == KeyEvent.ACTION_UP) {
+                val pressedOn = centerPressedOn
+                centerPressedOn = null
+                val focus = currentFocus
+                if (pressedOn != null && focus !== pressedOn && focus is EditText) return true
+            }
         }
 
         if (isPanelVisible) {
