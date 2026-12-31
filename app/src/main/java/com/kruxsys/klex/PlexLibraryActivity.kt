@@ -3531,7 +3531,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 updateSyncUi()
                 hostSync.onJoined()
                 // The server can't hand a host its old room back, so this is a new key.
-                showMessage(if (wasReconnect) "Reconnected • new room ${key ?: ""}" else "Hosting room ${key ?: ""}")
+                showMessage(if (wasReconnect) "Reconnected · new room ${key ?: ""}" else "Hosting room ${key ?: ""}")
             }
             "client" -> {
                 session.mode = SyncMode.CLIENT
@@ -3764,18 +3764,18 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             SyncMode.HOST -> when {
                 socket.isOpen -> {
                     val c = session.clientCount
-                    "Hosting ${session.roomKey ?: "(creating…)"} • $c viewer${if (c == 1) "" else "s"}"
+                    "Hosting ${session.roomKey ?: "(creating…)"} · $c viewer${if (c == 1) "" else "s"}"
                 }
-                socket.isReconnecting -> "Hosting • Reconnecting…"
-                else -> "Hosting • Connecting…"
+                socket.isReconnecting -> "Hosting · Reconnecting…"
+                else -> "Hosting · Connecting…"
             }
             SyncMode.CLIENT -> when {
                 socket.isOpen -> {
                     val key = session.channelName ?: session.roomKey ?: "(joining…)"
                     val hostHasMedia = session.lastHostState?.let { SyncProtocol.extractRatingKey(it) } != null
-                    if (hostHasMedia) "In room $key" else "In room $key • Waiting for host…"
+                    if (hostHasMedia) "In room $key" else "In room $key · Waiting for host…"
                 }
-                socket.isReconnecting -> "In room ${session.roomKey ?: ""} • Reconnecting…"
+                socket.isReconnecting -> "In room ${session.roomKey ?: ""} · Reconnecting…"
                 else -> "Joining…"
             }
         }
