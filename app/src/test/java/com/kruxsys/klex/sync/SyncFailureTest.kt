@@ -32,6 +32,9 @@ class SyncFailureTest {
         assertTrue(SyncErrors.describeFailure(SSLHandshakeException("bad cert"), null, url).startsWith("TLS error with klex.example.com: bad cert"))
         assertEquals("Connection to klex.example.com refused or unreachable", SyncErrors.describeFailure(ConnectException("refused"), null, url))
         assertEquals("Timed out reaching klex.example.com", SyncErrors.describeFailure(IOException("x", SocketTimeoutException()), null, url))
+        val cut = "The connection to klex.example.com was cut off"
+        assertEquals(cut, SyncErrors.describeFailure(IOException("unexpected end of stream on http://klex.example.com/...", java.io.EOFException()), null, url))
+        assertEquals(cut, SyncErrors.describeFailure(java.net.SocketException("Connection reset"), null, url))
         assertEquals("boom", SyncErrors.describeFailure(IOException("boom"), null, url))
         assertEquals("Connection to 10.0.0.2:9010 refused or unreachable", SyncErrors.describeFailure(ConnectException(), null, "ws://10.0.0.2:9010/ws"))
     }

@@ -1,7 +1,9 @@
 package com.kruxsys.klex.sync
 
+import java.io.EOFException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
@@ -75,6 +77,8 @@ object SyncErrors {
                 is SSLException -> return "TLS error with $host: ${e.message ?: e.javaClass.simpleName}"
                 is ConnectException, is NoRouteToHostException -> return "Connection to $host refused or unreachable"
                 is SocketTimeoutException -> return "Timed out reaching $host"
+                // ✅ Their own texts ("unexpected end of stream on http://…/...") used to reach the screen.
+                is SocketException, is EOFException -> return "The connection to $host was cut off"
             }
             e = e.cause
         }

@@ -154,7 +154,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
                 list.forEach { shown += it to channelOption(it) }
             }
         roomsHeader.text = if (server != null) "Rooms on $server" else "Rooms"
-        roomsHeader.visibility = if (inRoom || channels.isNotEmpty()) View.GONE else View.VISIBLE
+        roomsHeader.visibility = if (inRoom || channels.isNotEmpty() || shown.isEmpty()) View.GONE else View.VISIBLE
         shownRooms = shown.map { it.first }
         roomsAdapter.submit(shown.map { it.second })
 
