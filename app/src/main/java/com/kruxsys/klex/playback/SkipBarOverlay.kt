@@ -2,6 +2,7 @@ package com.kruxsys.klex.playback
 
 import android.view.View
 import android.widget.TextView
+import androidx.core.view.isInvisible
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -49,12 +50,13 @@ class SkipBarOverlay(private val root: View, private val player: Player, private
         }
     }
 
-    /** A skip just moved playback by [movedMs] (negative = back). */
-    fun onSkip(movedMs: Long, chapterStartsMs: List<Long>) {
+    /** A skip just moved playback by [movedMs] (negative = back); [showAmount] off when that is on screen already. */
+    fun onSkip(movedMs: Long, chapterStartsMs: List<Long>, showAmount: Boolean) {
         timeBar.chapterStartsMs = chapterStartsMs
         if (!bar.isShown) totalMs = 0L
         totalMs += movedMs
         delta.text = SeekLabels.delta(totalMs)
+        delta.isInvisible = !showAmount
 
         update()
         bar.show()

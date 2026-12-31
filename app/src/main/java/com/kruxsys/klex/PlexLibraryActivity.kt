@@ -1073,7 +1073,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                     controls.reevaluate(restart = true)
                 } else {
                     // Hidden: the progress-only bar, as a remote's LEFT / RIGHT shows on a TV.
-                    skipFromRemote(forward)
+                    // The amount stands on the side that was tapped.
+                    skipFromRemote(forward, showAmount = false)
                 }
             }
 
@@ -3933,13 +3934,13 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
      * A normal seek, like ⏪ / ⏩: the timeline reports it, and a room client's seek goes to the host as
      * before. The bar shows where it landed.
      */
-    private fun skipFromRemote(forward: Boolean) {
+    private fun skipFromRemote(forward: Boolean, showAmount: Boolean = true) {
         if (player.currentMediaItem == null) return
         // The bar takes the place of controls that are still fading out.
         if (!controls.isShown) controls.hideNow()
         val before = player.currentPosition
         if (forward) viewPlayer.seekForward() else viewPlayer.seekBack()
-        skipBar.onSkip(player.currentPosition - before, chapterStarts(player.duration))
+        skipBar.onSkip(player.currentPosition - before, chapterStarts(player.duration), showAmount)
         findViewById<View?>(R.id.skipBarTimeBar)?.let { bar -> showSeekThumb(bar, player.currentPosition, hideAfterMs = SKIP_THUMB_MS) }
     }
 
