@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.ItemTitle
+import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexDetails
 import com.kruxsys.klex.PlexDetailsParser
 import com.kruxsys.klex.PlexEpisode
@@ -274,7 +275,11 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
         page.adapter = ConcatAdapter(headerAdapter, chipsRow, episodeAdapter, seasonStatusRow, infoRow, castAdapter, rowsAdapter)
         page.addItemDecoration(EpisodeGridInset(
             stillPx = resources.getDimensionPixelSize(R.dimen.episode_still_inset),
-            endPx = resources.getDimensionPixelSize(R.dimen.screen_padding_h)
+            // The last picture ends as far from the edge as the first one starts: a card on touch has room for the
+            // focus ring and the gap to the next card beside its picture (a TV row has neither).
+            endPx = resources.getDimensionPixelSize(R.dimen.screen_padding_h) - if (DeviceProfile.isTouch(requireContext())) {
+                resources.getDimensionPixelSize(R.dimen.episode_still_inset) + resources.getDimensionPixelSize(R.dimen.item_gap)
+            } else 0
         ) { pos ->
             pos >= gridStart() && pos < gridStart() + episodeAdapter.itemCount
         })

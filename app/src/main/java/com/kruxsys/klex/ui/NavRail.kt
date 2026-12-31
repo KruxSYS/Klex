@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.content.res.AppCompatResources
@@ -319,6 +320,8 @@ class NavRail(
             scrim.animate().alpha(1f).setDuration(ANIM_MS).start()
             return
         }
+        // The keyboard of the screen below (Search) would stay up over the lower half of the menu.
+        rail.context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(rail.windowToken, 0)
         rail.visibility = View.VISIBLE
         scrim.visibility = View.VISIBLE
         scrim.isClickable = true
