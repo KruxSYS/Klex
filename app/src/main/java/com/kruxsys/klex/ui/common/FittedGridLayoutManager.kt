@@ -45,6 +45,13 @@ open class FittedGridLayoutManager(context: Context, spanCount: Int) : GridLayou
         view.removeOnLayoutChangeListener(realign)
     }
 
+    /**
+     * ✅ Off (no grid here animates its items): with it, GridLayoutManager moves the list up by a row at every layout
+     * while a row ends exactly at the list's top edge. It takes that row as its reference, then finds it off screen and
+     * puts it at the top. A jump to a letter lands exactly there, so a few images loading walked the list back up.
+     */
+    override fun supportsPredictiveItemAnimations(): Boolean = false
+
     override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
         // ✅ Also runs while the list is only being measured, sometimes for another width: nothing here may ask for
         // a new layout, or the two widths take turns forever.
