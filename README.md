@@ -375,6 +375,16 @@ The service has its own tests: `cd service/sync && npm ci && node --test test/*.
 
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
 
+**2.8.1, what was and wasn't tested.**
+- *Tested:*
+  - 596 JVM tests, two of them new, for two of the three fixes.
+  - On the phone emulator, sideways: play, pause, both skip buttons and the time bar with four other devices in the room, and alone.
+  - On the TV emulator: the names beside the subtitle and audio buttons after a choice.
+  - The note under a subtitle, for files played as they are and while a server converts.
+  - Audio sync on the TV emulator (it was measured on the phone only for 2.8.0), subtitles and audio while a real Plex server converts, now on the TV as well, and playing from a real Emby server: original file, conversion, pause, skip, subtitles and Up Next.
+  - The signed 2.8.1 over the published 2.8.0 on both emulators: sign-in and settings were kept.
+- *Not tested:* anything on a real TV, phone or tablet, so HDR, Dolby Vision, Atmos and passthrough are still hand checks. The signed app wasn't signed in to Plex: the same code was, as a test build.
+
 **2.8.0, what was and wasn't tested.**
 - *Tested:*
   - 594 JVM tests.
@@ -382,7 +392,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
   - Converted streams from a real Jellyfin 10.11.11 on both, and from a real Plex server (1.43.6) on the phone.
   - A room in both directions between the TV, the phone and the web player.
   - Updating the published 2.7.2 on both: sign-in and settings were kept. The in-app update, from the offer to the installed app, against a local feed.
-- *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. Nothing in 2.8.0 has run on a real TV, phone or tablet yet. Audio sync was measured on the phone emulator only. Emby was only taken as far as its sign-in pages in this version.
+- *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. Nothing in 2.8.0 has run on a real TV, phone or tablet yet.
 
 **2.7.2, what was and wasn't tested.**
 - *Tested:* 477 JVM tests, including `RandomPickTest`; on a phone emulator against the mock library, Random opened a different movie each time and Back returned to the library.
