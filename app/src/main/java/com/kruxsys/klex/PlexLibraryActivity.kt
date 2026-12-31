@@ -55,6 +55,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
@@ -3247,16 +3248,19 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             if (!isPlayerVisible) return@launch
             seekThumbView.setImageBitmap(frame)
 
-            val barLoc = IntArray(2).also(bar::getLocationInWindow)
-            val parentLoc = IntArray(2).also(playerContainer::getLocationInWindow)
-            val w = seekThumbView.layoutParams.width
-            val h = seekThumbView.layoutParams.height
-            val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
-            val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
-            val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
-            val edge = resources.getDimensionPixelSize(R.dimen.player_edge)
-            seekThumbView.translationX = (centreX - w / 2f).coerceIn(edge.toFloat(), (playerContainer.width - w - edge).toFloat())
-            seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
+            // ✅ The skip bar has no place yet on its first skip: the picture stood at the top of the screen, cut off.
+            bar.doOnLayout {
+                val barLoc = IntArray(2).also(bar::getLocationInWindow)
+                val parentLoc = IntArray(2).also(playerContainer::getLocationInWindow)
+                val w = seekThumbView.layoutParams.width
+                val h = seekThumbView.layoutParams.height
+                val gap = resources.getDimensionPixelSize(R.dimen.seek_thumb_gap)
+                val fraction = (positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                val centreX = barLoc[0] - parentLoc[0] + bar.paddingLeft + fraction * (bar.width - bar.paddingLeft - bar.paddingRight)
+                val edge = resources.getDimensionPixelSize(R.dimen.player_edge)
+                seekThumbView.translationX = (centreX - w / 2f).coerceIn(edge.toFloat(), (playerContainer.width - w - edge).toFloat())
+                seekThumbView.translationY = (barLoc[1] - parentLoc[1] - h - gap).toFloat().coerceAtLeast(0f)
+            }
             seekThumb.show()
             if (hideAfterMs > 0L) seekThumbView.postDelayed(hideSeekThumb, hideAfterMs)
         }
