@@ -1708,27 +1708,26 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun updateRoomTimeline() {
         if (!::playback.isInitialized) return
         val line = playerView.findViewById<TextView?>(R.id.player_room_peers)
-        val others = if (prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible) {
-            session.peers.values.filter { it.id != session.selfId }
-        } else {
-            emptyList()
-        }
+        val shown = prefs.showRoomTimeline && session.mode != SyncMode.NONE && isPlayerVisible
+        val live = socket.isOpen
+        // Without a connection everyone's place is out of date: a viewer saw the host fall behind by a second each second.
+        val others = if (shown && live) session.peers.values.filter { it.id != session.selfId } else emptyList()
         playerView.findViewById<KlexTimeBar?>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
             bar.chapterStartsMs = chapterStarts(player.duration)
             bar.people = others.map { KlexTimeBar.Person(it.posMs, isHost = it.role == "host") }
         }
 
         if (line == null) return
-        // A host always sees its own status first, so it can tell the room is live even with nobody watching.
-        val hosting = prefs.showRoomTimeline && session.mode == SyncMode.HOST && isPlayerVisible
-        if (others.isEmpty() && !hosting) {
+        // A host always sees its own status first, so it can tell the room is live even with nobody watching. A viewer
+        // sees it while the connection is gone.
+        val ownStatus = shown && (session.mode == SyncMode.HOST || !live)
+        if (others.isEmpty() && !ownStatus) {
             line.visibility = View.GONE
             return
         }
         val me = player.currentPosition
         val text = SpannableStringBuilder()
-        if (hosting) {
-            val live = socket.isOpen
+        if (ownStatus) {
             val dot = if (live) "●" else "○"
             text.append(dot, ForegroundColorSpan(getColor(if (live) R.color.room_live else R.color.room_offline)), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append(
