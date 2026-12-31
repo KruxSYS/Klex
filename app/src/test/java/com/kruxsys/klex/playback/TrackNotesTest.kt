@@ -2,7 +2,9 @@ package com.kruxsys.klex.playback
 
 import com.kruxsys.klex.PlexStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrackNotesTest {
@@ -30,5 +32,16 @@ class TrackNotesTest {
         assertEquals("PGS · restarts the stream", TrackNotes.subtitle(stream("English", "hdmv_pgs_subtitle"), instantly = false))
         assertEquals("SRT · forced lines only · shows at once", TrackNotes.subtitle(stream("English", "subrip", forced = true), instantly = true))
         assertEquals("Shows at once", TrackNotes.subtitle(stream("English (SRT forced)", "srt", forced = true), instantly = true))
+    }
+
+    @Test
+    fun onlyATrackInsideThePlayingFileShowsAtOnce() {
+        val embedded = stream("English (SRT)", "srt").copy(streamType = PlexStream.SUBTITLE, streamIndex = 2)
+        val file = stream("English (SRT External)", "srt").copy(streamType = PlexStream.SUBTITLE, key = "/library/streams/1")
+        assertTrue(TrackNotes.switchesInstantly(original = true, fileAttached = false, embedded))
+        assertFalse("a file beside the video is loaded with it", TrackNotes.switchesInstantly(original = true, fileAttached = false, file))
+        assertFalse("the attached file has to go first", TrackNotes.switchesInstantly(original = true, fileAttached = true, embedded))
+        assertFalse("converted: the stream is loaded again", TrackNotes.switchesInstantly(original = false, fileAttached = false, embedded))
+        assertFalse(TrackNotes.switchesInstantly(original = false, fileAttached = false, file))
     }
 }

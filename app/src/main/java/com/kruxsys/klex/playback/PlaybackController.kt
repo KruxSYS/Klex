@@ -620,7 +620,7 @@ class PlaybackController(
 
     /** Whether picking [stream] shows it without restarting the stream. */
     fun switchesInstantly(stream: PlexStream): Boolean =
-        if (isDirectPlay) DirectPlay.isEmbeddedSubtitle(stream) else sidecarMimeType(stream) != null
+        TrackNotes.switchesInstantly(original = isDirectPlay, fileAttached = attachedSidecar() != null, stream)
 
     /** What was picked for this show before, if it's an episode of one. */
     private fun showTracks(meta: PlexPlaybackMeta) = meta.grandparentRatingKey?.let(prefs::showTracks)

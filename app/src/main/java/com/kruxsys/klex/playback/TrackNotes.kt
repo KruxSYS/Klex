@@ -22,6 +22,14 @@ object TrackNotes {
         if (instantly) "shows at once" else "restarts the stream"
     ).joinToString(" · ").replaceFirstChar { it.titlecase(Locale.ROOT) }
 
+    /**
+     * Whether a subtitle can come up without loading the stream again: only a track inside the [original] file, and
+     * not while a subtitle file is attached beside it. ✅ A converted stream is always loaded again, for a text
+     * subtitle too, so it never promises "at once" (it did up to 2.8.0).
+     */
+    fun switchesInstantly(original: Boolean, fileAttached: Boolean, s: PlexStream): Boolean =
+        original && !fileAttached && DirectPlay.isEmbeddedSubtitle(s)
+
     private fun format(codec: String): String = when (codec.lowercase(Locale.ROOT)) {
         "subrip" -> "SRT"
         "webvtt" -> "VTT"

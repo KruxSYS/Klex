@@ -73,6 +73,7 @@ import com.kruxsys.klex.playback.AudioLabels
 import com.kruxsys.klex.playback.AudioEffects
 import com.kruxsys.klex.playback.Qualities
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.TimeBar
@@ -958,6 +959,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 if (startJob?.isActive != true) onPictureUp()
             }
 
+            // The stream says now what it plays: Plex may burn in a subtitle that is off, or leave one out.
+            override fun onTracksChanged(tracks: Tracks) = updateActionLabel()
+
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
                     clientSync.onLocalPlayWhenReadyChanged(playWhenReady)
@@ -1672,6 +1676,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             clientSync.prepareForSyncedItem()
         }
         playback.changeTracks(audioStreamId, choice)
+        // ✅ The panel gave the focus back before this pick was applied: the words beside the button still say the old one.
+        updateActionLabel()
         showMessage(if (audioChanged) "Switching audio…" else if (choice == SubtitleChoice.Off) "Subtitles off" else "Updating subtitles…")
     }
 
