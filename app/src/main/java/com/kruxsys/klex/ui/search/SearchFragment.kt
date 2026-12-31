@@ -13,6 +13,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.content.getSystemService
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
@@ -89,6 +90,10 @@ class SearchFragment : Fragment(), BackAwareScreen, PageScreen {
         results.layoutManager = layoutManager
         results.itemAnimator = null
         results.tuneForCardGrid()
+        if (DeviceProfile.isTouch(requireContext())) {
+            // As wide as the search field; on a TV the last card needs the room to grow.
+            results.updatePaddingRelative(end = resources.getDimensionPixelSize(R.dimen.screen_padding_h))
+        }
         results.addItemDecoration(GridOnKeyline(resources.getDimensionPixelSize(R.dimen.card_ring_inset)) { !isHeading(it) })
         val size = browseHost.prefs.cardSize
         layoutManager.fit = ::applyColumns

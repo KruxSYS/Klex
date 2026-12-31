@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
@@ -446,7 +447,12 @@ class LibraryFragment : Fragment(), PlaybackAwareScreen, ResizeAwareScreen, Back
         // Title sort is what the strip jumps within; show_alpha_strip drops it where the 27 letters
         // would be too small to hit (a phone in landscape).
         val room = resources.getBoolean(R.bool.show_alpha_strip)
-        alphaStrip.visibility = if (query.isTitleSort && room) View.VISIBLE else View.GONE
+        val strip = query.isTitleSort && room
+        alphaStrip.visibility = if (strip) View.VISIBLE else View.GONE
+        if (DeviceProfile.isTouch(requireContext())) {
+            // The strip is the margin while it is there.
+            list.updatePaddingRelative(end = resources.getDimensionPixelSize(if (strip) R.dimen.library_strip_gap else R.dimen.screen_padding_h))
+        }
         updateCurrentLetter()
     }
 

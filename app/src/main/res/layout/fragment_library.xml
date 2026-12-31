@@ -27,7 +27,7 @@
             android:descendantFocusability="afterDescendants"
             android:paddingStart="@dimen/content_padding_start"
             android:paddingTop="@dimen/screen_padding_v"
-            android:paddingEnd="8dp"
+            android:paddingEnd="@dimen/library_strip_gap"
             android:paddingBottom="@dimen/screen_padding_v" />
 
         <com.kruxsys.klex.ui.common.StatusView

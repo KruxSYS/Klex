@@ -41,6 +41,8 @@
     <dimen name="alpha_strip_width">32dp</dimen>
     <dimen name="letter_bubble_size">64dp</dimen>
     <dimen name="alpha_strip_margin_end">4dp</dimen>
+    <!-- Between the grid and the A–Z strip -->
+    <dimen name="library_strip_gap">8dp</dimen>
 
     <!-- Touch back-to-top button over the library grid -->
     <dimen name="back_to_top_size">48dp</dimen>
