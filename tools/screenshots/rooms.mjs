@@ -85,10 +85,10 @@ async function join() {
   const probe = connect(TOK.dave, "probe", (m, ws) => {
     if (m.t === "auth" && m.ok) send(ws, { t: "listHosts" });
     if (m.t === "hosts") {
-      const rooms = (m.hosts || m.rows || []).filter((h) => !h.isAutoHost && !/Carol/.test(h.name || ""));
+      const rooms = (m.hosts || m.rows || []).filter((h) => !h.isAutoHost && !/Carol/.test(h.hostName || ""));
       if (!rooms.length) { setTimeout(() => send(ws, { t: "listHosts" }), 2000); return; }
       const key = rooms[0].key;
-      console.log(`  joining ${key} (${rooms[0].name})`);
+      console.log(`  joining ${key} (${rooms[0].hostName})`);
       ws.close();
       viewer(TOK.carol, key, "Carol's TV");
       viewer(TOK.frank, key, "Frank's phone", -900);
