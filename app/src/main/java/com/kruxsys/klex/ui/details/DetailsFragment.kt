@@ -13,7 +13,6 @@ import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.ItemTitle
 import com.kruxsys.klex.PlexDetails
@@ -38,6 +37,7 @@ import com.kruxsys.klex.ui.PageScreen
 import com.kruxsys.klex.ui.ResizeAwareScreen
 import com.kruxsys.klex.ui.browseHost
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.StatusView
 import com.kruxsys.klex.ui.common.CardSizes
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
@@ -1133,7 +1133,7 @@ class DetailsFragment : Fragment(), PlaybackAwareScreen, BackAwareScreen, Resize
 
     private fun setupChips(v: View) {
         val rv = v.findViewById<SelectedFocusRecyclerView>(R.id.seasonChips)
-        rv.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+        rv.layoutManager = RowLayoutManager(requireContext())
         rv.itemAnimator = null
         rv.startOnKeyline(insetPx = 0, frame = v)
         // Entering the chips from Play or the episodes lands on the season being shown.

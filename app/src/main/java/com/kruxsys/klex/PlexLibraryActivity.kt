@@ -19,6 +19,7 @@ import com.kruxsys.klex.link.LinkService
 import com.kruxsys.klex.link.Linker
 import com.kruxsys.klex.link.SecretStore
 import com.kruxsys.klex.seerr.SeerrLinker
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.update.UpdateController
 import com.kruxsys.klex.update.UpdatePolicy
 import com.kruxsys.klex.ui.link.LinkServiceFragment
@@ -76,7 +77,6 @@ import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerControlView
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.playback.DelayedSpinner
 import com.kruxsys.klex.playback.EndOfItem
@@ -858,7 +858,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 pendingPanelParent = null
             }
         }
-        sidePanelList.layoutManager = LinearLayoutManager(this)
+        sidePanelList.layoutManager = ListLayoutManager(this)
         sidePanelList.adapter = panelAdapter
         sidePanelList.itemAnimator = null
     }

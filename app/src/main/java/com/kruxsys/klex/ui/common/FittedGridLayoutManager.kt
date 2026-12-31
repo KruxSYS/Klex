@@ -30,6 +30,11 @@ open class FittedGridLayoutManager(context: Context, spanCount: Int) : GridLayou
         }
     }
 
+    override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+        super.calculateExtraLayoutSpace(state, extraLayoutSpace)
+        keepFocusLaidOut(extraLayoutSpace)
+    }
+
     override fun onAttachedToWindow(view: RecyclerView) {
         super.onAttachedToWindow(view)
         if (resizes) view.addOnLayoutChangeListener(realign)

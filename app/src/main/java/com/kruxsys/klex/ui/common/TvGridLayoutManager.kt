@@ -104,9 +104,25 @@ fun RecyclerView.LayoutManager.rightOnTheSameLine(focused: View): View? {
     val finder = FocusFinder.getInstance()
     val next = finder.findNextFocus(list, focused, View.FOCUS_RIGHT) ?: return null
     if (onSameLine(focused, next)) return null
-    val root = list.rootView as? ViewGroup ?: return focused
-    return finder.findNextFocus(root, focused, View.FOCUS_RIGHT)
-        ?.takeIf { list.findContainingItemView(it) == null && onSameLine(focused, it) } ?: focused
+    return besideList(list, focused) ?: focused
+}
+
+private fun besideList(list: RecyclerView, focused: View): View? =
+    (list.rootView as? ViewGroup)?.let { FocusFinder.getInstance().findNextFocus(it, focused, View.FOCUS_RIGHT) }
+        ?.takeIf { list.findContainingItemView(it) == null && onSameLine(focused, it) }
+
+/**
+ * A sideways row of cards or chips.
+ * ✅ RIGHT from its last card stays there unless something stands beside the row: from a row shorter than the screen
+ * Android jumped to a button further right on another line.
+ */
+class RowLayoutManager(context: Context) : ListLayoutManager(context, sideways = true) {
+    override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
+        val item = findContainingItemView(focused)
+        if (direction != View.FOCUS_RIGHT || item == null || getPosition(item) < itemCount - 1) return null
+        val list = item.parent as? RecyclerView ?: return null
+        return besideList(list, focused) ?: focused
+    }
 }
 
 private fun onSameLine(a: View, b: View): Boolean {

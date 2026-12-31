@@ -35,6 +35,7 @@ import com.kruxsys.klex.link.MbSignIn
 import com.kruxsys.klex.link.MbSignInLinker
 import com.kruxsys.klex.link.PhoneLinkServer
 import com.kruxsys.klex.ui.common.ErrorText
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import kotlinx.coroutines.delay
 import android.widget.TextView
 import androidx.annotation.OptIn
@@ -47,7 +48,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.ui.common.qrBitmap
 import com.kruxsys.klex.ui.common.ProfileAdapter
@@ -466,7 +466,7 @@ class AuthActivity : AppCompatActivity() {
                 return@launch
             }
             newStep("Who's watching?", back = backToChoice())
-            userList.layoutManager = LinearLayoutManager(this@AuthActivity, LinearLayoutManager.HORIZONTAL, false)
+            userList.layoutManager = RowLayoutManager(this@AuthActivity)
             userList.adapter = ProfileAdapter(users) { i ->
                 val user = users[i]
                 if (user.protected) HomeUserSwitch.askPin(this@AuthActivity, user) { pin -> switchThenGo(prefs, user, pin) }

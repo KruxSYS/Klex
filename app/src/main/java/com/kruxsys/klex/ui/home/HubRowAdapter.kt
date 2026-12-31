@@ -12,6 +12,7 @@ import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
 import com.kruxsys.klex.ui.common.CardAdapter
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import com.kruxsys.klex.ui.common.startOnKeyline
 
@@ -43,7 +44,7 @@ class HubRowAdapter(
         var appliedScale = Float.NaN
 
         init {
-            items.layoutManager = LinearLayoutManager(parent.context, LinearLayoutManager.HORIZONTAL, false)
+            items.layoutManager = RowLayoutManager(parent.context)
             items.itemAnimator = null
             items.startOnKeyline()
             // ✅ Coming back to a row focuses the card you left, not the one nearest the row you came from.

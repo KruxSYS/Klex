@@ -6,9 +6,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.fragment.app.Fragment
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.applyFocusScale
 import com.kruxsys.klex.clickOnDpadCenter
@@ -171,7 +171,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
      * group titles): it only scrolled the heading into view and kept focus where it was, so after
      * scrolling down through the channels the Host / Refresh buttons were out of reach.
      */
-    private inner class RoomsLayoutManager : LinearLayoutManager(requireContext()) {
+    private inner class RoomsLayoutManager : ListLayoutManager(requireContext()) {
         override fun onInterceptFocusSearch(focused: View, direction: Int): View? {
             if (direction != View.FOCUS_UP) return null
             val item = rooms.findContainingItemView(focused) ?: return null

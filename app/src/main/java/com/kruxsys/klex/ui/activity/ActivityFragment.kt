@@ -10,13 +10,13 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexClientId
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.PlexServer
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.tautulli.TautulliException
 import com.kruxsys.klex.tautulli.TautulliPlay
@@ -76,7 +76,7 @@ class ActivityFragment : Fragment(), PlaybackAwareScreen {
             onItemClick = ::onItemClick,
             scale = { CardSizes.scale(browseHost.prefs.cardSize) }
         )
-        rows.layoutManager = LinearLayoutManager(requireContext())
+        rows.layoutManager = ListLayoutManager(requireContext())
         rows.adapter = adapter
         rows.itemAnimator = null
         status.text = "Loading…"

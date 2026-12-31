@@ -22,11 +22,11 @@ import androidx.core.content.getSystemService
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.DeviceProfile
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OfflineText
 import com.kruxsys.klex.loadUrlImage
 import com.kruxsys.klex.seerr.MediaStatus
@@ -145,7 +145,7 @@ class DiscoverFragment : Fragment(), BackAwareScreen {
         )
         // ✅ Focus brings the whole row (title and cards) into view, as on Home: the default scrolled only far
         // enough for the focused card, which left the row's title above the clip under the hero.
-        rows.layoutManager = object : LinearLayoutManager(requireContext()) {
+        rows.layoutManager = object : ListLayoutManager(requireContext()) {
             override fun requestChildRectangleOnScreen(
                 parent: RecyclerView,
                 child: View,

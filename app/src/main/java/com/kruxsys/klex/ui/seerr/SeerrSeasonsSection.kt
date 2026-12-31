@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleCoroutineScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.kruxsys.klex.PlexItem
 import com.kruxsys.klex.R
@@ -16,7 +15,9 @@ import com.kruxsys.klex.seerr.SeerrApi
 import com.kruxsys.klex.seerr.SeerrEpisode
 import com.kruxsys.klex.seerr.SeerrSeason
 import com.kruxsys.klex.ui.PanelOption
+import com.kruxsys.klex.ui.common.ListLayoutManager
 import com.kruxsys.klex.ui.common.OptionsAdapter
+import com.kruxsys.klex.ui.common.RowLayoutManager
 import com.kruxsys.klex.ui.common.SelectedFocusRecyclerView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -65,12 +66,12 @@ class SeerrSeasonsSection(
     private val episodeAdapter = OptionsAdapter(emptyList()) { i -> onEpisodePicked(i) }
 
     init {
-        chips.layoutManager = LinearLayoutManager(chips.context, LinearLayoutManager.HORIZONTAL, false)
+        chips.layoutManager = RowLayoutManager(chips.context)
         chips.adapter = chipAdapter
         chips.itemAnimator = null
         // Entering the chips lands on the season being shown.
         chips.selectedPosition = { chipAdapter.selected }
-        episodes.layoutManager = LinearLayoutManager(episodes.context)
+        episodes.layoutManager = ListLayoutManager(episodes.context)
         episodes.adapter = episodeAdapter
         episodes.itemAnimator = null
         episodes.onChildFocused = { p -> showInfo(shownEpisodes.getOrNull(p)) }
