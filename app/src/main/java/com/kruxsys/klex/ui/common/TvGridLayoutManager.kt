@@ -72,6 +72,11 @@ open class TvGridLayoutManager(
         if (direction == View.FOCUS_RIGHT) return rightOnTheSameLine(focused)
         if (direction != View.FOCUS_DOWN && direction != View.FOCUS_UP) return null
         val item = findContainingItemView(focused) ?: return null
+        // ✅ Nothing stands above the list, but Android found the A–Z strip beside it and UP on a filter chip went there.
+        if (direction == View.FOCUS_UP && getPosition(item) == 0) {
+            val list = item.parent as? RecyclerView ?: return null
+            return FocusFinder.getInstance().findNextFocus(list, focused, direction) ?: focused
+        }
         val first = gridStart()
         val gridPos = getPosition(item) - first
         if (gridPos < 0) return null
