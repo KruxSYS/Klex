@@ -376,8 +376,13 @@ The service has its own tests: `cd service/sync && npm ci && node --test test/*.
 There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
 
 **2.8.0, what was and wasn't tested.**
-- *Tested:* TESTS JVM tests. DEVICE_CHECKS
-- *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. NOT_VERIFIED
+- *Tested:*
+  - 594 JVM tests.
+  - On an Android 16 TV emulator with remote keys and a phone emulator with touch (also at tablet size), against the mock library: every screen, and in the player start, resume, skip, scrubbing with previews, chapters, track and quality changes, Skip Intro, Up Next, the next episode, the end of a movie, a lost connection with *Try again*, the small window, and turning the phone.
+  - Converted streams from a real Jellyfin 10.11.11 on both, and from a real Plex server (1.43.6) on the phone.
+  - A room in both directions between the TV, the phone and the web player.
+  - Updating the published 2.7.2 on both: sign-in and settings were kept. The in-app update, from the offer to the installed app, against a local feed.
+- *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. Nothing in 2.8.0 has run on a real TV, phone or tablet yet. Audio sync was measured on the phone emulator only. Emby was only taken as far as its sign-in pages in this version.
 
 **2.7.2, what was and wasn't tested.**
 - *Tested:* 477 JVM tests, including `RandomPickTest`; on a phone emulator against the mock library, Random opened a different movie each time and Back returned to the library.
