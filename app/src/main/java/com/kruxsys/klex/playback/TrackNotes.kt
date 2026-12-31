@@ -1,5 +1,6 @@
 package com.kruxsys.klex.playback
 
+import androidx.media3.common.util.UnstableApi
 import com.kruxsys.klex.PlexStream
 import com.kruxsys.klex.ui.details.DetailsFormat
 import java.util.Locale
@@ -27,6 +28,7 @@ object TrackNotes {
      * not while a subtitle file is attached beside it. ✅ A converted stream is always loaded again, for a text
      * subtitle too, so it never promises "at once" (it did up to 2.8.0).
      */
+    @UnstableApi
     fun switchesInstantly(original: Boolean, fileAttached: Boolean, s: PlexStream): Boolean =
         original && !fileAttached && DirectPlay.isEmbeddedSubtitle(s)
 
