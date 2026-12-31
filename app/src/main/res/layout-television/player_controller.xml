@@ -118,6 +118,7 @@
              Not an exo_* id: Media3 would look it up and cast it. -->
         <TextView
             android:id="@+id/player_room_peers"
+            style="@style/Widget.Klex.PlayerText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="6dp"
@@ -126,6 +127,7 @@
             android:lineSpacingExtra="2dp"
             android:maxLines="8"
             android:textAppearance="@style/TextAppearance.Plex.Caption"
+            android:textColor="@color/text_secondary"
             android:visibility="gone" />
 
         <!-- Elapsed, the time bar, remaining. Chapters are gaps in the bar, room devices dots above it. -->

@@ -1725,7 +1725,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             line.visibility = View.GONE
             return
         }
-        val me = player.currentPosition
+        val me = playback.positionMs
         val text = SpannableStringBuilder()
         if (ownStatus) {
             val dot = if (live) "●" else "○"
@@ -1763,14 +1763,14 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun roomSnapshot(): RoomSnapshot {
         val reference = when (session.mode) {
-            SyncMode.HOST -> player.currentPosition
+            SyncMode.HOST -> playback.positionMs
             SyncMode.CLIENT -> session.peers.values.firstOrNull { it.role == "host" }?.posMs
             SyncMode.NONE -> null
         }
         return RoomSnapshot(
             mode = syncStatus.mode,
             roomKey = session.roomKey,
-            statusLine = syncStatusLine(),
+            statusLine = syncStatusLine(named = false),
             peers = session.peers.values.toList(),
             selfId = session.selfId,
             referencePosMs = reference,
@@ -3760,13 +3760,15 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     override fun statusLine(): String = syncStatusLine()
 
-    private fun syncStatusLine(): String {
+    /** [named]: with the room's name in it; the room panel has that in its title. */
+    private fun syncStatusLine(named: Boolean = true): String {
         return when (session.mode) {
             SyncMode.NONE -> "Not in a room"
             SyncMode.HOST -> when {
                 socket.isOpen -> {
                     val c = session.clientCount
-                    "Hosting ${session.roomKey ?: "(creating…)"} · $c viewer${if (c == 1) "" else "s"}"
+                    val viewers = "$c viewer${if (c == 1) "" else "s"}"
+                    if (named) "Hosting ${session.roomKey ?: "(creating…)"} · $viewers" else viewers
                 }
                 socket.isReconnecting -> "Hosting · Reconnecting…"
                 else -> "Hosting · Connecting…"
@@ -3775,7 +3777,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 socket.isOpen -> {
                     val key = session.channelName ?: session.roomKey ?: "(joining…)"
                     val hostHasMedia = session.lastHostState?.let { SyncProtocol.extractRatingKey(it) } != null
-                    if (hostHasMedia) "In room $key" else "In room $key · Waiting for host…"
+                    when {
+                        !named && session.channelName != null -> if (hostHasMedia) "Playing now" else "Nothing is playing"
+                        !named -> if (hostHasMedia) "Watching with the host" else "Waiting for the host…"
+                        hostHasMedia -> "In room $key"
+                        else -> "In room $key · Waiting for host…"
+                    }
                 }
                 socket.isReconnecting -> "In room ${session.roomKey ?: ""} · Reconnecting…"
                 else -> "Joining…"
