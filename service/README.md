@@ -59,16 +59,6 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `AUTH_TIMEOUT_MS` | `15000` | A connection that hasn't sent `auth` by then is closed (4008); one whose sign-in is still being checked gets up to 45 s more |
 | `AUTH_RATE_PER_MIN` | `30` | plex.tv checks per client address per minute (each connection may also try 5 per minute) |
 | `PLEX_TIMEOUT_MS` | `8000` | Timeout for each plex.tv request |
-| `JELLYFIN_AUTH` | `on` | Accept Jellyfin sign-ins (`auth {kind:"jellyfin"}`); `off` answers them `AUTH_FAILED` "Jellyfin sign-in is turned off on this sync server." |
-| `JELLYFIN_PRIVATE_HOSTS` | `off` | Let the Jellyfin check reach private (RFC 1918), CGNAT and ULA addresses. Keep it off on a public server; turn it on for a sync server on your home network whose Jellyfin has a private address (the sync server can then reach other machines on that network). Loopback and link-local are always refused. |
-| `JELLYFIN_AUTH_RATE_PER_MIN` | `10` | Jellyfin checks per client address per minute (on top of `AUTH_RATE_PER_MIN`) |
-| `JELLYFIN_TIMEOUT_MS` | `5000` | Timeout for each request of a Jellyfin check; the whole check may take twice as long |
-| `EMBY_AUTH` | `on` | Accept Emby sign-ins (`auth {kind:"emby"}`, Klex 2.7.0); `off` answers them `AUTH_FAILED` "Emby sign-in is turned off on this sync server." |
-| `EMBY_PRIVATE_HOSTS` | `off` | As `JELLYFIN_PRIVATE_HOSTS`, for the Emby check. Keep it off on a public server; loopback and link-local are always refused. |
-| `EMBY_AUTH_RATE_PER_MIN` | `10` | Emby checks per client address per minute (on top of `AUTH_RATE_PER_MIN`) |
-| `EMBY_TIMEOUT_MS` | `5000` | As `JELLYFIN_TIMEOUT_MS`, for the Emby check |
-| `MEDIABROWSER_TARGET_PER_MIN` | `120` | Checks sent to one Jellyfin/Emby server per minute, whoever asks, so the sync server can't be used to flood it |
-| `MEDIABROWSER_MATCH` | `address` | Who shares rooms on a Jellyfin/Emby server: `address` = people who signed in to it at the same address; `id` = everyone whose server gives the same id (only for a private sync server whose users trust each other, see Security) |
 | `MAX_ROOMS` / `MAX_CLIENTS_PER_ROOM` | `200` / `50` | Room limits |
 | `MAX_ROOMS_PER_ACCOUNT` / `MAX_ROOMS_PER_IP` | `3` / `5` | Open rooms one Plex account / one client address may host (channels don't count) |
 | `HOST_RATE_PER_MIN` | `10` | New rooms per account and per client address per minute |
@@ -82,18 +72,18 @@ Copy `.env.example` to `.env` (git-ignored). Every variable has a safe default, 
 | `HEARTBEAT_MS` / `HEARTBEAT_MISSES` | `15000` / `2` | WebSocket pings; a peer missing this many is dropped |
 | `TICK_MS` | `1000` | Sync broadcast interval |
 
-`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KLEX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack (`KLEX_TEST_MODE` also lets the Jellyfin check reach loopback, for the tests' mock). Never set them in production.
+`compose.yaml` sets `DATA_DIR=/data`, `PORT=8765` and `TRUST_PROXY=1`, the last because only `web` can reach `sync`. `KLEX_TEST_MODE` and `PLEX_TV_BASE_URL` exist only for the tests and the mock stack. Never set them in production.
 
 ## Security
 
 What the public server defends against, and where. The checks are in `sync/test/hardening.test.js`.
 
 - **Floods.** nginx limits each address to 30 requests a second (bursts of 150), 2 WebSocket openings a second (bursts of 30) and 60 connections, with short timeouts and a 16 KB body limit (`web/nginx/nginx.conf`, `default.conf`). `sync` adds `MAX_CONNS`, the per-address and per-account limits above, a cap on messages waiting for a sign-in (64 messages or 512 KB, then 4009), on message fragments, and on data queued for a client that doesn't read: it misses updates over 512 KB and is dropped after 20 s. `compose.yaml` limits each container to 1 CPU, 1 GB and a number of processes.
-- **Volumetric attacks** have to be stopped before they reach this machine, by the proxy in front (Cloudflare for klex.kruxsys.com). Only that proxy should be able to reach the service's port. Self-hosting behind a proxy: the Jellyfin/Emby checks leave from this machine, so route the container's outgoing traffic through a VPN if its address should stay private.
+- **Volumetric attacks** have to be stopped before they reach this machine, by the proxy in front (Cloudflare for klex.kruxsys.com). Only that proxy should be able to reach the service's port.
 - **Downloads** with a query string are redirected to the plain address, or each made-up query would bypass the proxy's cache and fetch the whole APK from here.
-- **Other people's rooms.** plex.tv vouches for Plex server ids. A Jellyfin or Emby server only states its own id, which is public, so those rooms are shared by id **and address** (`MEDIABROWSER_MATCH`): everyone in a room must use the same address for the server.
+- **Other people's rooms.** Rooms exist only on Plex servers, whose ids plex.tv vouches for. A Jellyfin or Emby server states its own id, so anyone could claim someone else's.
 - **What viewers receive.** Only known fields of the host's `media` and `source` are passed on, checked and capped (`sync/src/domain/media.js`). Names and chat lose control and direction-changing characters.
-- **Outgoing checks** (`sync/src/mediabrowser/verify.js`) reach only public addresses and no well-known non-web ports, follow no redirects, and are capped in number, size and time. A token goes only to plex.tv or to the server it belongs to.
+- **Outgoing connections** go to plex.tv and nowhere else, and follow no redirect. `sync` never connects to an address a client names: that would show this machine's own address to anyone who asks, and let the server be used to probe or flood others. That is why there are no rooms on Jellyfin or Emby. `sync/test/plex-only.test.js` guards it.
 - **Logs** hold no tokens and no chat at any level; control characters in names can't forge a line. `/healthz` says only that the service is up. `PLEX OWNER MISMATCH` in the log means two accounts name different owners for one Plex server id: worth a look.
 - **Nothing from other sites.** The player's hls.js and dash.js are in `web/player/vendor/` (versions, hashes and how to update: its README), and the page's Content-Security-Policy allows scripts from this site only.
 
@@ -106,24 +96,14 @@ What the public server defends against, and where. The checks are in `sync/test/
    - a channel to the server it was built from.
 4. `hosts` lists, joins, `peer`, `clients`, `sync` and chat reach only connections whose verified servers include that room's server. Nobody gets the full list. Without auth, the list is empty and comes with `AUTH_REQUIRED`.
 
-## Jellyfin verification (Klex 2.5.0)
+## Jellyfin and Emby
 
-The Android app can use a Jellyfin server instead of Plex, and its rooms work the same way:
+Rooms on Jellyfin and Emby servers (Klex 2.5.0 to 2.8.1, Klex for Windows up to 1.2.3) ended in January 2027: checking such a sign-in meant connecting to an address the client named (see Security). Apps from before still send those sign-ins, and are answered:
 
-1. The app sends `{t:"auth", kind:"jellyfin", url, token}`: its Jellyfin server's address and access token. A missing `kind` is Plex, exactly as before, so older apps and the web player are unaffected.
-2. The sync server calls that server's `GET /System/Info` and `GET /Users/Me` with `Authorization: MediaBrowser Token="…"`. The result is **one** server, `jf:<ServerId>` (the id comes from the server's reply, never from the client, and the `jf:` prefix keeps it apart from every Plex machineIdentifier), the account `jf:<ServerId>:<UserId>`, and `owned` = the user is a Jellyfin administrator. It is cached and re-checked like Plex's (`AUTH_TTL_MS`). A 401 is `AUTH_FAILED`; anything else (unreachable, refused, redirected, too large, timed out) is `AUTH_UNAVAILABLE` with "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network."
-3. The fetch goes to an address a client chose, so it is narrow (`src/mediabrowser/verify.js`, shared with Emby): http/https only, no credentials in the URL, every resolved address checked and the connection made to a checked one (DNS can't switch it), private addresses only with `JELLYFIN_PRIVATE_HOSTS=on`, loopback and link-local never, no redirects followed, `JELLYFIN_TIMEOUT_MS` per request and twice that for the whole check, replies capped at 64 KB, `JELLYFIN_AUTH_RATE_PER_MIN` per client address. The token is never logged or stored; logs name the host only.
-4. Rooms on `jf:` servers are visible only to people verified on that Jellyfin server at the same address (`MEDIABROWSER_MATCH`); Plex and Jellyfin peers never see each other's rooms. Live channels are Plex-only: `channel*` messages for a `jf:` server are refused with `NOT_MANAGER` "Live channels are only available for Plex servers."
+- `auth {kind:"jellyfin"|"emby", …}` alone, or `hello` as host with a `jf:` / `emby:` server id: `AUTH_FAILED`, "Watch together works with Plex servers only. Rooms on Jellyfin and Emby are turned off." These apps show the server's own words only for `AUTH_FAILED` with "turned off" in them, so keep both.
+- `auth {creds:[…]}` (1–6 sign-ins, at most one Plex): the Plex one counts as if sent alone; the others are listed in `failed`.
 
-**Reachability.** The sync server has to reach the Jellyfin server itself. The public klex.kruxsys.com can't check a Jellyfin that is only on someone's home network (or is on a private address, which it refuses by default), so watching together with such a server needs either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a self-hosted Klex sync server on the same network with `JELLYFIN_PRIVATE_HOSTS=on`, set in the app under *Settings › Watch party › Sync server*.
-
-## Emby verification and several sources (Klex 2.7.0)
-
-- **Emby:** `{t:"auth", kind:"emby", url, token, userId, deviceId}`. The same verifier and the same limits as Jellyfin (`src/mediabrowser/verify.js`, `EMBY_*` settings), with Emby's routes: `GET /emby/System/Info` (server `Id`), `GET /emby/Sessions?DeviceId=<deviceId>` (the user of that device's session: Emby has no `/Users/Me`, any token may read any `/Users/{id}`, and a non-admin token only sees its own sessions), `GET /emby/Users/{UserId}` (name, administrator). The token goes in `X-Emby-Token`. A `userId` the app claims must be the session's. The result is one server `emby:<ServerId>`, account `emby:<ServerId>:<UserId>`. Live channels are Plex-only (`NOT_MANAGER`).
-- **Several sources:** `{t:"auth", creds:[{kind, token, url?, userId?, deviceId?}, …]}` (1–6 entries, at most one Plex) is checked in parallel. It succeeds when one is accepted: the peer may use every verified server, its account (room limits, channel ownership) is the first verified entry (the app sends Plex first), and the reply adds `failed:[{i, code, message}]` for the others. On a re-check an entry that can't be reached keeps its last answer; one that is now refused loses only its own servers. A frame without `creds` behaves exactly as before.
-- The store is unchanged (rooms aren't stored; channels are never on `jf:` / `emby:` servers). The web player stays Plex-only.
-
-**Reachability** is as for Jellyfin: the public klex.kruxsys.com runs with `JELLYFIN_PRIVATE_HOSTS=off` and `EMBY_PRIVATE_HOSTS=off`, so a server only reachable on a home network needs a self-hosted sync server with the flag on.
+Their addresses and tokens are not read, kept or logged. `JELLYFIN_*`, `EMBY_*` and `MEDIABROWSER_*` settings in an old `.env` do nothing.
 
 ## Stored data and backups
 
@@ -244,7 +224,7 @@ So every viewer lands on the same item at the same second, after restarts too. V
 
 ```bash
 cd service/sync && npm ci
-node --test test/*.test.js     # 148 tests: scoping, channels and their rights, schedule, store, controls, sync, Jellyfin/Emby checks, hardening
+node --test test/*.test.js     # 113 tests: scoping, channels and their rights, schedule, store, controls, sync, Plex only, hardening
 npm run smoke                  # a host and two clients over a real server (plex.tv mocked)
 node --test service/test/schedule-format.test.mjs   # (from the repo root) the player's Schedule rows: S01E02 labels, durations
 

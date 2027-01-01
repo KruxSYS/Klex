@@ -118,45 +118,6 @@ if (TEST_MODE && str("PLEX_TV_BASE_URL")) {
   warnings.push("PLEX_TV_BASE_URL ignored (only honoured with KLEX_TEST_MODE=1)");
 }
 
-// --- Jellyfin verification --------------------------------------------------
-
-/** Accept `auth {kind:"jellyfin", url, token}` (on|off). Off answers AUTH_FAILED with a clear message. */
-const JELLYFIN_AUTH = bool("JELLYFIN_AUTH", true);
-/**
- * Let the Jellyfin check reach private (RFC 1918), CGNAT and ULA addresses. Off by default: a public
- * sync server must not be usable to probe its own network or its host's LAN. Turn it on for a sync
- * server on your home network whose Jellyfin is on a private address. Loopback and link-local stay
- * refused either way.
- */
-const JELLYFIN_PRIVATE_HOSTS = bool("JELLYFIN_PRIVATE_HOSTS", false);
-/** Jellyfin checks per client address per minute (each one fetches from an address the client names). */
-const JELLYFIN_AUTH_RATE_PER_MIN = int("JELLYFIN_AUTH_RATE_PER_MIN", 10, { min: 1 });
-const JELLYFIN_TIMEOUT_MS = int("JELLYFIN_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
-if (JELLYFIN_PRIVATE_HOSTS) warnings.push("JELLYFIN_PRIVATE_HOSTS=on: Jellyfin checks may reach private addresses on this network");
-
-// --- Emby verification (2.7.0; the same rules as Jellyfin's) ----------------
-
-/** Accept `auth {kind:"emby", url, token, userId, deviceId}` (on|off). Off answers AUTH_FAILED with a clear message. */
-const EMBY_AUTH = bool("EMBY_AUTH", true);
-/** As JELLYFIN_PRIVATE_HOSTS, for Emby checks. Off by default; loopback and link-local stay refused either way. */
-const EMBY_PRIVATE_HOSTS = bool("EMBY_PRIVATE_HOSTS", false);
-/** Emby checks per client address per minute. */
-const EMBY_AUTH_RATE_PER_MIN = int("EMBY_AUTH_RATE_PER_MIN", 10, { min: 1 });
-const EMBY_TIMEOUT_MS = int("EMBY_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
-/** Jellyfin / Emby checks per minute sent to one server, whoever asks (so this can't be used to flood it). */
-const MEDIABROWSER_TARGET_PER_MIN = int("MEDIABROWSER_TARGET_PER_MIN", 120, { min: 1 });
-/**
- * address (default): people share rooms when they use the same Jellyfin / Emby server id AND the same
- * address for it. A server id is public and a made-up server can claim any id, so the id alone proves
- * nothing. id: the id is enough; only for a private sync server whose users all trust each other.
- */
-const MEDIABROWSER_MATCH = (str("MEDIABROWSER_MATCH", "address") || "address").toLowerCase();
-if (!["address", "id"].includes(MEDIABROWSER_MATCH)) {
-  errors.push(`MEDIABROWSER_MATCH must be address|id, got ${JSON.stringify(MEDIABROWSER_MATCH)}`);
-}
-if (MEDIABROWSER_MATCH === "id") warnings.push("MEDIABROWSER_MATCH=id: anyone who can sign in can claim any Jellyfin/Emby server id");
-if (EMBY_PRIVATE_HOSTS) warnings.push("EMBY_PRIVATE_HOSTS=on: Emby checks may reach private addresses on this network");
-
 // --- live channels ----------------------------------------------------------
 
 const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max: 100 });
@@ -211,16 +172,6 @@ const config = Object.freeze({
   PLEX_TIMEOUT_MS,
   TEST_MODE,
   PLEX_TV_BASE_URL,
-  JELLYFIN_AUTH,
-  JELLYFIN_PRIVATE_HOSTS,
-  JELLYFIN_AUTH_RATE_PER_MIN,
-  JELLYFIN_TIMEOUT_MS,
-  EMBY_AUTH,
-  EMBY_PRIVATE_HOSTS,
-  EMBY_AUTH_RATE_PER_MIN,
-  EMBY_TIMEOUT_MS,
-  MEDIABROWSER_TARGET_PER_MIN,
-  MEDIABROWSER_MATCH,
   MAX_CHANNELS_PER_SERVER,
   MAX_ITEMS_PER_CHANNEL,
   MAX_SERVERS_PER_ACCOUNT,

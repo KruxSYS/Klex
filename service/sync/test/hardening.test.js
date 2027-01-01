@@ -1,10 +1,9 @@
 "use strict";
 
 /**
- * Attacks on the sync server, each of which worked before the January 2027 audit: a made-up Jellyfin or
- * Emby server claiming someone else's id, item ids that are request paths, memory filled by messages that
- * never end, wait or aren't read, tiny requests with huge answers, IPv6 addresses by the thousand, and
- * forged log lines. Production limits; only plex.tv and the media servers are mocked.
+ * Attacks on the sync server, each of which worked before the January 2027 audit: item ids that are
+ * request paths, memory filled by messages that never end, wait or aren't read, tiny requests with huge
+ * answers, IPv6 addresses by the thousand, and forged log lines. Production limits; only plex.tv is mocked.
  */
 
 const test = require("node:test");
@@ -16,21 +15,15 @@ const net = require("node:net");
 const os = require("node:os");
 const path = require("node:path");
 const { startPlexMock, SERVER_X } = require("./helpers/plexmock");
-const { startJellyfinMock, ID_A } = require("./helpers/jellyfinmock");
 const { connect } = require("./helpers/client");
 const { addressKey, siteKey } = require("../src/lib/ip");
 const { WindowCounter, BucketMap, MAX_KEYS } = require("../src/lib/ratelimit");
 
 const ALICE = "alice-token-0001"; // owns X
 const CAROL = "carol-token-0003"; // X is shared with her
-const ADA = "jf-admin-token-0001";
-const BEN = "jf-user-token-00002";
-const JF = `jf:${ID_A}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let plex;
-let jf;
-let fake;
 let app;
 let url;
 let rooms;
@@ -51,13 +44,6 @@ test.before(async () => {
   });
   await new Promise((r) => front.listen(0, "127.0.0.1", r));
   plex = { url: `http://127.0.0.1:${front.address().port}`, close: async () => (front.closeAllConnections(), front.close(), mock.close()) };
-  jf = await startJellyfinMock();
-  // Mallory's "Jellyfin": accepts any token and claims to be server A.
-  fake = http.createServer((req, res) => {
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(req.url === "/System/Info" ? { Id: ID_A, ServerName: "Ada's Jellyfin" } : { Id: "f".repeat(32), Name: "Mallory", Policy: { IsAdministrator: true } }));
-  });
-  await new Promise((r) => fake.listen(0, "127.0.0.1", r));
   Object.assign(process.env, {
     KLEX_TEST_MODE: "1",
     PLEX_TV_BASE_URL: plex.url,
@@ -73,8 +59,6 @@ test.before(async () => {
 test.after(async () => {
   await app?.close();
   await plex?.close();
-  await jf?.close();
-  fake?.close();
 });
 
 async function authed(frame, ip = freshIp()) {
@@ -108,40 +92,6 @@ function rawSocket(ip) {
 
 // --- who sees what ------------------------------------------------------------------------------
 
-test("a made-up Jellyfin server claiming another one's id neither sees nor joins its rooms", async () => {
-  const ada = await authed({ kind: "jellyfin", url: jf.url, token: ADA });
-  const key = await hostRoom(ada, JF);
-
-  const mallory = await authed({ kind: "jellyfin", url: `http://127.0.0.1:${fake.address().port}`, token: "anything-at-all" });
-  mallory.send({ t: "listHosts" });
-  assert.deepEqual((await mallory.waitFor((m) => m.t === "hosts")).hosts, []);
-  mallory.send({ t: "hello", role: "client", name: "m", key });
-  const e = await mallory.waitFor((m) => m.t === "error");
-  assert.equal(e.code, "NO_ACCESS");
-  assert.match(e.message, /another address/);
-
-  // The same claim next to a sign-in of their own doesn't help either.
-  const both = await authed({ creds: [{ kind: "plex", token: CAROL }, { kind: "jellyfin", url: `http://127.0.0.1:${fake.address().port}`, token: "anything-at-all" }] });
-  both.send({ t: "listHosts" });
-  assert.deepEqual((await both.waitFor((m) => m.t === "hosts")).hosts, []);
-
-  // Someone who really is on that server, at the same address, still gets in.
-  const ben = await authed({ kind: "jellyfin", url: jf.url + "/", token: BEN });
-  ben.send({ t: "listHosts" });
-  assert.equal((await ben.waitFor((m) => m.t === "hosts")).hosts[0].key, key);
-  ben.send({ t: "hello", role: "client", name: "Ben", key });
-  assert.equal((await ben.waitFor((m) => m.t === "welcome" && m.role === "client")).key, key);
-  for (const c of [ada, mallory, both, ben]) c.close();
-});
-
-test("rooms match by host, port and path, not by http or https", () => {
-  const { scopeOf } = require("../src/mediabrowser/verify");
-  assert.equal(scopeOf("https://Jelly.Example.com"), "jelly.example.com:443");
-  assert.equal(scopeOf("http://jelly.example.com:8096/"), scopeOf("https://jelly.example.com:8096"));
-  assert.notEqual(scopeOf("https://shared.example.com/ada"), scopeOf("https://shared.example.com/mallory"));
-  assert.notEqual(scopeOf("http://shared.example.com:8096"), scopeOf("http://shared.example.com:8097"));
-});
-
 test("a host's state passes on known fields only: no request paths, no addresses, no ballast", async () => {
   const host = await authed({ token: CAROL });
   const path = "../sections/all/refresh?force=1&x=";
@@ -162,8 +112,6 @@ test("the media payloads the apps and the web player send pass unchanged", () =>
   assert.deepEqual(cleanMedia(web), web);
   const android = { ...web, guid: null, plex: { ratingKey: "951" } };
   assert.deepEqual(cleanMedia(android), android);
-  const jellyfin = { ...web, id: "0f".repeat(16), ratingKey: "0f".repeat(16), key: "0f".repeat(16), guid: null, backend: "jellyfin" };
-  assert.deepEqual(cleanMedia(jellyfin), jellyfin);
   assert.equal(cleanMedia({ id: "plex:951" }).id, "plex:951", "older Android hosts");
   assert.equal(cleanMedia({ id: 951 }).id, 951);
   for (const bad of [null, [], "x", 5, {}, { junk: 1 }]) assert.equal(cleanMedia(bad), null);
@@ -261,16 +209,6 @@ test("the limiters' memory is bounded however many addresses come", () => {
     b.take(`k${i}`);
   }
   assert.ok(w.map.size <= MAX_KEYS && b.map.size <= MAX_KEYS);
-});
-
-test("a Jellyfin check goes to web ports only, and only so often to one server", async () => {
-  const { createJellyfinVerifier, parseBaseUrl } = require("../src/mediabrowser/verify");
-  for (const port of [22, 25, 587, 5432, 6379]) assert.equal(parseBaseUrl(`http://mail.example.com:${port}`), null, port);
-  for (const ok of ["http://h.example.com:8096", "https://h.example.com:8920", "https://h.example.com"]) assert.equal(parseBaseUrl(ok), ok);
-  const v = createJellyfinVerifier({ testMode: true, ttlMs: 60000, max: 10, targetPerMin: 2 });
-  await assert.rejects(v.verify(jf.url, "wrong-token-1"), { code: "AUTH_FAILED" });
-  await assert.rejects(v.verify(jf.url, "wrong-token-2"), { code: "AUTH_FAILED" });
-  await assert.rejects(v.verify(jf.url, ADA), (e) => e.code === "AUTH_UNAVAILABLE" && /too many checks/.test(e.detail));
 });
 
 // --- storage, logs, health ------------------------------------------------------------------------

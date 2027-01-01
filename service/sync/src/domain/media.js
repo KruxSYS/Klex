@@ -55,7 +55,6 @@ const FIELDS = {
   guid: match(GUID_RE),
   durationMs: intOf(0, MAX_MS),
   duration: intOf(0, MAX_MS),
-  backend: match(/^(?:plex|jellyfin|emby)$/),
 };
 
 /** The media payload to relay, or null when there is none. Fields keep their place on the wire (null if unusable). */

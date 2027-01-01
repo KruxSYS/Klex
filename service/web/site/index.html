@@ -23,10 +23,10 @@
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <p class="eyebrow"><span class="tag">MOD/05</span>Free · open source · no telemetry</p>
-        <h1>Plex, Jellyfin and Emby on the big screen, watched together.</h1>
+        <h1>Plex, Jellyfin and Emby on the big screen.</h1>
         <p class="lead">Klex is an Android TV app for your own media servers, driven with the remote. Sign in to one server or
-          several and browse them as one library. Host watch parties that keep every screen within about a second, and turn
-          your Plex library into live channels. It also runs on phones, tablets and Windows.</p>
+          several and browse them as one library. On Plex, host watch parties that keep every screen within about a second,
+          and turn your library into live channels. It also runs on phones, tablets and Windows.</p>
         <div class="actions">
           <a class="btn primary" href="/download">Download for Android TV</a>
           <a class="btn" href="/download#windows">Download for Windows</a>
@@ -168,20 +168,19 @@
   <section id="together" class="block alt">
     <div class="wrap">
       <p class="kicker"><span>03</span>Watch parties &amp; live channels</p>
-      <h2 class="section-title">Only people with access to your server see your rooms</h2>
-      <p class="section-sub">Every room and channel belongs to one server. The sync server asks plex.tv, or your Jellyfin or Emby
-        server, what your account can reach, and only shows you rooms on those servers: nobody gets the full list.</p>
+      <h2 class="section-title">Only people with access to your Plex server see your rooms</h2>
+      <p class="section-sub">Every room and channel belongs to one Plex server. The sync server asks plex.tv what your account can
+        reach, and only shows you rooms on those servers: nobody gets the full list.</p>
       <div class="showcase">
         <div>
           <h3>A room in two presses</h3>
-          <p>Pick something, open the player's room button and host. Everyone with access to the same server sees your room under
-            <em>Watch together</em> and joins with OK, from a TV, a phone or Windows, or from a browser on Plex. Each viewer
-            streams from the server with their own access, so nothing is relayed and quality is per screen.</p>
-          <p>For rooms on <strong>Jellyfin or Emby</strong>, the sync server has to reach your server to check access. Ours
-            can't reach one that is only on your home network; for that, run <a href="#questions">your own sync server</a>.</p>
+          <p>Pick something, open the player's room button and host. Everyone with access to the same Plex server sees your room
+            under <em>Watch together</em> and joins with OK, from a TV, a phone, Windows or a browser. Each viewer streams from
+            the server with their own access, so nothing is relayed and quality is per screen.</p>
+          <p>Watch parties are for <strong>Plex</strong> only. Jellyfin and Emby titles play on your own screen.</p>
         </div>
         <ul class="checklist">
-          <li>Access checked with your server on every connection</li>
+          <li>Access checked with plex.tv on every connection</li>
           <li>Rooms listed only to people on the same server</li>
           <li>A seek above 1.2 s of drift, a gentle speed change below</li>
           <li>Room chat, and who is where on the time bar</li>
@@ -284,7 +283,7 @@
         <div>
           <h3>Your sign-ins stay yours</h3>
           <p>The apps and the web player talk to your servers directly. Only watch parties and live channels use our sync server: it
-            checks your sign-in with plex.tv, or with your Jellyfin or Emby server, to learn what you can reach. It keeps the
+            checks your Plex sign-in with plex.tv to learn what you can reach. It keeps the
             token in memory while you're connected and never writes it to disk or logs it. <a href="/privacy">Read the privacy notice</a>.</p>
         </div>
         <ul class="checklist">
@@ -315,13 +314,13 @@
         </details>
         <details>
           <summary>What works only with Plex?</summary>
-          <p>Live channels, downloads, Plex Home users, Activity (Tautulli) and the web player. With several servers signed in they
+          <p>Watch parties, live channels, downloads, Plex Home users, Activity (Tautulli) and the web player. With several servers signed in they
             stay available for your Plex titles.</p>
         </details>
         <details>
           <summary>Do my friends need their own access?</summary>
           <p>Yes. Everyone streams from the server with their own account, so it has to be shared with them. That is also how Klex
-            decides who sees a room. A room belongs to one server, so a Plex viewer and a Jellyfin viewer can't share one.</p>
+            decides who sees a room.</p>
         </details>
         <details>
           <summary>Who can make live channels?</summary>
@@ -344,8 +343,7 @@
           <summary>Can I run my own sync server?</summary>
           <p>Yes. The server, the web player and this site are one Docker Compose stack in the
             <a href="https://github.com/KruxSYS/klex/blob/master/service/README.md" rel="noopener">source repository</a>. Point the app at it
-            in Settings › Watch party › Sync server. On your own network it can also check Jellyfin and Emby servers that aren't
-            reachable from the internet.</p>
+            in Settings › Watch party › Sync server.</p>
         </details>
       </div>
     </div>

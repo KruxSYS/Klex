@@ -68,19 +68,20 @@
     <p>This is the part we run. If you would rather not use it, you can <a href="/#questions">run your own</a> and point the apps
       at it.</p>
     <ul>
-      <li><strong>Your sign-ins.</strong> When an app connects, it sends the token of each server you are signed in to, so the sync server
-        can check which servers you can reach and which you own. It asks plex.tv about a Plex token. For Jellyfin and Emby the app also
-        sends the server's address, and the sync server asks that server. Tokens are kept <em>in memory</em> while you are
-        connected, because the check is repeated about every five minutes. They are never written to disk, never logged, and never
-        passed to anyone but plex.tv or the server they belong to.</li>
+      <li><strong>Your sign-ins.</strong> When an app connects, it sends your Plex token, so the sync server can ask plex.tv which Plex
+        servers you can reach and which you own. The token is kept <em>in memory</em> while you are connected, because the check is
+        repeated about every five minutes. It is never written to disk, never logged, and never passed to anyone but plex.tv.</li>
+      <li><strong>Jellyfin and Emby.</strong> Watch parties don't work with them, and the sync server never contacts them. Klex for
+        Android up to 2.8.1 and for Windows up to 1.2.3 still send the address and token of those servers when they connect; the
+        sync server ignores them and keeps nothing of them.</li>
       <li><strong>Rooms</strong> exist in memory only while they are open: the name you chose (or your device's name), what is playing
-        and the position. They are shown only to people with access to the same server. Chat messages are passed on to the room and
+        and the position. They are shown only to people with access to the same Plex server. Chat messages are passed on to the room and
         not kept.</li>
       <li><strong>Live channels</strong> are stored on our server until their creator or the server's owner deletes them: the
         channel's name and group, the Plex server's id and name, the creator's numeric Plex account id, and the titles, ids and running
         times of its items.</li>
       <li><strong>Logs</strong> hold connection events for troubleshooting: the time, your IP address, the name shown in rooms and the
-        room's key, and the host name of a Jellyfin or Emby server that couldn't be checked. They contain no tokens and no chat text.
+        room's key. They contain no tokens and no chat text.
         They have a fixed size (30 MB), and new entries overwrite the oldest.</li>
     </ul>
 

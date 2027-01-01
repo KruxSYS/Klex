@@ -21,7 +21,6 @@ const wsConnection = require("./ws/connection");
 const handlers = require("./ws/handlers");
 const { openStore } = require("./store");
 const { createVerifier } = require("./plex/verify");
-const { createJellyfinVerifier, createEmbyVerifier } = require("./mediabrowser/verify");
 const { createChannelManager } = require("./channels/manager");
 
 /**
@@ -37,26 +36,6 @@ async function start(opts = {}) {
     max: config.AUTH_CACHE_MAX,
     timeoutMs: config.PLEX_TIMEOUT_MS,
   });
-  const jellyfinVerifier = createJellyfinVerifier({
-    enabled: config.JELLYFIN_AUTH,
-    privateHosts: config.JELLYFIN_PRIVATE_HOSTS,
-    testMode: config.TEST_MODE,
-    ttlMs: config.AUTH_TTL_MS,
-    max: config.AUTH_CACHE_MAX,
-    timeoutMs: config.JELLYFIN_TIMEOUT_MS,
-    targetPerMin: config.MEDIABROWSER_TARGET_PER_MIN,
-    matchAddress: config.MEDIABROWSER_MATCH === "address",
-  });
-  const embyVerifier = createEmbyVerifier({
-    enabled: config.EMBY_AUTH,
-    privateHosts: config.EMBY_PRIVATE_HOSTS,
-    testMode: config.TEST_MODE,
-    ttlMs: config.AUTH_TTL_MS,
-    max: config.AUTH_CACHE_MAX,
-    timeoutMs: config.EMBY_TIMEOUT_MS,
-    targetPerMin: config.MEDIABROWSER_TARGET_PER_MIN,
-    matchAddress: config.MEDIABROWSER_MATCH === "address",
-  });
   const channels = createChannelManager({
     store,
     limits: {
@@ -68,7 +47,7 @@ async function start(opts = {}) {
     },
     prefix: config.CHANNEL_PREFIX,
   });
-  handlers.configure({ verifier, jellyfinVerifier, embyVerifier, channels });
+  handlers.configure({ verifier, channels });
 
   // Only nginx talks to this server; the limits are for the day something else does.
   const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, maxHeaderSize: 16 * 1024 }, handleRequest);

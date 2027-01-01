@@ -108,7 +108,8 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), timeoutMs);
       try {
-        const res = await fetchImpl(baseUrl + path, { headers: headers(token), signal: ctl.signal });
+        // ✅ Never follow a redirect: the token would go along to wherever it points.
+        const res = await fetchImpl(baseUrl + path, { headers: headers(token), signal: ctl.signal, redirect: "error" });
         if (res.status === 401 || res.status === 403 || res.status === 422) {
           throw new VerifyError("AUTH_FAILED", "Plex did not accept the token.");
         }

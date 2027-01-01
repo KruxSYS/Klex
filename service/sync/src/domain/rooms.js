@@ -60,7 +60,6 @@ const SITE_FACTOR = 5;
  * @property {Object|null} autoHostMeta
  * @property {string|null} serverId    Plex machineIdentifier the room belongs to (null: not known yet, unlisted)
  * @property {string|null} serverName
- * @property {string[]|null} serverScopes  Jellyfin/Emby: the addresses the host reaches that server at (access.canSeeRoom)
  * @property {string|null} channelId   set for a live channel's room
  */
 
@@ -137,7 +136,7 @@ function allRooms() {
 
 /**
  * @param {Peer} hostPeer
- * @param {{serverId?: string|null, serverName?: string|null, serverScopes?: string[]|null, key?: string|null, channelId?: string|null}} [opts]
+ * @param {{serverId?: string|null, serverName?: string|null, key?: string|null, channelId?: string|null}} [opts]
  * @returns {Room}
  */
 function createRoom(hostPeer, opts = {}) {
@@ -161,7 +160,6 @@ function createRoom(hostPeer, opts = {}) {
     autoHostMeta: null,
     serverId: opts.serverId ? String(opts.serverId) : null,
     serverName: opts.serverName || null,
-    serverScopes: opts.serverScopes || null,
     channelId: opts.channelId || null,
   };
   rooms.set(key, room);

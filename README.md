@@ -111,17 +111,15 @@ Klex can use a **Jellyfin** server, on its own or beside Plex and Emby (since 2.
 
 - **Signing in:** on first start Klex asks *Add a server: Plex, Jellyfin or Emby*. For Jellyfin, enter the server's address (`host:8096` or a full `https://` URL); Klex checks it and shows the server's name and version. Jellyfin **10.10 or later** is needed (10.10, 10.11 and 12.x are tested). On a TV (2.7.1), **Sign in with your phone** comes first: scan the QR code with a phone on the same network and enter the server address, user name and password on the page it opens (served by the TV itself on your LAN for 10 minutes, nothing goes through klex.kruxsys.com); a wrong password shows on the phone and can be retried with the same code. *Type it on the TV* and *Use Quick Connect* are buttons below the code. With Quick Connect, enter the code shown in Jellyfin on your phone or computer (your profile › Quick Connect) or scan the QR code to open that page. If Quick Connect is off on the server, or on a phone, sign in with your user name and password. The password is sent once and never stored; the access token is kept encrypted with a key in the Android Keystore.
 - **What works:** Home (Continue Watching, Next Up, the newest titles of each library), movie and TV libraries with sort, filters, genres and the A–Z jump, search (including by person), Details with seasons, episodes, cast, ratings and a *More like this* row, Mark watched, and the player with all its settings. Klex direct-plays when the device can, otherwise Jellyfin converts the stream (HLS) in codecs the device decodes; resume points, watched state and *Now playing* go back to Jellyfin. Skip Intro / Skip Credits appear when the server has intro and credits segments (from a plugin such as Intro Skipper).
-- **Watch together:** rooms work between Klex devices on the same Jellyfin server, exactly as on Plex (each viewer streams from their own access; Plex and Jellyfin rooms never see each other). Everyone has to be signed in to that server **at the same address**, or they don't see each other's rooms: the address is how the sync server tells your server from one that only claims to be it. The sync server checks your access by asking your Jellyfin server itself, so it must be able to reach it: the public klex.kruxsys.com can't check a Jellyfin that is only on your home network. Then you need either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a [self-hosted Klex service](service/README.md) on your network with `JELLYFIN_PRIVATE_HOSTS=on`, set under *Settings › Watch party › Sync server*. Otherwise Klex says "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network." The web player can't join Jellyfin rooms.
-- **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features: they are there while a Plex account is also signed in, for Plex titles only. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
+- **Not with Jellyfin:** Watch together, downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features: they are there while a Plex account is also signed in, for Plex titles only. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
 - **Connections:** Jellyfin is reached at the address you entered, and plain `http://` is allowed (a server on your home network). *Secure connections only* applies to Plex.
 - **Tested so far:**
   - Done for 2.5.0 on an Android TV emulator against a generated Jellyfin 10.11.11 library (the server calls were also checked on 10.10.7 and 12.4):
     - both sign-ins and browsing;
     - direct play and conversion, with `.srt` subtitles and subtitle sync in both;
-    - resume and watched state sent back to Jellyfin;
-    - rooms between Klex devices.
+    - resume and watched state sent back to Jellyfin.
   - Since 2.8.0 also on the phone layout: Home, conversion, and a lost connection with *Try again*.
-  - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, HDR and Dolby/DTS passthrough on real hardware, and watching together through klex.kruxsys.com with a real home server. That last one needs `JELLYFIN_PRIVATE_HOSTS=on` or a public Jellyfin; see *Watch together* above.
+  - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, and HDR and Dolby/DTS passthrough on real hardware.
 
 ## Emby
 
@@ -129,8 +127,7 @@ Klex 2.7.0 adds **Emby** (4.8 or later; 4.9.5 and 4.10.3 tested), alone or besid
 
 - **Signing in:** *Add a server › Emby* (or *Settings › Sources › Add a source › Emby*), the server's address (`host:8096`, a full `https://` URL, with or without `/emby`), then your user name and password (on a TV, 2.7.1: from your phone by scanning the QR code, as for Jellyfin, or *Type it on the TV*). Emby has no Quick Connect, and Emby Connect isn't supported. The password is sent once and never stored; the access token is encrypted with an Android Keystore key, and *Sign out* ends it on the server.
 - **What works:** the same as Jellyfin: Home (Continue Watching, Next Up, Recently Added), libraries with sort, filters, genres and A–Z, search, Details, Mark watched, direct play or Emby's HLS conversion in codecs the device decodes, audio and subtitle tracks, resume points and watched state written back, and the conversion stopped when you stop. Skip Intro / Skip Credits use Emby's intro and credits markers when the server has them (Emby 4.8+ marker detection). The token is sent in a header, never in a URL.
-- **Watch together:** rooms on an Emby server work like Jellyfin's, with the same reachability rule (`EMBY_PRIVATE_HOSTS` on a self-hosted sync server). The web player stays Plex-only.
-- **Tested:** on a phone emulator against a generated Emby 4.10.3 library (every server call also checked on 4.9.5): sign-in, Home, direct play with the resume point written back, a 480p conversion resumed partway and played to the end (Emby marked it watched), a room hosted on Emby and joined by another Emby user. Checked again with the signed 2.8 app: sign-in, direct play, a 480p conversion, pause, skip, subtitles and Up Next. Not yet: Skip Intro with real Emby markers, and playing from Emby on a TV.
+- **Tested:** on a phone emulator against a generated Emby 4.10.3 library (every server call also checked on 4.9.5): sign-in, Home, direct play with the resume point written back, a 480p conversion resumed partway and played to the end (Emby marked it watched). Checked again with the signed 2.8 app: sign-in, direct play, a 480p conversion, pause, skip, subtitles and Up Next. Not yet: Skip Intro with real Emby markers, and playing from Emby on a TV.
 
 ## Several sources and merged libraries
 
@@ -140,7 +137,7 @@ Since 2.7.0 Klex can be signed in to **one Plex account and any number of Jellyf
 - **How titles are matched:** by IMDb, TMDB or TVDB id when the servers know them, otherwise by title and year (an episode by its show, season and number). Two copies on the same server are never merged, and different ids are never merged even with the same name. It is best-effort: with no ids and a different year the copies stay separate.
 - **Available on:** a title on several servers has an *Available on* button in Details with a line per copy (server, resolution, HDR, audio). By default Klex plays from *Settings › Preferred source*, or the best quality copy (resolution, then Dolby Vision, HDR10, HLG, then audio channels and Atmos) when that's set to *Best quality*. Picking another copy plays that one. Progress and watched state show the copy watched most recently; *Mark watched* marks every copy. Playing reports only to the server you played from; watched state isn't copied between servers otherwise.
 - **When a source is down:** the others load as usual; Home names the one it can't reach, with *Retry*. Plex-only features (Downloads, Activity, Plex Home users, the connection picker, Seerr's *Play on Plex*) stay available for Plex titles.
-- **Watch together:** a room belongs to one server. With several sources, *Start hosting* asks which server, and *Watch together* lists rooms on every server you're signed in to. Rooms that mix a Plex viewer with a Jellyfin viewer aren't possible.
+- **Watch together** is for Plex: rooms are on your Plex server, and Jellyfin and Emby titles play on your own screen.
 - **Tested:** on a phone emulator with a mock Plex server, Jellyfin 10.11.11 and Emby 4.10.3 holding the same titles: merged Home, the merged Movies library, *Available on* listing all three copies and playing the non-default Jellyfin copy, Emby stopped (the others still loaded, *Retry* brought it back), and one sync sign-in for all three. Not yet: the merged screens on a TV, a real Plex server in a merged library, and Skip Intro with real Emby markers.
 
 ## Install
@@ -229,7 +226,7 @@ A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin
 
 ## Web player
 
-The web player is **Plex-only**: Jellyfin and Emby rooms (and merged libraries) are in the Android app.
+The web player is **Plex-only**: Jellyfin, Emby and merged libraries are in the apps.
 
 **[klex.kruxsys.com/player](https://klex.kruxsys.com/player/)** is Klex in a browser, with nothing to install. It joins the same rooms and channels as the Android app, so a friend on a laptop can watch with you while you're on the TV.
 
@@ -248,7 +245,7 @@ The player streams from your own access to the Plex server. It direct-plays when
 
 ## Watch parties (sync)
 
-A room has one **host** and any number of **viewers**, on Android TV, phones and tablets, or the web player, in any mix.
+Watch parties are for **Plex** servers. A room has one **host** and any number of **viewers**, on Android TV, phones and tablets, or the web player, in any mix.
 
 - **Hosting:** on the TV, press *Start hosting* on *Watch together*, or *Start hosting this* in the player's room panel; in a browser, use *Host a room*. Whatever the host plays, the viewers play too. That includes the next episode, Up Next and skipping intros.
 - **Joining:** *Watch together* ("Rooms on *your server*") or the web player's *Join a room* lists the rooms you can join. You only see rooms on Plex servers your account can reach, and each viewer streams from their own access to that server.

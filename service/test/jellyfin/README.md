@@ -1,7 +1,7 @@
 # Jellyfin test rig (TEST ONLY)
 
-A Jellyfin server with a generated library, for the app's Jellyfin checks (TV emulator) and the sync
-server's Jellyfin tests. It is never part of `compose.yaml` or a deploy.
+A Jellyfin server with a generated library, for the app's Jellyfin checks (TV emulator).
+It is never part of `compose.yaml` or a deploy.
 
 ```
 docker compose -p jf-rig -f service/test/jellyfin/compose.jellyfin.yaml up -d --wait   # ~2 min first time
