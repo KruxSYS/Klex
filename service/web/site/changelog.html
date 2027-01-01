@@ -20,6 +20,7 @@
   <nav class="toc versions" aria-label="Versions">
     <h2>Android</h2>
     <ol>
+      <li><a href="#v2.8.2">2.8.2</a></li>
       <li><a href="#v2.8.1">2.8.1</a></li>
       <li><a href="#v2.8.0">2.8.0</a></li>
       <li><a href="#v2.7.2">2.7.2</a></li>
@@ -42,6 +43,7 @@
     </ol>
     <h2 class="toc-next">Windows</h2>
     <ol>
+      <li><a href="#win-1.2.4">1.2.4</a></li>
       <li><a href="#win-1.2.3">1.2.3</a></li>
       <li><a href="#win-1.2.2">1.2.2</a></li>
       <li><a href="#win-1.2.1">1.2.1</a></li>
@@ -55,7 +57,15 @@
   </nav>
   <article class="prose">
     <h1>Changelog</h1>
-    <p class="lead">Every release, newest first: the Android app for TV, phones and tablets, then <a href="#win-1.2.3">Klex for Windows</a>, which has its own version numbers.</p>
+    <p class="lead">Every release, newest first: the Android app for TV, phones and tablets, then <a href="#win-1.2.4">Klex for Windows</a>, which has its own version numbers.</p>
+
+    <h2 id="v2.8.2">2.8.2 <small>· 1 January 2027</small></h2>
+    <ul>
+      <li><strong>Watch parties are for Plex only.</strong> Rooms on Jellyfin and Emby servers have ended. Browsing and playing from Jellyfin and Emby work as before.</li>
+      <li>Watch together and its settings show when you are signed in to Plex. The player has no room button over a Jellyfin or Emby title.</li>
+      <li><strong>Your Jellyfin and Emby sign-ins stay on your device and your own server.</strong> Klex used to send them to the sync server so it could check who may join a room. It sends only the Plex sign-in now, and nothing at all without one.</li>
+      <li>In a room, Klex checks more strictly what the host's device tells it to open.</li>
+    </ul>
 
     <h2 id="v2.8.1">2.8.1 <small>· 31 December 2026</small></h2>
     <ul>
@@ -229,6 +239,14 @@
       <li>First public KruxSYS release (as Klex): the KruxSYS look, open source under MIT.</li>
       <li>Link your own Seerr (Discover, requests, title pages) and Tautulli (Activity), on the TV or from your phone.</li>
       <li>The sync server became a setting instead of a built-in address.</li>
+    </ul>
+
+    <h2 id="win-1.2.4">Windows 1.2.4 <small>· 1 January 2027</small></h2>
+    <ul>
+      <li><strong>Watch parties are for Plex only.</strong> Rooms on Jellyfin and Emby servers have ended. Browsing and playing from Jellyfin and Emby work as before.</li>
+      <li>Watch party and its settings show when you are signed in to Plex.</li>
+      <li><strong>Your Jellyfin and Emby sign-ins stay on your device and your own server.</strong> Klex used to send them to the sync server so it could check who may join a room. It sends only the Plex sign-in now, and nothing at all without one.</li>
+      <li>In a room, Klex checks more strictly what the host's device tells it to open.</li>
     </ul>
 
     <h2 id="win-1.2.3">Windows 1.2.3 <small>· 23 December 2026</small></h2>

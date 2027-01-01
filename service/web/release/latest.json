@@ -1,15 +1,15 @@
 {
   "name": "Klex for Android TV",
   "label": "Klex",
-  "version": "2.8.1",
-  "versionCode": 19,
-  "file": "klex-2.8.1.apk",
-  "url": "/downloads/klex-2.8.1.apk",
+  "version": "2.8.2",
+  "versionCode": 20,
+  "file": "klex-2.8.2.apk",
+  "url": "/downloads/klex-2.8.2.apk",
   "latestUrl": "/downloads/klex-latest.apk",
-  "sizeBytes": 22279922,
-  "sha256": "47d23bb16b41524d92ffc49f603d0b3d776a31bb53c7ab30f022df18fed635e0",
+  "sizeBytes": 22271794,
+  "sha256": "a58bdc77da012450204488cd209422a812159c2e9514b16458e1bbc20b9d0e21",
   "minSdk": 28,
   "minAndroid": "Android 9",
-  "publishedAt": "2026-12-31T03:21:07Z",
-  "notes": "Fixed: on a phone held sideways, Play and the skip buttons answer again when three or more others are in the room. On TV, the name beside the subtitle and audio buttons changes as soon as you pick another one. The subtitle list now says correctly when a choice restarts the stream."
+  "publishedAt": "2027-01-01T18:55:10Z",
+  "notes": "Watch parties are for Plex only now: rooms on Jellyfin and Emby have ended. Browsing and playing from Jellyfin and Emby work as before. Your Jellyfin and Emby sign-ins are no longer sent to the sync server, and Watch together shows when you are signed in to Plex."
 }

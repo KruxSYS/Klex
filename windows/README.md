@@ -1,6 +1,6 @@
 # Klex for Windows (beta)
 
-**Deployed:** 1.2.3 (the screen stays on while video plays; 1.2.2 redid Details in wide windows, every season on screen; 1.2.1 added the Plex server picker, 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
+**Deployed:** 1.2.4 (watch parties on Plex only; 1.2.3 keeps the screen on while video plays; 1.2.2 redid Details in wide windows, every season on screen; 1.2.1 added the Plex server picker, 1.2.0 added making live channels and Add to live channel) is published on [klex.kruxsys.com/download](https://klex.kruxsys.com/download#windows) with its update feed; 1.0.x and 1.1.x installs update to it in-app.
 
 A native Windows desktop Klex, written in Rust, at feature parity with Klex 2.7.1 for Android TV:
 
@@ -205,6 +205,7 @@ The web player's Live channels manager, ported (`service/web/player/js/channels.
   - Host pacing pauses for a slow viewer and resumes.
   - The client reconnects after a server restart.
 - **Windows 11 VM:**
+  - 1.2.4 over 1.2.3: the Jellyfin sign-in was kept, Watch party is gone with Jellyfin only, and a film plays. Rooms with Plex were checked as a Linux build against the mock.
   - The `wid` and software video paths play.
   - Silent install, start with the K icon, uninstall.
   - The updater end to end with a throwaway key: an offer, a wrong SHA-256 refused, a foreign signature refused, then 1.0.0 → 1.0.1 installed silently and relaunched.

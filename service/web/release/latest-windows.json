@@ -1,13 +1,13 @@
 {
   "name": "Klex for Windows",
-  "version": "1.2.3",
-  "file": "Klex-1.2.3-setup.exe",
-  "url": "/downloads/windows/Klex-1.2.3-setup.exe",
+  "version": "1.2.4",
+  "file": "Klex-1.2.4-setup.exe",
+  "url": "/downloads/windows/Klex-1.2.4-setup.exe",
   "latestUrl": "/downloads/windows/Klex-latest-setup.exe",
-  "sizeBytes": 44958381,
-  "sha256": "5807df486f9c57dc6c16bdfda797c944365448fdd68fb92791d47e31196ebec6",
-  "signature": "qyLuv0Uyn0Mx1doKA8FJQ1uKVa3cHAqJx4lrkqdhJOEjdundLurjqqVdJQVMmPnf7ZlEinjChSO836VFnysABg==",
+  "sizeBytes": 44960700,
+  "sha256": "615fa08bbc5c14eb713498ab7a49e8641ec6cfdf69b5be5f5d88a6a2673a7bf7",
+  "signature": "bnyis5GRI8f2pNlnWQ+13RB8lW+zF1y/O/qRfn4Ok+SUy8TkFFHdCYsQKZPCdKSOSwnOiLef0TydZeujmTfZAw==",
   "minWindows": "10.0.17763",
-  "publishedAt": "2026-12-23T13:54:39Z",
-  "notes": "The screen no longer dims, turns off or locks, and the computer doesn't go to sleep, while something is playing. Paused or stopped, your normal Windows power settings apply again."
+  "publishedAt": "2027-01-01T18:55:10Z",
+  "notes": "Watch parties are for Plex only now: rooms on Jellyfin and Emby have ended. Browsing and playing from Jellyfin and Emby work as before. Your Jellyfin and Emby sign-ins are no longer sent to the sync server, and Watch party shows when you are signed in to Plex."
 }

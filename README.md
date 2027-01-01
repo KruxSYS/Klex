@@ -15,7 +15,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-ffb547?style=flat-square&labelColor=0c1016" alt="Status: beta">
   <a href="https://kruxsys.com/"><img src="https://img.shields.io/badge/by-KruxSYS-22d3ee?style=flat-square&labelColor=0c1016" alt="KruxSYS"></a>
-  <img src="https://img.shields.io/badge/version-2.8.1-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.8.1">
+  <img src="https://img.shields.io/badge/version-2.8.2-2a3442?style=flat-square&labelColor=0c1016" alt="Version 2.8.2">
   <img src="https://img.shields.io/badge/Android%20TV-9%2B-2a3442?style=flat-square&labelColor=0c1016" alt="Android TV 9 and later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2a3442?style=flat-square&labelColor=0c1016" alt="MIT license"></a>
 </p>
@@ -34,7 +34,7 @@
 
 Klex is a Plex, Jellyfin and Emby client for Android TV that you drive with a remote; it also runs on phones and tablets, and there is a [Windows app](#klex-for-windows-beta). It browses your Plex, [Jellyfin](#jellyfin) and [Emby](#emby) libraries — several at once, merged into one tidy library ([several sources](#several-sources-and-merged-libraries)) — plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
-> **Status: beta.** The current version is **2.8.1** (31 December 2026); the [changelog](https://klex.kruxsys.com/changelog) lists every release. Klex is used daily on an NVIDIA SHIELD. The 2.8 versions themselves have been tested on Android 16 TV and phone emulators, not yet on real hardware. Seerr and Tautulli linking was tested against stand-in servers, not against every version of either. [Testing](#testing) has the details, [Known issues](#known-issues) what doesn't work yet.
+> **Status: beta.** The current version is **2.8.2** (1 January 2027); the [changelog](https://klex.kruxsys.com/changelog) lists every release. Klex is used daily on an NVIDIA SHIELD. The 2.8 versions themselves have been tested on Android 16 TV and phone emulators, not yet on real hardware. Seerr and Tautulli linking was tested against stand-in servers, not against every version of either. [Testing](#testing) has the details, [Known issues](#known-issues) what doesn't work yet.
 
 <p align="center"><img src="docs/screenshots/launcher-tile.png" width="720" alt="The Klex banner focused in an Android TV app row (mock-up)"></p>
 
@@ -179,6 +179,8 @@ A native Windows app (Rust: egui + libmpv) with the same sources (Plex, Jellyfin
 - **SmartScreen:** the installer isn't code-signed yet, so Windows may say *"Windows protected your PC"* with an **unknown publisher**. Compare the file's SHA-256 with the one on the download page (`Get-FileHash .\Klex-<version>-setup.exe` in PowerShell), then choose *More info › Run anyway*.
 
 **Updates** (installed copies): once a day, a few seconds after Klex opens — never while something plays or during a watch party — and from *Settings › Updates › Check for updates*. The offer has **Update / Later / Skip this version**. Update downloads the installer to `%LOCALAPPDATA%\Klex\updates` and installs it only if its **size, SHA-256 and KruxSYS signature (ed25519)** all match `https://klex.kruxsys.com/downloads/latest-windows.json`; then it installs silently, restarts Klex and says "Klex updated to …". A file that fails a check is refused with the reason. The check is a plain GET with Klex's User-Agent (no account, token or device id).
+
+**New in 1.2.4:** watch parties are for Plex only, and your Jellyfin and Emby sign-ins are no longer sent to the sync server. Watch party and its settings show when you are signed in to Plex.
 
 **New in 1.2.3:** the screen no longer dims, turns off or locks, and the computer doesn't go to sleep, while something is playing. Paused or stopped, your normal Windows power settings apply again.
 
@@ -378,12 +380,19 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - the updater: feed parsing (fixtures in `app/src/test/resources/update`), version and Android checks, URL rules, the daily check and Skip this version, and the size, SHA-256, package and signer checks
 - Dolby Vision 7 and Atmos: the Plex DOVI record and Atmos labels (fixtures in `app/src/test/resources/playback`), Jellyfin's `VideoRangeType` mapping, the P7 path for each device case, when the stream info says Atmos, the audio badge, and the TrueHD DASH choice and its exact profile strings
 - Emby (`app/src/test/resources/emby`, from `service/test/emby`): headers, routes, URL rules, versions, the item/details/stream/chapter-marker mapping, PlaybackInfo decisions with the token stripped, and log redaction
-- several sources: the 2.6 → 2.7 migration, the source list, the router that sends each call to its server, the merge rules (ids, title + year, episodes, the newest copy's state), the preferred-source choice, the merged library's sort/filter/A–Z, Home's merged rows and the multi-source sync sign-in
+- several sources: the 2.6 → 2.7 migration, the source list, the router that sends each call to its server, the merge rules (ids, title + year, episodes, the newest copy's state), the preferred-source choice, the merged library's sort/filter/A–Z and Home's merged rows
 - downloads: record JSON, `klex://` URIs and the storage folder (never in the cache, no token anywhere), statistics, list grouping, bulk-delete selection, the storage limit, the offline progress queue, and the playback metadata parser (fixtures in `app/src/test/resources/downloads`)
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
 There are no instrumented tests. UI, focus and playback are checked by driving the app on a TV emulator with remote keys and on a phone emulator with touch. What only real hardware can show is checked by hand.
+
+**2.8.2, what was and wasn't tested.**
+- *Tested:*
+  - 590 JVM tests.
+  - On the TV emulator, as a test build: hosting a room on a stand-in Plex server with two viewers and chat; signed in to Jellyfin only, where Watch together, its settings and the player's room button are gone; and signed in to both, where rooms are on the Plex server and a Jellyfin title is refused with the reason while hosting.
+  - The signed 2.8.2 over the published 2.8.1 on the TV emulator: the Jellyfin sign-in was kept.
+- *Not tested:* anything on a real TV, phone or tablet. The signed app wasn't signed in to Plex: the same code was, as a test build.
 
 **2.8.1, what was and wasn't tested.**
 - *Tested:*
