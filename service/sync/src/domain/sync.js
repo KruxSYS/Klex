@@ -24,6 +24,7 @@
 const { wallNow, monoMs } = require("../lib/clock");
 const { clamp, posInt } = require("../lib/util");
 const { logD } = require("../lib/log");
+const { cleanMedia, cleanSource } = require("./media");
 const { sendClients } = require("../ws/transport");
 const proto = require("../ws/protocol");
 
@@ -64,7 +65,8 @@ function applyHostState(room, incoming) {
 
   const prev = room.state;
   const rate = clamp(Number.isFinite(incoming.rate) ? incoming.rate : 1.0, RATE_MIN, RATE_MAX);
-  const media = incoming.media ?? null;
+  // ✅ Only known, checked fields are passed on to the room (see media.js).
+  const media = cleanMedia(incoming.media);
   const playing = media ? !!incoming.playing : false;
 
   let durMs = Number.isFinite(incoming.durMs) ? Math.floor(incoming.durMs) : null;
@@ -73,14 +75,7 @@ function applyHostState(room, incoming) {
   let posMs = media ? posInt(incoming.posMs, 0) : 0;
   if (durMs != null) posMs = Math.min(posMs, durMs);
 
-  const src =
-    incoming.source && typeof incoming.source === "object"
-      ? {
-          serverId: incoming.source.serverId ?? null,
-          serverName: incoming.source.serverName ?? null,
-          baseUrl: incoming.source.baseUrl ?? null,
-        }
-      : null;
+  const src = cleanSource(incoming.source);
 
   // Did anything change that invalidates a client's view, as opposed to the
   // position simply having moved on?

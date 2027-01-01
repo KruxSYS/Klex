@@ -20,14 +20,15 @@ src/
   index.js              start(): store -> plex.tv + Jellyfin verifiers -> channels -> HTTP -> WebSocket, tick loop
   config.js             all env parsing and validation; nothing else reads process.env
   store.js              /data/klex.json (version 2), written atomically (+ .bak); drops v1 channels once
-  lib/                  clock (wall vs monotonic), ids, log (with credential redaction), util, ratelimit
+  lib/                  clock (wall vs monotonic), ids, log (with credential redaction), util, ratelimit, ip (IPv6 /64 and /48)
   ws/protocol.js        EVERY outgoing message shape (see "Wire contract")
   ws/transport.js       send / broadcast, serialising once per message
-  ws/connection.js      admission (Origin, connection rate), size and message-rate limits, auth timeout, heartbeat
+  ws/connection.js      admission (Origin, connection limits), size, queue and message-rate limits, auth timeout, heartbeat
   ws/handlers.js        inbound dispatch: auth, rooms, channel management
   domain/access.js      who may see / join / host on / manage which Plex server
   domain/rooms.js       peers, rooms (each tagged with a Plex serverId), the single host-loss path
   domain/sync.js        the playhead: host state, dead reckoning, clamps; channels use their schedule
+  domain/media.js       which host fields viewers get, checked and capped; plain text for names and chat
   domain/controls.js    play/pause/seek/stop arbitration and staleness
   domain/notify.js      room notifications (chat)
   domain/snapshots.js   peer list, and the per-viewer room list
@@ -53,7 +54,7 @@ is unchanged from the original server, so older clients keep working once they s
 |---|---|---|
 | `auth` **(Klex)** | `token`; optional `kind` (`plex` \| `jellyfin`) and `url` | The Plex token (an account's or a Plex Home user's). Send it first on every connection, and again after reconnecting. Messages that follow wait for the check, so `listHosts` / `hello` can be sent right after it. Rate-limited to 5 per minute per connection. **Jellyfin (2.5.0):** `{kind:"jellyfin", url, token}` = the Jellyfin server's base URL and access token; the server is checked with `/System/Info` + `/Users/Me` and becomes the one verified server `jf:<ServerId>` (`owned` = administrator, `canManage` always false). No `kind` means Plex, as before. Jellyfin checks are also limited per client address (`JELLYFIN_AUTH_RATE_PER_MIN`). **Emby (2.7.0):** `{kind:"emby", url, token, userId, deviceId}`, checked with `/emby/System/Info`, `/emby/Sessions?DeviceId=` and `/emby/Users/{id}` → one server `emby:<ServerId>` (`EMBY_AUTH_RATE_PER_MIN`). **Several sources (2.7.0):** `{creds:[{kind, token, url?, userId?, deviceId?}, …]}` (1–6, at most one Plex), checked in parallel; OK when one is accepted, servers = all verified ones, account = the first verified entry; the reply adds `failed`. |
 | `hello` | `role` (`host`\|`client`), `name`, `key` (clients), `serverId` (hosts, **Klex**) | Needs `auth`. A host gets a new room tagged with `serverId`, which is required and must be one of its verified servers (else `NO_ACCESS`; a plex.tv account with no server can't host). Hosting is limited per Plex account and per client address (`MAX_ROOMS_PER_ACCOUNT`, `MAX_ROOMS_PER_IP` open rooms; `HOST_RATE_PER_MIN` new rooms a minute): a refusal is `TOO_MANY_ROOMS` with a message saying which limit, and a host should stop trying on it. A client may join only a room on one of its servers (else `NO_ACCESS`). |
-| `state` | `source{serverId,serverName}`, `media`, `playing`, `posMs`, `rate`, `durMs` | Host only, every 1000 ms. A `source.serverId` other than the room's is refused with `SERVER_MISMATCH`. |
+| `state` | `source{serverId,serverName}`, `media`, `playing`, `posMs`, `rate`, `durMs` | Host only, every 1000 ms. A `source.serverId` other than the room's is refused with `SERVER_MISMATCH`. **Only known `media` and `source` fields are passed on** (`domain/media.js`): ids of letters, digits, `-` and `_`, capped text, numbers in range; anything else is left out. A new field must be added there, or viewers never see it. |
 | `clientState` | `posMs`, `bufferedMs`, `playing`, `playbackState` | Viewer telemetry, shown in the peer list. |
 | `control` | `action` (`play`\|`pause`\|`seek`\|`stop`; `skip` on channels), `posMs`, `baseV` | `baseV` is the last `stateV` seen. On a live channel only its creator or the Plex server's owner may send `play` / `pause` / `skip` (**channels v2**): it moves the channel for everyone, and viewers follow the next `sync` (no `control` frame is relayed). `seek` / `stop`, and anything from other viewers, are refused with a `notify`. `skip` in a people's room is ignored. |
 | `notify` | `text`, `level`, `ttlMs` (a number), `to` | Chat and toasts; `to` targets one peer id. |
@@ -99,13 +100,13 @@ A live channel's `media` is the same payload a web host sends: string `id` / `ra
 - `NOT_MANAGER`: a `channel*` message for a server you may not manage (or a channel id from another server), including any `jf:` (Jellyfin) server: live channels are Plex-only. Never ends a room.
 - `NOT_CHANNEL_OWNER` (channels v2): editing, deleting or controlling a channel you neither made nor own the server of ("Only the channel's creator or the server owner can remove it."). Never ends a room.
 - `NO_CHANNEL` (channels v2): `channelSchedule` for a key that isn't a live channel you can see. Never ends a room.
-- `NO_ACCESS`: not your Plex server. A member whose access is withdrawn is removed with it, plus close 4001;
+- `NO_ACCESS`: not your Plex server, or a Jellyfin/Emby room opened through another address of that server (rooms there are shared by id and address, `MEDIABROWSER_MATCH`). A member whose access is withdrawn is removed with it, plus close 4001;
 - `SERVER_MISMATCH`;
 - `LIMIT_REACHED`;
 - `BAD_CHANNEL`;
-- `RATE_LIMITED`.
+- `RATE_LIMITED`: also for too many `channel*` messages (`CHANNEL_RATE_PER_MIN` per account); the connection stays open.
 
-**Close codes:** 4001 room ended / access withdrawn, 4002 room closed (idle), 4003 too many connections (all unchanged), and **(Klex)** 4008 `AUTH_TIMEOUT` (no `auth` within `AUTH_TIMEOUT_MS`) and 4009 `RATE_LIMITED`.
+**Close codes:** 4001 room ended / access withdrawn, 4002 room closed (idle), 4003 too many connections (all unchanged), and **(Klex)** 4008 `AUTH_TIMEOUT` (no `auth` within `AUTH_TIMEOUT_MS`) and 4009 `RATE_LIMITED` (too many messages, or too much waiting for the sign-in). A client that doesn't read what it is sent is dropped without a code.
 
 **Admission (Klex):** a browser's `Origin` must be the site's own host or listed in `ALLOWED_ORIGINS` (else HTTP 403 at the upgrade). Clients without an `Origin` (native apps) are allowed.
 

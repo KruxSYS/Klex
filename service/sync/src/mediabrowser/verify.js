@@ -22,13 +22,19 @@
  *     URLs are checked the same way. Loopback, link-local, unspecified, multicast and reserved ranges
  *     are always refused (loopback only allowed under KLEX_TEST_MODE, for the tests' mock); private
  *     (RFC 1918), CGNAT and ULA ranges only with *_PRIVATE_HOSTS=on (a sync server on the LAN);
- *   - redirects are never followed, the whole check has a time limit, replies are capped in size;
+ *   - ports of services that aren't web servers (mail, databases, SSH…) are refused;
+ *   - redirects are never followed, each request and the whole check have a time limit, replies are
+ *     capped in size;
+ *   - checks are limited per client address (ws/handlers.js), per target server and in number at once, so
+ *     this can't be turned into a flood on someone else's server;
  *   - the token is sent only in a header, never logged or stored (the cache is keyed by a salted hash
  *     of url + token, as the Plex verifier does). Logs name the host only.
  *
  * The result has one server, namespaced `jf:<ServerId>` / `emby:<ServerId>` so it can never collide with
  * a Plex machineIdentifier; ids always come from the server's own replies, never from the client. The
  * account id is `jf:<ServerId>:<UserId>` / `emby:<ServerId>:<UserId>`; `owned` means an administrator.
+ * ✅ The id is what that address says about itself, so it is never trusted alone: the server's entry
+ * carries `scopes`, the address it was verified at (domain/access.js canSeeRoom).
  */
 
 const crypto = require("node:crypto");
@@ -37,6 +43,20 @@ const http = require("node:http");
 const https = require("node:https");
 const net = require("node:net");
 const { VerifyError } = require("../plex/verify");
+const { ipv6Groups } = require("../lib/ip");
+const { WindowCounter } = require("../lib/ratelimit");
+
+/** Ports the Fetch standard blocks: services that could be confused by, or abused with, an HTTP request. */
+const BLOCKED_PORTS = new Set([
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113,
+  115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556,
+  563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667,
+  6668, 6669, 6679, 6697, 10080,
+  // Databases, caches and remote access, which that list leaves out.
+  1433, 1521, 2375, 2376, 2379, 3306, 3389, 5432, 5900, 6379, 9200, 11211, 27017,
+]);
+/** Different checks running at the same moment. */
+const MAX_INFLIGHT = 128;
 
 
 /** What the client sees when its server can't be checked (never why: a refused address looks the same). */
@@ -80,23 +100,6 @@ function inV4(ip, cidr) {
   return (ipv4ToInt(ip) & mask) === (ipv4ToInt(base) & mask);
 }
 
-/** The 8 groups of an IPv6 address as numbers (handles :: and an embedded dotted IPv4); [] if malformed. */
-function ipv6Groups(ip) {
-  let s = ip.toLowerCase().split("%")[0];
-  const dotted = s.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (dotted) {
-    const n = ipv4ToInt(dotted[0]);
-    s = s.slice(0, -dotted[0].length) + (n >>> 16).toString(16) + ":" + (n & 0xffff).toString(16);
-  }
-  const parts = s.split("::");
-  if (parts.length > 2) return [];
-  const head = parts[0] ? parts[0].split(":") : [];
-  const rest = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
-  const fill = parts.length === 2 ? 8 - head.length - rest.length : 0;
-  if (fill < 0) return [];
-  return [...head, ...Array(fill).fill("0"), ...rest].map((x) => parseInt(x, 16));
-}
-
 /**
  * The kind of address: "public", "loopback", "private" (RFC 1918), "cgnat", "ula", "linklocal",
  * "unspecified", "multicast" or "reserved". IPv4-mapped IPv6 is classified as the IPv4 inside.
@@ -134,9 +137,13 @@ function classify(ip) {
     if ((g[0] & 0xfe00) === 0xfc00) return "ula";
     if ((g[0] & 0xffc0) === 0xfe80) return "linklocal";
     if ((g[0] & 0xff00) === 0xff00) return "multicast";
+    // ✅ Only global unicast (2000::/3) is public; everything else unnamed above is refused: NAT64
+    // (64:ff9b::), IPv4-compatible, site-local (fec0::) and whatever is assigned later.
+    if ((g[0] & 0xe000) !== 0x2000) return "reserved";
+    if (g[0] === 0x2001 && (g[1] & 0xfe00) === 0) return "reserved"; // 2001::/23, Teredo among it: an IPv4 address inside
     if (g[0] === 0x2001 && g[1] === 0x0db8) return "reserved"; // documentation
-    if (g.slice(0, 6).every((x) => x === 0)) return "reserved"; // IPv4-compatible (deprecated)
-    if (g[0] === 0x0064 && g[1] === 0xff9b) return "reserved"; // NAT64: could reach anything
+    if (g[0] === 0x2002) return "reserved"; // 6to4: an IPv4 address inside
+    if (g[0] === 0x3fff && g[1] < 0x1000) return "reserved"; // documentation
     return "public";
   }
   return "reserved";
@@ -200,8 +207,19 @@ function parseBaseUrl(raw) {
   if (u.protocol !== "http:" && u.protocol !== "https:") return null;
   if (u.username || u.password || u.hash) return null;
   if (!u.hostname) return null;
+  if (u.port && BLOCKED_PORTS.has(Number(u.port))) return null;
   u.search = "";
   return u.toString().replace(/\/+$/, "");
+}
+
+/**
+ * What makes two sign-ins "the same server": host, port and path of the address. http or https doesn't
+ * matter, the port does (shared hosts put many people's servers on one name).
+ */
+function scopeOf(base) {
+  const u = new URL(base);
+  const port = u.port || (u.protocol === "https:" ? "443" : "80");
+  return `${u.hostname.replace(/\.$/, "")}:${port}${u.pathname.replace(/\/+$/, "")}`;
 }
 
 /** "0000…-…" or "0000…" → 32 lowercase hex, or null. */
@@ -225,7 +243,9 @@ function displayName(v) {
  * @param {boolean} opts.testMode        KLEX_TEST_MODE (loopback allowed)
  * @param {number} opts.ttlMs
  * @param {number} opts.max              cache entries
- * @param {number} [opts.timeoutMs]      whole request (default 5000)
+ * @param {number} [opts.timeoutMs]      each request (default 5000); a whole check gets twice that
+ * @param {number} [opts.targetPerMin]   checks per minute sent to one server (default 120)
+ * @param {boolean} [opts.matchAddress]  tie the verified server to its address (default; MEDIABROWSER_MATCH)
  * @param {number} [opts.maxBytes]       reply cap (default 64 KB)
  * @param {Function} [opts.dnsLookup]    for tests
  * @param {() => number} [opts.now]
@@ -239,6 +259,8 @@ function createMediaBrowserVerifier({
   max,
   timeoutMs = 5000,
   maxBytes = 64 * 1024,
+  targetPerMin = 120,
+  matchAddress = true,
   dnsLookup = dns.lookup,
   now = Date.now,
 }) {
@@ -250,13 +272,17 @@ function createMediaBrowserVerifier({
   const salt = crypto.randomBytes(16);
   const cache = new Map();
   const inflight = new Map();
+  const targets = new WindowCounter(targetPerMin, 60000, now);
+  const entry = (base, name, owned) => ({ name, owned, ...(matchAddress ? { scopes: [scopeOf(base)] } : {}) });
   const policy = { privateHosts, testMode };
   const lookup = makeLookup(policy, dnsLookup);
   const keyOf = (url, token) => crypto.createHash("sha256").update(salt).update(url).update("\n").update(String(token)).digest("hex");
 
   /** GET base + path as JSON, under every limit above ([cap] bytes at most). */
-  function getJson(base, path, token, cap = maxBytes) {
+  function getJson(base, path, token, deadline, cap = maxBytes) {
     return new Promise((resolve, reject) => {
+      const left = Math.min(timeoutMs, deadline - Date.now());
+      if (left <= 0) return reject(fail("AUTH_UNAVAILABLE", "timed out"));
       const u = new URL(base + d.basePath + path);
       const host = u.hostname.replace(/^\[|\]$/g, "");
       if (net.isIP(host) && !addressAllowed(host, policy)) {
@@ -326,7 +352,7 @@ function createMediaBrowserVerifier({
       const timer = setTimeout(() => {
         req.destroy();
         finish(reject, fail("AUTH_UNAVAILABLE", "timed out"));
-      }, timeoutMs);
+      }, left);
       req.on("error", (e) => {
         finish(reject, fail("AUTH_UNAVAILABLE", e?.code === "EADDRREFUSED_KLEX" ? "private address refused" : e?.code || "unreachable"));
       });
@@ -335,11 +361,12 @@ function createMediaBrowserVerifier({
   }
 
   async function lookupAccess(base, token, extra) {
-    if (dialect === "emby") return lookupEmby(base, token, extra);
-    const info = await getJson(base, "/System/Info", token);
+    const deadline = Date.now() + timeoutMs * 2;
+    if (dialect === "emby") return lookupEmby(base, token, deadline, extra);
+    const info = await getJson(base, "/System/Info", token, deadline);
     const serverId = normId(info?.Id);
     if (!serverId) throw fail("AUTH_UNAVAILABLE", "not a Jellyfin reply (no server Id)");
-    const me = await getJson(base, "/Users/Me", token);
+    const me = await getJson(base, "/Users/Me", token, deadline);
     const userId = normId(me?.Id);
     if (!userId) throw fail("AUTH_FAILED", "no user in /Users/Me");
     const serverName =
@@ -349,7 +376,7 @@ function createMediaBrowserVerifier({
       kind: "jellyfin",
       accountId: `jf:${serverId}:${userId}`,
       name: displayName(me?.Name),
-      servers: new Map([[`jf:${serverId}`, { name: serverName, owned }]]),
+      servers: new Map([[`jf:${serverId}`, entry(base, serverName, owned)]]),
       verifiedAt: now(),
     };
   }
@@ -359,20 +386,20 @@ function createMediaBrowserVerifier({
    * token's request keeps that session alive); name and admin flag from /Users/{id}. A userId the client
    * claims must be that session's.
    */
-  async function lookupEmby(base, token, extra = {}) {
+  async function lookupEmby(base, token, deadline, extra = {}) {
     const deviceId = typeof extra.deviceId === "string" ? extra.deviceId.trim() : "";
     if (!DEVICE_ID_RE.test(deviceId)) throw fail("AUTH_FAILED", "missing or malformed deviceId");
-    const info = await getJson(base, "/System/Info", token);
+    const info = await getJson(base, "/System/Info", token, deadline);
     const serverId = normId(info?.Id);
     if (!serverId) throw fail("AUTH_UNAVAILABLE", "not an Emby reply (no server Id)");
     // A session can carry its now-playing item: a larger cap for this one reply.
-    const sessions = await getJson(base, `/Sessions?DeviceId=${encodeURIComponent(deviceId)}`, token, maxBytes * 4);
+    const sessions = await getJson(base, `/Sessions?DeviceId=${encodeURIComponent(deviceId)}`, token, deadline, maxBytes * 4);
     const list = Array.isArray(sessions) ? sessions : [];
     const userIds = [...new Set(list.map((x) => normId(x?.UserId)).filter(Boolean))];
     if (userIds.length !== 1) throw fail("AUTH_FAILED", userIds.length ? "several users on this device" : "no session for this device");
     const userId = userIds[0];
     if (extra.userId != null && normId(String(extra.userId)) !== userId) throw fail("AUTH_FAILED", "user does not match the session");
-    const user = await getJson(base, `/Users/${userId}`, token);
+    const user = await getJson(base, `/Users/${userId}`, token, deadline);
     if (normId(user?.Id) !== userId) throw fail("AUTH_FAILED", "no such user");
     const serverName =
       typeof info.ServerName === "string" && info.ServerName.trim() ? info.ServerName.trim().slice(0, 80) : "Emby server";
@@ -380,7 +407,7 @@ function createMediaBrowserVerifier({
       kind: "emby",
       accountId: `emby:${serverId}:${userId}`,
       name: displayName(user?.Name),
-      servers: new Map([[`emby:${serverId}`, { name: serverName, owned: user?.Policy?.IsAdministrator === true }]]),
+      servers: new Map([[`emby:${serverId}`, entry(base, serverName, user?.Policy?.IsAdministrator === true)]]),
       verifiedAt: now(),
     };
   }
@@ -413,6 +440,8 @@ function createMediaBrowserVerifier({
       return hit.value;
     }
     if (inflight.has(key)) return inflight.get(key);
+    if (inflight.size >= MAX_INFLIGHT) throw fail("AUTH_UNAVAILABLE", "too many checks at once");
+    if (!targets.hit(new URL(base).hostname)) throw fail("AUTH_UNAVAILABLE", "too many checks for this server");
     const p = lookupAccess(base, token, extra)
       .then((value) => {
         cache.delete(key);
@@ -456,6 +485,7 @@ module.exports = {
   addressAllowed,
   makeLookup,
   parseBaseUrl,
+  scopeOf,
   normId,
   hostOf,
   UNREACHABLE_MESSAGE,

@@ -41,7 +41,7 @@ test("an Emby administrator: one emby: server they own, the user from their devi
   assert.equal(a.kind, "emby");
   assert.equal(a.accountId, `emby:${EMBY_ID}:${USERS[EVE].Id}`);
   assert.equal(a.name, "Eve");
-  assert.deepEqual([...a.servers], [[`emby:${EMBY_ID}`, { name: "Eve's Emby", owned: true }]]);
+  assert.deepEqual([...a.servers], [[`emby:${EMBY_ID}`, { name: "Eve's Emby", owned: true, scopes: [new URL(emby.url).host] }]]);
   // Only /emby routes, the token only in X-Emby-Token, never in a URL.
   const calls = emby.seen.filter((s) => s.token === EVE);
   assert.ok(calls.some((s) => s.path === "/emby/System/Info"));
@@ -52,7 +52,7 @@ test("an Emby administrator: one emby: server they own, the user from their devi
 
 test("a user is not the owner; an address entered with /emby works the same", async () => {
   const a = await make().verify(`${emby.url}/emby`, FINN, { deviceId: "dev-finn" });
-  assert.deepEqual([...a.servers.values()], [{ name: "Eve's Emby", owned: false }]);
+  assert.deepEqual([...a.servers.values()], [{ name: "Eve's Emby", owned: false, scopes: [new URL(emby.url).host] }]);
 });
 
 test("the claimed user must be the device session's", async () => {

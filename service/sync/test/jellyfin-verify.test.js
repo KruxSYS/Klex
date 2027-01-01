@@ -54,6 +54,12 @@ test("address classes", () => {
     "::ffff:8.8.8.8": "public",
     "2a00:1450:4001::200e": "public",
     "64:ff9b::a00:5": "reserved",
+    "64:ff9b:1::a00:5": "reserved",
+    "2002:a00:5::1": "reserved", // 6to4 around 10.0.0.5
+    "2001:0:a00:5::1": "reserved", // Teredo
+    "fec0::1": "reserved",
+    "::a00:5": "reserved",
+    "2001:db8::1": "reserved",
   };
   for (const [ip, kind] of Object.entries(table)) assert.equal(classify(ip), kind, ip);
 });
@@ -100,7 +106,7 @@ test("the check refuses loopback outside test mode and private IP literals witho
     const auth = await testing.verify(jf.url, ADMIN);
     assert.equal(auth.kind, "jellyfin");
     assert.equal(auth.accountId, `jf:${ID_A}:000000000000000000000000000000a1`);
-    assert.deepEqual([...auth.servers.entries()], [[`jf:${ID_A}`, { name: "Ada's Jellyfin", owned: true }]]);
+    assert.deepEqual([...auth.servers.entries()], [[`jf:${ID_A}`, { name: "Ada's Jellyfin", owned: true, scopes: [`127.0.0.1:${jf.port}`] }]]);
     // Cached: a second check makes no request.
     const n = jf.seen.length;
     await testing.verify(jf.url + "/", ADMIN);

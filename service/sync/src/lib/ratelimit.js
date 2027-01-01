@@ -5,7 +5,20 @@
  *
  * TokenBucket: `rate` tokens per second up to `burst`; take() is false when empty.
  * WindowCounter: at most `max` events per `windowMs` per key (fixed window).
+ *
+ * ✅ Both keyed maps are bounded: old entries are swept at most every SWEEP_MS (sweeping on every call
+ * past 10000 keys made each message of a wide attack cost a walk over the whole map), and past MAX_KEYS
+ * the oldest keys go first.
  */
+
+const SWEEP_AT = 10000;
+const SWEEP_MS = 5000;
+const MAX_KEYS = 50000;
+
+/** Drop the oldest entries (insertion order) until the map fits. */
+function trim(map) {
+  while (map.size > MAX_KEYS) map.delete(map.keys().next().value);
+}
 
 class TokenBucket {
   constructor(ratePerSec, burst, now = Date.now) {
@@ -33,6 +46,7 @@ class WindowCounter {
     this.now = now;
     /** @type {Map<string, {start: number, n: number}>} */
     this.map = new Map();
+    this.sweptAt = 0;
   }
 
   /** Count one event for `key`; false when over the limit. */
@@ -44,7 +58,11 @@ class WindowCounter {
       this.map.set(key, e);
     }
     e.n += 1;
-    if (this.map.size > 10000) this.prune(t);
+    if (this.map.size > SWEEP_AT && t - this.sweptAt >= SWEEP_MS) {
+      this.sweptAt = t;
+      this.prune(t);
+    }
+    trim(this.map);
     return e.n <= this.max;
   }
 
@@ -60,6 +78,7 @@ class BucketMap {
     this.burst = burst;
     this.now = now;
     this.map = new Map();
+    this.sweptAt = 0;
   }
 
   take(key, n = 1) {
@@ -68,12 +87,14 @@ class BucketMap {
       b = new TokenBucket(this.rate, this.burst, this.now);
       this.map.set(key, b);
     }
-    if (this.map.size > 10000) {
-      const t = this.now();
+    const t = this.now();
+    if (this.map.size > SWEEP_AT && t - this.sweptAt >= SWEEP_MS) {
+      this.sweptAt = t;
       for (const [k, v] of this.map) if (t - v.at > 60000) this.map.delete(k);
     }
+    trim(this.map);
     return b.take(n);
   }
 }
 
-module.exports = { TokenBucket, WindowCounter, BucketMap };
+module.exports = { TokenBucket, WindowCounter, BucketMap, MAX_KEYS };

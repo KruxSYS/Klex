@@ -12,7 +12,7 @@ const http = require("node:http");
 const WebSocket = require("ws");
 
 const { config, validateOrExit } = require("./config");
-const { logI, logW, logE } = require("./lib/log");
+const { logI, logW, logE, raw } = require("./lib/log");
 const { handleRequest } = require("./http/routes");
 const rooms = require("./domain/rooms");
 const { roomTick } = require("./domain/sync");
@@ -44,6 +44,8 @@ async function start(opts = {}) {
     ttlMs: config.AUTH_TTL_MS,
     max: config.AUTH_CACHE_MAX,
     timeoutMs: config.JELLYFIN_TIMEOUT_MS,
+    targetPerMin: config.MEDIABROWSER_TARGET_PER_MIN,
+    matchAddress: config.MEDIABROWSER_MATCH === "address",
   });
   const embyVerifier = createEmbyVerifier({
     enabled: config.EMBY_AUTH,
@@ -52,6 +54,8 @@ async function start(opts = {}) {
     ttlMs: config.AUTH_TTL_MS,
     max: config.AUTH_CACHE_MAX,
     timeoutMs: config.EMBY_TIMEOUT_MS,
+    targetPerMin: config.MEDIABROWSER_TARGET_PER_MIN,
+    matchAddress: config.MEDIABROWSER_MATCH === "address",
   });
   const channels = createChannelManager({
     store,
@@ -59,12 +63,16 @@ async function start(opts = {}) {
       channelsPerServer: config.MAX_CHANNELS_PER_SERVER,
       itemsPerChannel: config.MAX_ITEMS_PER_CHANNEL,
       serversPerAccount: config.MAX_SERVERS_PER_ACCOUNT,
+      channels: config.MAX_CHANNELS,
+      dataBytes: config.MAX_CHANNEL_DATA_BYTES,
     },
     prefix: config.CHANNEL_PREFIX,
   });
   handlers.configure({ verifier, jellyfinVerifier, embyVerifier, channels });
 
-  const server = http.createServer(handleRequest);
+  // Only nginx talks to this server; the limits are for the day something else does.
+  const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, maxHeaderSize: 16 * 1024 }, handleRequest);
+  server.maxConnections = config.MAX_CONNS + 100;
   const { wss, heartbeat } = wsConnection.attach(server);
 
   let lastRevalidate = 0;
@@ -125,8 +133,8 @@ async function start(opts = {}) {
 function main() {
   validateOrExit({ warn: logW, error: logE });
 
-  process.on("unhandledRejection", (reason) => logE("unhandledRejection:", reason?.stack || reason));
-  process.on("uncaughtException", (err) => logE("uncaughtException:", err?.stack || err));
+  process.on("unhandledRejection", (reason) => logE("unhandledRejection:", raw(reason?.stack || reason)));
+  process.on("uncaughtException", (err) => logE("uncaughtException:", raw(err?.stack || err)));
 
   start()
     .then((app) => {
@@ -146,7 +154,7 @@ function main() {
       process.on("SIGINT", () => shutdown("SIGINT"));
     })
     .catch((e) => {
-      logE("[klex-sync] failed to start:", e?.stack || e);
+      logE("[klex-sync] failed to start:", raw(e?.stack || e));
       process.exit(1);
     });
 }

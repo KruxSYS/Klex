@@ -9,7 +9,6 @@
  */
 
 const { wallNow } = require("../lib/clock");
-const rooms = require("../domain/rooms");
 
 function json(res, status, body) {
   const text = JSON.stringify(body, null, 2);
@@ -58,11 +57,9 @@ function handleRequest(req, res) {
   switch (pathname) {
     case "/health":
       return json(res, 200, {
+        // ✅ Nothing about use: this is public (/healthz), and would tell an attacker how well it goes.
         ok: true,
-        rooms: rooms.rooms.size,
-        peers: rooms.peers.size,
         time: wallNow(),
-        uptimeSec: Math.floor(process.uptime()),
       });
 
     case "/":

@@ -15,6 +15,9 @@
 
 const crypto = require("node:crypto");
 
+/** Different tokens being checked at the same moment. */
+const MAX_INFLIGHT = 64;
+
 class VerifyError extends Error {
   /** @param {"AUTH_FAILED"|"AUTH_UNAVAILABLE"} code */
   constructor(code, message) {
@@ -47,9 +50,11 @@ function displayName(user) {
 
 /**
  * Servers from a /api/v2/resources reply.
- * @returns {Map<string, {name: string, owned: boolean}>}
+ * `ownerId` is the account plex.tv names as the owner: this one for an owned server, `ownerId` of the
+ * row for one shared with it (null when the row has none).
+ * @returns {Map<string, {name: string, owned: boolean, ownerId: string|null}>}
  */
-function parseServers(list) {
+function parseServers(list, accountId = null) {
   const out = new Map();
   for (const d of Array.isArray(list) ? list : []) {
     if (!d || !providesServer(d.provides)) continue;
@@ -58,7 +63,9 @@ function parseServers(list) {
     const name = typeof d.name === "string" && d.name.trim() ? d.name.trim().slice(0, 80) : "Plex server";
     const owned = d.owned === true || d.owned === 1 || d.owned === "1";
     const prev = out.get(id);
-    out.set(id, { name, owned: owned || !!prev?.owned });
+    const isOwner = owned || !!prev?.owned;
+    const ownerId = isOwner ? accountId : d.ownerId;
+    out.set(id, { name, owned: isOwner, ownerId: ownerId == null || ownerId === "" ? null : String(ownerId) });
   }
   return out;
 }
@@ -130,7 +137,7 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
     const accountId = user && (user.id ?? user.uuid);
     if (accountId == null) throw new VerifyError("AUTH_FAILED", "plex.tv did not return an account.");
     const resources = await getJson("/api/v2/resources?includeHttps=1", token);
-    return { accountId: String(accountId), name: displayName(user), servers: parseServers(resources), verifiedAt: now() };
+    return { accountId: String(accountId), name: displayName(user), servers: parseServers(resources, String(accountId)), verifiedAt: now() };
   }
 
   /**
@@ -149,6 +156,8 @@ function createVerifier({ baseUrl, clientId, ttlMs, max, timeoutMs, fetchImpl = 
       return hit.value;
     }
     if (inflight.has(key)) return inflight.get(key);
+    // ✅ A wide attack must not turn into a wide one on plex.tv (which would block this server for everyone).
+    if (inflight.size >= MAX_INFLIGHT) throw new VerifyError("AUTH_UNAVAILABLE", "Too many sign-in checks at once.");
 
     const p = lookup(token)
       .then((value) => {

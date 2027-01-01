@@ -29,6 +29,8 @@ const FILE = "klex.json";
 const LEGACY_FILES = ["krex.json", "krex.json.bak"];
 
 const VERSION = 2;
+/** Shortest time between two writes of the document. */
+const WRITE_GAP_MS = 1000;
 
 function emptyDoc() {
   return { version: VERSION, serverClientId: crypto.randomUUID(), channels: [] };
@@ -175,6 +177,9 @@ function openStore(dir, log = {}) {
         } catch (e) {
           log.warn?.(`[store] write failed: ${e?.message || e}`);
         }
+        // ✅ Every write is the whole document: someone pressing pause and play all day must not keep
+        // the disk and this thread busy with it. The first change is written at once, more wait.
+        if (dirty) await new Promise((r) => setTimeout(r, WRITE_GAP_MS));
       }
     })().finally(() => {
       writing = null;

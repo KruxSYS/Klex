@@ -19,7 +19,8 @@
  *   play   epochMs += now - pausedAt          (resumes at exactly the paused offset)
  *   skip   epochMs -= remaining of the item   (the next slot starts "now", across passes too)
  *
- * Limits (env): MAX_CHANNELS_PER_SERVER, MAX_ITEMS_PER_CHANNEL, MAX_SERVERS_PER_ACCOUNT.
+ * Limits (env): MAX_CHANNELS_PER_SERVER, MAX_ITEMS_PER_CHANNEL, MAX_SERVERS_PER_ACCOUNT, and for all
+ * channels together MAX_CHANNELS and MAX_CHANNEL_DATA_BYTES (plex.tv accounts and servers are free).
  */
 
 const crypto = require("node:crypto");
@@ -117,7 +118,7 @@ function publicChannel(ch, room, peer, names, now) {
 
 /**
  * @param {{store: ReturnType<import("../store").openStore>, limits: {channelsPerServer, itemsPerChannel,
- *          serversPerAccount}, prefix?: string, now?: () => number}} opts
+ *          serversPerAccount, channels?, dataBytes?}, prefix?: string, now?: () => number}} opts
  */
 function createChannelManager({ store, limits, prefix = "", now = wallNow }) {
   /** @type {Map<string, object>} channel id -> room */
@@ -126,6 +127,20 @@ function createChannelManager({ store, limits, prefix = "", now = wallNow }) {
   const names = new Map();
 
   const all = () => store.channels();
+  /** @type {WeakMap<object, number>} items array -> its size as stored (a channel's items are replaced, never edited) */
+  const itemBytes = new WeakMap();
+  const sizeOf = (ch) => {
+    let n = itemBytes.get(ch.items);
+    if (n == null) itemBytes.set(ch.items, (n = Buffer.byteLength(JSON.stringify(ch.items))));
+    return n;
+  };
+  /** Is there room for `items` in place of channel `replaced` (null: a new channel)? */
+  function hasRoom(items, replaced) {
+    if (!Number.isFinite(limits.dataBytes)) return true;
+    const others = all().reduce((sum, c) => (c === replaced ? sum : sum + sizeOf(c)), 0);
+    return others + sizeOf({ items }) <= limits.dataBytes;
+  }
+  const full = () => err("LIMIT_REACHED", "This sync server has no room for more channels.", { limit: "channels", max: limits.channels });
   const forServer = (serverId) =>
     all()
       .filter((c) => c.serverId === serverId)
@@ -246,6 +261,7 @@ function createChannelManager({ store, limits, prefix = "", now = wallNow }) {
       if (!access.canAdminChannel(ctx.peer, ch)) {
         return err("NOT_CHANNEL_OWNER", "Only the channel's creator or the server owner can change it.");
       }
+      if (!hasRoom(input.items, ch)) return full();
       const contentChanged =
         ch.mode !== input.mode || JSON.stringify(ch.items.map((i) => [i.ratingKey, i.durationMs])) !== JSON.stringify(input.items.map((i) => [i.ratingKey, i.durationMs]));
       Object.assign(ch, {
@@ -287,6 +303,7 @@ function createChannelManager({ store, limits, prefix = "", now = wallNow }) {
         max: limits.channelsPerServer,
       });
     }
+    if (list.length >= (limits.channels ?? Infinity) || !hasRoom(input.items, null)) return full();
     const accountServers = new Set(list.filter((c) => c.creatorAccountId === ctx.accountId).map((c) => c.serverId));
     if (!accountServers.has(ctx.serverId) && accountServers.size >= limits.serversPerAccount) {
       return err("LIMIT_REACHED", `One account can run channels on up to ${limits.serversPerAccount} Plex servers.`, {

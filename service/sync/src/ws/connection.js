@@ -6,10 +6,12 @@
  * Admission (at the HTTP upgrade):
  *   - Origin: a browser must come from this site's own host or from ALLOWED_ORIGINS. Native clients
  *     (the Android app) send no Origin and are allowed; the Plex token check still applies to them.
- *   - Connection attempts per IP per minute (CONN_RATE_PER_MIN) and open connections per IP
- *     (MAX_CONNS_PER_IP).
+ *   - Connection attempts per IP per minute (CONN_RATE_PER_MIN), open connections per IP
+ *     (MAX_CONNS_PER_IP) and in all (MAX_CONNS). "Per IP" is per /64 for IPv6 (lib/ip.js).
  * Per message:
- *   - Size: MAX_MSG_BYTES for everything except channelSave (MAX_CHANNEL_MSG_BYTES).
+ *   - Size: MAX_MSG_BYTES for everything except channelSave (MAX_CHANNEL_MSG_BYTES), which needs a
+ *     finished sign-in; before that nothing larger is even parsed.
+ *   - Waiting: at most MAX_QUEUED messages / MAX_QUEUED_BYTES behind one that is still being handled.
  *   - Rate: a token bucket per IP (MSG_RATE_PER_SEC, MSG_BURST); RATE_LIMITED, and close 4009 after
  *     repeated abuse.
  * Liveness:
@@ -23,10 +25,11 @@
 const WebSocket = require("ws");
 const { config } = require("../config");
 const { wallNow } = require("../lib/clock");
-const { logI, logD, logW, logE } = require("../lib/log");
+const { logI, logD, logW, logE, raw } = require("../lib/log");
+const { addressKey } = require("../lib/ip");
 const { safeJsonParse, byteLength } = require("../lib/util");
 const { WindowCounter, BucketMap } = require("../lib/ratelimit");
-const { send } = require("./transport");
+const { send, isCongested } = require("./transport");
 const proto = require("./protocol");
 const rooms = require("../domain/rooms");
 const { dispatch } = require("./handlers");
@@ -34,7 +37,19 @@ const { dispatch } = require("./handlers");
 const connAttempts = new WindowCounter(config.CONN_RATE_PER_MIN, 60000);
 const msgBuckets = new BucketMap(config.MSG_RATE_PER_SEC, config.MSG_BURST);
 
-/** The client's address: the left-most X-Forwarded-For entry when the proxy is trusted. */
+/**
+ * ✅ Messages wait while a sign-in is checked (up to half a minute when plex.tv is slow). Without a cap
+ * one connection parked 290 MB behind its own sign-in in 15 s.
+ */
+const MAX_QUEUED = 64;
+const MAX_QUEUED_BYTES = 512 * 1024;
+/** A browser may split a large message, never into this many pieces; each piece costs memory until the last. */
+const MAX_FRAGMENTS = 128;
+const MAX_BUFFERED_CHUNKS = 2048;
+/** How long a sign-in that is still being checked may run past AUTH_TIMEOUT_MS. */
+const AUTH_GRACE_MS = 45000;
+
+/** The client's address as the limits count it: the last X-Forwarded-For entry when the proxy is trusted. */
 function clientIp(req) {
   if (config.TRUST_PROXY) {
     const xff = String(req.headers["x-forwarded-for"] || "")
@@ -43,9 +58,9 @@ function clientIp(req) {
       .filter(Boolean);
     // ✅ The rightmost entry is the one our own proxy added; anything left of it came from the
     // client and would let it pick a new address per connection to dodge every per-IP limit.
-    if (xff.length) return xff[xff.length - 1].slice(0, 64);
+    if (xff.length) return addressKey(xff[xff.length - 1]);
   }
-  return req.socket?.remoteAddress || "?";
+  return addressKey(req.socket?.remoteAddress);
 }
 
 /** Is this browser Origin allowed? No Origin (native apps) and the site's own host are. */
@@ -77,6 +92,10 @@ function verifyClient(info, cb) {
     logW("WS refused: connection rate", ip);
     return cb(false, 429, "Too many connections");
   }
+  if (rooms.peers.size >= config.MAX_CONNS) {
+    logW("WS refused: server full", ip, `conns=${rooms.peers.size}`);
+    return cb(false, 503, "The server is full, try again later");
+  }
   cb(true);
 }
 
@@ -86,6 +105,8 @@ function attach(server) {
     maxPayload: Math.max(config.MAX_MSG_BYTES, config.MAX_CHANNEL_MSG_BYTES),
     verifyClient,
     perMessageDeflate: false,
+    maxFragments: MAX_FRAGMENTS,
+    maxBufferedChunks: MAX_BUFFERED_CHUNKS,
   });
 
   wss.on("connection", (ws, req) => {
@@ -105,21 +126,31 @@ function attach(server) {
     const peer = rooms.newPeer(ws);
     rooms.peers.set(ws, peer);
     let chain = Promise.resolve();
+    let queued = 0;
+    let queuedBytes = 0;
 
     logI("WS connect", rooms.wsLabel(ws), "peerId", peer.id);
     send(ws, proto.welcome({ role: null, id: peer.id, tickMs: config.TICK_MS }));
 
-    const authTimer = setTimeout(() => {
-      if (!peer.auth && ws.readyState === WebSocket.OPEN) {
-        logI("WS auth timeout", rooms.peerLabel(peer));
-        send(ws, proto.error("AUTH_REQUIRED", "No Plex sign-in received; closing."));
-        try {
-          ws.close(4008, "AUTH_TIMEOUT");
-        } catch {
-          /* gone */
-        }
+    const connectedAt = Date.now();
+    let authTimer = null;
+    const checkAuth = () => {
+      if (peer.auth || ws.readyState !== WebSocket.OPEN) return;
+      // A check that is still running (plex.tv can be slow) gets a little longer, never for ever.
+      if (peer.authPending && Date.now() - connectedAt < config.AUTH_TIMEOUT_MS + AUTH_GRACE_MS) {
+        authTimer = setTimeout(checkAuth, 1000);
+        authTimer.unref?.();
+        return;
       }
-    }, config.AUTH_TIMEOUT_MS);
+      logI("WS auth timeout", rooms.peerLabel(peer));
+      send(ws, proto.error("AUTH_REQUIRED", "No Plex sign-in received; closing."));
+      try {
+        ws.close(4008, "AUTH_TIMEOUT");
+      } catch {
+        /* gone */
+      }
+    };
+    authTimer = setTimeout(checkAuth, config.AUTH_TIMEOUT_MS);
     authTimer.unref?.();
 
     ws.on("pong", () => {
@@ -147,13 +178,24 @@ function attach(server) {
         return;
       }
 
-      const s = typeof data === "string" ? data : data.toString("utf8");
-      const bytes = byteLength(s);
-      if (bytes > config.MAX_CHANNEL_MSG_BYTES) {
+      const bytes = typeof data === "string" ? byteLength(data) : data.length;
+      // Only a signed-in channel manager has anything this large to send.
+      if (bytes > config.MAX_CHANNEL_MSG_BYTES || (bytes > config.MAX_MSG_BYTES && !peer.auth)) {
         send(ws, proto.error("MSG_TOO_LARGE", "Message too large."));
         return;
       }
+      if (queued >= MAX_QUEUED || queuedBytes + bytes > MAX_QUEUED_BYTES) {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        logW("WS queue full", rooms.peerLabel(peer), peer.ip, `messages=${queued}`);
+        try {
+          ws.close(4009, "RATE_LIMITED");
+        } catch {
+          /* gone */
+        }
+        return;
+      }
 
+      const s = typeof data === "string" ? data : data.toString("utf8");
       const msg = safeJsonParse(s);
       if (!msg || typeof msg !== "object" || typeof msg.t !== "string") {
         send(ws, proto.error("BAD_JSON", "Invalid JSON or missing 't'."));
@@ -166,16 +208,21 @@ function attach(server) {
         return;
       }
 
-      // Never log message bodies that carry a token or a whole channel.
-      if (msg.t !== "auth" && msg.t !== "channelSave") logD("WS recv", peer.id, `${bytes}B`, s.slice(0, 300));
-      else logD("WS recv", peer.id, msg.t, `${bytes}B`);
+      // ✅ The kind and size only, at every log level: bodies carry tokens and chat.
+      logD("WS recv", peer.id, msg.t.slice(0, 32), `${bytes}B`);
 
+      queued += 1;
+      queuedBytes += bytes;
       chain = chain
         .then(() => (ws.readyState === WebSocket.OPEN ? dispatch(ws, peer, msg) : undefined))
         .catch((err) => {
           // One peer's bad message must never take the server down.
-          logE("WS handler error", peer.id, msg.t.slice(0, 32), err?.stack || err);
+          logE("WS handler error", peer.id, msg.t.slice(0, 32), raw(err?.stack || err));
           send(ws, proto.error("SERVER_ERROR", "The server failed to handle that message."));
+        })
+        .finally(() => {
+          queued -= 1;
+          queuedBytes -= bytes;
         });
     });
 
@@ -217,6 +264,8 @@ function attach(server) {
         }
       }
       peer.alive = false;
+      // Drops a socket that has stopped reading, also when nothing is being sent to it.
+      isCongested(ws);
       try {
         ws.ping();
       } catch {

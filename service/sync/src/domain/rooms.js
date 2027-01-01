@@ -12,6 +12,7 @@
 const { config } = require("../config");
 const { wallNow, monoMs } = require("../lib/clock");
 const { makePeerId, makeRoomKey, normalizeRoomKey } = require("../lib/ids");
+const { addressKey, siteKey } = require("../lib/ip");
 const { logI, logD, logW } = require("../lib/log");
 const { send, sendRaw, broadcastRoom } = require("../ws/transport");
 const proto = require("../ws/protocol");
@@ -20,8 +21,10 @@ const proto = require("../ws/protocol");
 const rooms = new Map();
 /** @type {Map<import("ws"), Peer>} */
 const peers = new Map();
-/** @type {Map<string, number>} connection count per remote address */
+/** @type {Map<string, number>} connection count per remote address (per /64 for IPv6, and per /48 as "…/48") */
 const connsByIp = new Map();
+/** A /48 may hold this many times MAX_CONNS_PER_IP: a company or a campus, not a tunnel full of /64s. */
+const SITE_FACTOR = 5;
 
 /**
  * @typedef {Object} Peer
@@ -57,6 +60,7 @@ const connsByIp = new Map();
  * @property {Object|null} autoHostMeta
  * @property {string|null} serverId    Plex machineIdentifier the room belongs to (null: not known yet, unlisted)
  * @property {string|null} serverName
+ * @property {string[]|null} serverScopes  Jellyfin/Emby: the addresses the host reaches that server at (access.canSeeRoom)
  * @property {string|null} channelId   set for a live channel's room
  */
 
@@ -76,9 +80,9 @@ function newPeer(ws) {
     missedPings: 0,
     // Klex: verified Plex access (plex/verify.js). The token is kept only in memory, only to
     // re-check access when the cached answer expires; it is never logged or sent anywhere but plex.tv.
-    token: null,
+    cred: null,
     auth: null,
-    authPending: null,
+    authPending: false,
     authAttempts: 0,
     authWindowStart: 0,
     ip: ws ? ipOf(ws) : null,
@@ -133,7 +137,7 @@ function allRooms() {
 
 /**
  * @param {Peer} hostPeer
- * @param {{serverId?: string|null, serverName?: string|null, key?: string|null, channelId?: string|null}} [opts]
+ * @param {{serverId?: string|null, serverName?: string|null, serverScopes?: string[]|null, key?: string|null, channelId?: string|null}} [opts]
  * @returns {Room}
  */
 function createRoom(hostPeer, opts = {}) {
@@ -157,6 +161,7 @@ function createRoom(hostPeer, opts = {}) {
     autoHostMeta: null,
     serverId: opts.serverId ? String(opts.serverId) : null,
     serverName: opts.serverName || null,
+    serverScopes: opts.serverScopes || null,
     channelId: opts.channelId || null,
   };
   rooms.set(key, room);
@@ -277,7 +282,7 @@ function sweepIdleRooms() {
 function ipOf(ws) {
   if (ws && ws._klexIp) return ws._klexIp;
   try {
-    return ws?._socket?.remoteAddress || "?";
+    return addressKey(ws?._socket?.remoteAddress);
   } catch {
     return "?";
   }
@@ -286,20 +291,28 @@ function ipOf(ws) {
 /** @returns {boolean} false when this IP is over its connection limit */
 function trackConnection(ws) {
   const ip = ipOf(ws);
-  const n = (connsByIp.get(ip) || 0) + 1;
-  connsByIp.set(ip, n);
-  if (n > config.MAX_CONNS_PER_IP) {
+  const n = count(ip, 1);
+  const site = siteKey(ip);
+  const inSite = site ? count(site, 1) : 0;
+  if (n > config.MAX_CONNS_PER_IP || inSite > config.MAX_CONNS_PER_IP * SITE_FACTOR) {
     logW("CONN limit exceeded", ip, `conns=${n}`);
     return false;
   }
   return true;
 }
 
+function count(key, by) {
+  const n = (connsByIp.get(key) || 0) + by;
+  if (n <= 0) connsByIp.delete(key);
+  else connsByIp.set(key, n);
+  return n;
+}
+
 function untrackConnection(ws) {
   const ip = ipOf(ws);
-  const n = (connsByIp.get(ip) || 1) - 1;
-  if (n <= 0) connsByIp.delete(ip);
-  else connsByIp.set(ip, n);
+  const site = siteKey(ip);
+  count(ip, -1);
+  if (site) count(site, -1);
 }
 
 module.exports = {

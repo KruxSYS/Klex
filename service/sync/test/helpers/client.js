@@ -4,9 +4,10 @@
 
 const WebSocket = require("ws");
 
-function connect(url, { origin } = {}) {
+/** `ip` is the client address as our proxy would forward it (needs TRUST_PROXY=1). */
+function connect(url, { origin, ip } = {}) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, origin ? { headers: { Origin: origin } } : {});
+    const ws = new WebSocket(url, { headers: { ...(origin ? { Origin: origin } : {}), ...(ip ? { "X-Forwarded-For": ip } : {}) } });
     const msgs = [];
     const waiters = [];
     ws.on("message", (d) => {

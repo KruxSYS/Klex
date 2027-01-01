@@ -81,7 +81,11 @@ const MSG_BURST = int("MSG_BURST", 60, { min: 1 });
 const MAX_MSG_BYTES = int("MAX_MSG_BYTES", 16 * 1024, { min: 1024 });
 /** channelSave carries up to MAX_ITEMS_PER_CHANNEL items. */
 const MAX_CHANNEL_MSG_BYTES = int("MAX_CHANNEL_MSG_BYTES", 256 * 1024, { min: 16 * 1024 });
-const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 60000, { min: 1000 });
+const AUTH_TIMEOUT_MS = int("AUTH_TIMEOUT_MS", 15000, { min: 1000 });
+/** Open connections in all. The per-address limits don't stop many addresses at once; this does. */
+const MAX_CONNS = int("MAX_CONNS", 2000, { min: 10 });
+/** channel* messages per account per minute (each answer can be over a megabyte). */
+const CHANNEL_RATE_PER_MIN = int("CHANNEL_RATE_PER_MIN", 30, { min: 1 });
 /** plex.tv checks per client address per minute (each connection may also try 5 per minute). */
 const AUTH_RATE_PER_MIN = int("AUTH_RATE_PER_MIN", 30, { min: 1 });
 /** Open rooms one Plex account may host, and one client address. */
@@ -139,6 +143,18 @@ const EMBY_PRIVATE_HOSTS = bool("EMBY_PRIVATE_HOSTS", false);
 /** Emby checks per client address per minute. */
 const EMBY_AUTH_RATE_PER_MIN = int("EMBY_AUTH_RATE_PER_MIN", 10, { min: 1 });
 const EMBY_TIMEOUT_MS = int("EMBY_TIMEOUT_MS", 5000, { min: 500, max: 15000 });
+/** Jellyfin / Emby checks per minute sent to one server, whoever asks (so this can't be used to flood it). */
+const MEDIABROWSER_TARGET_PER_MIN = int("MEDIABROWSER_TARGET_PER_MIN", 120, { min: 1 });
+/**
+ * address (default): people share rooms when they use the same Jellyfin / Emby server id AND the same
+ * address for it. A server id is public and a made-up server can claim any id, so the id alone proves
+ * nothing. id: the id is enough; only for a private sync server whose users all trust each other.
+ */
+const MEDIABROWSER_MATCH = (str("MEDIABROWSER_MATCH", "address") || "address").toLowerCase();
+if (!["address", "id"].includes(MEDIABROWSER_MATCH)) {
+  errors.push(`MEDIABROWSER_MATCH must be address|id, got ${JSON.stringify(MEDIABROWSER_MATCH)}`);
+}
+if (MEDIABROWSER_MATCH === "id") warnings.push("MEDIABROWSER_MATCH=id: anyone who can sign in can claim any Jellyfin/Emby server id");
 if (EMBY_PRIVATE_HOSTS) warnings.push("EMBY_PRIVATE_HOSTS=on: Emby checks may reach private addresses on this network");
 
 // --- live channels ----------------------------------------------------------
@@ -146,6 +162,9 @@ if (EMBY_PRIVATE_HOSTS) warnings.push("EMBY_PRIVATE_HOSTS=on: Emby checks may re
 const MAX_CHANNELS_PER_SERVER = int("MAX_CHANNELS_PER_SERVER", 5, { min: 0, max: 100 });
 const MAX_ITEMS_PER_CHANNEL = int("MAX_ITEMS_PER_CHANNEL", 500, { min: 1, max: 5000 });
 const MAX_SERVERS_PER_ACCOUNT = int("MAX_SERVERS_PER_ACCOUNT", 10, { min: 1, max: 100 });
+/** All live channels together: their number, and the size of their data (it is kept in memory and in one file). */
+const MAX_CHANNELS = int("MAX_CHANNELS", 500, { min: 0, max: 10000 });
+const MAX_CHANNEL_DATA_BYTES = int("MAX_CHANNEL_DATA_BYTES", 32 * 1024 * 1024, { min: 1024 * 1024 });
 /** owner: only server owners manage channels; shared: users the server is shared with too. */
 const CHANNEL_MANAGERS = (str("CHANNEL_MANAGERS", "shared") || "shared").toLowerCase();
 if (!["owner", "shared"].includes(CHANNEL_MANAGERS)) {
@@ -172,7 +191,9 @@ const config = Object.freeze({
   HEARTBEAT_MISSES,
   MAX_ROOMS,
   MAX_CLIENTS_PER_ROOM,
+  MAX_CONNS,
   MAX_CONNS_PER_IP,
+  CHANNEL_RATE_PER_MIN,
   CONN_RATE_PER_MIN,
   MSG_RATE_PER_SEC,
   MSG_BURST,
@@ -198,9 +219,13 @@ const config = Object.freeze({
   EMBY_PRIVATE_HOSTS,
   EMBY_AUTH_RATE_PER_MIN,
   EMBY_TIMEOUT_MS,
+  MEDIABROWSER_TARGET_PER_MIN,
+  MEDIABROWSER_MATCH,
   MAX_CHANNELS_PER_SERVER,
   MAX_ITEMS_PER_CHANNEL,
   MAX_SERVERS_PER_ACCOUNT,
+  MAX_CHANNELS,
+  MAX_CHANNEL_DATA_BYTES,
   CHANNEL_MANAGERS,
   CHANNEL_PREFIX,
   NOTIFY_COOLDOWN_MS,

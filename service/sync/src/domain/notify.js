@@ -3,7 +3,8 @@
 /** Room notifications (the player renders these as toasts and chat lines). */
 
 const { config } = require("../config");
-const { clamp, cleanText } = require("../lib/util");
+const { clamp } = require("../lib/util");
+const { plainText } = require("./media");
 const { makeNotifyId } = require("../lib/ids");
 const { send, sendRaw } = require("../ws/transport");
 const proto = require("../ws/protocol");
@@ -15,7 +16,7 @@ const LEVELS = ["info", "warn", "error", "success"];
  * @returns {boolean} false when the text was unusable or the target was not found
  */
 function sendNotification(room, fromPeer, payload, targetPeerId = null) {
-  const text = cleanText(payload?.text, config.NOTIFY_TEXT_MAX);
+  const text = plainText(payload?.text, config.NOTIFY_TEXT_MAX);
   if (!text) return false;
 
   const levelRaw = typeof payload?.level === "string" ? payload.level.toLowerCase() : "info";

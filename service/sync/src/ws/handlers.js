@@ -26,7 +26,8 @@ const { handleControl, isValidAction } = require("../domain/controls");
 const { sendNotification, notifyPeer } = require("../domain/notify");
 const { buildHostsList, buildServersSummary } = require("../domain/snapshots");
 const access = require("../domain/access");
-const { WindowCounter } = require("../lib/ratelimit");
+const { WindowCounter, BucketMap } = require("../lib/ratelimit");
+const { plainText } = require("../domain/media");
 const { hostOf } = require("../mediabrowser/verify");
 
 /** Set by index.js: { verify(token) } and the live-channel manager. */
@@ -92,7 +93,14 @@ async function verifyMulti(creds, previous = null) {
     throw Object.assign(new Error(failed[0]?.message || "No sign-in was accepted."), { code, failed });
   }
   const servers = new Map();
-  for (const p of ok) for (const [id, s] of p.servers) servers.set(id, s);
+  for (const p of ok) {
+    for (const [id, s] of p.servers) {
+      // One Jellyfin/Emby server signed in to at two addresses: rooms opened at either are reachable.
+      const prev = servers.get(id);
+      if (prev?.scopes && s.scopes) servers.set(id, { ...prev, scopes: [...new Set([...prev.scopes, ...s.scopes])] });
+      else servers.set(id, s);
+    }
+  }
   return {
     kind: "multi",
     accountId: ok[0].accountId,
@@ -143,6 +151,28 @@ const embyAuthByIp = new WindowCounter(config.EMBY_AUTH_RATE_PER_MIN, 60000);
 const limiterFor = { jellyfin: jellyfinAuthByIp, emby: embyAuthByIp };
 const hostsByAccount = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
 const hostsByIp = new WindowCounter(config.HOST_RATE_PER_MIN, 60000);
+/**
+ * ✅ channel* messages, per account: 42 bytes of `channelList` are answered with up to 1.3 MB, so one
+ * client at the ordinary message rate pulled 24 MB a second out of the server. A burst is fine (moving a
+ * channel up five places), a stream isn't.
+ */
+const channelOps = new BucketMap(config.CHANNEL_RATE_PER_MIN / 60, Math.max(10, config.CHANNEL_RATE_PER_MIN / 2));
+
+/**
+ * The owner plex.tv names for each Plex server, from both sides: an owner's own sign-in and the sign-ins
+ * of people it is shared with. They always agree for a real server, so a mismatch in the log means an
+ * account lists a server id that belongs to someone else. Memory only; the log has no account ids.
+ */
+const plexOwners = new Map();
+function notePlexOwners(peer, auth) {
+  for (const [id, s] of auth.servers) {
+    if (!s.ownerId) continue;
+    const known = plexOwners.get(id);
+    if (known && known !== s.ownerId) logW("PLEX OWNER MISMATCH", rooms.peerLabel(peer), peer.ip, `server=${id.slice(0, 8)}…`, `owned=${s.owned}`);
+    if (!known) plexOwners.set(id, s.ownerId);
+    if (plexOwners.size > 5000) plexOwners.delete(plexOwners.keys().next().value);
+  }
+}
 
 function limits() {
   return {
@@ -165,6 +195,15 @@ function announceControl(room, peer, action, posMs) {
 // --- auth -------------------------------------------------------------------------------------
 
 async function handleAuth(ws, peer, msg) {
+  peer.authPending = true;
+  try {
+    await checkAuth(ws, peer, msg);
+  } finally {
+    peer.authPending = false;
+  }
+}
+
+async function checkAuth(ws, peer, msg) {
   const t = wallNow();
   if (t - peer.authWindowStart > 60000) {
     peer.authWindowStart = t;
@@ -201,6 +240,7 @@ async function handleAuth(ws, peer, msg) {
     peer.cred = cred;
     peer.auth = auth;
     deps.channels?.noteName(auth.accountId, auth.name);
+    notePlexOwners(peer, auth);
     send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits() }));
     logI("AUTH ok", rooms.peerLabel(peer), cred.kind, `servers=${auth.servers.size}`);
   } catch (e) {
@@ -244,6 +284,7 @@ async function handleMultiAuth(ws, peer, rawCreds) {
     peer.cred = cred;
     peer.auth = auth;
     deps.channels?.noteName(auth.accountId, auth.name);
+    notePlexOwners(peer, auth);
     const failed = auth.failed.map(({ i, code, message }) => ({ i, code, message }));
     send(ws, proto.authResult({ ok: true, servers: access.serverList(peer), limits: limits(), failed }));
     logI("AUTH ok", rooms.peerLabel(peer), `multi=${creds.map((c) => c.kind).join("+")}`, `servers=${auth.servers.size}`, `failed=${failed.length}`);
@@ -299,7 +340,7 @@ async function handleHello(ws, peer, msg) {
   const role = msg.role;
   if (role !== "host" && role !== "client") {
     send(ws, proto.error("BAD_ROLE", "role must be 'host' or 'client'."));
-    logW("HELLO bad role", peer.id, role);
+    logW("HELLO bad role", peer.id, String(role).slice(0, 32));
     return;
   }
   if (!(await ensureAuth(ws, peer))) return;
@@ -307,7 +348,7 @@ async function handleHello(ws, peer, msg) {
   rooms.removePeerFromRoom(peer, "re-hello");
 
   peer.role = role;
-  peer.name = typeof msg.name === "string" ? msg.name.slice(0, 48) : null;
+  peer.name = plainText(msg.name, 48);
 
   logI("HELLO", rooms.peerLabel(peer));
 
@@ -357,6 +398,7 @@ async function handleHello(ws, peer, msg) {
     const room = rooms.createRoom(peer, {
       serverId,
       serverName: peer.auth.servers.get(serverId)?.name || null,
+      serverScopes: access.scopesOf(peer, serverId),
     });
     peer.roomKey = room.key;
     send(ws, proto.welcome({ role: "host", id: peer.id, key: room.key, tickMs: config.TICK_MS }));
@@ -368,14 +410,23 @@ async function handleHello(ws, peer, msg) {
   const room = rooms.getRoom(key);
   if (!room) {
     send(ws, proto.error("NO_ROOM", "Room not found. Check the key."));
-    logW("CLIENT join failed", rooms.peerLabel(peer), "key", key);
+    logW("CLIENT join failed", rooms.peerLabel(peer), "key", key.slice(0, 16));
     peer.role = null;
     return;
   }
 
   if (!access.canSeeRoom(peer, room)) {
-    send(ws, proto.error("NO_ACCESS", "You don't have access to this room's Plex server."));
-    logW("CLIENT join rejected: no access", room.key, rooms.peerLabel(peer));
+    const otherAddress = access.isOtherAddress(peer, room);
+    send(
+      ws,
+      proto.error(
+        "NO_ACCESS",
+        otherAddress
+          ? "This room was opened through another address of that server. Sign in to it with the same address as the host."
+          : "You don't have access to this room's Plex server."
+      )
+    );
+    logW("CLIENT join rejected: no access", room.key, rooms.peerLabel(peer), otherAddress ? "(same server id, other address)" : "");
     peer.role = null;
     return;
   }
@@ -438,7 +489,7 @@ function handleClientState(peer, room, msg) {
     posMs: posInt(msg.posMs, 0),
     bufferedMs: posInt(msg.bufferedMs, 0),
     playing: !!msg.playing,
-    playbackState: typeof msg.playbackState === "string" ? msg.playbackState.slice(0, 16) : "unknown",
+    playbackState: typeof msg.playbackState === "string" && /^[a-z]{1,16}$/i.test(msg.playbackState) ? msg.playbackState : "unknown",
     at: wallNow(),
   };
 
@@ -516,8 +567,17 @@ function handleNotify(ws, peer, room, msg) {
 
 // --- live channels (management) ----------------------------------------------------------------
 
+/** False (and answered RATE_LIMITED) when this account sends channel messages too fast. */
+function channelOpAllowed(ws, peer) {
+  if (channelOps.take(String(peer.auth.accountId))) return true;
+  send(ws, proto.error("RATE_LIMITED", "Too many channel requests; wait a moment."));
+  logW("CHANNEL rate limited", rooms.peerLabel(peer), peer.ip);
+  return false;
+}
+
 async function handleChannelMsg(ws, peer, msg) {
   if (!(await ensureAuth(ws, peer))) return;
+  if (!channelOpAllowed(ws, peer)) return;
   const serverId = msg.serverId != null ? String(msg.serverId) : "";
   if (isMediaBrowserServer(serverId)) {
     // ✅ NOT_MANAGER (never NO_ACCESS, which ends the player's room): live channels are Plex-only.
@@ -557,6 +617,7 @@ async function handleChannelMsg(ws, peer, msg) {
 /** `channelSchedule {key}`: a channel room's programme, for anyone who may see that room. */
 async function handleChannelSchedule(ws, peer, msg) {
   if (!(await ensureAuth(ws, peer))) return;
+  if (!channelOpAllowed(ws, peer)) return;
   const room = rooms.getRoom(normalizeRoomKey(msg.key));
   const sched = room && access.canSeeRoom(peer, room) && deps.channels ? deps.channels.scheduleForRoom(room) : null;
   if (!sched) {
