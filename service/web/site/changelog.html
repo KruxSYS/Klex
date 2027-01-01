@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changelog · Klex</title>
-<meta name="description" content="Every Klex release and what changed in it, newest first.">
+<meta name="description" content="Every Klex release for Android and Windows and what changed in it, newest first.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#07090c">
@@ -18,7 +18,7 @@
 <!--# include virtual="/_inc/header.html?page=changelog" -->
 <main id="main" class="doc-layout">
   <nav class="toc versions" aria-label="Versions">
-    <h2>Versions</h2>
+    <h2>Android</h2>
     <ol>
       <li><a href="#v2.8.1">2.8.1</a></li>
       <li><a href="#v2.8.0">2.8.0</a></li>
@@ -40,10 +40,22 @@
       <li><a href="#v2.1.0">2.1.0</a></li>
       <li><a href="#v2.0.0">2.0.0</a></li>
     </ol>
+    <h2 class="toc-next">Windows</h2>
+    <ol>
+      <li><a href="#win-1.2.3">1.2.3</a></li>
+      <li><a href="#win-1.2.2">1.2.2</a></li>
+      <li><a href="#win-1.2.1">1.2.1</a></li>
+      <li><a href="#win-1.2.0">1.2.0</a></li>
+      <li><a href="#win-1.1.3">1.1.3</a></li>
+      <li><a href="#win-1.1.2">1.1.2</a></li>
+      <li><a href="#win-1.1.1">1.1.1</a></li>
+      <li><a href="#win-1.1.0">1.1.0</a></li>
+      <li><a href="#win-1.0.0">1.0.0</a></li>
+    </ol>
   </nav>
   <article class="prose">
     <h1>Changelog</h1>
-    <p class="lead">Every release, newest first. The app updates in place when you install a newer APK.</p>
+    <p class="lead">Every release, newest first: the Android app for TV, phones and tablets, then <a href="#win-1.2.3">Klex for Windows</a>, which has its own version numbers.</p>
 
     <h2 id="v2.8.1">2.8.1 <small>· 31 December 2026</small></h2>
     <ul>
@@ -217,6 +229,60 @@
       <li>First public KruxSYS release (as Klex): the KruxSYS look, open source under MIT.</li>
       <li>Link your own Seerr (Discover, requests, title pages) and Tautulli (Activity), on the TV or from your phone.</li>
       <li>The sync server became a setting instead of a built-in address.</li>
+    </ul>
+
+    <h2 id="win-1.2.3">Windows 1.2.3 <small>· 23 December 2026</small></h2>
+    <ul>
+      <li>The screen no longer dims, turns off or locks, and the computer doesn't go to sleep, while something is playing. Paused or stopped, your normal Windows power settings apply again.</li>
+    </ul>
+
+    <h2 id="win-1.2.2">Windows 1.2.2 <small>· 23 December 2026</small></h2>
+    <ul>
+      <li>A title's page uses the whole window: the artwork fades out evenly instead of stopping at a hard edge, and episodes sit in two or more columns when there is room.</li>
+      <li>Shows with many seasons list every season as a numbered button, with a bar for how much you've watched, so none are off screen.</li>
+    </ul>
+
+    <h2 id="win-1.2.1">Windows 1.2.1 <small>· 20 December 2026</small></h2>
+    <ul>
+      <li><strong>Pick which Plex server you watch from</strong> when your account has several: the server row under your name in the sidebar, or <em>Settings › Account › Plex server</em>. Klex remembers it, and falls back to the one you own if that server doesn't answer.</li>
+      <li>The player's keyboard shortcuts overlay stays open until you close it. Clicking its button used to close it again at once.</li>
+    </ul>
+
+    <h2 id="win-1.2.0">Windows 1.2.0 <small>· 19 December 2026</small></h2>
+    <ul>
+      <li><strong>Make your own live channels.</strong> <em>Watch party › Live channels</em> lists a Plex server's channels. <em>New channel</em> takes a name, a group, <em>In order</em> or <em>Shuffle</em>, and shows, seasons, movies, collections or playlists from your library.</li>
+      <li>Your own channels, and every channel for the server's owner, have Pause/Play, Skip, Edit and Delete.</li>
+      <li><em>Add to channel</em> on a movie's or show's page adds it to a channel you may edit, or starts a new one with it.</li>
+    </ul>
+
+    <h2 id="win-1.1.3">Windows 1.1.3 <small>· 19 December 2026</small></h2>
+    <ul>
+      <li>The library's A–Z strip runs the whole height of the window, and the letter you are scrolled to is a solid cyan tile.</li>
+    </ul>
+
+    <h2 id="win-1.1.2">Windows 1.1.2 <small>· 19 December 2026</small></h2>
+    <ul>
+      <li>The Recently Added and Recently Played rows sit under their headings. 1.1.1 put the cards beside the heading, off to the right.</li>
+    </ul>
+
+    <h2 id="win-1.1.1">Windows 1.1.1 <small>· 19 December 2026</small></h2>
+    <ul>
+      <li><strong>The picture no longer stretches</strong> in fullscreen on ultrawide monitors. The player's Video tab has <em>Picture fit</em> (Fit, Zoom or Stretch) and <em>Aspect ratio</em>.</li>
+      <li>Paste works in every text field, and trailer and download-page links open in the browser again.</li>
+      <li>Each library page opens with Recently Added and Recently Played rows above the grid, and a show's season chips scroll sideways with arrows.</li>
+    </ul>
+
+    <h2 id="win-1.1.0">Windows 1.1.0 <small>· 19 December 2026</small></h2>
+    <ul>
+      <li><strong>A redesign in the KruxSYS style</strong>, with a collapsible sidebar that groups libraries by source, a full-width Home, and a toolbar in the library (sort, filters, genre, source, grid or list).</li>
+      <li><strong>New player controls:</strong> a large scrubber with chapter marks and preview thumbnails, previous and next episode, a volume slider, a quick menu for audio and subtitles, a settings sheet, and a list of shortcuts on <code>?</code>.</li>
+      <li>Back works from the button, the mouse back button, Alt+← and Backspace, and returns you where you were. Settings has categories and search.</li>
+    </ul>
+
+    <h2 id="win-1.0.0">Windows 1.0.0 <small>· 18 December 2026</small></h2>
+    <ul>
+      <li><strong>The first Windows version:</strong> Plex, Jellyfin and Emby, several at once with merged libraries, direct play or your server's conversion, watch parties with Android TV and the web player, live channels, downloads, Plex Home users, Seerr and Tautulli.</li>
+      <li>An installer that needs no administrator rights, a portable zip, and updates from inside the app.</li>
     </ul>
   </article>
 </main>

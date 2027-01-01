@@ -123,6 +123,9 @@ section.block.alt + section.block, section.block + section.block.alt { border-to
 .dlcard .loading, .dlcard .none { margin: 0; color: var(--muted); }
 .dlcard .hint { margin: var(--s3) 0 0; font-size: var(--t-sm); color: var(--muted); }
 .dlcard .none { font-weight: 600; }
+.dlcard .eyebrow { display: flex; margin: 0 0 var(--s4); }
+/* The Windows card lists two files: the web player card stands under Android beside it. */
+@media (min-width: 901px) { .dl-grid { grid-template-rows: auto 1fr; } .dl-grid #windows { grid-row: span 2; } }
 .btn.big { display: flex; width: 100%; justify-content: flex-start; gap: var(--s4); min-height: 64px; padding: 12px 22px; text-align: left;
   text-transform: none; letter-spacing: 0; }
 .btn.big .dl-main { display: block; font: 650 var(--t-base)/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; }
@@ -142,6 +145,7 @@ section.block.alt + section.block, section.block + section.block.alt { border-to
 @media (min-width: 901px) { .showcase { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .showcase h3 { font-size: 1.45rem; margin: 0 0 .6rem; }
 .showcase p { color: var(--muted); margin: 0; }
+.showcase p + p { margin-top: .75rem; }
 /* Screens: a gallery of app screenshots, 3 / 2 / 1 across. */
 .gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
 .shot { margin: 0; border: 1px solid var(--border); background: var(--card); transition: border-color 200ms; }
@@ -196,6 +200,7 @@ h2 { margin: 0 0 10px; font-size: var(--t-xl); }
 @media (min-width: 960px) { .doc-layout { grid-template-columns: 220px minmax(0, 760px); } }
 .toc { font-size: var(--t-sm); }
 .toc h2 { font: 600 var(--t-xs)/1.4 var(--mono); text-transform: uppercase; letter-spacing: .14em; color: var(--accent); margin: 0 0 var(--s2); }
+.toc .toc-next { margin-top: var(--s5); }
 .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; border-left: 1px solid var(--border); }
 .toc a { display: block; padding: 6px 12px; color: var(--muted); text-decoration: none; border-left: 2px solid transparent; margin-left: -1px; }
 .toc a:hover { color: var(--fg); background: var(--sunken); border-left-color: var(--accent); }

@@ -81,3 +81,7 @@ how to get it, starting from Home after `shield.sh start`.
 | activity, discover, seerr-title | Tautulli / Seerr screens | menu › Activity, menu › Discover, OK on Saltwater Kings |
 | downloads | statistics + the list | Download on a few titles and a season's unwatched episodes, menu › Downloads |
 | phone-* | phone: Home, Details, Link Seerr (no Link from phone) | phone emulator, same APK |
+| windows-home / windows-player | Klex for Windows: Home with three merged sources / the player's controls | the Linux build of `windows/` at 1280×720 against this rig plus the Jellyfin and Emby rigs, saved straight to `docs/screenshots/` |
+
+`finish.py web-watch-host web-watch-channel windows-home windows-player` makes the site's webp files from
+`docs/screenshots/` (`FROM_DOCS`).

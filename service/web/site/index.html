@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Klex: Plex on Android TV, with watch parties and live channels</title>
-<meta name="description" content="Klex is a free, open-source Plex client for Android TV with watch parties, live channels built from your own library, and a web player. No telemetry.">
+<title>Klex: Plex, Jellyfin and Emby on Android TV and Windows, with watch parties</title>
+<meta name="description" content="Klex is a free, open-source client for Plex, Jellyfin and Emby on Android TV, phones and Windows, with merged libraries, watch parties, live channels and a web player. No telemetry.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#07090c">
@@ -23,17 +23,17 @@
     <div class="wrap hero-grid">
       <div class="hero-copy">
         <p class="eyebrow"><span class="tag">MOD/05</span>Free · open source · no telemetry</p>
-        <h1>Your Plex on the big screen, watched together.</h1>
-        <p class="lead">Klex is a Plex client for Android TV that you drive with the remote. It direct-plays what your TV can decode,
-          hosts watch parties that keep every screen within a second, and turns your library into live channels.
-          Friends without a TV join from the web player.</p>
+        <h1>Plex, Jellyfin and Emby on the big screen, watched together.</h1>
+        <p class="lead">Klex is an Android TV app for your own media servers, driven with the remote. Sign in to one server or
+          several and browse them as one library. Host watch parties that keep every screen within about a second, and turn
+          your Plex library into live channels. It also runs on phones, tablets and Windows.</p>
         <div class="actions">
           <a class="btn primary" href="/download">Download for Android TV</a>
+          <a class="btn" href="/download#windows">Download for Windows</a>
           <a class="btn" href="/player/">Open the web player</a>
-          <a class="btn" href="/changelog">Read the changelog</a>
           <a class="btn" href="https://github.com/KruxSYS/klex" rel="noopener"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Source on GitHub</a>
         </div>
-        <p class="meta">Android TV 9 and later · Google TV · NVIDIA SHIELD · Web player · No telemetry · <a href="/privacy">Privacy</a></p>
+        <p class="meta">In beta · Android TV and Google TV 9 or later · phones and tablets · Windows 10 and 11 · <a href="/changelog">What's new</a> · <a href="/privacy">Privacy</a></p>
       </div>
       <figure class="mockup">
         <img src="/img/home.webp?v=__ASSET_V__" width="960" height="540" alt="Klex on Android TV: the Home billboard for a film you're partway through, with Resume and More Info, above the Continue Watching row.">
@@ -44,45 +44,63 @@
   <section id="features" class="block alt">
     <div class="wrap">
       <p class="kicker"><span>01</span>Features</p>
-      <h2 class="section-title">Everything Plex, built for the remote</h2>
-      <p class="section-sub">Every screen has a defined focus path and BACK order, playback goes through Media3, and the
-        extras you'd want from a home theatre are built in. No account besides your Plex one.</p>
+      <h2 class="section-title">One app for all your servers</h2>
+      <p class="section-sub">Klex plays what is on your own Plex, Jellyfin and Emby servers. There is no Klex account: you sign in
+        to the servers you already use.</p>
       <ul class="features-grid">
         <li class="feature">
+          <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="6"/><rect x="3" y="14" width="8" height="6"/><path d="M11 7h4v10h-4"/><path d="M15 12h6"/></svg>
+          <h3>Several servers, one library</h3>
+          <p>Sign in to one Plex account and any number of Jellyfin and Emby servers at once. Home, Movies, TV Shows and search
+            are merged and show each title once; <em>Available on</em> lists every copy and its quality.</p>
+        </li>
+        <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="7"/><rect x="14" y="4" width="7" height="7"/><rect x="3" y="15" width="7" height="5"/><rect x="14" y="15" width="7" height="5"/></svg>
-          <h3>Browse with the D-pad</h3>
-          <p>A Home billboard and hub rows, libraries with sort and filter chips and an A–Z jump strip, search (by actor too) and
-            Details pages with seasons, episodes, cast, extras and related rows.</p>
+          <h3>Browse with the remote</h3>
+          <p>Libraries with sort, filters, an A–Z strip and a Random button, search (by actor too), and Details pages with
+            seasons, episodes, cast and related titles. Every screen has a defined focus path and BACK order.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="13"/><path d="m10 9 5 2.5-5 2.5Z"/><path d="M8 21h8"/></svg>
-          <h3>Media3 playback</h3>
-          <p>Direct play when the TV can decode the file, otherwise a Plex transcode that copies HEVC and AC3 where it can. Quality up
-            to 4K, HDR on or off, audio passthrough, chapters and preview thumbnails.</p>
+          <h3>A player that says why</h3>
+          <p>Direct play when your device can decode the file, otherwise your server converts it. Quality up to 4K, HDR on or off,
+            audio passthrough, chapters, subtitle and audio sync, and plain words when something can't play.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M2 20c0-3 3-5 6-5s6 2 6 5"/><path d="M14 15.5c.6-.3 1.3-.5 2-.5 3 0 6 2 6 5"/></svg>
           <h3>Watch parties</h3>
-          <p>Host a room on one TV and others follow in lock-step: seeks and rate nudges keep every viewer within a second, and the
-            host pauses for someone who falls far behind. Room chat included.</p>
+          <p>Host a room and others follow: seeks and small speed changes keep every viewer within about a second, and the host
+            pauses for someone who falls far behind. Room chat included.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13"/><path d="m8 2 4 5 4-5"/><circle cx="17" cy="11" r="1"/></svg>
-          <h3>Live channels</h3>
-          <p>Server owners turn shows, seasons, movies, collections or playlists into channels that run around the clock. Tune in
-            and you land on the same scene as everyone else.</p>
+          <h3>Live channels from Plex</h3>
+          <p>Turn shows, seasons, movies, collections or playlists into channels that run around the clock. Tune in and you land
+            on the same scene as everyone else.</p>
+        </li>
+        <li class="feature">
+          <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>
+          <h3>Downloads for offline</h3>
+          <p>Save a movie, an episode or a whole season from Plex as the original file and watch it without a network. Where you
+            stop goes back to Plex the next time your server answers.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H4z"/><path d="M9 20h6"/><path d="M12 16v4"/><path d="m8 10 2 2 4-4"/></svg>
           <h3>Seerr and Tautulli</h3>
-          <p>Link your own Seerr to discover and request titles, and your own Tautulli to see what's playing on your server and join
-            someone at their position. Link on the TV or from your phone.</p>
+          <p>Link your own Seerr to discover and request titles, and your own Tautulli to see what's playing on your server and
+            join someone at their position. On a TV you can type the details on your phone.</p>
+        </li>
+        <li class="feature">
+          <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="10"/><path d="M6 18h7"/><rect x="17" y="9" width="5" height="11"/></svg>
+          <h3>Phones, tablets and Windows</h3>
+          <p>The same Android app adapts to touch: double-tap to skip, drag to scrub, a small window when you leave. There is a
+            native <a href="#windows">Windows app</a> too.</p>
         </li>
         <li class="feature">
           <svg class="ficon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z"/></svg>
-          <h3>A web player too</h3>
-          <p>Friends without an Android TV join the same rooms and channels from a browser at <a href="/player/">/player</a>,
-            signed in with their own Plex account.</p>
+          <h3>A web player</h3>
+          <p>Friends with access to your Plex server join the same rooms and channels from a browser at
+            <a href="/player/">/player</a>, with nothing to install.</p>
         </li>
       </ul>
     </div>
@@ -92,8 +110,8 @@
     <div class="wrap">
       <p class="kicker"><span>02</span>Screens</p>
       <h2 class="section-title">A look around</h2>
-      <p class="section-sub">Captured with D-pad input on an Android TV emulator at 1080p, against mock Plex, Seerr and Tautulli
-        servers. Every title, person and picture is a generated placeholder.</p>
+      <p class="section-sub">Taken on an Android TV emulator, in the web player and in the Windows app, against mock servers. Every
+        title, person and picture is a generated placeholder.</p>
       <ul class="gallery">
         <li><figure class="shot">
           <img src="/img/seerr-title.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="A Seerr title someone requested: ratings, tagline, credits, Approve or decline, Trailer and who asked for it">
@@ -127,6 +145,22 @@
           <img src="/img/activity.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="Activity: three streams on the server with progress, player and quality, then recent history">
           <figcaption>Activity (Tautulli)</figcaption>
         </figure></li>
+        <li><figure class="shot">
+          <img src="/img/downloads.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="Downloads: the space used and free, statistics, the clean-up buttons and the downloaded movies">
+          <figcaption>Downloads</figcaption>
+        </figure></li>
+        <li><figure class="shot">
+          <img src="/img/web-watch-host.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="Hosting in the web player: the film, and the viewer list with a browser and a TV less than a second behind">
+          <figcaption>Web player · hosting</figcaption>
+        </figure></li>
+        <li><figure class="shot">
+          <img src="/img/web-watch-channel.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="A live channel in the web player: an episode in progress beside the schedule of what comes next">
+          <figcaption>Web player · live channel</figcaption>
+        </figure></li>
+        <li><figure class="shot">
+          <img src="/img/windows-player.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="The Windows player: the film with its scrubber, chapter marks, volume and settings buttons">
+          <figcaption>Windows · player</figcaption>
+        </figure></li>
       </ul>
     </div>
   </section>
@@ -134,61 +168,90 @@
   <section id="together" class="block alt">
     <div class="wrap">
       <p class="kicker"><span>03</span>Watch parties &amp; live channels</p>
-      <h2 class="section-title">Only the people on your Plex server see your rooms</h2>
-      <p class="section-sub">Rooms and channels are tied to one Plex server. The sync server asks plex.tv which servers
-        your account can reach and only shows you rooms on those servers: nobody gets the full list.</p>
+      <h2 class="section-title">Only people with access to your server see your rooms</h2>
+      <p class="section-sub">Every room and channel belongs to one server. The sync server asks plex.tv, or your Jellyfin or Emby
+        server, what your account can reach, and only shows you rooms on those servers: nobody gets the full list.</p>
       <div class="showcase">
         <div>
           <h3>A room in two presses</h3>
-          <p>Pick something, open the player's room button and host. Everyone with access to the same server sees your room on
-            their Sync screen or in the web player and joins with OK. Each viewer streams from Plex with their own access, so
-            nothing is relayed and quality is per screen.</p>
+          <p>Pick something, open the player's room button and host. Everyone with access to the same server sees your room under
+            <em>Watch together</em> and joins with OK, from a TV, a phone or Windows, or from a browser on Plex. Each viewer
+            streams from the server with their own access, so nothing is relayed and quality is per screen.</p>
+          <p>For rooms on <strong>Jellyfin or Emby</strong>, the sync server has to reach your server to check access. Ours
+            can't reach one that is only on your home network; for that, run <a href="#questions">your own sync server</a>.</p>
         </div>
         <ul class="checklist">
-          <li>Hosts and viewers verified against plex.tv on connect</li>
-          <li>Rooms listed only to members of the same Plex server</li>
-          <li>Position-locked: seek above 1.2 s drift, rate nudge below</li>
-          <li>Room chat and who-is-where on the timeline</li>
+          <li>Access checked with your server on every connection</li>
+          <li>Rooms listed only to people on the same server</li>
+          <li>A seek above 1.2 s of drift, a gentle speed change below</li>
+          <li>Room chat, and who is where on the time bar</li>
           <li>Reconnects on its own while playback continues</li>
         </ul>
       </div>
       <div class="showcase last">
         <div>
-          <h3>Channels from your own library</h3>
-          <p>If you own a Plex server, sign in to the web player and open <strong>Live channels</strong>. Pick whole shows (in
-            order or shuffled), seasons, movies, a collection or a playlist; give the channel a name and a group. The schedule is
-            worked out from a start time and the running times, so every viewer lands on the same episode at the same second, and
-            it keeps running when nobody is watching. You (or the server's owner) can pause it, play it again or skip to the next
-            item for everyone, and viewers see what's on next in the player's Schedule tab.</p>
+          <h3>Channels from your Plex library</h3>
+          <p>Open <strong>Live channels</strong> in the web player or the Windows app. Pick whole shows (in order or shuffled),
+            seasons, movies, a collection or a playlist, and give the channel a name and a group. The schedule is worked out from
+            a start time and the running times, so every viewer lands on the same episode at the same second, and it keeps running
+            when nobody is watching. Whoever made it, or the server's owner, can pause it, play it again or skip to the next item
+            for everyone.</p>
         </div>
         <ul class="checklist">
-          <li>Up to 5 channels per server, 500 items each</li>
-          <li>Only titles and running times are stored, never your token</li>
-          <li>Viewers play from their own access to your server</li>
+          <li>For the server's owner and the people it is shared with</li>
+          <li>Up to 5 channels per Plex server, 500 items each</li>
+          <li>Titles and running times are stored, never your token</li>
           <li>Channels survive restarts and updates</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <section id="install" class="block">
+  <section id="windows" class="block">
     <div class="wrap">
-      <p class="kicker"><span>04</span>Install</p>
-      <h2 class="section-title">Sideload it on your TV</h2>
-      <p class="section-sub">Klex isn't on the Play Store. Install the APK from this site; it updates in place when you install a
-        newer one.</p>
+      <p class="kicker"><span>04</span>Windows (beta)</p>
+      <h2 class="section-title">Klex on your desktop</h2>
+      <p class="section-sub">A native app for Windows 10 and 11, built for mouse and keyboard, with the same servers, merged libraries
+        and watch parties as the TV app.</p>
+      <div class="showcase last">
+        <figure class="mockup">
+          <img src="/img/windows-home.webp?v=__ASSET_V__" width="960" height="540" loading="lazy" decoding="async" alt="Klex for Windows: the sidebar with merged Movies and TV Shows above each server's own libraries, and Home with a film to resume and Continue Watching.">
+        </figure>
+        <div>
+          <ul class="checklist">
+            <li>Plex, Jellyfin and Emby, several at once</li>
+            <li>Direct play through mpv, or your server converts</li>
+            <li>Picture fit and aspect ratio for ultrawide screens</li>
+            <li>Join and host rooms with TVs, phones and browsers</li>
+            <li>Make and run live channels</li>
+            <li>Downloads, Seerr and Tautulli</li>
+            <li>Keyboard shortcuts, listed with the ? key</li>
+            <li>Updates itself, and checks each update's signature</li>
+          </ul>
+          <div class="row-buttons"><a class="btn primary" href="/download#windows">Download for Windows</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="block alt">
+    <div class="wrap">
+      <p class="kicker"><span>05</span>Install</p>
+      <h2 class="section-title">Install it once, it updates itself</h2>
+      <p class="section-sub">Klex isn't on the Play Store: you install the APK from this site. After that it looks for a new version
+        once a day and asks before it updates.</p>
       <div class="grid-2">
         <article class="feature">
-          <h3>With Downloader (no computer)</h3>
+          <h3>On a TV, with Downloader</h3>
           <ol class="steps">
             <li>On the TV, install <strong>Downloader</strong> by AFTVnews from the Play Store.</li>
             <li>In Settings › Device preferences › Security &amp; restrictions, allow <strong>Unknown sources</strong> for Downloader.</li>
             <li>Open Downloader and enter <code>klex.kruxsys.com/downloads/klex-latest.apk</code>.</li>
-            <li>Install, then open <strong>Klex</strong> from the app row and sign in with the QR code or at plex.tv/link.</li>
+            <li>Install it, open <strong>Klex</strong> from the app row and choose Plex, Jellyfin or Emby. You can sign in with your phone.</li>
           </ol>
         </article>
         <article class="feature">
-          <h3>With adb</h3>
+          <h3>On a TV, with adb</h3>
           <ol class="steps">
             <li>Turn on Developer options and <strong>USB / network debugging</strong> on the TV.</li>
             <li><code>adb connect &lt;tv-ip&gt;:5555</code></li>
@@ -196,60 +259,93 @@
             <li>Check the file first: compare <code>sha256sum</code> with the checksum on the <a href="/download">download page</a>.</li>
           </ol>
         </article>
+        <article class="feature">
+          <h3>On a phone or tablet</h3>
+          <ol class="steps">
+            <li>Open the <a href="/download">download page</a> on the device and download the same APK.</li>
+            <li>Open the file. Android asks once whether your browser may install apps.</li>
+          </ol>
+        </article>
+        <article class="feature">
+          <h3>On Windows</h3>
+          <ol class="steps">
+            <li>Run the installer from the <a href="/download#windows">download page</a>. It needs no administrator rights.</li>
+            <li>It isn't code-signed yet, so SmartScreen may warn you: check the SHA-256, then <em>More info › Run anyway</em>.</li>
+          </ol>
+        </article>
       </div>
     </div>
   </section>
 
-  <section id="privacy" class="block alt">
+  <section id="privacy" class="block">
     <div class="wrap">
-      <p class="kicker"><span>05</span>Privacy</p>
+      <p class="kicker"><span>06</span>Privacy</p>
       <div class="showcase last">
         <div>
-          <h3>Your Plex token stays yours</h3>
-          <p>The app and the web player talk to plex.tv and your Plex server directly. The sync server only checks your
-            token with plex.tv to learn which servers you can reach, keeps that answer in memory for a few minutes, and never
-            stores or logs the token. <a href="/privacy">Read the privacy notice</a>.</p>
+          <h3>Your sign-ins stay yours</h3>
+          <p>The apps and the web player talk to your servers directly. Only watch parties and live channels use our sync server: it
+            checks your sign-in with plex.tv, or with your Jellyfin or Emby server, to learn what you can reach. It keeps the
+            token in memory while you're connected and never writes it to disk or logs it. <a href="/privacy">Read the privacy notice</a>.</p>
         </div>
         <ul class="checklist">
           <li>No telemetry, no analytics, no ads</li>
+          <li>Jellyfin and Emby passwords are never stored</li>
+          <li>Seerr and Tautulli keys are encrypted on the device</li>
           <li>This website sets no cookies</li>
-          <li>Seerr and Tautulli keys encrypted on the TV</li>
-          <li>Channels store titles and running times only</li>
           <li>Open source under the MIT licence</li>
         </ul>
       </div>
     </div>
   </section>
 
-  <section class="block faq-block">
+  <section id="questions" class="block alt faq-block">
     <div class="wrap">
-      <p class="kicker"><span>06</span>Questions</p>
+      <p class="kicker"><span>07</span>Questions</p>
       <div class="faq">
         <details>
-          <summary>Do my friends need their own Plex access?</summary>
-          <p>Yes. Everyone streams from Plex with their own account, so the server has to be shared with them. That is also how
-            Klex decides who sees a room: only people with access to the room's server.</p>
+          <summary>Which devices does it run on?</summary>
+          <p>Android TV and Google TV 9 or later (NVIDIA SHIELD, Chromecast with Google TV, and TVs and boxes with Android TV), Android
+            phones and tablets, and Windows 10 (1809) or 11, 64-bit. The web player works in current Chrome, Edge, Firefox and Safari.
+            There is no app for iOS, Apple TV, Roku, webOS or Tizen.</p>
         </details>
         <details>
-          <summary>Which devices does it run on?</summary>
-          <p>Android TV and Google TV 9 or later (NVIDIA SHIELD, Chromecast with Google TV, most smart TVs and boxes). It also runs on
-            phones and tablets. The web player works in current Chrome, Edge, Firefox and Safari.</p>
+          <summary>Which servers does it work with?</summary>
+          <p>Plex, Jellyfin 10.10 or later and Emby 4.8 or later: yours, or ones shared with you. You can sign in to one Plex account
+            and several Jellyfin and Emby servers at once.</p>
+        </details>
+        <details>
+          <summary>What works only with Plex?</summary>
+          <p>Live channels, downloads, Plex Home users, Activity (Tautulli) and the web player. With several servers signed in they
+            stay available for your Plex titles.</p>
+        </details>
+        <details>
+          <summary>Do my friends need their own access?</summary>
+          <p>Yes. Everyone streams from the server with their own account, so it has to be shared with them. That is also how Klex
+            decides who sees a room. A room belongs to one server, so a Plex viewer and a Jellyfin viewer can't share one.</p>
         </details>
         <details>
           <summary>Who can make live channels?</summary>
-          <p>The owner of a Plex server and the people it is shared with, from the web player's Live channels tab. Channels show up
-            for everyone with access to that server, in the app and in the web player. A channel belongs to whoever made it: only
-            they or the server's owner can edit or remove it, or pause, play and skip it for everyone watching.</p>
+          <p>The owner of a Plex server and the people it is shared with, in the web player or the Windows app. Channels show up
+            for everyone with access to that server. A channel belongs to whoever made it: only they or the server's owner can edit or
+            remove it, or pause, play and skip it for everyone watching.</p>
+        </details>
+        <details>
+          <summary>How finished is it?</summary>
+          <p>Klex is in beta. The 2.8 versions have been tested on Android TV and phone emulators, not yet on a range of real devices,
+            so HDR, Dolby Vision, Atmos and audio passthrough are where reports help most. Tell us what you find in the
+            <a href="https://github.com/KruxSYS/klex/issues" rel="noopener">GitHub issues</a>.</p>
         </details>
         <details>
           <summary>Is Klex free?</summary>
-          <p>Yes. Klex is open source under the MIT licence, with no ads and nothing to buy. Plex Pass isn't required, though Plex
-            Pass features like online extras work when you have it.</p>
+          <p>Yes. Klex is open source under the MIT licence, with no ads and nothing to buy. Klex itself doesn't ask for Plex Pass, though
+            Plex Pass features like online extras work when you have it.</p>
         </details>
         <details>
           <summary>Can I run my own sync server?</summary>
-          <p>Yes. The server and this site are one Docker Compose stack in the source repository. Point the app at it in Settings ›
-            Watch party › Sync server.</p>
+          <p>Yes. The server, the web player and this site are one Docker Compose stack in the
+            <a href="https://github.com/KruxSYS/klex/blob/master/service/README.md" rel="noopener">source repository</a>. Point the app at it
+            in Settings › Watch party › Sync server. On your own network it can also check Jellyfin and Emby servers that aren't
+            reachable from the internet.</p>
         </details>
       </div>
     </div>
