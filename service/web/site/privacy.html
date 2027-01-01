@@ -60,7 +60,8 @@
     <ul>
       <li>Your Plex token and preferences stay in your browser's local storage. The player talks to plex.tv and your Plex servers
         directly from your browser, and connects to the sync server once you have signed in.</li>
-      <li>It loads its two video libraries (hls.js and dash.js) from the jsDelivr CDN.</li>
+      <li>Its video libraries (hls.js and dash.js) come from this site. Besides plex.tv, your own Plex servers and this site, it
+        contacts nobody.</li>
     </ul>
 
     <h2 id="sync">The sync server (wss://klex.kruxsys.com)</h2>
@@ -85,8 +86,7 @@
 
     <h2 id="site">This website</h2>
     <ul>
-      <li>It sets no cookies, runs no analytics, and its pages load nothing from other sites (the web player is the exception
-        above).</li>
+      <li>It sets no cookies, runs no analytics, and its pages load nothing from other sites.</li>
       <li>The web server logs each request (time, IP address, page, browser) in a log of the same fixed size.</li>
       <li>klex.kruxsys.com is behind <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare</a>, so everything
         sent to this site, its downloads and the sync server passes through their network.</li>

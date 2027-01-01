@@ -7,6 +7,7 @@ LABEL org.opencontainers.image.title="klex-web" \
       org.opencontainers.image.description="Klex landing site, web player and WebSocket proxy" \
       org.opencontainers.image.vendor="KruxSYS"
 
+COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY site/ /srv/site/
 COPY player/ /srv/player/

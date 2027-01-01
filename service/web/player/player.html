@@ -15,7 +15,7 @@
        worker-src blob: is required by hls.js / dash.js transmuxing workers. -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' https://cdn.jsdelivr.net;
+    script-src 'self';
     style-src 'self' 'unsafe-inline';
     img-src 'self' data: blob: https: http:;
     media-src 'self' data: blob: https: http:;
@@ -32,8 +32,9 @@
   <script src="../kx-bar.js?v=__ASSET_V__" defer></script>
   <link rel="stylesheet" href="style.css?v=__ASSET_V__" />
 
-  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js" integrity="sha384-fl7i8WZxcPlF9b1503+Gm+izr/2hpilydj0i/DlQTIafROZ1NP4rAWjyl6p3s1ev" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js" integrity="sha384-cciJ0zi8d1uMKC2zJd7jvPY4HQt7W4ByUI/FlMkltvBi31aW61rcpVBhpmW8/NwX" crossorigin="anonymous"></script>
+  <!-- Our own copies (vendor/README.md): the player loads nothing from anyone else's server. -->
+  <script src="vendor/dash.all-4.7.4.min.js?v=__ASSET_V__" integrity="sha384-fl7i8WZxcPlF9b1503+Gm+izr/2hpilydj0i/DlQTIafROZ1NP4rAWjyl6p3s1ev"></script>
+  <script src="vendor/hls-1.7.3.min.js?v=__ASSET_V__" integrity="sha384-cciJ0zi8d1uMKC2zJd7jvPY4HQt7W4ByUI/FlMkltvBi31aW61rcpVBhpmW8/NwX"></script>
 </head>
 
 <body>

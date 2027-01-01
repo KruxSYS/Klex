@@ -24,6 +24,13 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # An attack may slow Klex down, never the machine it runs on.
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
+          pids: 100
     healthcheck:
       test:
         - CMD
@@ -54,6 +61,13 @@ services:
     security_opt:
       - no-new-privileges:true
     cap_drop: [ALL]
+    # An attack may slow Klex down, never the machine it runs on.
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
+          pids: 50
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 30s
