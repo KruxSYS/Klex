@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use klex_core::sync::room::{HostItem, PlayerPhase, Room, RoomOut, RoomPlayer, mono_ms};
 use klex_core::sync::socket::now_ms;
-use klex_core::sync::{MediaBackend, SourceRef, SyncMode, auth, host_media};
+use klex_core::sync::{SourceRef, SyncMode, auth, host_media};
 use serde_json::json;
 
 /// A player whose clock runs while it plays: a load buffers 800 ms, a seek 300 ms.
@@ -126,20 +126,14 @@ fn main() {
         };
         let rk = args[4].clone();
         player.load(&rk, 0, true);
-        room.host(&server.server_id, false);
+        room.host(&server.server_id);
         Some(HostItem {
-            media: host_media(
-                Some(&rk),
-                Some("movie"),
-                Some("Test Pattern One"),
-                None,
-                MediaBackend::Plex,
-            ),
+            media: host_media(Some(&rk), Some("movie"), Some("Test Pattern One"), None),
             rating_key: rk,
             source: server,
         })
     } else {
-        room.join(&args[3], None, false);
+        room.join(&args[3], None);
         None
     };
 

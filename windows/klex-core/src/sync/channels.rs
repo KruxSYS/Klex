@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use super::frame::{Obj, Val};
-use super::protocol::{AuthServer, is_media_browser_scope, jbool, jlong, jstr, parse_auth};
+use super::protocol::{AuthServer, jbool, jlong, jstr, parse_auth};
 
 /// What a channel plays from, kept on the server for editing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -397,7 +397,7 @@ pub struct ChannelError {
 /// What the sync server said about channels on this connection.
 #[derive(Debug, Clone, Default)]
 pub struct ChannelState {
-    /// Every server the sync server verified (Plex and Jellyfin/Emby), in its order.
+    /// Every server the sync server verified (Plex only), in its order.
     pub servers: Vec<AuthServer>,
     pub limits: ChannelLimits,
     /// The last `channels` list per server.
@@ -475,18 +475,12 @@ impl ChannelState {
 
     /// Plex servers we may make channels on.
     pub fn manageable(&self) -> Vec<&AuthServer> {
-        self.servers
-            .iter()
-            .filter(|s| s.can_manage && !is_media_browser_scope(Some(&s.server_id)))
-            .collect()
+        self.servers.iter().filter(|s| s.can_manage).collect()
     }
 
     /// Every verified Plex server (the manager's picker lists the others greyed out).
     pub fn plex_servers(&self) -> Vec<&AuthServer> {
-        self.servers
-            .iter()
-            .filter(|s| !is_media_browser_scope(Some(&s.server_id)))
-            .collect()
+        self.servers.iter().collect()
     }
 
     pub fn can_manage(&self, server_id: &str) -> bool {
@@ -654,13 +648,12 @@ mod tests {
         let mut st = ChannelState::default();
         st.on_auth(&json!({"t":"auth","ok":true,
             "servers":[{"serverId":"X","serverName":"Alice's Plex","owned":true,"canManage":true},
-                       {"serverId":"Y","serverName":"Bob's","owned":false,"canManage":false},
-                       {"serverId":"jf:1","serverName":"JF","owned":false,"canManage":true}],
+                       {"serverId":"Y","serverName":"Bob's","owned":false,"canManage":false}],
             "limits":{"channelsPerServer":5,"itemsPerChannel":400}}));
         assert_eq!(st.limits.items_per_channel, 400);
         assert_eq!(st.manageable().len(), 1);
         assert_eq!(st.plex_servers().len(), 2);
-        assert!(st.can_manage("X") && !st.can_manage("Y") && !st.can_manage("jf:1"));
+        assert!(st.can_manage("X") && !st.can_manage("Y"));
 
         assert!(st.on_channels(&json!({"t":"channels","serverId":"X","channels":[{"id":"a"}]})));
         assert_eq!(st.list("X").len(), 1);
@@ -697,6 +690,6 @@ mod tests {
         assert!(st.error.is_none());
         // A refused auth keeps what we had.
         st.on_auth(&json!({"t":"auth","ok":false}));
-        assert_eq!(st.servers.len(), 3);
+        assert_eq!(st.servers.len(), 2);
     }
 }

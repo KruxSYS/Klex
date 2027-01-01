@@ -77,7 +77,7 @@ class SyncFragment : Fragment(), SyncAwareScreen {
 
         // No Plex server reachable: rooms need one (and downloads never play in rooms).
         if (browseHost.isOffline && !inRoom) {
-            status.text = OfflineText.MESSAGE + ". Rooms need your media server."
+            status.text = OfflineText.MESSAGE + ". Rooms need your Plex server."
             btnHost.text = OfflineText.OPEN
             btnHost.setOnClickListener { browseHost.openDownloads() }
             btnHost.visibility = View.VISIBLE
@@ -137,12 +137,6 @@ class SyncFragment : Fragment(), SyncAwareScreen {
                     if (server != null) "No rooms on $server right now" else "No rooms right now",
                     "Start hosting on another device, then refresh"
                 )
-            }
-        } else if (people.map { it.serverId }.distinct().size > 1) {
-            // Several sources (2.7.0): each server's rooms under its name, in the order they came.
-            people.groupBy { it.serverId }.forEach { (_, list) ->
-                shown += null to PanelOption("Rooms on ${list.first().serverName ?: "a server"}", header = true)
-                list.forEach { shown += it to roomOption(it) }
             }
         } else {
             people.forEach { shown += it to roomOption(it) }

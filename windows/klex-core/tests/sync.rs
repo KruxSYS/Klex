@@ -1,5 +1,5 @@
 //! Ports of the Android sync unit tests (DriftPolicyTest, HostPacingTest, ServerClockTest,
-//! SyncFailureTest, SyncJellyfinTest, SyncMultiSourceTest, SyncProtocolTest, SyncScopingTest,
+//! SyncFailureTest, SyncPlexOnlyTest, SyncProtocolTest, SyncScopingTest,
 //! SyncUrlTest), case for case, plus golden frames: every outgoing message type byte for byte as
 //! Android 2.7.1 writes it (libcore org.json: insertion order, `\/`, whole doubles as integers).
 
@@ -17,27 +17,6 @@ fn v(s: &str) -> Value {
 #[test]
 fn golden_auth_frames() {
     assert_eq!(auth("tok").to_string(), r#"{"t":"auth","token":"tok"}"#);
-    assert_eq!(
-        auth_jellyfin("http://jf:8096", "jtok").to_string(),
-        r#"{"t":"auth","kind":"jellyfin","url":"http:\/\/jf:8096","token":"jtok"}"#
-    );
-    assert_eq!(
-        auth_emby("http://emby:8096", "etok", "u1", "dev1").to_string(),
-        r#"{"t":"auth","kind":"emby","url":"http:\/\/emby:8096","token":"etok","userId":"u1","deviceId":"dev1"}"#
-    );
-    let creds = [
-        Cred::emby("etok", "http://emby:8096", "u1", "dev1"),
-        Cred::jellyfin("jtok", "http://jf:8096"),
-        Cred::plex("ptok"),
-    ];
-    assert_eq!(
-        auth_for(&creds).unwrap().to_string(),
-        concat!(
-            r#"{"t":"auth","creds":[{"kind":"plex","token":"ptok"},"#,
-            r#"{"kind":"emby","token":"etok","url":"http:\/\/emby:8096","userId":"u1","deviceId":"dev1"},"#,
-            r#"{"kind":"jellyfin","token":"jtok","url":"http:\/\/jf:8096"}]}"#
-        )
-    );
 }
 
 #[test]
@@ -99,13 +78,7 @@ fn golden_host_state_frames() {
         guid: Some("plex://episode/abc".into()),
         duration_ms: Some(1_800_000),
     };
-    let media = host_media(
-        Some("42"),
-        Some("episode"),
-        Some("Pilot"),
-        Some(&meta),
-        MediaBackend::Plex,
-    );
+    let media = host_media(Some("42"), Some("episode"), Some("Pilot"), Some(&meta));
     assert_eq!(
         host_state(&server, media, true, 12_345, 1_800_000).to_string(),
         concat!(
@@ -116,25 +89,15 @@ fn golden_host_state_frames() {
             r#""playing":true,"posMs":12345,"rate":1,"durMs":1800000}"#
         )
     );
-    // No meta for this item, a Jellyfin host, unknown duration.
-    let jf = SourceRef {
-        server_id: "jf:abc".into(),
-        server_name: "JF".into(),
-    };
-    let media = host_media(
-        Some("c0de"),
-        Some("movie"),
-        Some("Film"),
-        Some(&meta),
-        MediaBackend::Jellyfin,
-    );
+    // No meta for this item, unknown duration.
+    let media = host_media(Some("43"), Some("movie"), Some("Film"), Some(&meta));
     assert_eq!(
-        host_state(&jf, media, false, 0, -9).to_string(),
+        host_state(&server, media, false, 0, -9).to_string(),
         concat!(
-            r#"{"t":"state","source":{"serverId":"jf:abc","serverName":"JF"},"#,
-            r#""media":{"id":"c0de","ratingKey":"c0de","key":"c0de","type":"movie","title":"Film","#,
+            r#"{"t":"state","source":{"serverId":"srv","serverName":"Home"},"#,
+            r#""media":{"id":"43","ratingKey":"43","key":"43","type":"movie","title":"Film","#,
             r#""grandparentTitle":null,"parentTitle":null,"parentIndex":null,"index":null,"year":null,"#,
-            r#""guid":null,"durationMs":null,"backend":"jellyfin"},"playing":false,"posMs":0,"rate":1}"#
+            r#""guid":null,"durationMs":null,"plex":{"ratingKey":"43"}},"playing":false,"posMs":0,"rate":1}"#
         )
     );
     assert_eq!(
@@ -145,10 +108,7 @@ fn golden_host_state_frames() {
         host_stopped(None).to_string(),
         r#"{"t":"state","source":null,"media":null,"playing":false,"posMs":0,"rate":1,"durMs":null}"#
     );
-    assert_eq!(
-        host_media(None, None, None, None, MediaBackend::Plex),
-        Val::Null
-    );
+    assert_eq!(host_media(None, None, None, None), Val::Null);
 }
 
 // ------------------------------------------------------------------ constants pinned
@@ -170,7 +130,6 @@ fn constants_match_android_and_the_web_player() {
     );
     assert_eq!(drift::clamp_speed(1.5), 1.08);
     assert_eq!(drift::clamp_speed(0.5), 0.92);
-    assert_eq!(MAX_CREDS, 6);
     assert!(is_terminal_close_code(4001) && is_terminal_close_code(4003));
     assert!(!is_terminal_close_code(4008) && !is_terminal_close_code(1006));
 }
@@ -482,222 +441,26 @@ fn failure_closes_and_the_screen_line() {
     );
 }
 
-// ------------------------------------------------------------------ SyncJellyfinTest
+// ------------------------------------------------------------------ SyncPlexOnlyTest
 
-const ITEM: &str = "0000000000000000000000000000c0de";
-
-fn media_json(m: Val) -> Value {
-    let Val::Obj(o) = m else {
-        panic!("media is null")
-    };
-    v(&o.to_string())
-}
-
+/// Watch parties are for Plex (January 2027): the sync code knows no other kind of server, so nothing
+/// about one can reach the sync server.
 #[test]
-fn jellyfin_auth_carries_kind_url_and_token() {
-    let a = v(&auth_jellyfin("http://jellyfin.example.com:8096", "tok").to_string());
-    assert_eq!(a["t"], "auth");
-    assert_eq!(a["kind"], "jellyfin");
-    assert_eq!(a["url"], "http://jellyfin.example.com:8096");
-    assert_eq!(a["token"], "tok");
-    assert!(!auth("tok").has("kind"));
-}
-
-#[test]
-fn jellyfin_host_media_uses_the_item_id_without_the_plex_key() {
-    let m = media_json(host_media(
-        Some(ITEM),
-        Some("movie"),
-        Some("A film"),
-        None,
-        MediaBackend::Jellyfin,
-    ));
-    assert_eq!(m["ratingKey"], ITEM);
-    assert_eq!(m["id"], ITEM);
-    assert_eq!(m["backend"], "jellyfin");
-    assert!(m.get("plex").is_none());
-    let p = media_json(host_media(
-        Some("12345"),
-        Some("movie"),
-        Some("A film"),
-        None,
-        MediaBackend::Plex,
-    ));
-    assert!(p.get("plex").is_some());
-    assert!(p.get("backend").is_none());
-}
-
-#[test]
-fn jellyfin_client_reads_item_id_from_the_hosts_state() {
-    let media = media_json(host_media(
-        Some(ITEM),
-        Some("episode"),
-        Some("Episode 1"),
-        None,
-        MediaBackend::Jellyfin,
-    ));
-    let state = json!({"media": media, "playing": true, "posMs": 1000});
-    assert_eq!(extract_rating_key(&state).as_deref(), Some(ITEM));
-    assert_eq!(extract_rating_key(&json!({"media": {"id": ITEM}})), None);
-}
-
-#[test]
-fn jellyfin_rooms_are_scoped_by_their_jf_server_id() {
-    let msg = v(&format!(
-        r#"{{"t":"hosts","serverTime":1,"hosts":[
-          {{"key":"AAAA","name":"Ada","serverId":"jf:00000000000000000000000000000a01","media":{{"ratingKey":"{ITEM}"}}}},
-          {{"key":"BBBB","name":"Plex","serverId":"0000000000000000000000000000000000000a01"}}
-        ],"servers":[]}}"#
-    ));
-    let rows = hosts_for_server(
-        &parse_hosts(&msg),
-        Some("jf:00000000000000000000000000000a01"),
-    );
-    assert_eq!(
-        rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
-        ["AAAA"]
-    );
-}
-
-#[test]
-fn jellyfin_errors_name_jellyfin() {
-    assert_eq!(
-        errors::message("AUTH_UNAVAILABLE", Some("anything"), true),
-        errors::JELLYFIN_UNREACHABLE
-    );
-    assert!(
-        errors::message(
-            "AUTH_FAILED",
-            Some("Jellyfin did not accept this sign-in."),
-            true
-        )
-        .starts_with("Jellyfin didn't accept")
-    );
-    assert_eq!(
-        errors::message(
-            "AUTH_FAILED",
-            Some("Jellyfin sign-in is turned off on this sync server."),
-            true
-        ),
-        "Jellyfin sign-in is turned off on this sync server."
-    );
-    assert_eq!(
-        errors::message("NO_ACCESS", None, true),
-        "You don't have access to that room's Jellyfin server."
-    );
-    assert_eq!(
-        errors::message("ROOM_FULL", None, true),
-        "That room is full."
-    );
-    assert_eq!(
-        errors::message("AUTH_UNAVAILABLE", None, false),
-        "Can't check your Plex access right now. Try again in a minute."
-    );
-}
-
-// ------------------------------------------------------------------ SyncMultiSourceTest
-
-fn creds() -> (Cred, Cred, Cred) {
-    (
-        Cred::plex("ptok"),
-        Cred::jellyfin("jtok", "http://jf:8096"),
-        Cred::emby("etok", "http://emby:8096", "u1", "dev1"),
-    )
-}
-
-#[test]
-fn multi_one_source_sends_the_old_frame_byte_for_byte() {
-    let (plex, jf, _) = creds();
-    assert_eq!(
-        auth("ptok").to_string(),
-        auth_for(&[plex]).unwrap().to_string()
-    );
-    assert_eq!(
-        auth_jellyfin("http://jf:8096", "jtok").to_string(),
-        auth_for(&[jf]).unwrap().to_string()
-    );
-    assert!(auth_for(&[]).is_none());
-}
-
-#[test]
-fn multi_emby_names_its_user_and_device() {
-    let (_, _, emby) = creds();
-    let f = v(&auth_for(&[emby]).unwrap().to_string());
-    assert_eq!(f["t"], "auth");
-    assert_eq!(f["kind"], "emby");
-    assert_eq!(f["url"], "http://emby:8096");
-    assert_eq!(f["userId"], "u1");
-    assert_eq!(f["deviceId"], "dev1");
-}
-
-#[test]
-fn multi_several_sources_go_in_one_frame_plex_first() {
-    let (plex, jf, emby) = creds();
-    let f = v(&auth_for(&[emby, jf, plex]).unwrap().to_string());
-    assert_eq!(f["t"], "auth");
-    assert!(f.get("token").is_none());
-    let kinds: Vec<&str> = f["creds"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c["kind"].as_str().unwrap())
-        .collect();
-    assert_eq!(kinds, ["plex", "emby", "jellyfin"]);
-    assert_eq!(f["creds"][1]["token"], "etok");
-    assert!(f["creds"][0].get("url").is_none());
-    let many: Vec<Cred> = (0..9)
-        .map(|i| Cred::jellyfin(&format!("t{i}"), &format!("http://h{i}")))
-        .collect();
-    let f = v(&auth_for(&many).unwrap().to_string());
-    assert_eq!(f["creds"].as_array().unwrap().len(), MAX_CREDS);
-}
-
-#[test]
-fn multi_rooms_from_every_server_and_no_media_browser_channels() {
-    let rows = vec![
-        HostRow::simple("A", Some("plexsrv"), false),
-        HostRow::simple("C1", Some("plexsrv"), true),
-        HostRow::simple("B", Some("jf:x"), false),
-        HostRow::simple("C2", Some("jf:x"), true),
-        HostRow::simple("D", Some("emby:y"), false),
-        HostRow::simple("E", Some("other"), false),
-    ];
-    let keys = |r: Vec<HostRow>| r.into_iter().map(|r| r.key).collect::<Vec<_>>();
-    assert_eq!(
-        keys(hosts_for_servers(&rows, &["emby:y", "plexsrv", "jf:x"])),
-        ["D", "A", "C1", "B"]
-    );
-    assert!(hosts_for_servers(&rows, &[]).is_empty());
-    let old = vec![
-        HostRow::simple("A", None, false),
-        HostRow::simple("B", None, false),
-    ];
-    assert_eq!(hosts_for_servers(&old, &["plexsrv"]), old);
-    assert!(is_media_browser_scope(Some("emby:y")));
-    assert!(!is_media_browser_scope(Some("abcdef")));
-}
-
-#[test]
-fn emby_media_carries_its_backend_and_no_plex_block() {
-    let m = media_json(host_media(
-        Some("104"),
-        Some("movie"),
-        Some("Test Pattern One"),
-        None,
-        MediaBackend::Emby,
-    ));
-    assert_eq!(m["backend"], "emby");
-    assert_eq!(m["ratingKey"], "104");
-    assert!(m.get("plex").is_none());
-    let p = media_json(host_media(
-        Some("5"),
-        Some("movie"),
-        Some("x"),
-        None,
-        MediaBackend::Plex,
-    ));
-    assert!(p.get("plex").is_some());
-    assert!(p.get("backend").is_none());
+fn only_plex_is_sent_to_the_sync_server() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync");
+    for f in std::fs::read_dir(dir).unwrap() {
+        let path = f.unwrap().path();
+        let code: String = std::fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .to_lowercase();
+        for word in ["jellyfin", "emby", "media_browser"] {
+            assert!(!code.contains(word), "{word} in {}", path.display());
+        }
+    }
 }
 
 // ------------------------------------------------------------------ SyncProtocolTest
@@ -878,18 +641,18 @@ fn scoping_error_codes_end_or_refuse_the_session_as_they_should() {
 #[test]
 fn scoping_sync_errors_are_plain_words() {
     assert_eq!(
-        errors::message("NO_ACCESS", None, false),
+        errors::message("NO_ACCESS", None),
         "You don't have access to that room's Plex server."
     );
-    assert!(errors::message("AUTH_REQUIRED", None, false).starts_with("Sign in to Plex"));
-    assert!(errors::message("AUTH_FAILED", None, false).contains("Plex"));
-    assert!(errors::message("AUTH_UNAVAILABLE", None, false).contains("right now"));
-    assert!(errors::message("UNREACHABLE", None, false).starts_with("Can't reach the sync server"));
+    assert!(errors::message("AUTH_REQUIRED", None).starts_with("Sign in to Plex"));
+    assert!(errors::message("AUTH_FAILED", None).contains("Plex"));
+    assert!(errors::message("AUTH_UNAVAILABLE", None).contains("right now"));
+    assert!(errors::message("UNREACHABLE", None).starts_with("Can't reach the sync server"));
     assert_eq!(
-        errors::message("WEIRD", Some("Something odd"), false),
+        errors::message("WEIRD", Some("Something odd")),
         "Something odd"
     );
-    assert_eq!(errors::message("WEIRD", Some(""), false), "WEIRD");
+    assert_eq!(errors::message("WEIRD", Some("")), "WEIRD");
 }
 
 // ------------------------------------------------------------------ SyncUrlTest
@@ -975,7 +738,7 @@ fn session_keeps_fifty_chat_lines_and_resets() {
 
 // ------------------------------------------------------------------ wording = Android's
 
-/// Every fixed message (Plex and Jellyfin wording, each code) is a string literal in Android's
+/// Every fixed message (each code) is a string literal in Android's
 /// SyncErrors.kt, character for character — the source is read, not copied.
 #[test]
 fn error_wording_is_androids_verbatim() {
@@ -1001,17 +764,14 @@ fn error_wording_is_androids_verbatim() {
         "UNREACHABLE",
     ];
     let mut checked = 0;
-    for jf in [false, true] {
-        for code in codes {
-            let m = errors::message(code, None, jf);
-            assert!(
-                kt.contains(&format!("\"{m}\"")),
-                "{code} (jellyfin={jf}): {m:?} is not in SyncErrors.kt"
-            );
-            checked += 1;
-        }
+    for code in codes {
+        let m = errors::message(code, None);
+        assert!(
+            kt.contains(&format!("\"{m}\"")),
+            "{code}: {m:?} is not in SyncErrors.kt"
+        );
+        checked += 1;
     }
-    assert!(kt.contains(&format!("\"{}\"", errors::JELLYFIN_UNREACHABLE)));
     // The templates around the network failures.
     for t in [
         "(DNS lookup failed)",
@@ -1023,7 +783,7 @@ fn error_wording_is_androids_verbatim() {
     ] {
         assert!(kt.contains(t), "{t}");
     }
-    assert_eq!(checked, 28);
+    assert_eq!(checked, 14);
 }
 
 #[test]

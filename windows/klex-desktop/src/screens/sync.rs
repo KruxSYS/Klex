@@ -1,10 +1,9 @@
-//! Watch together (Android `SyncFragment`): rooms and live channels on every signed-in server,
-//! Start hosting (asks which server when there are several), Join / Leave, and the connection's
-//! problems in plain words.
+//! Watch together (Android `SyncFragment`): rooms and live channels on the current Plex
+//! server, Start hosting, Join / Leave, and the connection's problems in plain words.
 
 use egui::RichText;
 use klex_core::sync::room::Room;
-use klex_core::sync::{HostRow, SyncMode, hosts_for_servers, is_media_browser_scope};
+use klex_core::sync::{HostRow, SyncMode, hosts_for_server};
 
 use crate::app::Session;
 use crate::screens::channels::{self, ChannelManager};
@@ -21,7 +20,6 @@ pub enum SyncAct {
     Join {
         key: String,
         channel: Option<String>,
-        server_id: Option<String>,
     },
     Leave,
     OpenSettings,
@@ -29,7 +27,6 @@ pub enum SyncAct {
 
 #[derive(Default)]
 pub struct SyncScreen {
-    picking_server: bool,
     code: String,
     last_refresh: Option<std::time::Instant>,
 }
@@ -56,9 +53,12 @@ impl SyncScreen {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs(1));
 
-        let names: Vec<String> = s.servers.iter().map(|(x, _)| x.name.clone()).collect();
+        // Watch parties are for Plex: rooms are on the current Plex server.
+        let plex = s.servers.iter().map(|(x, _)| x).find(|x| x.is_plex());
         text::page_title(ui, "Watch party", "Watch together");
-        ui.label(text::meta(&format!("Rooms on {}", names.join(", "))));
+        if let Some(srv) = plex {
+            ui.label(text::meta(&format!("Rooms on {}", srv.name)));
+        }
         ui.add_space(theme::SP_4);
 
         if !room.has_server() {
@@ -71,6 +71,17 @@ impl SyncScreen {
             ) {
                 act = SyncAct::OpenSettings;
             }
+            return act;
+        }
+
+        if plex.is_none() && room.mode() == SyncMode::None {
+            feedback::state_view(
+                ui,
+                StateKind::Empty,
+                "No Plex server",
+                "Watch together works with Plex. Sign in to Plex in Settings, or check that your server is on.",
+                None,
+            );
             return act;
         }
 
@@ -146,14 +157,12 @@ impl SyncScreen {
             ui.add_space(theme::SP_3);
         }
         ui.horizontal(|ui| {
-            if buttons::primary(ui, Some(icons::RADIO), "Start hosting").clicked() {
-                if s.servers.len() > 1 {
-                    self.picking_server = !self.picking_server;
-                } else {
-                    act = SyncAct::Host {
-                        server_id: s.server.client_identifier.clone(),
-                    };
-                }
+            if buttons::primary(ui, Some(icons::RADIO), "Start hosting").clicked()
+                && let Some(srv) = plex
+            {
+                act = SyncAct::Host {
+                    server_id: srv.client_identifier.clone(),
+                };
             }
             if buttons::secondary(ui, Some(icons::REFRESH), "Refresh").clicked() {
                 self.last_refresh = None;
@@ -186,46 +195,13 @@ impl SyncScreen {
                     channel: row
                         .filter(|h| h.is_channel)
                         .map(|h| widgets::plain(&h.host_name)),
-                    server_id: row.and_then(|h| h.server_id.clone()),
                     key,
                 };
             }
         });
-        if self.picking_server {
-            ui.add_space(theme::SP_3);
-            ui.label(text::label("Host a room on which server?"));
-            ui.add_space(theme::SP_1);
-            ui.vertical(|ui| {
-                ui.set_max_width(480.0);
-                for (srv, _) in &s.servers {
-                    let tag = crate::app::source_tag(Some(&srv.client_identifier));
-                    let icon = if tag == "PLEX" {
-                        icons::PLAY
-                    } else {
-                        icons::SERVER
-                    };
-                    let desc = match tag {
-                        "PLEX" => "Plex · titles, rooms and live channels",
-                        "JF" => "Jellyfin · titles and rooms",
-                        _ => "Emby · titles and rooms",
-                    };
-                    if crate::shell::brand::option_card(ui, icon, &srv.name, desc).clicked() {
-                        self.picking_server = false;
-                        act = SyncAct::Host {
-                            server_id: srv.client_identifier.clone(),
-                        };
-                    }
-                }
-            });
-        }
         ui.add_space(14.0);
 
-        let ids: Vec<&str> = s
-            .servers
-            .iter()
-            .map(|(x, _)| x.client_identifier.as_str())
-            .collect();
-        let rows = hosts_for_servers(&room.hosts, &ids);
+        let rows = hosts_for_server(&room.hosts, plex.map(|x| x.client_identifier.as_str()));
         if rows.is_empty() && room.auth_error.is_none() {
             feedback::state_view(
                 ui,
@@ -237,45 +213,33 @@ impl SyncScreen {
             return act;
         }
         egui::ScrollArea::vertical().show(ui, |ui| {
-            for (srv, _) in &s.servers {
-                let id = srv.client_identifier.as_str();
-                let mine: Vec<&HostRow> = rows
-                    .iter()
-                    .filter(|r| r.server_id.as_deref() == Some(id) || r.server_id.is_none())
-                    .collect();
-                if mine.is_empty() {
-                    continue;
-                }
-                ui.add_space(theme::SP_3);
+            ui.add_space(theme::SP_3);
+            if let Some(srv) = plex {
                 layout::section_header(ui, None, &format!("Rooms on {}", srv.name));
-                for r in mine.iter().filter(|r| !r.is_channel) {
-                    row(ui, r, &mut act);
-                }
-                // Live channels by group, in the server's order (Plex only).
-                if !is_media_browser_scope(Some(id)) {
-                    let mut ch: Vec<&&HostRow> = mine.iter().filter(|r| r.is_channel).collect();
-                    ch.sort_by_key(|r| {
-                        (r.channel_group.clone().unwrap_or_default(), r.channel_order)
-                    });
-                    let mut group: Option<String> = None;
-                    for r in ch {
-                        let g = r
-                            .channel_group
-                            .clone()
-                            .unwrap_or_else(|| "Live channels".into());
-                        if group.as_ref() != Some(&g) {
-                            ui.add_space(theme::SP_2);
-                            ui.horizontal(|ui| {
-                                inputs::badge(ui, "Live", Tone::Coral);
-                                ui.label(text::label(&g));
-                            });
-                            group = Some(g);
-                        }
-                        row(ui, r, &mut act);
-                    }
-                }
-                ui.add_space(12.0);
             }
+            for r in rows.iter().filter(|r| !r.is_channel) {
+                row(ui, r, &mut act);
+            }
+            // Live channels by group, in the server's order.
+            let mut ch: Vec<&HostRow> = rows.iter().filter(|r| r.is_channel).collect();
+            ch.sort_by_key(|r| (r.channel_group.clone().unwrap_or_default(), r.channel_order));
+            let mut group: Option<String> = None;
+            for r in ch {
+                let g = r
+                    .channel_group
+                    .clone()
+                    .unwrap_or_else(|| "Live channels".into());
+                if group.as_ref() != Some(&g) {
+                    ui.add_space(theme::SP_2);
+                    ui.horizontal(|ui| {
+                        inputs::badge(ui, "Live", Tone::Coral);
+                        ui.label(text::label(&g));
+                    });
+                    group = Some(g);
+                }
+                row(ui, r, &mut act);
+            }
+            ui.add_space(12.0);
         });
         act
     }
@@ -330,7 +294,6 @@ fn row(ui: &mut egui::Ui, r: &HostRow, act: &mut SyncAct) {
                         *act = SyncAct::Join {
                             key: r.key.clone(),
                             channel: r.is_channel.then(|| widgets::plain(&r.host_name)),
-                            server_id: r.server_id.clone(),
                         };
                     }
                 });

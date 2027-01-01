@@ -19,6 +19,7 @@
     <string name="link_change">Change Seerr link</string>
     <string name="link_change_tautulli">Change Tautulli link</string>
     <string name="sync_server_missing">Set a sync server in Settings to host or join rooms.</string>
+    <string name="sync_plex_only">Watch together works with Plex titles only.</string>
     <string name="sync_open_settings">Open Settings</string>
     <string name="sync_start_hosting">Start hosting</string>
     <string name="room_left_in_background">You left the room, because Klex was in the background.</string>

@@ -213,7 +213,7 @@ The web player's Live channels manager, ported (`service/web/player/js/channels.
 
 - **HDR output (`wid` + overlay window) is experimental and off by default** (Settings › Playback › Video output: Compatibility). The overlay over mpv's D3D11 swapchain wasn't reliable in the VM. The default path renders SDR.
 - **Gamepad (`gilrs`)** isn't done.
-- **Tautulli proxy mode** is unit-tested only (no proxy script in the mock). **Emby rooms** are unit-tested only (Plex and Jellyfin rooms ran live).
+- **Tautulli proxy mode** is unit-tested only (no proxy script in the mock). Watch parties are for Plex only.
 - **Android's "Wi-Fi only downloads"** isn't ported (N/A on a desktop; the engine has a hold for a later "metered connection" setting).
 
 **Operator checks on real hardware (not verified here):**

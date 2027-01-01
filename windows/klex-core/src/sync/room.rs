@@ -85,14 +85,12 @@ pub struct Room {
     pub session: SyncSession,
     /// The name others see.
     pub name: String,
-    /// HOST: the server the room is on (asked for with several sources).
+    /// HOST: the server the room is on (a Plex server).
     pub room_server: Option<String>,
-    /// The room list as the server sent it (filter with `hosts_for_servers`).
+    /// The room list as the server sent it (filter with `hosts_for_server`).
     pub hosts: Vec<HostRow>,
     /// Browsing: why the list is empty (sign-in refused, server unreachable).
     pub auth_error: Option<String>,
-    /// Wording for Jellyfin/Emby rooms.
-    pub media_browser: bool,
     /// Live channel management: verified servers, limits, lists, the last refusal.
     pub channels: ChannelState,
     // echo guards
@@ -131,7 +129,6 @@ impl Room {
             room_server: None,
             hosts: Vec::new(),
             auth_error: None,
-            media_browser: false,
             channels: ChannelState::default(),
             applying_until: 0,
             suppress_playing_until: 0,
@@ -215,15 +212,13 @@ impl Room {
     }
 
     /// Start hosting a room on `server_id` (the welcome makes it real).
-    pub fn host(&mut self, server_id: &str, media_browser: bool) {
+    pub fn host(&mut self, server_id: &str) {
         self.room_server = Some(server_id.to_string());
-        self.media_browser = media_browser;
         self.send(&p::hello_host(&self.name, Some(server_id)));
     }
 
     /// Join `key`; `channel` names a live channel's room.
-    pub fn join(&mut self, key: &str, channel: Option<String>, media_browser: bool) {
-        self.media_browser = media_browser;
+    pub fn join(&mut self, key: &str, channel: Option<String>) {
         self.session.room_key = Some(key.to_string());
         self.session.channel = channel.map(|name| p::ChannelInfo {
             id: String::new(),
@@ -765,7 +760,7 @@ impl Room {
         if code == "STALE_CONTROL" {
             return;
         }
-        let msg = errors::message(&code, p::jstr(m, "message").as_deref(), self.media_browser);
+        let msg = errors::message(&code, p::jstr(m, "message").as_deref());
         if self.session.mode == SyncMode::None && p::AUTH_CODES.contains(&code.as_str()) {
             self.auth_error = Some(msg);
             self.hosts.clear();

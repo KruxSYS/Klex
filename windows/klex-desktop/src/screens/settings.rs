@@ -675,7 +675,11 @@ pub fn settings_ui(
     ui.add_space(theme::SP_4);
     layout::hairline(ui);
     ui.add_space(theme::SP_3);
-    let hits = matching(&state.query);
+    // Only rows that show: Watch party goes without a Plex source.
+    let hits: Vec<&'static RowDef> = matching(&state.query)
+        .into_iter()
+        .filter(|r| row_visible(r.id, s))
+        .collect();
     let searching = !state.query.trim().is_empty();
     let nav_w = if compact { 52.0 } else { 220.0 };
     ui.horizontal_top(|ui| {
@@ -685,7 +689,12 @@ pub fn settings_ui(
             ui.spacing_mut().item_spacing.y = 2.0;
             for (cat, icon, name) in CATS {
                 let n = hits.iter().filter(|r| r.cat == cat).count();
-                if searching && n == 0 {
+                let empty = if searching {
+                    n == 0
+                } else {
+                    !ROWS.iter().any(|r| r.cat == cat && row_visible(r.id, s))
+                };
+                if empty {
                     continue;
                 }
                 if cat_row(
@@ -894,7 +903,7 @@ fn row_visible(id: &str, s: &Session) -> bool {
     let plex_server = s.servers.iter().any(|(x, _)| x.is_plex());
     match id {
         "merge" | "preferred" => s.servers.len() > 1,
-        "plex_user" => plex_source,
+        "plex_user" | "sync_server" | "room_name" | "room_timeline" => plex_source,
         "secure" | "endpoints" => plex_server,
         "output" => cfg!(windows) || cfg!(debug_assertions),
         _ => true,

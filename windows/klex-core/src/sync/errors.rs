@@ -1,32 +1,7 @@
 //! The sync server's codes and connection failures in plain words (port of `SyncErrors` and
 //! `SyncUrl`). `fallback` is the server's own message, used for codes without wording here.
 
-pub const JELLYFIN_UNREACHABLE: &str = "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network.";
-
-/// `jellyfin`: the room's server is Jellyfin/Emby, so sign-in and access problems name Jellyfin.
-pub fn message(code: &str, fallback: Option<&str>, jellyfin: bool) -> String {
-    if jellyfin {
-        jellyfin_message(code, fallback)
-    } else {
-        plex_message(code, fallback)
-    }
-}
-
-fn jellyfin_message(code: &str, fallback: Option<&str>) -> String {
-    match code {
-        "AUTH_REQUIRED" => "Sign in to Jellyfin to use watch parties.".into(),
-        "AUTH_FAILED" => fallback
-            .filter(|f| f.to_lowercase().contains("turned off"))
-            .map(str::to_string)
-            .unwrap_or_else(|| "Jellyfin didn't accept your sign-in for watch parties. Sign out and in again in Settings.".into()),
-        "AUTH_UNAVAILABLE" => JELLYFIN_UNREACHABLE.into(),
-        "NO_ACCESS" => "You don't have access to that room's Jellyfin server.".into(),
-        "SERVER_MISMATCH" => "This room belongs to another Jellyfin server. Stop hosting and host again.".into(),
-        _ => plex_message(code, fallback),
-    }
-}
-
-fn plex_message(code: &str, fallback: Option<&str>) -> String {
+pub fn message(code: &str, fallback: Option<&str>) -> String {
     let fb = fallback.filter(|f| !f.trim().is_empty());
     match code {
         "AUTH_REQUIRED" => "Sign in to Plex to use watch parties.".into(),

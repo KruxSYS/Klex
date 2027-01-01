@@ -157,18 +157,21 @@ class SettingsFragment : Fragment(), ServerAwareScreen, SourcesAwareScreen {
         row(Id.VOLUME_BOOST, "Volume boost", AudioEffects.volumeLabel(p.volumeBoostDb) + " · also changeable while playing")
         row(Id.VOCAL_BOOST, "Vocal boost", AudioEffects.VOCAL_LABELS[p.vocalBoost.coerceIn(0, 3)] + " · also changeable while playing")
 
-        header("Watch party")
-        row(
-            Id.SYNC_SERVER, "Sync server",
-            p.syncServerUrl.ifBlank { null }?.let { "$it · the server rooms are hosted on" } ?: "None set · needed to host or join rooms"
-        )
-        row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
-        switch(
-            Id.ROOM_TIMELINE, "Show the room on the timeline",
-            "With the controls up: everyone's position as markers (host white, others lavender) and their times",
-            p.showRoomTimeline
-        )
-        switch(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
+        // Watch together is a Plex feature too.
+        if (hasPlex) {
+            header("Watch party")
+            row(
+                Id.SYNC_SERVER, "Sync server",
+                p.syncServerUrl.ifBlank { null }?.let { "$it · the server rooms are hosted on" } ?: "None set · needed to host or join rooms"
+            )
+            row(Id.ROOM_NAME, "Name shown in rooms", (p.roomName ?: "${Build.MODEL} (device name)") + " · used when you next host or join")
+            switch(
+                Id.ROOM_TIMELINE, "Show the room on the timeline",
+                "With the controls up: everyone's position as markers (host white, others lavender) and their times",
+                p.showRoomTimeline
+            )
+            switch(Id.ROOM_CHAT, "Show room messages over the video", "Chat still appears in the room panel when off", p.showRoomChat)
+        }
 
         // Downloads are a Plex feature: only with a Plex source (Plex downloads stay on the device otherwise).
         if (hasPlex) {

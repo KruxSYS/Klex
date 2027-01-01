@@ -32,7 +32,7 @@ pub struct HostRow {
     pub remaining_ms: Option<i64>,
     pub channel_group: Option<String>,
     pub channel_order: i64,
-    /// The server (Plex machineIdentifier, `jf:<id>`, `emby:<id>`) the room belongs to.
+    /// The Plex server (machineIdentifier) the room belongs to.
     pub server_id: Option<String>,
 }
 
@@ -84,54 +84,6 @@ pub struct PeerRow {
     pub playing: bool,
 }
 
-/// One signed-in source as the sync server checks it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Cred {
-    pub kind: String,
-    pub token: String,
-    pub url: Option<String>,
-    pub user_id: Option<String>,
-    pub device_id: Option<String>,
-}
-
-impl Cred {
-    pub fn plex(token: &str) -> Self {
-        Cred {
-            kind: "plex".into(),
-            token: token.into(),
-            url: None,
-            user_id: None,
-            device_id: None,
-        }
-    }
-    pub fn jellyfin(token: &str, url: &str) -> Self {
-        Cred {
-            kind: "jellyfin".into(),
-            token: token.into(),
-            url: Some(url.into()),
-            user_id: None,
-            device_id: None,
-        }
-    }
-    pub fn emby(token: &str, url: &str, user_id: &str, device_id: &str) -> Self {
-        Cred {
-            kind: "emby".into(),
-            token: token.into(),
-            url: Some(url.into()),
-            user_id: Some(user_id.into()),
-            device_id: Some(device_id.into()),
-        }
-    }
-    fn to_obj(&self) -> Obj {
-        Obj::new()
-            .put("kind", &self.kind)
-            .put("token", &self.token)
-            .put_opt("url", self.url.as_ref())
-            .put_opt("userId", self.user_id.as_ref())
-            .put_opt("deviceId", self.device_id.as_ref())
-    }
-}
-
 /// What the host is playing, for the `media` payload (webui `buildHostMediaPayload`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MediaInfo {
@@ -144,14 +96,6 @@ pub struct MediaInfo {
     pub year: Option<i64>,
     pub guid: Option<String>,
     pub duration_ms: Option<i64>,
-}
-
-/// Which backend a host's item comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MediaBackend {
-    Plex,
-    Jellyfin,
-    Emby,
 }
 
 /// The server a host state names (`source`).
@@ -187,9 +131,6 @@ pub const SESSION_REFUSED_CODES: &[&str] = &[
 /// Codes about our sign-in, shown on the Sync screen rather than as a toast while browsing.
 pub const AUTH_CODES: &[&str] = &["AUTH_REQUIRED", "AUTH_FAILED", "AUTH_UNAVAILABLE"];
 
-/// Most sign-ins one `auth` frame may carry (the sync server's limit).
-pub const MAX_CREDS: usize = 6;
-
 /// Close codes the server uses when it ends a room or refuses a connection: retrying can't help.
 pub fn is_terminal_close_code(code: u16) -> bool {
     (4001..=4003).contains(&code)
@@ -197,52 +138,10 @@ pub fn is_terminal_close_code(code: u16) -> bool {
 
 // ------------------- outgoing -------------------
 
+/// The first frame of every connection: the Plex sign-in. Watch parties are for Plex, so nothing
+/// about a Jellyfin or Emby server is ever sent.
 pub fn auth(token: &str) -> Obj {
     Obj::new().put("t", "auth").put("token", token)
-}
-
-pub fn auth_jellyfin(url: &str, token: &str) -> Obj {
-    Obj::new()
-        .put("t", "auth")
-        .put("kind", "jellyfin")
-        .put("url", url)
-        .put("token", token)
-}
-
-pub fn auth_emby(url: &str, token: &str, user_id: &str, device_id: &str) -> Obj {
-    Obj::new()
-        .put("t", "auth")
-        .put("kind", "emby")
-        .put("url", url)
-        .put("token", token)
-        .put("userId", user_id)
-        .put("deviceId", device_id)
-}
-
-/// The first frame of a connection. One source: exactly the pre-2.7 frame; several:
-/// `{t:auth, creds:[…]}`, Plex first, at most [`MAX_CREDS`]. None with no source.
-pub fn auth_for(creds: &[Cred]) -> Option<Obj> {
-    let mut list: Vec<&Cred> = creds.iter().collect();
-    // Stable sort, as Kotlin's sortedBy.
-    list.sort_by_key(|c| if c.kind == "plex" { 0 } else { 1 });
-    list.truncate(MAX_CREDS);
-    match list.as_slice() {
-        [] => None,
-        [c] => Some(match c.kind.as_str() {
-            "jellyfin" => auth_jellyfin(c.url.as_deref().unwrap_or(""), &c.token),
-            "emby" => auth_emby(
-                c.url.as_deref().unwrap_or(""),
-                &c.token,
-                c.user_id.as_deref().unwrap_or(""),
-                c.device_id.as_deref().unwrap_or(""),
-            ),
-            _ => auth(&c.token),
-        }),
-        many => Some(Obj::new().put("t", "auth").put(
-            "creds",
-            Val::Arr(many.iter().map(|c| Val::Obj(c.to_obj())).collect()),
-        )),
-    }
 }
 
 pub fn hello_host(name: &str, server_id: Option<&str>) -> Obj {
@@ -312,7 +211,6 @@ pub fn host_media(
     kind: Option<&str>,
     title: Option<&str>,
     meta: Option<&MediaInfo>,
-    backend: MediaBackend,
 ) -> Val {
     let Some(rk) = rating_key.filter(|s| !s.trim().is_empty()) else {
         return Val::Null;
@@ -338,12 +236,8 @@ pub fn host_media(
         .put("year", m.and_then(|m| m.year))
         .put("guid", m.and_then(|m| m.guid.clone()))
         .put("durationMs", m.and_then(|m| m.duration_ms));
-    Val::Obj(match backend {
-        MediaBackend::Jellyfin => o.put("backend", "jellyfin"),
-        MediaBackend::Emby => o.put("backend", "emby"),
-        // Kept for older Android clients, which look here first.
-        MediaBackend::Plex => o.put("plex", Obj::new().put("ratingKey", rk)),
-    })
+    // Kept for older Android clients, which look here first.
+    Val::Obj(o.put("plex", Obj::new().put("ratingKey", rk)))
 }
 
 fn source(server: Option<&SourceRef>) -> Val {
@@ -528,37 +422,6 @@ pub fn hosts_for_server(rows: &[HostRow], server_id: Option<&str>) -> Vec<HostRo
         .filter(|r| r.server_id.as_deref() == Some(id))
         .cloned()
         .collect()
-}
-
-/// The rooms on any of `server_ids`, in that order; no channels on `jf:` / `emby:` servers.
-pub fn hosts_for_servers(rows: &[HostRow], server_ids: &[&str]) -> Vec<HostRow> {
-    let mut ids: Vec<&str> = Vec::new();
-    for id in server_ids.iter().filter(|s| !s.trim().is_empty()) {
-        if !ids.contains(id) {
-            ids.push(id);
-        }
-    }
-    if ids.is_empty() {
-        return Vec::new();
-    }
-    if rows.iter().all(|r| r.server_id.is_none()) {
-        return rows.to_vec();
-    }
-    ids.iter()
-        .flat_map(|id| {
-            rows.iter()
-                .filter(move |r| {
-                    r.server_id.as_deref() == Some(*id)
-                        && !(r.is_channel && is_media_browser_scope(Some(id)))
-                })
-                .cloned()
-        })
-        .collect()
-}
-
-/// A Jellyfin (`jf:`) or Emby (`emby:`) server id: no channels, Jellyfin-style wording.
-pub fn is_media_browser_scope(server_id: Option<&str>) -> bool {
-    server_id.is_some_and(|s| s.starts_with("jf:") || s.starts_with("emby:"))
 }
 
 pub fn parse_auth(msg: &Value) -> AuthResult {

@@ -829,9 +829,9 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
                 val tag = if (multi && s.serverId != MergedLibraryApi.SERVER_ID) states[sourceIdOf(s.serverId)]?.source?.tag else null
                 add(RailItem(libraryDest(s), if (s.type == "show") R.drawable.ic_tv else R.drawable.ic_movie, s.title, tag))
             }
-            // Downloads and Activity (Tautulli) are Plex features: in the menu only with a Plex source.
+            // Downloads, Watch together and Activity (Tautulli) are Plex features: in the menu only with a Plex source.
             if (hasPlex) add(RailItem(DEST_DOWNLOADS, R.drawable.ic_download, getString(R.string.downloads_title), downloadBadge))
-            add(RailItem(DEST_SYNC, R.drawable.ic_sync, "Watch together", syncBadge()))
+            if (hasPlex) add(RailItem(DEST_SYNC, R.drawable.ic_sync, "Watch together", syncBadge()))
             if (hasPlex) add(RailItem(DEST_ACTIVITY, R.drawable.ic_activity, "Activity"))
             add(RailItem(DEST_SETTINGS, R.drawable.ic_settings, "Settings"))
         }
@@ -1143,6 +1143,10 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
     private fun updateTransport() {
         val next = playerView.findViewById<View?>(R.id.player_next) ?: return
         val server = playingServer
+        // Watch together is for Plex: no button over a Jellyfin or Emby title.
+        val room = playerView.findViewById<View?>(R.id.player_room)
+        val roomHadFocus = room?.hasFocus() == true
+        room?.isVisible = hasPlex && server?.isMediaBrowser != true
         val meta = nowPlaying.meta
         val follows = session.mode == SyncMode.CLIENT
         // A viewer who left the room goes on alone.
@@ -1156,7 +1160,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             button.nextFocusLeftId = to.left
             button.nextFocusRightId = to.right
         }
-        if (hadFocus && !next.isVisible) focusPlayerControlsNow()
+        if ((hadFocus && !next.isVisible) || (roomHadFocus && room?.isVisible == false)) focusPlayerControlsNow()
         updateActionLabel()
     }
 
@@ -1930,19 +1934,12 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         readyLibrarySnapshot = states.values.filter { it.ready }.flatMap { st -> st.sections.map { st.server!! to it } }
     }
 
-    /** The first frame of every sync connection: each source's sign-in ([SyncProtocol.authFor]). */
-    private fun syncAuthFrame(): org.json.JSONObject? {
-        val deviceId = PlexClientId.get(this)
-        val creds = prefs.sources.mapNotNull { src ->
-            val token = prefs.tokenFor(src) ?: return@mapNotNull null
-            when (src.kind) {
-                Backend.PLEX -> SyncProtocol.Cred("plex", token)
-                Backend.JELLYFIN -> SyncProtocol.Cred("jellyfin", token, src.url)
-                Backend.EMBY -> SyncProtocol.Cred("emby", token, src.url, src.userId, deviceId)
-            }
-        }
-        return SyncProtocol.authFor(creds)
-    }
+    /**
+     * The first frame of every sync connection: the Plex sign-in. ✅ Only that one: watch parties are for Plex,
+     * so no other server's address or token is sent.
+     */
+    private fun syncAuthFrame(): org.json.JSONObject? =
+        prefs.activeToken.takeIf { hasPlex && it.isNotBlank() }?.let { SyncProtocol.auth(it) }
 
     private fun setState(id: String, change: (SourceState) -> SourceState) {
         val old = states[id] ?: return
@@ -3495,9 +3492,8 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             "notify" -> onNotify(msg)
             "peer" -> onPeer(msg)
             "hosts" -> if (session.mode != SyncMode.HOST) {
-                // The server lists rooms on every server we can reach: the Sync screen shows those of every
-                // signed-in source (the browsed Plex server, and each Jellyfin / Emby server).
-                rooms = SyncProtocol.hostsForServers(SyncProtocol.parseHosts(msg), roomScopes().map { it.clientIdentifier })
+                // The server lists rooms on every Plex server we can reach: the Sync screen shows the current one's.
+                rooms = SyncProtocol.hostsForServer(SyncProtocol.parseHosts(msg), roomScope?.clientIdentifier)
                 syncAuthError = null
                 notifySyncScreen()
             }
@@ -3623,7 +3619,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
 
     private fun onServerError(msg: JSONObject) {
         val code = msg.optString("code")
-        val message = SyncErrors.message(code, msg.optString("message"), jellyfin = (serverById(roomServerId))?.isMediaBrowser == true)
+        val message = SyncErrors.message(code, msg.optString("message"))
         if (code == "STALE_CONTROL") return
 
         // Browsing the room list: an auth problem is shown on the Sync screen, not as a toast.
@@ -3682,7 +3678,7 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
             clientCount = session.clientCount,
             rooms = rooms,
             channelName = session.channelName,
-            serverName = roomScopes().joinToString(", ") { it.name }.ifBlank { null },
+            serverName = roomScope?.name,
             authError = syncAuthError
         )
 
@@ -3695,27 +3691,21 @@ class PlexLibraryActivity : AppCompatActivity(), BrowseHost, SyncSocket.Listener
         return false
     }
 
-    /** The servers rooms can be on: the browsed Plex server and every Jellyfin / Emby server that loaded. */
-    private fun roomScopes(): List<PlexServer> = states.values.filter { it.ready }.mapNotNull { it.server }
+    /** The server rooms can be on: the browsed Plex server, once it loaded. */
+    private val roomScope: PlexServer? get() = states[Source.PLEX_ID]?.takeIf { it.ready }?.server
 
-    /**
-     * Host a room. A room is scoped to one server (its viewers need that server): with several sources the
-     * host picks which first; what plays in it then comes from that server ([copyOnRoomServer]).
-     */
+    /** Host a room on the current Plex server (its viewers need that server). */
     override fun startHosting() {
         if (session.mode != SyncMode.NONE) return
         if (!requireSyncServer()) return
-        val scopes = roomScopes()
         val playing = playingServer?.takeIf { isPlayerVisible }
-        when {
-            // Already watching something: the room is on its server.
-            playing != null -> hostOn(playing)
-            scopes.size > 1 -> showOptions("Host a room on…", scopes.map { PanelOption(it.name, kindLabelOf(it)) }) { i -> hostOn(scopes[i]) }
-            else -> hostOn(scopes.firstOrNull() ?: server ?: return)
+        if (playing?.isMediaBrowser == true) {
+            showMessage(getString(R.string.sync_plex_only))
+            return
         }
+        // Already watching something: the room is on its server.
+        hostOn(playing ?: roomScope ?: return)
     }
-
-    private fun kindLabelOf(srv: PlexServer): String = productOf(srv) ?: ""
 
     private fun hostOn(srv: PlexServer) {
         if (session.mode != SyncMode.NONE) return

@@ -8,7 +8,7 @@ import org.json.JSONObject
 /**
  * One signed-in place media comes from (2.7.0: several at once). At most one Plex account (with its
  * servers, the selected one browsed as before) plus any number of Jellyfin and Emby servers, one sign-in
- * per server. [id] is `plex`, or the server's room scope `jf:<ServerId>` / `emby:<ServerId>` (the same
+ * per server. [id] is `plex`, or the server's id `jf:<ServerId>` / `emby:<ServerId>` (the same
  * string as its [com.kruxsys.klex.PlexServer.clientIdentifier]). No secrets here: Plex's token stays where it
  * always was (`plexToken`), the others' in the Keystore-encrypted store under `token.<id>`.
  */

@@ -36,7 +36,7 @@ impl PlexConnection {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlexServer {
     pub name: String,
-    /// Plex machineIdentifier, `jf:<ServerId>` or `emby:<ServerId>`: the id rooms are scoped by.
+    /// Plex machineIdentifier, `jf:<ServerId>` or `emby:<ServerId>`. Rooms are scoped by the Plex one.
     pub client_identifier: String,
     pub base_url: String,
     /// Addresses to try, best first (`PlexConnections::candidates` under the policy in use).

@@ -959,9 +959,10 @@ impl KlexApp {
                 "Downloads",
                 (active > 0).then(|| (active.to_string(), Tone::Accent)),
             ),
-            item(Root::Sync, icons::USERS, "Watch party", room_badge),
         ];
+        // Watch parties and Activity are Plex features.
         if s.servers.iter().any(|(x, _)| x.is_plex()) {
+            primary.push(item(Root::Sync, icons::USERS, "Watch party", room_badge));
             primary.push(item(Root::Activity, icons::ACTIVITY, "Activity", None));
         }
         let kind_icon = |k: &str| match k {
@@ -1585,17 +1586,9 @@ impl KlexApp {
             match sync_act {
                 SyncAct::None => {}
                 SyncAct::Host { server_id } => {
-                    room.host(&server_id, ks::is_media_browser_scope(Some(&server_id)));
+                    room.host(&server_id);
                 }
-                SyncAct::Join {
-                    key,
-                    channel,
-                    server_id,
-                } => room.join(
-                    &key,
-                    channel,
-                    ks::is_media_browser_scope(server_id.as_deref()),
-                ),
+                SyncAct::Join { key, channel } => room.join(&key, channel),
                 SyncAct::Leave => {
                     if room.mode() == SyncMode::Host
                         && let Some(pbk) = &m.playback
@@ -2886,31 +2879,17 @@ pub(crate) fn source_tag(server_id: Option<&str>) -> &'static str {
     }
 }
 
-/// The room connection: the server from Settings, and an `auth` for every signed-in source,
-/// read at each connect (tokens never leave the credential store otherwise).
+/// The room connection: the server from Settings, and an `auth` with the Plex sign-in, read at each
+/// connect. Watch parties are for Plex: no other server's address or token is sent.
 fn new_room(ctx: &egui::Context, settings: &Settings, secrets: Arc<dyn SecretStore>) -> Room {
-    let sources = settings.sources.clone();
-    let device_id = settings.client_identifier.clone();
+    let has_plex = settings.sources.iter().any(|x| x.is_plex());
     let opening: ks::socket::Opening = Arc::new(move || {
-        let creds: Vec<ks::Cred> = sources
-            .iter()
-            .filter_map(|src| {
-                if src.is_plex() {
-                    let t = secrets
-                        .get(secrets::PLEX_ACTIVE_TOKEN)
-                        .or_else(|| secrets.get(secrets::PLEX_ACCOUNT_TOKEN))?;
-                    return Some(ks::Cred::plex(&t));
-                }
-                let t = secrets.get(&secrets::source_token_key(&src.id))?;
-                Some(match src.dialect()? {
-                    klex_core::mb::MbDialect::Jellyfin => ks::Cred::jellyfin(&t, &src.url),
-                    klex_core::mb::MbDialect::Emby => {
-                        ks::Cred::emby(&t, &src.url, &src.user_id, &device_id)
-                    }
-                })
-            })
-            .collect();
-        ks::auth_for(&creds)
+        let token = has_plex.then(|| {
+            secrets
+                .get(secrets::PLEX_ACTIVE_TOKEN)
+                .or_else(|| secrets.get(secrets::PLEX_ACCOUNT_TOKEN))
+        })??;
+        Some(ks::auth(&token))
     });
     let c = ctx.clone();
     Room::new(
@@ -2929,13 +2908,6 @@ fn new_room(ctx: &egui::Context, settings: &Settings, secrets: Arc<dyn SecretSto
 /// What a host is playing, as its `state` frames name it.
 fn host_item(s: &Session, p: &PlaybackSession) -> HostItem {
     let sid = p.lib.server_id.clone();
-    let backend = if sid.starts_with("jf:") {
-        ks::MediaBackend::Jellyfin
-    } else if sid.starts_with("emby:") {
-        ks::MediaBackend::Emby
-    } else {
-        ks::MediaBackend::Plex
-    };
     let m = &p.meta;
     let info = ks::MediaInfo {
         rating_key: p.rating_key.clone(),
@@ -2954,7 +2926,6 @@ fn host_item(s: &Session, p: &PlaybackSession) -> HostItem {
             Some(&m.kind),
             Some(&m.title),
             Some(&info),
-            backend,
         ),
         rating_key: p.rating_key.clone(),
         source: ks::SourceRef {

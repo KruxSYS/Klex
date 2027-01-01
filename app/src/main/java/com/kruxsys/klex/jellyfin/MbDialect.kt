@@ -13,7 +13,7 @@ import java.net.URLEncoder
 enum class MbDialect(
     /** The product name used in messages ("Jellyfin", "Emby"). */
     val product: String,
-    /** Prefix of the [com.kruxsys.klex.PlexServer.clientIdentifier] (and the room scope): `jf:` / `emby:`. */
+    /** Prefix of the [com.kruxsys.klex.PlexServer.clientIdentifier]: `jf:` / `emby:`. */
     val idPrefix: String,
     /** Where the API lives under the address the user typed: Emby's canonical `/emby`. */
     val basePath: String

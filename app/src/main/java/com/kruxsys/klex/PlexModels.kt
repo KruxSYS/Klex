@@ -15,7 +15,7 @@ data class PlexServer(
     /** Every address plex.tv lists for the server (Settings › Plex connection picks from these). */
     val connections: List<PlexConnection> = emptyList(),
     /**
-     * A Jellyfin server is one too: [clientIdentifier] `jf:<ServerId>` (the id rooms are scoped by),
+     * A Jellyfin server is one too: [clientIdentifier] `jf:<ServerId>`,
      * [baseUrl] the address the user entered, [accessToken] the Jellyfin token.
      */
     val kind: Backend = Backend.PLEX

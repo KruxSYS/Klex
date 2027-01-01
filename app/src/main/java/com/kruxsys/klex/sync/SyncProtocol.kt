@@ -90,56 +90,6 @@ object SyncProtocol {
     /** First frame on every connection: the sync server checks the token with plex.tv. */
     fun auth(token: String): JSONObject = JSONObject().put("t", "auth").put("token", token)
 
-    /**
-     * Jellyfin (2.5.0): the server's address and the access token; the sync server checks them with that
-     * server and scopes our rooms to `jf:<ServerId>`. Plex keeps the plain [auth] (no `kind`).
-     */
-    fun authJellyfin(url: String, token: String): JSONObject =
-        JSONObject().put("t", "auth").put("kind", "jellyfin").put("url", url).put("token", token)
-
-    /**
-     * Emby (2.7.0): the sync server checks the token with that Emby server. Emby can't say whose a token
-     * is, so [deviceId] (this install's DeviceId) names the session to read the user from; [userId] is the
-     * one this device signed in as.
-     */
-    fun authEmby(url: String, token: String, userId: String, deviceId: String): JSONObject =
-        JSONObject().put("t", "auth").put("kind", "emby").put("url", url).put("token", token)
-            .put("userId", userId).put("deviceId", deviceId)
-
-    /** One signed-in source as the sync server checks it. */
-    data class Cred(val kind: String, val token: String, val url: String? = null, val userId: String? = null, val deviceId: String? = null) {
-        fun toJson(): JSONObject = JSONObject().put("kind", kind).put("token", token).apply {
-            url?.let { put("url", it) }
-            userId?.let { put("userId", it) }
-            deviceId?.let { put("deviceId", it) }
-        }
-    }
-
-    /** Most sign-ins one `auth` frame may carry (the sync server's limit). */
-    const val MAX_CREDS = 6
-
-    /**
-     * The first frame of a connection for every signed-in source. ✅ One source: exactly the frame the app
-     * sent before 2.7.0 (`auth` with the Plex token, or Jellyfin's), so a single-source user and older
-     * sync servers see no change. Several: `{t:auth, creds:[…]}`, Plex first (its account names the
-     * peer), at most [MAX_CREDS]. Null with none.
-     */
-    fun authFor(creds: List<Cred>): JSONObject? {
-        val list = creds.sortedBy { if (it.kind == "plex") 0 else 1 }.take(MAX_CREDS)
-        if (list.isEmpty()) return null
-        if (list.size == 1) {
-            val c = list[0]
-            return when (c.kind) {
-                "jellyfin" -> authJellyfin(c.url.orEmpty(), c.token)
-                "emby" -> authEmby(c.url.orEmpty(), c.token, c.userId.orEmpty(), c.deviceId.orEmpty())
-                else -> auth(c.token)
-            }
-        }
-        val arr = JSONArray()
-        list.forEach { arr.put(it.toJson()) }
-        return JSONObject().put("t", "auth").put("creds", arr)
-    }
-
     /** [serverId] is the Plex server being played from (machineIdentifier); the room is tied to it. */
     fun helloHost(name: String, serverId: String?): JSONObject = JSONObject()
         .put("t", "hello")
@@ -183,11 +133,7 @@ object SyncProtocol {
      * ✅ Same shape as the web host (webui/js/ws.js buildHostMediaPayload). A bare numeric id lets web
      * viewers resolve the item directly; "plex:<rk>" sent them into a title search.
      */
-    /**
-     * [jellyfin]: the item is a Jellyfin one (`ratingKey` = its item id, 32 hex): tagged `backend`, and
-     * without the legacy `plex {ratingKey}` that only older Android clients read.
-     */
-    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?, jellyfin: Boolean = false, emby: Boolean = false): Any {
+    fun hostMedia(ratingKey: String?, type: String?, title: String?, meta: PlexPlaybackMeta?): Any {
         if (ratingKey.isNullOrBlank()) return JSONObject.NULL
         val m = meta?.takeIf { it.ratingKey == ratingKey }
         return JSONObject().apply {
@@ -203,13 +149,8 @@ object SyncProtocol {
             put("year", m?.year ?: JSONObject.NULL)
             put("guid", m?.guid ?: JSONObject.NULL)
             put("durationMs", m?.durationMs ?: JSONObject.NULL)
-            if (jellyfin || emby) {
-                // Jellyfin / Emby (2.7.0): the item id, read by clients through their own server's api.
-                put("backend", if (emby) "emby" else "jellyfin")
-            } else {
-                // Kept for older Android clients, which look here first.
-                put("plex", JSONObject().put("ratingKey", ratingKey))
-            }
+            // Kept for older Android clients, which look here first.
+            put("plex", JSONObject().put("ratingKey", ratingKey))
         }
     }
 
@@ -322,24 +263,6 @@ object SyncProtocol {
         if (rows.none { it.serverId != null }) return rows
         return rows.filter { it.serverId == serverId }
     }
-
-    /**
-     * 2.7.0: the rooms on any of [serverIds] (every signed-in source's server), in that order, rooms of a
-     * server before its channels as the server sent them. Live channels are Plex-only: one on a `jf:` /
-     * `emby:` id is never listed. Rows without a serverId (an old sync server) are kept as they are.
-     */
-    fun hostsForServers(rows: List<HostRow>, serverIds: List<String>): List<HostRow> {
-        val ids = serverIds.filter { it.isNotBlank() }.distinct()
-        if (ids.isEmpty()) return emptyList()
-        if (rows.none { it.serverId != null }) return rows
-        return ids.flatMap { id ->
-            rows.filter { it.serverId == id && !(it.isChannel && isMediaBrowserScope(id)) }
-        }
-    }
-
-    /** A Jellyfin (`jf:`) or Emby (`emby:`) server id: no channels, Jellyfin-style wording. */
-    fun isMediaBrowserScope(serverId: String?): Boolean =
-        serverId?.startsWith("jf:") == true || serverId?.startsWith("emby:") == true
 
     fun parseAuth(msg: JSONObject): AuthResult {
         val arr = msg.optJSONArray("servers") ?: JSONArray()
