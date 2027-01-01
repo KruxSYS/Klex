@@ -247,7 +247,16 @@ object SyncProtocol {
 
     // ------------------- incoming -------------------
 
-    fun extractRatingKey(state: JSONObject): String? {
+    /**
+     * ✅ The id comes from another device and goes into requests to our own server, with our token, so it
+     * must be a plain id: "../sections/all/refresh?x=" would have called something else there. (The sync
+     * server drops such ids too, but the address of that server is a setting.)
+     */
+    private val ITEM_ID = Regex("[A-Za-z0-9_-]{1,64}")
+
+    fun extractRatingKey(state: JSONObject): String? = rawRatingKey(state)?.takeIf { ITEM_ID.matches(it) }
+
+    private fun rawRatingKey(state: JSONObject): String? {
         // Shapes seen on the wire:
         // 1) media.plex.ratingKey  (older Android hosts)
         // 2) media.ratingKey       (web host, current Android host)

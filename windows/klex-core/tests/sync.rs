@@ -1025,3 +1025,42 @@ fn error_wording_is_androids_verbatim() {
     }
     assert_eq!(checked, 28);
 }
+
+#[test]
+fn rating_key_is_a_plain_id_or_nothing() {
+    let long = "1".repeat(65);
+    for bad in [
+        "../sections/all/refresh?force=1&x=",
+        "1/children",
+        "1?x=2",
+        "1#a",
+        "a b",
+        "%2e%2e",
+        long.as_str(),
+    ] {
+        assert_eq!(
+            extract_rating_key(&json!({"media": {"ratingKey": bad}})),
+            None,
+            "{bad}"
+        );
+        assert_eq!(
+            extract_rating_key(&json!({"media": {"plex": {"ratingKey": bad}}})),
+            None,
+            "{bad}"
+        );
+        assert_eq!(
+            extract_rating_key(&json!({"ratingKey": bad})),
+            None,
+            "{bad}"
+        );
+    }
+    let jellyfin = "0f".repeat(16);
+    assert_eq!(
+        extract_rating_key(&json!({"media": {"ratingKey": jellyfin}})),
+        Some(jellyfin.clone())
+    );
+    assert_eq!(
+        extract_rating_key(&json!({"media": {"ratingKey": "951"}})),
+        Some("951".into())
+    );
+}

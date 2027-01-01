@@ -17,6 +17,17 @@ class SyncProtocolTest {
     }
 
     @Test
+    fun extractRatingKey_refusesAnythingButAPlainId() {
+        for (bad in listOf("../sections/all/refresh?force=1&x=", "1/children", "1?x=2", "1#a", "a b", "%2e%2e", "1".repeat(65))) {
+            assertNull(bad, SyncProtocol.extractRatingKey(JSONObject().put("media", JSONObject().put("ratingKey", bad))))
+            assertNull(bad, SyncProtocol.extractRatingKey(JSONObject().put("media", JSONObject().put("plex", JSONObject().put("ratingKey", bad)))))
+            assertNull(bad, SyncProtocol.extractRatingKey(JSONObject().put("ratingKey", bad)))
+        }
+        val jellyfin = "0f".repeat(16)
+        assertEquals(jellyfin, SyncProtocol.extractRatingKey(JSONObject("""{"media":{"ratingKey":"$jellyfin"}}""")))
+    }
+
+    @Test
     fun extractRatingKey_nonNumericOrNullIsAbsent() {
         assertNull(SyncProtocol.extractRatingKey(JSONObject("""{"media":{"id":"some-title"}}""")))
         assertNull(SyncProtocol.extractRatingKey(JSONObject("""{"media":null}""")))

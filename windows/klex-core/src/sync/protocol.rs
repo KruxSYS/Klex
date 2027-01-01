@@ -428,7 +428,20 @@ fn jobj<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// The host's item from a state. Shapes on the wire: media.plex.ratingKey (older Android),
 /// media.ratingKey (web, current apps), state.ratingKey, media.id as a bare number or "plex:<rk>".
+///
+/// The id comes from another device and goes into requests to our own server, with our token, so only a
+/// plain id is taken: "../sections/all/refresh?x=" would call something else there. (The sync server
+/// drops such ids too, but the address of that server is a setting.)
 pub fn extract_rating_key(state: &Value) -> Option<String> {
+    raw_rating_key(state).filter(|id| {
+        (1..=64).contains(&id.len())
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
+fn raw_rating_key(state: &Value) -> Option<String> {
     let media = jobj(state, "media");
     if let Some(rk) = media
         .and_then(|m| jobj(m, "plex"))
