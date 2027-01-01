@@ -22,18 +22,19 @@
 
 <p align="center">
   <a href="#install">Install</a> ·
+  <a href="#klex-for-windows-beta">Windows</a> ·
   <a href="#web-player">Web player</a> ·
   <a href="#watch-parties-sync">Watch parties</a> ·
   <a href="#live-channels">Live channels</a> ·
   <a href="#linking-seerr-and-tautulli">Linking Seerr and Tautulli</a> ·
-  <a href="#self-hosting-the-sync-server">Sync server</a> ·
+  <a href="#the-klex-service-klexkruxsyscom">Sync server</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="https://kruxsys.com/">kruxsys.com</a>
 </p>
 
-Klex is a Plex, Jellyfin and Emby client for Android TV that you drive with a remote; it also runs on phones and tablets. It browses your Plex, [Jellyfin](#jellyfin) and [Emby](#emby) libraries — several at once, merged into one tidy library ([several sources](#several-sources-and-merged-libraries)) — plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
+Klex is a Plex, Jellyfin and Emby client for Android TV that you drive with a remote; it also runs on phones and tablets, and there is a [Windows app](#klex-for-windows-beta). It browses your Plex, [Jellyfin](#jellyfin) and [Emby](#emby) libraries — several at once, merged into one tidy library ([several sources](#several-sources-and-merged-libraries)) — plays through Media3/ExoPlayer, direct-playing when the device can, and has **watch parties**: one TV hosts a room and other TVs, or the [web player](https://klex.kruxsys.com/player/) in a browser, follow it in lock-step. Plex server owners can also run **live channels**: always-on, TV-style channels built from their library that everyone with access to the server tunes into at the same moment. You can link your own **Seerr** (Overseerr or Jellyseerr) to discover and request titles, and your own **Tautulli** to see what's playing on your server.
 
-> **Status: beta.** Browsing, playback and rooms are used daily on an NVIDIA SHIELD. Seerr and Tautulli linking, including the TV's phone/QR flow, have been tested on an Android 16 emulator against stand-in servers. They have not yet been tested against every Seerr or Tautulli version.
+> **Status: beta.** The current version is **2.8.1** (31 December 2026); the [changelog](https://klex.kruxsys.com/changelog) lists every release. Klex is used daily on an NVIDIA SHIELD. The 2.8 versions themselves have been tested on Android 16 TV and phone emulators, not yet on real hardware. Seerr and Tautulli linking was tested against stand-in servers, not against every version of either. [Testing](#testing) has the details, [Known issues](#known-issues) what doesn't work yet.
 
 <p align="center"><img src="docs/screenshots/launcher-tile.png" width="720" alt="The Klex banner focused in an Android TV app row (mock-up)"></p>
 
@@ -79,7 +80,9 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
   - when Plex converts a title, the audio track and subtitle you use in Klex are saved for it in your Plex account, so your other Plex apps start with them too
   - controls with their own Subtitles and Audio buttons, your skip amounts, the clock and when the title ends; *Show stream info* says in plain words what is playing and why (2.8.0)
   - chapters, preview thumbnails, Skip Intro/Credits, and Up Next
+  - at the end of a movie or a last episode, back to where you started it
   - when a title can't play, the reason in plain words with **Try again**; a short loss of the connection is ridden out
+- **On phones and tablets:** tap for the controls, double-tap the left or right side to skip, drag sideways to scrub with a preview, and keep watching in a small window when you leave the app. *Mobile data quality* in Settings caps streaming away from Wi-Fi.
 - **Downloads:** save a movie or episode (the original file, its text subtitles and poster) and watch it with no network. The Downloads screen shows the space used and free, statistics, and every download with its state, and deletes one, a show, a season, the watched ones or all of them. Details has a Download button (a show downloads an episode, a season or its unwatched episodes). With no network the app still opens, on Downloads.
 - **Watch together:** host a room or join one; clients stay within a second of the host (seek and rate nudge), and the host pauses for a viewer who falls far behind. TVs, phones and the [web player](#web-player) can share a room. See [Watch parties](#watch-parties-sync).
 - **Live channels:** emulated live TV from a Plex library. A channel plays its shows and movies on a fixed schedule, so every viewer joins mid-programme at the same point, as with broadcast TV. See [Live channels](#live-channels).
@@ -94,7 +97,7 @@ On a phone the same screens adapt to touch. Link Seerr has no Link from phone bu
 
 ## Dolby Vision, HDR and Atmos
 
-- **HDR10, HLG and Dolby Vision 8** play directly when the device decodes the file. With *HDR* off in the player's settings, Plex or Jellyfin converts the picture to SDR.
+- **HDR10, HLG and Dolby Vision 8** play directly when the device decodes the file. With *HDR* off in the player's settings, the server converts the picture to SDR. On a device without a 10-bit decoder Klex asks for a converted picture right away (2.8.0); before, it tried the file first and failed.
 - **Dolby Vision 5** (no HDR10 base layer) plays directly only on a device with a Dolby Vision decoder. Plex can't convert it; Klex then shows Plex's reason.
 - **Dolby Vision 7** (UHD Blu-ray remuxes, with an enhancement layer) plays directly only when the device has a Dolby Vision decoder that lists profile 7 **and** the screen reports Dolby Vision. Otherwise Klex doesn't try (with *Show stream info* the player says "because this device can't play this kind of Dolby Vision"), and Plex or Jellyfin remuxes it. Both copy the video and leave out the Dolby Vision data, so you see the file's HDR10 base layer and the server doesn't re-encode the picture. The same rule decides whether a P7 download will play offline. Before 2.6.1 Klex tried such a file on the device first, failed, and only then fell back to the server. Klex also contains a way to play the HDR10 base layer straight from the file, but it is switched off until it has been checked on real hardware: no test device here decodes 10-bit HEVC.
 - **Dolby Vision in a Plex conversion:** Plex isn't licensed to convert Dolby Vision, so a real video conversion is HDR10 or SDR. When Plex only copies the video (a remux), its HLS stream drops the Dolby Vision data (checked on PMS 1.43.6), so the device shows HDR10. Plex's DASH stream does keep it, but Klex uses DASH only for TrueHD (below), never to keep Dolby Vision. Keeping Dolby Vision through a remux would need a DASH remux for DV titles on a device with a matching decoder, and that hasn't been tested.
@@ -111,13 +114,14 @@ Klex can use a **Jellyfin** server, on its own or beside Plex and Emby (since 2.
 - **Watch together:** rooms work between Klex devices on the same Jellyfin server, exactly as on Plex (each viewer streams from their own access; Plex and Jellyfin rooms never see each other). The sync server checks your access by asking your Jellyfin server itself, so it must be able to reach it: the public klex.kruxsys.com can't check a Jellyfin that is only on your home network. Then you need either a Jellyfin reachable from the internet (e.g. behind a reverse proxy with https) or a [self-hosted Klex service](service/README.md) on your network with `JELLYFIN_PRIVATE_HOSTS=on`, set under *Settings › Watch party › Sync server*. Otherwise Klex says "Watch together needs your Jellyfin server to be reachable from the Klex sync server, or a self-hosted sync server on your network." The web player can't join Jellyfin rooms.
 - **Not with Jellyfin:** Downloads, Plex Home users, Activity (Tautulli), live channels, the server connection picker and Discover's *Play on Plex* are Plex features: they are there while a Plex account is also signed in, for Plex titles only. Extras, trailers and preview thumbnails aren't shown for Jellyfin titles yet, and the web player is Plex-only.
 - **Connections:** Jellyfin is reached at the address you entered, and plain `http://` is allowed (a server on your home network). *Secure connections only* applies to Plex.
-- **Tested so far (2.5.0, beta):**
-  - Done on an Android TV emulator against a generated Jellyfin 10.11.11 library (the server calls were also checked on 10.10.7 and 12.4):
+- **Tested so far:**
+  - Done for 2.5.0 on an Android TV emulator against a generated Jellyfin 10.11.11 library (the server calls were also checked on 10.10.7 and 12.4):
     - both sign-ins and browsing;
     - direct play and conversion, with `.srt` subtitles and subtitle sync in both;
     - resume and watched state sent back to Jellyfin;
     - rooms between Klex devices.
-  - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, HDR and Dolby/DTS passthrough on real hardware, the phone layout, and watching together through klex.kruxsys.com with a real home server. That last one needs `JELLYFIN_PRIVATE_HOSTS=on` or a public Jellyfin; see *Watch together* above.
+  - Since 2.8.0 also on the phone layout: Home, conversion, and a lost connection with *Try again*.
+  - Not yet: Skip Intro / Credits with a server that has intro segments, a second audio track, HDR and Dolby/DTS passthrough on real hardware, and watching together through klex.kruxsys.com with a real home server. That last one needs `JELLYFIN_PRIVATE_HOSTS=on` or a public Jellyfin; see *Watch together* above.
 
 ## Emby
 
@@ -126,7 +130,7 @@ Klex 2.7.0 adds **Emby** (4.8 or later; 4.9.5 and 4.10.3 tested), alone or besid
 - **Signing in:** *Add a server › Emby* (or *Settings › Sources › Add a source › Emby*), the server's address (`host:8096`, a full `https://` URL, with or without `/emby`), then your user name and password (on a TV, 2.7.1: from your phone by scanning the QR code, as for Jellyfin, or *Type it on the TV*). Emby has no Quick Connect, and Emby Connect isn't supported. The password is sent once and never stored; the access token is encrypted with an Android Keystore key, and *Sign out* ends it on the server.
 - **What works:** the same as Jellyfin: Home (Continue Watching, Next Up, Recently Added), libraries with sort, filters, genres and A–Z, search, Details, Mark watched, direct play or Emby's HLS conversion in codecs the device decodes, audio and subtitle tracks, resume points and watched state written back, and the conversion stopped when you stop. Skip Intro / Skip Credits use Emby's intro and credits markers when the server has them (Emby 4.8+ marker detection). The token is sent in a header, never in a URL.
 - **Watch together:** rooms on an Emby server work like Jellyfin's, with the same reachability rule (`EMBY_PRIVATE_HOSTS` on a self-hosted sync server). The web player stays Plex-only.
-- **Tested:** on a phone emulator against a generated Emby 4.10.3 library (every server call also checked on 4.9.5): sign-in, Home, direct play with the resume point written back, a 480p conversion resumed partway and played to the end (Emby marked it watched), a room hosted on Emby and joined by another Emby user. Not yet: Skip Intro with real Emby markers, Emby on a TV with real HDR/passthrough files.
+- **Tested:** on a phone emulator against a generated Emby 4.10.3 library (every server call also checked on 4.9.5): sign-in, Home, direct play with the resume point written back, a 480p conversion resumed partway and played to the end (Emby marked it watched), a room hosted on Emby and joined by another Emby user. Checked again with the signed 2.8 app: sign-in, direct play, a 480p conversion, pause, skip, subtitles and Up Next. Not yet: Skip Intro with real Emby markers, and playing from Emby on a TV.
 
 ## Several sources and merged libraries
 
@@ -136,19 +140,21 @@ Since 2.7.0 Klex can be signed in to **one Plex account and any number of Jellyf
 - **How titles are matched:** by IMDb, TMDB or TVDB id when the servers know them, otherwise by title and year (an episode by its show, season and number). Two copies on the same server are never merged, and different ids are never merged even with the same name. It is best-effort: with no ids and a different year the copies stay separate.
 - **Available on:** a title on several servers has an *Available on* button in Details with a line per copy (server, resolution, HDR, audio). By default Klex plays from *Settings › Preferred source*, or the best quality copy (resolution, then Dolby Vision, HDR10, HLG, then audio channels and Atmos) when that's set to *Best quality*. Picking another copy plays that one. Progress and watched state show the copy watched most recently; *Mark watched* marks every copy. Playing reports only to the server you played from; watched state isn't copied between servers otherwise.
 - **When a source is down:** the others load as usual; Home names the one it can't reach, with *Retry*. Plex-only features (Downloads, Activity, Plex Home users, the connection picker, Seerr's *Play on Plex*) stay available for Plex titles.
-- **Watch together:** a room belongs to one server. With several sources, *Start hosting* asks which server, and the Sync screen lists rooms on every server you're signed in to. Rooms that mix a Plex viewer with a Jellyfin viewer aren't possible.
-- **Tested:** on a phone emulator with a mock Plex server, Jellyfin 10.11.11 and Emby 4.10.3 holding the same titles: merged Home, the merged Movies library, *Available on* listing all three copies and playing the non-default Jellyfin copy, Emby stopped (the others still loaded, *Retry* brought it back), and one sync sign-in for all three. The pipeline's Android TV emulator couldn't boot, so these checks ran on the phone layout; the TV layout was checked on a SHIELD with its Plex source only (install over 2.6.1, Home, playback): the test servers couldn't be reached from it (no LAN route to the test host, `adb reverse` lands on the emulator host, and a chained route through the emulator didn't carry traffic), so the merged UI (merged Home, *Available on*) hasn't been seen on a TV yet. Plex as a real server in a merged library and Skip Intro with real Emby markers haven't been tested either. Next Up was fixed after the first 2.7.0 build (one entry per show, none for a show already in Continue Watching); 2.7.0 was replaced in place.
+- **Watch together:** a room belongs to one server. With several sources, *Start hosting* asks which server, and *Watch together* lists rooms on every server you're signed in to. Rooms that mix a Plex viewer with a Jellyfin viewer aren't possible.
+- **Tested:** on a phone emulator with a mock Plex server, Jellyfin 10.11.11 and Emby 4.10.3 holding the same titles: merged Home, the merged Movies library, *Available on* listing all three copies and playing the non-default Jellyfin copy, Emby stopped (the others still loaded, *Retry* brought it back), and one sync sign-in for all three. Not yet: the merged screens on a TV, a real Plex server in a merged library, and Skip Intro with real Emby markers.
 
 ## Install
 
-Download `klex-latest.apk` from [klex.kruxsys.com/download](https://klex.kruxsys.com/download) (or the latest release) and install it:
+**On a TV:** download `klex-latest.apk` from [klex.kruxsys.com/download](https://klex.kruxsys.com/download) on a computer and install it over the network:
 
 ```
 adb connect <tv-ip>:5555
 adb install -r klex-latest.apk
 ```
 
-Then open **Klex** from the TV's app row. Sign in by scanning the QR code with your phone, or by entering the code at plex.tv/link.
+**On a phone or tablet:** open [klex.kruxsys.com/download](https://klex.kruxsys.com/download) there, download the same APK and open it. Android asks once whether your browser may install apps.
+
+It needs Android 9 or later. Open **Klex** and choose *Plex*, *Jellyfin* or *Emby*. For Plex on a TV, scan the QR code with your phone or enter the code at plex.tv/link; on a phone, sign in in the browser. [Jellyfin](#jellyfin) and [Emby](#emby) have their own steps.
 
 *Upgrading:* every version since 2.0.0 is the same app (`com.kruxsys.klex`; 2.1.0 and 2.1.1 were briefly called "Krex"), so a new APK installs over it and keeps your sign-in and settings.
 
@@ -317,7 +323,7 @@ Rooms and channels are scoped by Plex server. Every connection proves its Plex a
 
 In the web player you **sign in with Plex**, **choose a server** (skipped when you have one), then **host a room** (pick something from your library) or **join a room** (the rooms and live channels on that server). The player only appears once you're in a room; **Leave room** takes you back to the choice. Live channels are managed from the same screen: by default the server's owner and everyone it is shared with can make them (`CHANNEL_MANAGERS=owner` limits that to owners).
 
-The service lives in [`service/`](service/README.md): the stack, routing, configuration, stored data, backups (only the `sync-data` volume), publishing a new APK (into the git-tracked `service/web/release/`, which the web image carries) and the wire contract. If the app can't connect, the Sync screen says why; see [Troubleshooting](service/README.md#troubleshooting). To run your own, use `docker compose up -d` in this folder behind a TLS proxy that passes WebSocket upgrades. Then point the app at it. For your own builds you can bake in a default with `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties` (`none` for no default).
+The service lives in [`service/`](service/README.md): the stack, routing, configuration, stored data, backups (only the `sync-data` volume), publishing a new APK (into the git-tracked `service/web/release/`, which the web image carries) and the wire contract. If the app can't connect, *Watch together* says why; see [Troubleshooting](service/README.md#troubleshooting). To run your own, use `docker compose up -d` in this folder behind a TLS proxy that passes WebSocket upgrades. Then point the app at it. For your own builds you can bake in a default with `KRUXSYS_SYNC_URL=wss://sync.example.com` in `~/.gradle/gradle.properties` (`none` for no default).
 
 ## Build from source
 
@@ -344,8 +350,10 @@ Without them, `assembleRelease` produces an unsigned APK. Keystores and property
 ## Architecture
 
 - **Kotlin, XML views and fragments, no Compose.** `AuthActivity` handles sign-in. `PlexLibraryActivity` is the shell: nav rail, content screens, player overlay, side panel and room panel.
-- **`PlexApi`** is a synchronous OkHttp + XML client. It uses per-server tokens and races each server's connection URLs, and fetches Plex's own `https` connections only.
-- **`playback/`** contains `PlaybackController` (ExoPlayer, the transcode session, the decision check, track choice, timeline reporting), `MarkersController` (skip and Up Next) and the audio effects.
+- **`PlexApi`** is a synchronous OkHttp + XML client. It uses per-server tokens and races each server's connection URLs. Only `https` ones count unless *Secure connections only* is off (`PlexConnections`).
+- **`LibraryApi`** is what the screens talk to. `PlexApi` implements it, and so do **`jellyfin/`** and **`emby/`**, which turn their servers' answers into the same models. **`sources/`** holds the sign-ins and the `SourceRouter`, which sends each call to the right server; **`merge/`** matches titles across servers.
+- **`ui/`** has the screens (Home, library, Details, search, Discover, Activity, downloads, rooms, settings) and the pieces they share.
+- **`playback/`** contains `PlaybackController` (ExoPlayer, the transcode session, the decision check, track choice, timeline reporting), `PlayerControls`, `PlayerCover` and `KlexTimeBar` (what you see of the player), `ErrorRecovery` and `StallWatch` (errors and lost connections), `MarkersController` (skip and Up Next), the audio effects, and the touch gestures in `playback/touch/`.
 - **`downloads/`** contains `KlexDownloads` (Media3 `DownloadManager` over a never-evicting `SimpleCache`, the `klex://` URI resolver), `KlexDownloadService` (foreground, dataSync), `DownloadStore` (one JSON record per download), `DownloadController` (checks, extras, actions), `ProgressSync`, and the pure, tested logic (records, URLs, stats, grouping, limits, offline progress).
 - **`sync/`** contains `SyncSocket` (one WebSocket, events in arrival order), `HostSyncController` (state broadcast and pacing) and `ClientSyncController` (drift correction against the server clock).
 - **`link/`** contains:
@@ -353,6 +361,8 @@ Without them, `assembleRelease` produces an unsigned APK. Keystores and property
   - `PhoneLinkServer`: the one-shot LAN form server
   - `LinkHttp` / `LinkPage`: pure helpers for URLs, request parsing and HTML
 - **`seerr/`** has `SeerrApi`, with the three sign-in modes and LruCaches, and `SeerrFormat`, the pure meta, ratings and credits helpers. **`tautulli/`** has `TautulliClient`, for direct or proxy mode, and `TautulliParser`, which is pure.
+- **`update/`** is the in-app updater: the feed, the daily check, and the checks on a downloaded APK.
+- **Beside the app:** [`service/`](service/README.md) (site, web player, sync server), [`windows/`](windows/README.md) (the Windows app), `server/` (the Tautulli proxy script) and `tools/` (screenshots and test clips).
 
 [`CLAUDE.md`](CLAUDE.md) has the detailed notes: focus rules, Plex quirks and invariants.
 
@@ -362,6 +372,9 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 - quality tiers, subtitle sizes, the server clock, drift policy and host pacing
 - protocol parsing, subtitle shifting, next-episode resolution and paging windows
 - the details parser (XML fixtures), decision codes and error texts
+- the player: how an item ends, error recovery and stalled streams, stream info and track notes, the time bar's marks and times, the order of focus, touch gestures, and mixing surround sound to stereo
+- choosing a connection to a Plex server, and the Random button's pick
+- Jellyfin (`app/src/test/resources/jellyfin`): headers, URLs, versions, mapping, PlaybackInfo decisions and reports
 - the link helpers (URL clean-up, one-time codes, request and form parsing, escaping, log redaction)
 - `TautulliParser` and `SeerrFormat` (sanitised JSON fixtures in `app/src/test/resources/`)
 - the sync URL, and the server-scoped protocol (auth, tagged hellos, per-server room lists, error wording)
@@ -373,7 +386,7 @@ JVM unit tests (JUnit 4 with the real `org.json`) cover the pure logic:
 
 The service has its own tests: `cd service/sync && npm ci && node --test test/*.test.js` (scoping, channels on several servers, live-channel schedule, limits, persistence) and `npm run smoke`, plus browser and WebSocket checks against the mocked stack (`service/test/player-flow.mjs`, `ws-probe.mjs`). See [`service/README.md`](service/README.md#tests).
 
-There are no instrumented tests. UI, focus and playback are checked by hand on a TV with a remote.
+There are no instrumented tests. UI, focus and playback are checked by driving the app on a TV emulator with remote keys and on a phone emulator with touch. What only real hardware can show is checked by hand.
 
 **2.8.1, what was and wasn't tested.**
 - *Tested:*
@@ -382,7 +395,7 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
   - On the TV emulator: the names beside the subtitle and audio buttons after a choice.
   - The note under a subtitle, for files played as they are and while a server converts.
   - Audio sync on the TV emulator (it was measured on the phone only for 2.8.0), subtitles and audio while a real Plex server converts, now on the TV as well, and playing from a real Emby server: original file, conversion, pause, skip, subtitles and Up Next.
-  - The signed 2.8.1 over the published 2.8.0 on both emulators: sign-in and settings were kept.
+  - The signed 2.8.1 over the published 2.8.0 on both emulators: sign-in and settings were kept. A 2.8.0 on the TV emulator also found 2.8.1 on klex.kruxsys.com by itself and installed it.
 - *Not tested:* anything on a real TV, phone or tablet, so HDR, Dolby Vision, Atmos and passthrough are still hand checks. The signed app wasn't signed in to Plex: the same code was, as a test build.
 
 **2.8.0, what was and wasn't tested.**
@@ -394,13 +407,16 @@ There are no instrumented tests. UI, focus and playback are checked by hand on a
   - Updating the published 2.7.2 on both: sign-in and settings were kept. The in-app update, from the offer to the installed app, against a local feed.
 - *Not tested:* HDR, Dolby Vision, Atmos and Dolby/DTS/TrueHD passthrough on real hardware. Nothing in 2.8.0 has run on a real TV, phone or tablet yet.
 
-**2.7.2, what was and wasn't tested.**
-- *Tested:* 477 JVM tests, including `RandomPickTest`; on a phone emulator against the mock library, Random opened a different movie each time and Back returned to the library.
-- *Not tested:* the button on a TV with a remote (the TV emulator doesn't boot), and Random against a real server, Jellyfin, Emby or a merged library.
+**2.7.1 and 2.7.2.** These were checked on a phone emulator when they came out. Their TV screens (sign-in, the update prompt, the menu with long library names) were checked with the 2.8 versions.
+- *Not tested:* signing in on a TV through a real phone, and the Random button with a remote, against a real server or in a merged library.
+- The opt-in `PhoneSignInLiveTest` (`-PphoneSignInUrlFile=<file> [-PphoneSignInDialect=emby]`) runs the TV's phone sign-in page with the real sign-in code against a Jellyfin or Emby server of yours.
 
-**2.7.1, what was and wasn't tested.**
-- *Tested:* 472 JVM tests, including `MbSignInTest` and `PhoneSignInServerTest` (the phone page over real HTTP against a fake server). The opt-in `PhoneSignInLiveTest` (`-PphoneSignInUrlFile=<file> [-PphoneSignInDialect=emby]`) runs the TV's phone sign-in server with the real sign-in code, and was driven with curl against the Jellyfin 10.11.11 and Emby 4.10.3 test rigs: 404 without the code, the form with the code, a wrong password returned "Wrong user name or password" with the same code (password not echoed), and the retry with the right password returned "Signed in as viewer @ …" with a real token. The only log line was the port. The phone page's error and success screens were also checked at phone width in a browser. The in-app update ran end to end on the phone emulator: the 2.7.0 release found 2.7.1 on klex.kruxsys.com, downloaded and checked it, and installed it over 2.7.0, and the sign-in was kept.
-- *Not tested:* nothing in 2.7.1 has been seen on a TV. The pipeline's Android TV emulator doesn't boot (its saved snapshot is broken), so there are no TV screenshots of the new "Sign in with your phone" screen or its buttons. The update-prompt fix wasn't reproduced on a device: the cause was found by reading the code, and the 2.7.0 prompt on the phone emulator showed the focused button with almost no highlight. The new prompt with a remote hasn't been tried. The rail tags next to long library names, with the menu open and closed, weren't checked by eye on TV or touch. The operator checks these on the SHIELD.
+## Known issues
+
+- **Phone:** if Android closes Klex in the background while its player is open, Klex comes back with Home held sideways. Closing Klex from the recent apps puts it right.
+- The **next-track key** of a remote or keyboard does nothing in the player; use the *Next* button.
+- Downloads always save the original file, and only from Plex.
+- The web player and live channels are Plex only.
 
 ## Privacy
 
