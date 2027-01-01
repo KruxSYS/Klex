@@ -27,7 +27,7 @@ Both run read-only with `/tmp` as tmpfs, all capabilities dropped and `no-new-pr
 | `/` | landing page |
 | `/player/` (`/player` redirects) | web player |
 | `/download` | download page: version, size, SHA-256 and minimum Android, from `/downloads/_meta.html` (from `service/web/release/`) |
-| `/downloads/klex-<version>.apk`, `/downloads/klex-latest.apk`, `/downloads/latest.json` | the published APK and its metadata |
+| `/downloads/klex-<version>.apk`, `/downloads/klex-latest.apk`, `/downloads/latest.json` | the published APK and its metadata. The short link on the site, `kruxsys.com/klex.apk`, redirects to `klex-latest.apk`; it is set up on kruxsys.com, not here |
 | `/privacy`, `/changelog` | pages |
 | `/healthz` | `sync`'s `/health`, so the health check covers both services |
 
