@@ -205,7 +205,7 @@ The web player's Live channels manager, ported (`service/web/player/js/channels.
   - Host pacing pauses for a slow viewer and resumes.
   - The client reconnects after a server restart.
 - **Windows 11 VM:**
-  - 1.2.4 over 1.2.3: the Jellyfin sign-in was kept, Watch party is gone with Jellyfin only, and a film plays. Rooms with Plex were checked as a Linux build against the mock.
+  - 1.2.4 over 1.2.3, by installer and from the live update offer: the Jellyfin sign-in was kept, Watch party is gone with Jellyfin only, and a film plays. Rooms with Plex were checked as a Linux build against the mock.
   - The `wid` and software video paths play.
   - Silent install, start with the K icon, uninstall.
   - The updater end to end with a throwaway key: an offer, a wrong SHA-256 refused, a foreign signature refused, then 1.0.0 → 1.0.1 installed silently and relaunched.

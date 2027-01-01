@@ -391,7 +391,7 @@ There are no instrumented tests. UI, focus and playback are checked by driving t
 - *Tested:*
   - 590 JVM tests.
   - On the TV emulator, as a test build: hosting a room on a stand-in Plex server with two viewers and chat; signed in to Jellyfin only, where Watch together, its settings and the player's room button are gone; and signed in to both, where rooms are on the Plex server and a Jellyfin title is refused with the reason while hosting.
-  - The signed 2.8.2 over the published 2.8.1 on the TV emulator: the Jellyfin sign-in was kept.
+  - The signed 2.8.2 over the published 2.8.1 on the TV emulator: the Jellyfin sign-in was kept. A 2.8.1 on the phone emulator found 2.8.2 on klex.kruxsys.com by itself and installed it.
 - *Not tested:* anything on a real TV, phone or tablet. The signed app wasn't signed in to Plex: the same code was, as a test build.
 
 **2.8.1, what was and wasn't tested.**
